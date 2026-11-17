@@ -35,7 +35,10 @@ fi
 if [[ -z "${INVITE}" ]]; then
     ADDRESS=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
     PORT=8795
-    [[ "${TERMIO_CLI:-termio}" == *termio-dev ]] && PORT=8796
+    # Inside a dev session plain `termio` already answers for the dev channel.
+    if [[ "${TERMIO_CLI:-termio}" == *termio-dev || "${TERMIO_SESSION_CHANNEL:-}" == dev ]]; then
+        PORT=8796
+    fi
     if [[ -n "${ADDRESS}" ]]; then
         INVITE=$("${TERMIO_CLI:-termio}" pair --url "http://${ADDRESS}:${PORT}" \
             | grep -m1 '^termio://device' || true)

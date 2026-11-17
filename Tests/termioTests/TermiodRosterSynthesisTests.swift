@@ -40,15 +40,19 @@ final class TermiodRosterSynthesisTests: XCTestCase {
     }
 
     private func view(
-        _ projects: [(path: String, label: String)], placing placed: [String: String] = [:]
+        _ projects: [(path: String, label: String)], placing placed: [String: String] = [:],
+        loose: [String] = []
     ) throws -> Termiod.HostView {
+        let looseGroups = loose.map { session in
+            #"{"id":"g-\#(session)","root":{"pane":{"id":"n-\#(session)","kind":"terminal","session":"\#(session)"}},"focused":"n-\#(session)"}"#
+        }
         let rows = projects.enumerated().map { index, project in
             let groups = placed.filter { $0.value == project.path }.keys.sorted().map { session in
                 #"{"id":"g-\#(session)","root":{"pane":{"id":"n-\#(session)","kind":"terminal","session":"\#(session)"}},"focused":"n-\#(session)"}"#
             }
             return #"{"id":"p\#(index)","path":"\#(project.path)","label":"\#(project.label)","groups":[\#(groups.joined(separator: ","))]}"#
         }
-        let event = #"{"ev":"view_changed","resource":"view:host","seq":7,"view":{"revision":7,"projects":[\#(rows.joined(separator: ","))],"loose":[],"seeded":true}}"#
+        let event = #"{"ev":"view_changed","resource":"view:host","seq":7,"view":{"revision":7,"projects":[\#(rows.joined(separator: ","))],"loose":[\#(looseGroups.joined(separator: ","))],"seeded":true}}"#
         guard case .viewChanged(let payload) = try Termiod.decodeEvent(Data(event.utf8)) else {
             XCTFail("view_changed did not decode as a view change")
             throw CocoaError(.coderInvalidValue)
@@ -109,6 +113,18 @@ final class TermiodRosterSynthesisTests: XCTestCase {
         XCTAssertEqual(tree.first?.sessions.map(\.id), ["loose"])
         XCTAssertEqual(tree.last?.path, "/srv/notes")
         XCTAssertEqual(tree.last?.sessions.map(\.id).sorted(), ["moved", "plain"])
+    }
+
+    /// A loose shell walked into a checkout reports that checkout. The host
+    /// still shows it loose, so the phone does too.
+    func testLooseInTheViewStaysLoose() throws {
+        let tree = TermiodRoster.projects(
+            from: [try session(id: "shell", cwd: "/srv/repo", project: "/srv/repo")],
+            homeDirectory: Self.home,
+            view: try view([], loose: ["shell"])
+        )
+        XCTAssertEqual(tree.map(\.kind), [.terminals])
+        XCTAssertEqual(tree.first?.sessions.map(\.id), ["shell"])
     }
 
     // MARK: - Classification

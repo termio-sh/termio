@@ -2559,6 +2559,10 @@ public enum TermiodRoster {
                 placed[session] = project.path
             }
         }
+        // Loose in the view stays loose: a shell walked into a checkout reports
+        // that checkout, and the sidebar keeps it under Terminals all the same.
+        let loose = Set((view?.loose ?? []).flatMap(\.root.sessions))
+            .subtracting(placed.keys)
         var terminals: [Termiod.SessionInformation] = []
         var chats: [Termiod.SessionInformation] = []
         var byRoot: [String: [Termiod.SessionInformation]] = [:]
@@ -2567,7 +2571,7 @@ public enum TermiodRoster {
             // workstream that has to carry one, so it means loose too.
             if let root = placed[session.id] {
                 byRoot[root, default: []].append(session)
-            } else if let root = session.project, !root.isEmpty {
+            } else if !loose.contains(session.id), let root = session.project, !root.isEmpty {
                 byRoot[root, default: []].append(session)
             } else if let agent = session.agentID, !agent.isEmpty {
                 chats.append(session)
