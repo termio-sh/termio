@@ -30,6 +30,17 @@ INVITE="${1:-}"
 if [[ -z "${INVITE}" ]]; then
     INVITE=$("${TERMIO_CLI:-termio}" pair | grep -m1 '^termio://device' || true)
 fi
+# On Wi-Fi alone the server knows no address of its own: the door is the Mac
+# app's, on the channel's port, so name it the way Settings ▸ Mobile does.
+if [[ -z "${INVITE}" ]]; then
+    ADDRESS=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
+    PORT=8795
+    [[ "${TERMIO_CLI:-termio}" == *termio-dev ]] && PORT=8796
+    if [[ -n "${ADDRESS}" ]]; then
+        INVITE=$("${TERMIO_CLI:-termio}" pair --url "http://${ADDRESS}:${PORT}" \
+            | grep -m1 '^termio://device' || true)
+    fi
+fi
 if [[ "${INVITE}" != termio://device\?* ]]; then
     echo "No termio://device invite. Pass one as the first argument, or make this" >&2
     echo "Mac reachable (Settings ▸ Mobile, or \`termio server tailscale on\`) so" >&2

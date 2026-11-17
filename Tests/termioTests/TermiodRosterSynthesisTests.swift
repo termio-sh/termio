@@ -39,9 +39,14 @@ final class TermiodRosterSynthesisTests: XCTestCase {
         TermiodRoster.projects(from: sessions, homeDirectory: Self.home)
     }
 
-    private func view(_ projects: [(path: String, label: String)]) throws -> Termiod.HostView {
+    private func view(
+        _ projects: [(path: String, label: String)], placing placed: [String: String] = [:]
+    ) throws -> Termiod.HostView {
         let rows = projects.enumerated().map { index, project in
-            #"{"id":"p\#(index)","path":"\#(project.path)","label":"\#(project.label)"}"#
+            let groups = placed.filter { $0.value == project.path }.keys.sorted().map { session in
+                #"{"id":"g-\#(session)","root":{"pane":{"id":"n-\#(session)","kind":"terminal","session":"\#(session)"}},"focused":"n-\#(session)"}"#
+            }
+            return #"{"id":"p\#(index)","path":"\#(project.path)","label":"\#(project.label)","groups":[\#(groups.joined(separator: ","))]}"#
         }
         let event = #"{"ev":"view_changed","resource":"view:host","seq":7,"view":{"revision":7,"projects":[\#(rows.joined(separator: ","))],"loose":[],"seeded":true}}"#
         guard case .viewChanged(let payload) = try Termiod.decodeEvent(Data(event.utf8)) else {
@@ -55,7 +60,7 @@ final class TermiodRosterSynthesisTests: XCTestCase {
 
     // MARK: - The host's view
 
-    /// The row Direct Attach was missing: a project the host has registered
+    /// The row a list of sessions alone cannot show: a project the host has registered
     /// and nothing is running in.
     func testARegisteredProjectAppearsWithNothingRunning() throws {
         let tree = TermiodRoster.projects(
@@ -83,6 +88,27 @@ final class TermiodRosterSynthesisTests: XCTestCase {
         XCTAssertEqual(tree.map(\.path), ["/srv/zeta", "/srv/empty", "/srv/alpha", "/srv/beta"])
         XCTAssertEqual(tree.first?.name, "zeta")
         XCTAssertEqual(tree.first?.sessions.map(\.id), ["a"])
+    }
+
+    /// A terminal in a registered folder that is no checkout reports no
+    /// project of its own. The host placed it, so it shows under the folder.
+    func testTheViewsPlacementOutranksTheSessionsOwnProject() throws {
+        let tree = TermiodRoster.projects(
+            from: [
+                try session(id: "plain", cwd: "/srv/notes"),
+                try session(id: "moved", cwd: "/srv/repo", project: "/srv/repo"),
+                try session(id: "loose", cwd: "/tmp"),
+            ],
+            homeDirectory: Self.home,
+            view: try view(
+                [(path: "/srv/notes", label: "Notes")],
+                placing: ["plain": "/srv/notes", "moved": "/srv/notes"]
+            )
+        )
+        XCTAssertEqual(tree.map(\.kind), [.terminals, .folder])
+        XCTAssertEqual(tree.first?.sessions.map(\.id), ["loose"])
+        XCTAssertEqual(tree.last?.path, "/srv/notes")
+        XCTAssertEqual(tree.last?.sessions.map(\.id).sorted(), ["moved", "plain"])
     }
 
     // MARK: - Classification

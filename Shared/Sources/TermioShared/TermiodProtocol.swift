@@ -2550,13 +2550,24 @@ public enum TermiodRoster {
         from sessions: [Termiod.SessionInformation], homeDirectory: String,
         view: Termiod.HostView? = nil
     ) -> [Project] {
+        // Where the host put a session outranks what the session says of
+        // itself: a terminal opened in a registered folder that is no checkout
+        // reports no project, and the sidebar still files it under the folder.
+        var placed: [String: String] = [:]
+        for project in view?.projects ?? [] {
+            for session in project.sessions where placed[session] == nil {
+                placed[session] = project.path
+            }
+        }
         var terminals: [Termiod.SessionInformation] = []
         var chats: [Termiod.SessionInformation] = []
         var byRoot: [String: [Termiod.SessionInformation]] = [:]
         for session in sessions {
             // An empty string is how the wire spells "no project" for a
             // workstream that has to carry one, so it means loose too.
-            if let root = session.project, !root.isEmpty {
+            if let root = placed[session.id] {
+                byRoot[root, default: []].append(session)
+            } else if let root = session.project, !root.isEmpty {
                 byRoot[root, default: []].append(session)
             } else if let agent = session.agentID, !agent.isEmpty {
                 chats.append(session)
