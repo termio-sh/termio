@@ -27,7 +27,7 @@ software with no backend, no account, and no license server.
   `FileBrowser`, `Editor`, `Issues`, `Settings`, `Welcome`, `Info`,
   `CommandPalette`, `Keybindings`, `Browser`, `Theme`, `App`.
 - `Shared/` — SwiftPM package (`TermioShared`) shared by the Mac app and the iOS
-  companion. The companion wire protocol lives here so both ends stay in sync.
+  companion. The session protocol codec lives here so both ends stay in sync.
 - `ios/` — the iOS companion app (`TermioMobile.xcodeproj`, scheme
   `TermioMobile`).
 - `web/landing` — the marketing site (Next.js + Tailwind + shadcn/ui), deployed
@@ -62,8 +62,8 @@ termio is a real foreground AppKit app bootstrapped by an explicit
 lifecycle. Run it from a macOS GUI session.
 
 Use the dev channel whenever a released termio is installed: it gets its own
-bundle id (`sh.termio.app.dev`), state dir (`~/.termio-dev`), companion port
-(8788), and `termio-dev` CLI, with no Sparkle update feed, so it can never
+bundle id (`sh.termio.app.dev`), state dir (`~/.termio-dev`), device port
+(8796), and `termio-dev` CLI, with no Sparkle update feed, so it can never
 auto-update itself onto the release channel.
 
 The `macos-rebuild-dev` and `ios-rebuild-dev` skills wrap the rebuild-and-
@@ -120,9 +120,11 @@ State and sessions:
 
 Companion:
 
-- The Mac serves the iOS app over a WebSocket; the wire protocol is in
-  `Shared/Sources/TermioShared/WireProtocol.swift`. The mirror is a live
-  surface, not a screenshot feed.
+- The iOS app speaks the termiod session protocol and nothing else; the codec
+  is `Shared/Sources/TermioShared/TermiodProtocol.swift`. On the same network
+  the Mac app's `DeviceSpliceServer` copies the phone's WebSocket onto the
+  daemon's socket without reading a frame; over a tailnet the daemon's
+  built-in Tailscale door serves it with the app quit.
 
 ## Where to work
 
@@ -130,7 +132,7 @@ Companion:
 - `Sources/termio/TermioStore` — session tree, persistence, split groups,
   agent status.
 - `Sources/termio/Agents` — agent manifests, session control, hook contract.
-- `Sources/termio/Companion` — companion server, tunnel.
+- `Sources/termio/Companion` — the splice that serves a phone on the same network, tunnel.
 - `Shared/` — anything both platforms must agree on. Changing the wire protocol
   means changing both ends.
 - `web/landing` — marketing copy and site. See `docs/ARCHITECTURE.md`.

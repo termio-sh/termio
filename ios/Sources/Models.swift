@@ -147,9 +147,8 @@ extension IconRef {
 
 extension SessionStatus {
     /// Map a wire status string to a status. Both spellings are here because
-    /// both are on a wire this app speaks: the companion roster says
-    /// `needsAttention`, and termiod's §4 workstream vocabulary says
-    /// `needs_you` for the same state.
+    /// name one state: the Mac app's own vocabulary says `needsAttention`,
+    /// and termiod's §4 workstream vocabulary says `needs_you`.
     init(wire: String) {
         switch wire {
         case "working": self = .working
@@ -157,47 +156,6 @@ extension SessionStatus {
         case "needsAttention", "needs_you": self = .needsAttention
         default: self = .idle
         }
-    }
-}
-
-extension MockSession {
-    init(roster: RosterSession, project: RosterProject, agentsByID: [String: RosterAgent]) {
-        let projectBranch = project.branch.isEmpty ? nil : project.branch
-        // "—" is the desktop's placeholder for "no branch"; drop it here.
-        let worktreeBranch = roster.branch.flatMap { $0 == "—" || $0.isEmpty ? nil : $0 }
-        self.init(
-            title: roster.title,
-            project: project.name,
-            agent: agentsByID[roster.agent] ?? RosterAgent.fallback(wire: roster.agent),
-            status: SessionStatus(wire: roster.status),
-            subtitle: roster.subtitle ?? "",
-            time: "",
-            rosterID: roster.id,
-            projectRosterID: project.id,
-            projectPath: project.path,
-            // The terminal top bar shows where the session actually runs, so
-            // a worktree's branch wins over the project checkout's.
-            branch: worktreeBranch ?? projectBranch,
-            worktreeBranch: worktreeBranch
-        )
-    }
-}
-
-extension MockProject {
-    init(roster: RosterProject, agentsByID: [String: RosterAgent]) {
-        self.init(
-            name: roster.name,
-            path: roster.path,
-            rosterID: roster.id,
-            branch: roster.branch.isEmpty ? nil : roster.branch,
-            kind: roster.kind,
-            workspaceID: roster.workspaceID,
-            workspaceName: roster.workspaceName,
-            deviceAlias: roster.deviceAlias,
-            sessions: roster.sessions.map {
-                MockSession(roster: $0, project: roster, agentsByID: agentsByID)
-            }
-        )
     }
 }
 
@@ -353,31 +311,19 @@ extension Notification.Name {
     static let sessionStatusesDidChange = Notification.Name("SessionStatusesDidChange")
 }
 
-// MARK: - Companion link state
+// MARK: - Device link state
 
-/// Which protocol reaches a paired peer. The app speaks two and the UI speaks
-/// neither — see `docs/design/20260824-ios-as-device-client.md` D1.
-enum DeviceKind: String, Codable {
-    /// The Mac companion wire: JSON controls and raw PTY bytes on one socket,
-    /// with the token on the query string.
-    case companion
-    /// The termiod Session Protocol, straight to the box the session runs on.
-    case termiod
-}
-
-/// Everything a backend needs to dial one peer. Passed around in place of the
-/// bare URL the app used when there was only one protocol to speak.
+/// Everything the backend needs to dial one device: the termiod Session
+/// Protocol listener of a Mac or a Linux box.
 struct DeviceEndpoint: Equatable {
-    let kind: DeviceKind
     /// The URL the socket dials, ready to use.
     let url: URL
-    /// The pairing token, for a transport that does not carry it in `url`.
+    /// The pairing token, which travels as a subprotocol and never in `url`.
     let token: String?
-    /// The `Origin` this peer's listener expects, when it checks one.
+    /// The `Origin` this device's listener expects, when it checks one.
     let origin: String?
 
-    init(kind: DeviceKind, url: URL, token: String? = nil, origin: String? = nil) {
-        self.kind = kind
+    init(url: URL, token: String? = nil, origin: String? = nil) {
         self.url = url
         self.token = token
         self.origin = origin
@@ -385,73 +331,45 @@ struct DeviceEndpoint: Equatable {
 }
 
 /// One machine this phone has paired with — several stay paired, one is active.
-/// `id` is the peer's stable identity (a Mac's `macID`, a box's `host_id`), and
-/// until the first roster names it, a locally minted placeholder that
-/// `CompanionLink.adoptIdentity` replaces in place.
+/// `id` is the device's stable identity, the `host_id` its termiod answers with.
 struct PairedMac: Codable, Equatable {
     var id: String
     var name: String
-    /// ws(s)://host:port — for the companion wire the pairing token is held
-    /// separately in `token`; for termiod the path (`/ws`) is part of it.
+    /// ws(s)://host:port/…/ws — the listener's mount is part of the address.
     var address: String
     var token: String?
-    /// Which protocol reaches this peer. Defaulted rather than required: the
-    /// stored list decodes with `try?` and returns `[]` on failure, so a new
-    /// mandatory field would silently unpair every device already saved.
-    var kind: DeviceKind = .companion
-    /// The `Origin` a termiod listener expects, learned at pairing time from
-    /// the invite's `url`. nil for the companion wire, which checks none.
+    /// The `Origin` the termiod listener expects, learned at pairing time from
+    /// the invite's `url`. Every pairing made from a `termio://device` invite
+    /// has one, which is also what tells it apart from an entry saved for the
+    /// retired Mac wire.
     var origin: String?
 
-    /// The companion wire carries its token as the `t` query param, the shape
-    /// the Mac's QR encodes; termiod carries it as a subprotocol, so a termiod
-    /// address dials as stored.
-    var connectURL: URL? {
-        guard var components = URLComponents(string: address) else { return nil }
-        if kind == .companion, let token {
-            var items = components.queryItems ?? []
-            items.append(URLQueryItem(name: "t", value: token))
-            components.queryItems = items
-        }
-        return components.url
-    }
-
-    /// Where and how to reach this peer — nil when the stored address no longer
-    /// parses.
+    /// Where and how to reach this device — nil when the stored address no
+    /// longer parses.
     var endpoint: DeviceEndpoint? {
-        guard let url = connectURL else { return nil }
-        return DeviceEndpoint(kind: kind, url: url, token: token, origin: origin)
+        guard let url = URL(string: address) else { return nil }
+        return DeviceEndpoint(url: url, token: token, origin: origin)
     }
 
-    /// "studio.local:8787" — the row caption; scheme is noise and the token
+    /// "studio.local:8790" — the row caption; scheme is noise and the token
     /// is a secret.
     var displayAddress: String {
         guard let url = URL(string: address), let host = url.host else { return address }
         let port = url.port.map { ":\($0)" } ?? ""
         return host + port
     }
+
+    /// Whether this entry was saved for the wire this app no longer speaks: an
+    /// address with no `Origin` and a token meant for the query string. Such an
+    /// entry can only ever be a dead row, so the list drops it on load.
+    var isRetiredPairing: Bool { origin == nil }
 }
 
-extension PairedMac {
-    /// Written by hand so a blob saved before `kind` existed still decodes as
-    /// the companion Mac it is. Declared in an extension so the memberwise
-    /// initialiser survives.
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(String.self, forKey: .id)
-        name = try container.decode(String.self, forKey: .name)
-        address = try container.decode(String.self, forKey: .address)
-        token = try container.decodeIfPresent(String.self, forKey: .token)
-        kind = try container.decodeIfPresent(DeviceKind.self, forKey: .kind) ?? .companion
-        origin = try container.decodeIfPresent(String.self, forKey: .origin)
-    }
-}
-
-/// The app-wide view of the Mac roster link: the paired-Mac list, which one
+/// The app-wide view of the device link: the paired-device list, which one
 /// is active, and the active link's live state. The sidebar owns the socket
 /// and keeps `state` current; other screens (the Devices settings page)
 /// observe the notifications and read back.
-enum CompanionLink {
+enum DeviceLink {
     enum State: Equatable {
         /// No Mac address saved.
         case unpaired
@@ -470,32 +388,41 @@ enum CompanionLink {
         }
     }
 
-    static let stateDidChange = Notification.Name("CompanionLinkStateDidChange")
+    static let stateDidChange = Notification.Name("DeviceLinkStateDidChange")
     /// Posted when the active pairing changes (a new pairing, a switch, a
     /// forget); the socket's owner reacts by reconnecting to `savedEndpoint`
     /// or tearing the link down.
-    static let pairingDidChange = Notification.Name("CompanionPairingDidChange")
+    static let pairingDidChange = Notification.Name("DevicePairingDidChange")
     /// Posted when the paired-Mac list or the active choice changes for any
     /// reason (including an identity adoption that only renames an entry) —
     /// the Devices page reloads on it.
-    static let macsDidChange = Notification.Name("CompanionMacsDidChange")
+    static let macsDidChange = Notification.Name("DeviceMacsDidChange")
 
     private static let macsKey = "companion.pairedMacs"
     private static let activeKey = "companion.activeMacID"
-    /// The pre-multi-Mac single URL (token embedded as `?t=`); folded into
-    /// `pairedMacs` on first read so an update keeps its pairing.
+    /// The single URL saved before the paired list existed. It is always an
+    /// address on the retired Mac wire, so it is only ever removed.
     private static let legacyURLKey = "companion.rosterURL"
 
     static var pairedMacs: [PairedMac] {
-        migrateIfNeeded()
-        guard let data = UserDefaults.standard.data(forKey: macsKey),
-              let macs = try? JSONDecoder().decode([PairedMac].self, from: data)
-        else { return [] }
-        return macs
+        dropRetiredPairingsIfNeeded()
+        guard let data = UserDefaults.standard.data(forKey: macsKey) else { return [] }
+        return decodePairings(data).kept
+    }
+
+    /// Reads a saved list and sets aside every entry made for the retired Mac
+    /// wire. Those cannot be dialled any more, and a row that can never connect
+    /// is worse than the pairing prompt.
+    static func decodePairings(_ data: Data) -> (kept: [PairedMac], droppedAny: Bool) {
+        guard let saved = try? JSONDecoder().decode([PairedMac].self, from: data) else {
+            return ([], false)
+        }
+        let kept = saved.filter { !$0.isRetiredPairing }
+        return (kept, kept.count != saved.count)
     }
 
     static var activeMacID: String? {
-        migrateIfNeeded()
+        dropRetiredPairingsIfNeeded()
         return UserDefaults.standard.string(forKey: activeKey)
     }
 
@@ -513,88 +440,39 @@ enum CompanionLink {
     static var savedEndpoint: DeviceEndpoint? { activeMac?.endpoint }
 
     /// The one place a pairing is understood: the scanner hands back a raw
-    /// string and parses nothing. A companion address pairs the moment it
-    /// parses; a `termio://device` invite dials first and waits for `hello_ok`,
-    /// because saving an unverified address is what left the companion paired
-    /// and silently unreachable. Returns false for an address that does not
-    /// parse — `completion` carries the real outcome, later, on the main queue.
+    /// string and parses nothing. Only a `termio://device` invite pairs, and it
+    /// dials first and waits for `hello_ok`, because an address saved
+    /// unverified is one the app redials on every launch with nothing to show
+    /// for it. Returns false for anything that is not an invite — `completion`
+    /// carries the real outcome, later, on the main queue.
     @discardableResult
     static func pair(
         rawAddress: String, completion: ((Result<Void, PairingFailure>) -> Void)? = nil
     ) -> Bool {
-        if let invite = parseDeviceInvite(rawAddress) {
-            pair(invite: invite, completion: completion)
-            return true
-        }
-        guard let url = normalize(rawAddress) else {
-            completion?(.failure(.unreadableAddress))
+        guard let invite = parseDeviceInvite(rawAddress) else {
+            completion?(.failure(isRetiredAddress(rawAddress) ? .retiredAddress : .unreadableAddress))
             return false
         }
-        let token = token(of: url)
-        let address = strippedAddress(of: url)
-        if let existing = pairedMacs.first(where: { $0.address == address && $0.token == token }) {
-            setActive(existing.id)
-            completion?(.success(()))
-            return true
-        }
-        // Dial before filing it, the way an invite does. An address saved
-        // unverified is one the app redials on every launch with nothing to
-        // show for it, and the person who typed it learns nothing either way.
-        verify(companion: url) { result in
-            if case .failure(let failure) = result {
-                completion?(.failure(failure))
-                return
-            }
-            var macs = pairedMacs
-            let mac = PairedMac(
-                id: "local-\(UUID().uuidString)",
-                name: url.host ?? "Mac",
-                address: address,
-                token: token
-            )
-            macs.append(mac)
-            save(macs)
-            setActive(mac.id)
-            completion?(.success(()))
-        }
+        pair(invite: invite, completion: completion)
         return true
     }
 
-    /// Dial a companion address and wait for the Mac's roster, which is the Mac
-    /// saying yes: the token was good and both ends read each other's `wire`.
-    /// A refusal arrives already worded for this phone.
-    private static func verify(
-        companion url: URL, completion: @escaping (Result<Void, PairingFailure>) -> Void
-    ) {
-        let client = CompanionClient(url: url)
-        // The link self-heals rather than giving up, which is wrong for a
-        // pairing someone is waiting on: a Mac that never answers has to become
-        // a refusal instead of a socket dialling forever behind a tapped
-        // Connect.
-        let deadline = DispatchWorkItem {
-            retire(client)
-            completion(.failure(.unreachable(localized("That Mac didn't answer."))))
+    /// Whether `raw` is the kind of address the retired Mac wire paired with:
+    /// a ws(s) or http(s) URL, or a bare host name. Recognised only to answer
+    /// it with the sentence that says what to do instead.
+    static func isRetiredAddress(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard trimmed.contains("://") else {
+            // A bare host, optionally with a port: what the old manual field took.
+            let hostCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".-:"))
+            return trimmed.unicodeScalars.allSatisfy(hostCharacters.contains)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: deadline)
-        // These closures are the client's only owner, so clearing them frees it.
-        client.onRoster = { _ in
-            deadline.cancel()
-            retire(client)
-            completion(.success(()))
-        }
-        client.onConnectionFailure = { reason in
-            deadline.cancel()
-            retire(client)
-            completion(.failure(.unreachable(reason)))
-        }
-        client.start()
-    }
-
-    /// Drops a one-shot client and the closure cycle keeping it alive.
-    private static func retire(_ client: CompanionClient) {
-        client.onRoster = nil
-        client.onConnectionFailure = nil
-        client.stop()
+        guard let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host, !host.isEmpty
+        else { return false }
+        return ["ws", "wss", "http", "https"].contains(scheme)
     }
 
     /// Why a pairing did not take. Each case is a sentence the Devices page can
@@ -602,6 +480,8 @@ enum CompanionLink {
     /// whole verify-first flow exists to end.
     enum PairingFailure: Error, Equatable {
         case unreadableAddress
+        /// A code or address made for the Mac wire this app no longer speaks.
+        case retiredAddress
         /// The invite named a protocol version this build does not speak.
         case protocolTooNew
         /// The device never answered, or answered by refusing.
@@ -610,7 +490,9 @@ enum CompanionLink {
         var message: String {
             switch self {
             case .unreadableAddress:
-                return localized("That isn't an address Termio can pair with.")
+                return localized("That isn't a code Termio can pair with.")
+            case .retiredAddress:
+                return localized("This is an old pairing code, so scan the QR code in Settings ▸ Mobile on the Mac again.")
             case .protocolTooNew:
                 return localized("This device speaks a newer protocol. Update Termio on this phone.")
             case .unreachable(let reason):
@@ -699,7 +581,7 @@ enum CompanionLink {
             return
         }
         let endpoint = DeviceEndpoint(
-            kind: .termiod, url: invite.url, token: invite.token, origin: invite.origin)
+            url: invite.url, token: invite.token, origin: invite.origin)
         TermiodBackend.verify(endpoint: endpoint) { result in
             switch result {
             case .failure(let refusal):
@@ -720,7 +602,6 @@ enum CompanionLink {
         if let index = macs.firstIndex(where: { $0.id == identity }) {
             macs[index].address = invite.address
             macs[index].token = invite.token
-            macs[index].kind = .termiod
             macs[index].origin = invite.origin
             save(macs)
             setActive(identity)
@@ -731,17 +612,16 @@ enum CompanionLink {
             name: invite.url.host ?? localized("Device"),
             address: invite.address,
             token: invite.token,
-            kind: .termiod,
             origin: invite.origin
         ))
         save(macs)
         setActive(identity)
     }
 
-    /// The active connection's roster named its Mac. Adopt the identity into
+    /// The active connection's roster named its device. Adopt the identity into
     /// the active entry — or, when that `macID` is already on the list under
-    /// another entry (a re-scan of a known Mac through a placeholder), update
-    /// the known entry's address/token in place and drop the placeholder.
+    /// another entry, update the known entry's address, token and origin in
+    /// place and drop the duplicate.
     /// Never posts `pairingDidChange`: the socket is already on the right Mac.
     static func adoptIdentity(macID: String, name: String?) {
         var macs = pairedMacs
@@ -751,6 +631,7 @@ enum CompanionLink {
         if let knownIndex = macs.firstIndex(where: { $0.id == macID }), knownIndex != activeIndex {
             macs[knownIndex].address = macs[activeIndex].address
             macs[knownIndex].token = macs[activeIndex].token
+            macs[knownIndex].origin = macs[activeIndex].origin
             if let name { macs[knownIndex].name = name }
             macs.remove(at: activeIndex)
             save(macs)
@@ -811,59 +692,22 @@ enum CompanionLink {
         UserDefaults.standard.set(data, forKey: macsKey)
     }
 
-    private static func migrateIfNeeded() {
+    /// Removes what the retired Mac wire left in the defaults: the single
+    /// saved URL, and every list entry that is not a device pairing. Rewriting
+    /// the list once means the active id never points at a row that is gone.
+    private static func dropRetiredPairingsIfNeeded() {
         let defaults = UserDefaults.standard
-        guard let raw = defaults.string(forKey: legacyURLKey) else { return }
         defaults.removeObject(forKey: legacyURLKey)
-        guard defaults.data(forKey: macsKey) == nil, let url = URL(string: raw) else { return }
-        let mac = PairedMac(
-            id: "local-\(UUID().uuidString)",
-            name: url.host ?? "Mac",
-            address: strippedAddress(of: url),
-            token: token(of: url)
-        )
-        save([mac])
-        defaults.set(mac.id, forKey: activeKey)
-    }
-
-    /// The URL minus its `t` query param — what `PairedMac.address` stores,
-    /// so the same Mac scanned twice compares equal regardless of token.
-    private static func strippedAddress(of url: URL) -> String {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return url.absoluteString
+        guard let data = defaults.data(forKey: macsKey) else { return }
+        let (kept, droppedAny) = decodePairings(data)
+        guard droppedAny else { return }
+        save(kept)
+        if let active = defaults.string(forKey: activeKey), !kept.contains(where: { $0.id == active }) {
+            if let next = kept.first?.id {
+                defaults.set(next, forKey: activeKey)
+            } else {
+                defaults.removeObject(forKey: activeKey)
+            }
         }
-        let remaining = (components.queryItems ?? []).filter { $0.name != "t" }
-        components.queryItems = remaining.isEmpty ? nil : remaining
-        return components.url?.absoluteString ?? url.absoluteString
-    }
-
-    /// Bare-host shorthand: "studio.local" → ws://studio.local:8787. Tunnel
-    /// addresses often get pasted with their http(s) scheme; the socket wants
-    /// ws(s), same host, same everything else.
-    static func normalize(_ raw: String) -> URL? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let full = trimmed.contains("://") ? trimmed : "ws://\(trimmed):8787"
-        guard var components = URLComponents(string: full) else { return nil }
-        // A scheme this does not recognize has to fail here, not at dial time:
-        // `URLSession.webSocketTask(with:)` answers a non-ws(s) URL with an
-        // ObjC exception, which Swift cannot catch. Since a parsed address is
-        // saved before anything dials, letting one through crashes the app on
-        // every launch afterwards, not just on the pairing that typed it.
-        switch components.scheme?.lowercased() {
-        case "https", "wss": components.scheme = "wss"
-        case "http", "ws": components.scheme = "ws"
-        default: return nil
-        }
-        guard let host = components.host, !host.isEmpty else { return nil }
-        return components.url
-    }
-
-    /// The pairing token riding the paired URL's `t` query param — sent as
-    /// the first frame on every companion socket; the Mac serves nothing
-    /// without it.
-    static func token(of url: URL) -> String? {
-        URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first { $0.name == "t" }?.value
     }
 }

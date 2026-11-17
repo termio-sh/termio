@@ -99,7 +99,7 @@ final class SettingsViewController: ThemedTableViewController {
         }
         // The Devices row's inline status tracks the live link.
         stateObserver = NotificationCenter.default.addObserver(
-            forName: CompanionLink.stateDidChange, object: nil, queue: .main
+            forName: DeviceLink.stateDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             self?.tableView.reloadData()
         }
@@ -115,7 +115,7 @@ final class SettingsViewController: ThemedTableViewController {
     /// The Devices row's detail: a presence dot + the state. Shared with the
     /// Devices page's active-Mac row so the two always read the same.
     static func linkStatus(textStyle: UIFont.TextStyle = .body) -> NSAttributedString {
-        let (color, text): (UIColor, String) = switch CompanionLink.state {
+        let (color, text): (UIColor, String) = switch DeviceLink.state {
         case .unpaired: (.tertiaryLabel, localized("Not Paired"))
         case .connecting: (.systemOrange, localized("Reconnecting…"))
         case .connected: (.systemGreen, localized("Connected"))
@@ -520,8 +520,8 @@ final class VoiceSettingsViewController: ThemedTableViewController {
 /// The paired-Mac list, shaped like Settings ▸ Bluetooth's My Devices: every
 /// paired Mac keeps a row carrying its connection state, tapping one switches
 /// the whole app to it, and its ⓘ opens that Mac's own page for the address and
-/// Forget. Adding a Mac scans its QR or takes a typed address. The sidebar owns
-/// the socket; this page edits `CompanionLink` and the socket's owner follows
+/// Forget. Adding a Mac scans its QR or takes a pasted invite link. The sidebar owns
+/// the socket; this page edits `DeviceLink` and the socket's owner follows
 /// `pairingDidChange`.
 final class DevicesSettingsViewController: ThemedTableViewController {
     private enum Section {
@@ -558,12 +558,12 @@ final class DevicesSettingsViewController: ThemedTableViewController {
         super.viewDidLoad()
         title = localized("Devices")
         stateObserver = NotificationCenter.default.addObserver(
-            forName: CompanionLink.stateDidChange, object: nil, queue: .main
+            forName: DeviceLink.stateDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             self?.reload()
         }
         macsObserver = NotificationCenter.default.addObserver(
-            forName: CompanionLink.macsDidChange, object: nil, queue: .main
+            forName: DeviceLink.macsDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             self?.reload()
         }
@@ -571,7 +571,7 @@ final class DevicesSettingsViewController: ThemedTableViewController {
     }
 
     private func reload() {
-        macs = CompanionLink.pairedMacs
+        macs = DeviceLink.pairedMacs
         sections = (macs.isEmpty ? [] : [.macs]) + [.add]
         tableView.reloadData()
     }
@@ -609,7 +609,7 @@ final class DevicesSettingsViewController: ThemedTableViewController {
         switch sections[indexPath.section] {
         case .macs:
             let mac = macs[indexPath.row]
-            let isActive = mac.id == CompanionLink.activeMac?.id
+            let isActive = mac.id == DeviceLink.activeMac?.id
             let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
             applyTheme(to: cell)
             cell.textLabel?.text = mac.name
@@ -647,7 +647,7 @@ final class DevicesSettingsViewController: ThemedTableViewController {
                 cell.textLabel?.text = localized("Scan QR Code")
                 cell.imageView?.image = HugeIcon.qrCode.strokeImage(boxSize: 22)
             case .manual:
-                cell.textLabel?.text = localized("Enter Address Manually")
+                cell.textLabel?.text = localized("Enter Link Manually")
                 cell.imageView?.image = HugeIcon.keyboard.strokeImage(boxSize: 22)
             }
             return cell
@@ -658,7 +658,7 @@ final class DevicesSettingsViewController: ThemedTableViewController {
         tableView.deselectRow(at: indexPath, animated: true)
         switch sections[indexPath.section] {
         case .macs:
-            CompanionLink.switchTo(macs[indexPath.row].id)
+            DeviceLink.switchTo(macs[indexPath.row].id)
         case .add:
             switch AddRow(rawValue: indexPath.row) {
             case .scan, nil: presentScanner()
@@ -683,18 +683,18 @@ final class DevicesSettingsViewController: ThemedTableViewController {
     private func presentEnterAddress() {
         let alert = UIAlertController(
             title: localized("Connect to a Device"),
-            message: localized("The address your Mac is serving, or the link `termio pair` prints."),
+            message: localized("The link `termio pair` prints."),
             preferredStyle: .alert
         )
         alert.addTextField { field in
-            field.placeholder = "ws://mac-hostname:8787"
+            field.placeholder = "termio://device?…"
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
             field.keyboardType = .URL
         }
         alert.addAction(UIAlertAction(title: localized("Connect"), style: .default) { [weak self, weak alert] _ in
             guard let raw = alert?.textFields?.first?.text else { return }
-            CompanionLink.pair(rawAddress: raw) { [weak self] result in
+            DeviceLink.pair(rawAddress: raw) { [weak self] result in
                 self?.report(result)
             }
         })
@@ -702,14 +702,14 @@ final class DevicesSettingsViewController: ThemedTableViewController {
         present(alert, animated: true)
     }
 
-    /// Camera pairing — same path as typing the address, minus the typing. The
+    /// Camera pairing — same path as pasting the link, minus the pasting. The
     /// QR is either the Mac's Settings ▸ Mobile tab or `termio pair --qr` in a
     /// terminal on the box; the scanner reads a string and this one funnel
     /// decides which it is.
     private func presentScanner() {
         let scanner = QRScannerViewController()
         scanner.onCode = { [weak self] code in
-            CompanionLink.pair(rawAddress: code) { [weak self] result in
+            DeviceLink.pair(rawAddress: code) { [weak self] result in
                 self?.report(result)
             }
         }
@@ -718,7 +718,7 @@ final class DevicesSettingsViewController: ThemedTableViewController {
 
     /// A pairing that did not take says why. Verifying a device before saving it
     /// is only worth doing if the refusal reaches the person who scanned.
-    private func report(_ result: Result<Void, CompanionLink.PairingFailure>) {
+    private func report(_ result: Result<Void, DeviceLink.PairingFailure>) {
         guard case .failure(let failure) = result else { return }
         let alert = UIAlertController(
             title: localized("Couldn't pair"), message: failure.message, preferredStyle: .alert)
@@ -762,12 +762,12 @@ final class MacDetailViewController: ThemedTableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         stateObserver = NotificationCenter.default.addObserver(
-            forName: CompanionLink.stateDidChange, object: nil, queue: .main
+            forName: DeviceLink.stateDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             self?.reload()
         }
         macsObserver = NotificationCenter.default.addObserver(
-            forName: CompanionLink.macsDidChange, object: nil, queue: .main
+            forName: DeviceLink.macsDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             self?.reload()
         }
@@ -777,7 +777,7 @@ final class MacDetailViewController: ThemedTableViewController {
     private func reload() {
         // Forgotten from under us (or from another screen): there is nothing
         // left to show, so leave rather than render a stale page.
-        guard let match = CompanionLink.pairedMacs.first(where: { $0.id == macID }) else {
+        guard let match = DeviceLink.pairedMacs.first(where: { $0.id == macID }) else {
             navigationController?.popViewController(animated: true)
             return
         }
@@ -808,7 +808,7 @@ final class MacDetailViewController: ThemedTableViewController {
         switch Row(rawValue: indexPath.row) {
         case .status, nil:
             cell.textLabel?.text = localized("Status")
-            if macID == CompanionLink.activeMac?.id {
+            if macID == DeviceLink.activeMac?.id {
                 cell.detailTextLabel?.attributedText = SettingsViewController.linkStatus()
             } else {
                 cell.detailTextLabel?.text = localized("Not Connected")
@@ -840,7 +840,7 @@ final class MacDetailViewController: ThemedTableViewController {
         )
         alert.addAction(UIAlertAction(title: localized("Forget"), style: .destructive) { [weak self] _ in
             guard let self else { return }
-            CompanionLink.forget(macID)
+            DeviceLink.forget(macID)
         })
         alert.addAction(UIAlertAction(title: localized("Cancel"), style: .cancel))
         present(alert, animated: true)

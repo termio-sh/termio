@@ -40,34 +40,32 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // exists because a simulator has no camera and cannot be tapped, and it
         // authors nothing the invite does not already carry.
         if let invite = Self.argument("-pair-device", in: args) {
-            CompanionLink.pair(rawAddress: invite) { result in
+            DeviceLink.pair(rawAddress: invite) { result in
                 if case .failure(let failure) = result {
                     Log.device.error("pairing refused: \(failure.message, privacy: .public)")
                 }
             }
         }
 
-        // Automated companion test drive: `-companion-url ws://localhost:8787`
-        // streams the PoC server; add `-companion-session <roster-id>` to
-        // attach straight to a real Mac session's PTY.
-        if let urlString = Self.argument("-companion-url", in: args),
-           let url = URL(string: urlString) {
-            let session = Self.argument("-companion-session", in: args).map { rosterID in
-                MockSession(
-                    title: url.host ?? "companion",
-                    project: Self.argument("-companion-project", in: args) ?? "",
-                    agent: Self.argument("-companion-agent", in: args)
-                        .map(RosterAgent.fallback(wire:)) ?? .terminal,
-                    status: .idle,
-                    subtitle: "", time: "", rosterID: rosterID,
-                    projectRosterID: Self.argument("-companion-projectid", in: args),
-                    branch: Self.argument("-companion-branch", in: args)
-                )
-            }
+        // Automated test drive: `-device-invite termio://device?…` with
+        // `-open-session <session id>` attaches straight to that session's
+        // PTY, skipping the lists. The `-session-*` arguments only dress the
+        // header.
+        if let endpoint = RosterStore.launchEndpoint(in: args),
+           let sessionID = Self.argument("-open-session", in: args) {
+            let session = MockSession(
+                title: endpoint.url.host ?? "",
+                project: Self.argument("-session-project", in: args) ?? "",
+                agent: Self.argument("-session-agent", in: args)
+                    .map(RosterAgent.fallback(wire:)) ?? .terminal,
+                status: .idle,
+                subtitle: "", time: "", rosterID: sessionID,
+                projectRosterID: Self.argument("-session-projectid", in: args),
+                branch: Self.argument("-session-branch", in: args)
+            )
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                let terminal = TerminalViewController(
-                    endpoint: DeviceEndpoint(kind: .companion, url: url), session: session)
-                root.open(terminal, sessionKey: session?.key, animated: false)
+                let terminal = TerminalViewController(endpoint: endpoint, session: session)
+                root.open(terminal, sessionKey: session.key, animated: false)
                 // `-open-inspector` slides the file drawer out once attached,
                 // so simctl runs can screenshot the live tree.
                 if args.contains("-open-inspector") {
@@ -81,8 +79,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
         // `-open-project <name>`: push a live project's page once the roster
         // delivers it — the live-data counterpart of `-demo project`, so
-        // simctl runs can screenshot the second home level against the real
-        // companion server.
+        // simctl runs can screenshot the second home level against a real
+        // device.
         if let name = Self.argument("-open-project", in: args) {
             var ticks = 0
             Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { timer in

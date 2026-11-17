@@ -1,6 +1,6 @@
 import UIKit
 
-/// What a file list needs from whoever owns the companion socket. The inspector
+/// What a file list needs from whoever owns the device socket. The inspector
 /// implements it; every pushed directory screen borrows the same link.
 protocol RemoteFileBrowsing: AnyObject {
     /// One directory's entries ("" is the project root). The reply may be slow (it

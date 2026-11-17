@@ -31,9 +31,9 @@ final class DeviceSpliceTokenTests: XCTestCase {
     }
 
     /// The phone and the daemon derive the port from the channel the same way,
-    /// and the tunnel has to front whichever one is being served.
+    /// and the tunnel fronts the port the splice server binds.
     func testServedPortFollowsTheChannelsDevicePort() {
         XCTAssertEqual(DeviceSpliceServer.defaultPort, AppChannel.devicePort)
-        XCTAssertNotEqual(AppChannel.devicePort, AppChannel.companionPort)
+        XCTAssertEqual(PhoneServing.port, AppChannel.devicePort)
     }
 }

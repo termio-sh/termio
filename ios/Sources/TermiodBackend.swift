@@ -3,7 +3,7 @@ import Foundation
 import TermioShared
 
 /// `DeviceClient` over the termiod Session Protocol: the phone talking straight
-/// to the box a session runs on, with no Mac in the path.
+/// to the machine a session runs on, a Mac or a Linux box.
 ///
 /// The roster is built here rather than read off the wire, because the daemon
 /// holds sessions and has never heard of a project. Where a plane does not exist
@@ -22,7 +22,6 @@ final class TermiodBackend: DeviceClient {
     var onSearchResults: ((String, [String], Bool) -> Void)?
     var onChanges: (([DeviceChange]) -> Void)?
     var onDiff: ((DeviceDiff) -> Void)?
-    var onSSHHosts: (([DeviceSSHHost]) -> Void)?
 
     /// The host stops here and the caller is told the batch was capped, rather
     /// than a slice of a monorepo showing as if it were everything.
@@ -169,12 +168,6 @@ final class TermiodBackend: DeviceClient {
         )
     }
 
-    func startSSH(host: String, workspaceID _: String?) {
-        // The Session Protocol has no verb for the host list the Mac reads out
-        // of `~/.ssh/config`, so there is no choice here to honour.
-        onError?(localized("Termio can't open an SSH session on \(host) from a device connection."))
-    }
-
     func stopSession(id: String) {
         do {
             channel.send(kind: .control, payload: try Termiod.killPayload(
@@ -182,10 +175,6 @@ final class TermiodBackend: DeviceClient {
         } catch {
             report(error, doing: localized("Couldn't close that session."))
         }
-    }
-
-    func requestSSHHosts() {
-        onError?(localized("This device doesn't report its SSH hosts."))
     }
 
     /// One per box, so there is nothing to find or create.
@@ -421,10 +410,30 @@ final class TermiodBackend: DeviceClient {
                 resource: Termiod.statusResource, since: statusCursor.resumeFrom,
                 seq: nextSeq(statusSubscription: true)))
             channel.send(kind: .control, payload: try Termiod.listPayload(seq: nextSeq()))
+            // The view of a previous connection may belong to another seeding,
+            // or to a host that has since stopped offering one.
+            hostView = nil
+            viewSubscriptionSeq = nil
+            if handshake.caps.contains(Termiod.viewCapability) {
+                // No cursor: every batch is the whole view, and a first
+                // subscribe is answered with the current one.
+                let id = nextSeq()
+                viewSubscriptionSeq = id
+                channel.send(kind: .control, payload: try Termiod.subscribeResourcePayload(
+                    resource: Termiod.viewResource, since: nil, seq: id))
+            }
         } catch {
             report(error, doing: localized("Couldn't read this device's sessions."))
         }
     }
+
+    /// The host's projects, including those with nothing running. nil on a
+    /// host that keeps no view, where sessions alone decide the folders.
+    private var hostView: Termiod.HostView?
+
+    /// The request id the `view:host` subscription went out with, so a refusal
+    /// is told from a failed request the user is waiting on.
+    private var viewSubscriptionSeq: UInt64?
 
     /// Routes one reply to the request that caused it.
     ///
@@ -456,6 +465,12 @@ final class TermiodBackend: DeviceClient {
             statusSubscriptionSeq = nil
             settleStatusSubscription(subscription)
         case .error(let failure):
+            if reply.responseID != nil, reply.responseID == viewSubscriptionSeq {
+                // A host that will not serve its view still lists its
+                // sessions, and those draw every folder that has one.
+                viewSubscriptionSeq = nil
+                break
+            }
             if reply.responseID != nil, reply.responseID == statusSubscriptionSeq {
                 // A device that predates the `status:` resource, or one that did
                 // not grant `resources`. Fall back to the broadcast: fewer
@@ -496,6 +511,13 @@ final class TermiodBackend: DeviceClient {
     /// it, is exactly the kind of thing that goes wrong silently.
     func receive(_ event: Termiod.IncomingEvent) {
         switch event {
+        case .viewChanged(let change):
+            guard change.resource == Termiod.viewResource else { break }
+            // Whole state, so an older revision is the only thing to refuse.
+            if let held = hostView, held.seed == change.view.seed,
+               held.revision > change.view.revision { break }
+            hostView = change.view
+            publishRoster()
         case .roster(let update):
             if let information = update.info {
                 if sessionsByID[information.id] == nil { sessionOrder.append(information.id) }
@@ -606,7 +628,7 @@ final class TermiodBackend: DeviceClient {
         onRoster?(DeviceRoster(
             hostID: hostID,
             projects: TermiodRoster.projects(
-                from: live, homeDirectory: channel.homeDirectory),
+                from: live, homeDirectory: channel.homeDirectory, view: hostView),
             statusOverrides: statusOverrides
         ))
     }
@@ -893,7 +915,7 @@ struct DeviceUnreachable: Error {
 extension TermiodBackend {
     /// Dial once, wait for `hello_ok`, hand back the device's `host_id`. Nothing
     /// is written to the paired list until this answers: saving an unverified
-    /// address is what produced the companion's paired-but-unreachable state.
+    /// address is what produces a paired-but-unreachable device.
     ///
     /// `completion` runs on the main queue, exactly once.
     static func verify(

@@ -5,8 +5,7 @@ import TermioStream
 /// `DeviceSession` over the termiod Session Protocol: one attach channel to a
 /// PTY on the device, carrying keystrokes out and its bytes back.
 ///
-/// Everything the companion transport does over a Mac's relay, this does one hop
-/// earlier, with three differences the protocol makes possible:
+/// Three things the protocol makes possible shape this type:
 ///
 /// - **A reattach repaints from a snapshot, not a replay.** The daemon's VT
 ///   hands over the *current* screen (`S`) and live bytes resume on top, rather

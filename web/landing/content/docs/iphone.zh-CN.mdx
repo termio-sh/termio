@@ -3,8 +3,8 @@ title: iOS 应用
 description: 用二维码把 Termio iOS 应用与一台设备配对，随时用手机查看正在运行的 Agent——只连你自己的机器，不经过我们的任何中继。
 x-i18n:
   source_path: iphone.mdx
-  source_hash: aa5f52a0dd871c5e07b3f44b32a754221a9dbcd6a6c230d1532200db4df114af
-  generated_at: 2026-10-28
+  source_hash: 1e308d0a1358cb54e1c15403344b2436b6418d3597af2746b97f0a604a08f5a4
+  generated_at: 2026-11-16
 ---
 
 Termio for iPhone 是伴侣应用，不是另一个服务。它连的是你自己的机器——你的 Mac，或者那台
@@ -69,7 +69,7 @@ Mac 帮你装好的机器——走你的局域网或你自己配置的隧道。�
 ## 远程连到一台机器 [#reaching-a-machine-remotely]
 
 在同一个 Wi-Fi 下，配对就够了。想从任何地方连上，就给它一个地址。**设置 ▸ Termio server ▸
-网络 ▸ 连接方式**里有 **Tailscale**——打开**内置 Tailscale**（需要先打开**配对**里的**直接连接**），这台 Mac 不装
+网络 ▸ 连接方式**里有 **Tailscale**——打开**内置 Tailscale**，这台 Mac 不装
 Tailscale 应用也能加入你的 tailnet——也有隧道：内置的隧道会替你起一条，或者选 **自定义** 跑你自己选的隧道命令——一条命名的 `cloudflared` 隧道，或者
 你自己的中继——并匹配它打印出来的 URL。Termio 绝不把你的流量绕经我们的服务器；托管型隧道
 服务商则会在他们的服务器上终结连接，这正是「自定义」存在的原因。

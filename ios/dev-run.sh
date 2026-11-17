@@ -1,6 +1,12 @@
 #!/bin/zsh
 # Build TermioMobile, install it on the first connected iPhone, and launch it
-# pointed at this Mac's companion server. Usage: ./dev-run.sh [roster-url]
+# pointed at a device (a Mac or a Linux box running termiod).
+#
+# Usage: ./dev-run.sh [termio://device?…]
+#
+# With no argument the invite comes from `termio pair` on this Mac, the same
+# link the Mac's Settings ▸ Mobile QR encodes. Set TERMIO_CLI=termio-dev to
+# pair with the dev channel's server instead of the released one.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -18,12 +24,18 @@ if [[ -z "${DEVICE}" ]]; then
 fi
 echo "Device: ${DEVICE}"
 
-MAC_IP=$(ipconfig getifaddr en0 || ipconfig getifaddr en1)
-# The companion server refuses unauthenticated sockets; the pairing token
-# lives in the Mac app's defaults (deliberately, so this script can read it).
-TOKEN=$(defaults read sh.termio.app companion.pairingToken 2>/dev/null || true)
-ROSTER_URL="${1:-ws://${MAC_IP}:8787${TOKEN:+/?t=${TOKEN}}}"
-echo "Roster URL: ${ROSTER_URL}"
+# `termio pair` prints the token, then the invite when this Mac has an address
+# a phone can reach. The invite carries the token, so it is never echoed.
+INVITE="${1:-}"
+if [[ -z "${INVITE}" ]]; then
+    INVITE=$("${TERMIO_CLI:-termio}" pair | grep -m1 '^termio://device' || true)
+fi
+if [[ "${INVITE}" != termio://device\?* ]]; then
+    echo "No termio://device invite. Pass one as the first argument, or make this" >&2
+    echo "Mac reachable (Settings ▸ Mobile, or \`termio server tailscale on\`) so" >&2
+    echo "\`${TERMIO_CLI:-termio} pair\` can print one." >&2
+    exit 1
+fi
 
 xcodebuild \
     -project TermioMobile.xcodeproj \
@@ -38,4 +50,4 @@ xcodebuild \
 APP="build/Build/Products/Debug-iphoneos/TermioMobile.app"
 xcrun devicectl device install app --device "${DEVICE}" "${APP}"
 xcrun devicectl device process launch --terminate-existing --device "${DEVICE}" \
-    sh.termio.mobile -- -roster-url "${ROSTER_URL}"
+    sh.termio.mobile -- -device-invite "${INVITE}"

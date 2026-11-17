@@ -2,24 +2,98 @@ import Foundation
 import Network
 import TermioShared
 
-/// Which server a phone reaches this Mac through, readable from anywhere.
+/// The master switch for phone access, Allow Paired Devices in Settings.
 ///
-/// The switch itself is `MobileAccess.attachesDirectly`, which is what the
-/// Settings pane binds and what the app observes; this is the same fact read
-/// straight from defaults, for the places that need it outside the main actor —
-/// the tunnel's provider specs, which are built while deciding what to spawn.
-enum PhoneServing {
-    static let defaultsKey = "companion.directAttach"
+/// Off is a true stop: the splice server stops listening, the tunnel is torn
+/// down, and any live phone drops. The daemon's pairing token is left alone, so
+/// turning it back on reconnects a paired phone with no new QR scan, which is
+/// what separates this from Rotate Token. Defaults on. AppDelegate owns the
+/// wiring; this is the observable, persisted state the Settings toggle drives.
+@MainActor
+final class MobileAccess: ObservableObject {
+    static let shared = MobileAccess()
+    private static let defaultsKey = "companion.mobileEnabled"
 
-    /// Absent key → the companion wire, so an upgrade changes nothing about how
-    /// a paired phone reaches this Mac.
-    nonisolated static var isDirect: Bool {
-        UserDefaults.standard.bool(forKey: defaultsKey)
+    @Published var isEnabled: Bool {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            UserDefaults.standard.set(isEnabled, forKey: Self.defaultsKey)
+        }
     }
 
-    /// The port the phone dials, and therefore the one a tunnel has to front.
-    nonisolated static var port: UInt16 {
-        isDirect ? AppChannel.devicePort : AppChannel.companionPort
+    private init() {
+        // Absent key → on, so an install that never touched the switch serves.
+        isEnabled = UserDefaults.standard.object(forKey: Self.defaultsKey) as? Bool ?? true
+    }
+}
+
+/// The port a phone dials on this Mac, and therefore the one a tunnel fronts.
+/// Readable off the main actor: the tunnel's provider specs are built while
+/// deciding what to spawn.
+enum PhoneServing {
+    nonisolated static var port: UInt16 { AppChannel.devicePort }
+}
+
+/// Which phone links are still answering, by the only signal that crosses
+/// the whole path: the pong to the server's own ping.
+///
+/// A phone that leaves coverage or sleeps mid-session never sends a FIN, so its
+/// socket stays on the books for minutes — and that is not a harmless ghost,
+/// because the bridge on it still owns the PTY's winsize, leaving the Mac's own
+/// window sized to a phone that is gone. Nothing underneath reports this in
+/// time: TCP keepalive only proves the *next hop* answers, which over a tunnel
+/// is a daemon on this very machine.
+///
+/// A pure value with an injected clock, because this arithmetic is the whole
+/// decision to tear down a live session's bridge and deserves to be tested
+/// without a socket.
+struct LinkLiveness {
+    /// Two and a half missed pings. Under this a phone on a slow cellular hop
+    /// gets reaped mid-session; far over it, a dead phone keeps the winsize.
+    static let silenceLimit: TimeInterval = 50
+    /// A sweep this far behind the previous one means nobody was *reading*
+    /// pongs for the gap: the receive handlers hop through the main queue, so a
+    /// block there leaves proof of life sitting in a backlog rather than
+    /// missing. The silence is ours, not the phones'.
+    ///
+    /// Measured sweep-to-sweep, which makes `silentLinks` a per-tick call by
+    /// contract — sweep it on a cadence slower than this and every round looks
+    /// like a stall, so nothing is ever reaped.
+    static let stallGrace: TimeInterval = 5
+
+    private var lastHeard: [ObjectIdentifier: TimeInterval] = [:]
+    private var sweptAt: TimeInterval?
+
+    /// Any frame is proof of life, and a pong counts: an attached phone that is
+    /// only reading sends nothing else for minutes at a stretch.
+    mutating func heard(_ id: ObjectIdentifier, at now: TimeInterval) {
+        lastHeard[id] = now
+    }
+
+    mutating func forget(_ id: ObjectIdentifier) {
+        lastHeard[id] = nil
+    }
+
+    mutating func forgetAll() {
+        lastHeard.removeAll()
+        sweptAt = nil
+    }
+
+    /// The links that have answered nothing for `silenceLimit`, and how long
+    /// each has been silent. Uses a monotonic clock (`systemUptime`), so a
+    /// clock change can never reap a healthy phone.
+    mutating func silentLinks(at now: TimeInterval) -> [(id: ObjectIdentifier, silence: TimeInterval)] {
+        defer { sweptAt = now }
+        // A late sweep — the main runloop was blocked — means the pongs went
+        // unheard rather than unanswered. Forgive the gap and restart every
+        // clock, or one beachball reaps every phone at once.
+        if let sweptAt, now - sweptAt > Self.stallGrace {
+            for id in lastHeard.keys { lastHeard[id] = now }
+            return []
+        }
+        return lastHeard.compactMap { id, heard in
+            now - heard > Self.silenceLimit ? (id, now - heard) : nil
+        }
     }
 }
 
@@ -71,12 +145,11 @@ struct DaemonSocket: Sendable {
 @MainActor
 final class DeviceSpliceServer {
     /// Where a phone dials this Mac: 8795 for release, 8796 for dev, both clear
-    /// of the companion port and of the daemon's own 8790.
+    /// of the daemon's own 8790.
     nonisolated static var defaultPort: UInt16 { AppChannel.devicePort }
 
-    /// The port is held by someone else, or the listener died. Same contract as
-    /// `CompanionServer.onListenerFailed`: whoever owns the wiring takes the
-    /// public URL down, because a server that cannot bind must not leave one
+    /// The port is held by someone else, or the listener died. Whoever owns
+    /// the wiring takes the public URL down, because a server that cannot bind must not leave one
     /// pointing at it.
     var onListenerFailed: (() -> Void)?
 

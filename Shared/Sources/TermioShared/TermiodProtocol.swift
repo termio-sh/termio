@@ -124,7 +124,9 @@ public enum Termiod {
     /// agent status is the one thing a phone must be able to resume a cursor
     /// into, because it is the one thing that keeps changing while the screen
     /// is locked.
-    public static let deviceCapabilities = ["events", "files", "upload", "resources"]
+    /// `view` is here for the host's projects: a project with nothing running
+    /// has no session to be derived from, and only the view names it.
+    public static let deviceCapabilities = ["events", "files", "upload", "resources", "view"]
 
     public static let protocolVersion: UInt32 = 1
 
@@ -1222,6 +1224,13 @@ public enum Termiod {
         public let view: HostView
     }
 
+    /// One `view:host` batch. Never a delta: a subscriber replaces its copy.
+    public struct ViewChangedPayload: Decodable, Sendable {
+        public let resource: String
+        public let seq: UInt64
+        public let view: HostView
+    }
+
     public struct RevisedPayload: Decodable, Sendable {
         public let revision: UInt64
     }
@@ -1703,6 +1712,8 @@ public enum Termiod {
         case ready(String)
         case status(StatusPayload)
         case statusChanged(StatusChangedPayload)
+        /// The host's whole view on the `view:host` resource, at revision `seq`.
+        case viewChanged(ViewChangedPayload)
         case stalled(StalledPayload)
         case writerChanged(WriterChangedPayload)
         case resized(ResizedPayload)
@@ -1996,6 +2007,8 @@ public enum Termiod {
             return .status(try decoder.decode(StatusPayload.self, from: payload))
         case "status_changed":
             return .statusChanged(try decoder.decode(StatusChangedPayload.self, from: payload))
+        case "view_changed":
+            return .viewChanged(try decoder.decode(ViewChangedPayload.self, from: payload))
         case "stalled":
             return .stalled(try decoder.decode(StalledPayload.self, from: payload))
         case "writer_changed":
@@ -2446,6 +2459,9 @@ public enum Termiod {
     /// subscription is one cursor to resume from.
     public static let statusResource = "status:"
 
+    /// The host's view. One per host, so the id names no path.
+    public static let viewResource = "view:host"
+
     public static func subscribeResourcePayload(
         resource: String, since: UInt64?, seq: UInt64
     ) throws -> Data {
@@ -2525,8 +2541,14 @@ public enum TermiodRoster {
     /// sort by path because the daemon answers `list` by walking a hash map, and
     /// a list that reshuffles between two identical pushes is worse than one
     /// sorted oddly.
+    ///
+    /// `view` adds the projects the host has registered, so one with nothing
+    /// running still has a row to start a session from. With a view, folders
+    /// follow its order, which is the order the user arranged; a folder only a
+    /// session names comes after them, by path.
     public static func projects(
-        from sessions: [Termiod.SessionInformation], homeDirectory: String
+        from sessions: [Termiod.SessionInformation], homeDirectory: String,
+        view: Termiod.HostView? = nil
     ) -> [Project] {
         var terminals: [Termiod.SessionInformation] = []
         var chats: [Termiod.SessionInformation] = []
@@ -2562,11 +2584,19 @@ public enum TermiodRoster {
                 sessions: ordered(chats)
             ))
         }
-        return containers + byRoot.keys.sorted().map { root in
-            Project(
+        var labels: [String: String] = [:]
+        var registered: [String] = []
+        for project in view?.projects ?? [] where labels[project.path] == nil {
+            labels[project.path] = project.label
+            registered.append(project.path)
+        }
+        let unregistered = byRoot.keys.filter { labels[$0] == nil }.sorted()
+        return containers + (registered + unregistered).map { root in
+            let label = labels[root] ?? ""
+            return Project(
                 id: projectID(forRoot: root),
                 path: root,
-                name: URL(fileURLWithPath: root).lastPathComponent,
+                name: label.isEmpty ? URL(fileURLWithPath: root).lastPathComponent : label,
                 kind: .folder,
                 sessions: ordered(byRoot[root] ?? [])
             )

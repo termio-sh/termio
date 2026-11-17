@@ -70,7 +70,7 @@ final class FileViewerController: UIViewController {
     static func quickLook(for file: DeviceFile) -> UIViewController? {
         guard let data = file.data else { return nil }
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("companion-preview", isDirectory: true)
+            .appendingPathComponent("device-preview", isDirectory: true)
         let name = (file.path as NSString).lastPathComponent
         let url = dir.appendingPathComponent(name)
         do {

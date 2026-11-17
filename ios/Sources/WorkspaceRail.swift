@@ -105,7 +105,7 @@ struct RailMachine {
     /// that Mac reports, and falls back to the generic before anything has named
     /// it.
     var title: String {
-        alias ?? CompanionLink.activeMac?.name ?? localized("This Mac")
+        alias ?? DeviceLink.activeMac?.name ?? localized("This Mac")
     }
 
     /// The roster in the order the Mac pushed it: workspaces in first-appearance

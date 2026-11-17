@@ -55,7 +55,7 @@ final class ProjectListViewController: UIViewController {
     private let machineLabel = UILabel()
     private let tableView = UITableView(frame: .zero, style: .grouped)
     /// The Telegram/iMessage-style zero state shown when there are no projects
-    /// to list — never fake rows. Its copy tracks `CompanionLink.state`.
+    /// to list — never fake rows. Its copy tracks `DeviceLink.state`.
     private let emptyState = ListEmptyStateView()
     /// Set once a `.connecting` state has lingered past the grace window, so the
     /// zero state escalates from "Connecting…" to "Can't reach your Mac".
@@ -96,7 +96,7 @@ final class ProjectListViewController: UIViewController {
         // The zero-state copy ("No Mac connected" → "Connecting…" → the empty
         // roster) follows the live link state, not just roster pushes.
         linkStateObserver = NotificationCenter.default.addObserver(
-            forName: CompanionLink.stateDidChange, object: nil, queue: .main
+            forName: DeviceLink.stateDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateEmptyState() }
         }
@@ -351,7 +351,7 @@ final class ProjectListViewController: UIViewController {
             stopConnectingGraceTimer()
             return
         }
-        switch CompanionLink.state {
+        switch DeviceLink.state {
         case .unpaired:
             stopConnectingGraceTimer()
             reconnectStalled = false
@@ -378,7 +378,7 @@ final class ProjectListViewController: UIViewController {
             emptyState.configure(
                 icon: nil,
                 title: localized("Connecting…"),
-                message: localized("Reaching your Mac over the companion link."),
+                message: localized("Reaching your device."),
                 actionTitle: nil,
                 busy: true
             )
@@ -428,11 +428,11 @@ final class ProjectListViewController: UIViewController {
     /// The zero-state button. Unpaired → open pairing; stalled → force an
     /// immediate reconnect and drop back to the "Connecting…" copy.
     private func emptyStateAction() {
-        if case .unpaired = CompanionLink.state {
+        if case .unpaired = DeviceLink.state {
             presentSettings(deepLinkToDevices: true)
             return
         }
-        if case .failed = CompanionLink.state {
+        if case .failed = DeviceLink.state {
             presentSettings(deepLinkToDevices: true)
             return
         }

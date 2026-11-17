@@ -113,9 +113,4 @@ final class TerminalDeviceReportTests: XCTestCase {
         XCTAssertFalse(TerminalDeviceReport.isReport(bytes("\u{1B}]")))
         XCTAssertFalse(TerminalDeviceReport.isReport(Data()))
     }
-
-    func testGridControlRoundTrips() {
-        let message = CompanionControl.grid(cols: 45, rows: 38, writer: false)
-        XCTAssertEqual(CompanionControl.decode(message.encoded()), message)
-    }
 }

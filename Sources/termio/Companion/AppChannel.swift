@@ -2,7 +2,7 @@ import Foundation
 
 /// Distinguishes a shipped release from a side-by-side **dev** build so the two
 /// can run at once without fighting over on-disk state, control sockets, or the
-/// companion port.
+/// device port.
 ///
 /// Everything keys off the bundle identifier: a dev build ships an id ending in
 /// `.dev` (`sh.termio.app.dev`), and that single fact fans out here into every
@@ -120,13 +120,8 @@ enum AppChannel {
             .appendingPathComponent(".termio" + suffix, isDirectory: true)
     }
 
-    /// Companion (phone) server port: 8787 for release, 8788 for dev, so both can
-    /// bind at once.
-    static var companionPort: UInt16 { suffix.isEmpty ? 8787 : 8788 }
-
     /// Where a phone dials this Mac's session host (`DeviceSpliceServer`): 8795
-    /// for release, 8796 for dev. Clear of the companion pair above and of the
-    /// daemon's own loopback listener on 8790, so a Mac running all three has
-    /// nothing to fight over.
+    /// for release, 8796 for dev, so both can bind at once. Clear of the
+    /// daemon's own loopback listener on 8790.
     static var devicePort: UInt16 { suffix.isEmpty ? 8795 : 8796 }
 }
