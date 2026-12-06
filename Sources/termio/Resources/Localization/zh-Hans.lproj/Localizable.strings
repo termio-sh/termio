@@ -842,6 +842,8 @@
 	<string>区分大小写</string>
 	<key>Match Whole Word</key>
 	<string>全字匹配</string>
+	<key>Maximize Panel</key>
+	<string>最大化面板</string>
 	<key>Merged</key>
 	<string>已合并</string>
 	<key>Minimize</key>
@@ -1100,8 +1102,6 @@
 	<string>在 %@ 上打开项目</string>
 	<key>Open a machine to put them there.</key>
 	<string>打开一台设备，把它们装到那里。</string>
-	<key>Open a panel</key>
-	<string>打开面板</string>
 	<key>Open in %@</key>
 	<string>在 %@ 中打开</string>
 	<key>Open in Browser</key>
@@ -1152,6 +1152,8 @@
 	<string>配对 Token</string>
 	<key>Pairs your iPhone straight to this Mac's session host. Projects with nothing running don't appear yet.</key>
 	<string>让 iPhone 直接连到这台 Mac 的 Termio server。没有会话在跑的项目暂时不会出现。</string>
+	<key>Panel</key>
+	<string>面板</string>
 	<key>Panes</key>
 	<string>窗格</string>
 	<key>Passed to %@ every time a session starts.</key>
@@ -1326,6 +1328,8 @@
 	<string>重启隧道会更换地址，所有已配对的 iPhone 都需要重新扫码。</string>
 	<key>Restore Defaults</key>
 	<string>恢复默认</string>
+	<key>Restore Panel</key>
+	<string>还原面板</string>
 	<key>Reveal in Finder</key>
 	<string>在“访达”中显示</string>
 	<key>Rotate Left</key>

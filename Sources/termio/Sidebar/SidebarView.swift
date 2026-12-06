@@ -770,6 +770,8 @@ func sessionMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem]
             }
         }))
     }
+    items.append(.separator)
+    items.append(contentsOf: panelMenuItems(store: store, session: session))
     items.append(contentsOf: [
         .separator,
         .action(session.pinned ? localized("Unpin") : localized("Pin")) { store.toggleSessionPinned(session.id) },
@@ -795,6 +797,12 @@ func sidebarMenu(_ items: [SidebarMenuItem]) -> NSMenu {
             menu.addItem(menuItem)
         case let .action(title, handler):
             menu.addItem(ClosureMenuItem(title: title, handler: handler))
+        case let .checked(title, isOn, handler):
+            let menuItem = ClosureMenuItem(title: title, handler: handler)
+            menuItem.state = isOn ? .on : .off
+            menu.addItem(menuItem)
+        case let .section(title):
+            menu.addItem(.sectionHeader(title: title))
         case let .agent(preset, handler):
             let menuItem = ClosureMenuItem(title: preset.displayName, handler: handler)
             menuItem.image = agentMenuImage(for: preset)
@@ -816,6 +824,10 @@ func sidebarMenu(_ items: [SidebarMenuItem]) -> NSMenu {
 /// submenu of further entries, or a separator.
 enum SidebarMenuItem {
     case action(String, @MainActor () -> Void)
+    /// An action with a checkmark beside it while `isOn`.
+    case checked(String, isOn: Bool, @MainActor () -> Void)
+    /// A greyed heading that names the rows below it.
+    case section(String)
     case agent(AgentPreset, @MainActor () -> Void)
     indirect case submenu(String, [SidebarMenuItem])
     /// A greyed-out, non-actionable row — used to explain an empty submenu inline

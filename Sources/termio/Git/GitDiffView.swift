@@ -34,8 +34,9 @@ struct GitDiffView: View {
     /// content with no intermediate flash; only a genuinely slow diff shows it.
     @State private var showsSpinner = false
 
-    /// The docked inspector is too narrow for two columns.
-    private var isSplitView: Bool { settings.diffSplitView && store.inspectorMaximized }
+    /// The docked inspector is too narrow for two columns; a maximized panel has the room.
+    private var hasRoomForTwoColumns: Bool { store.maximizedPanel == store.selectedSessionID && store.maximizedPanel != nil }
+    private var isSplitView: Bool { settings.diffSplitView && hasRoomForTwoColumns }
 
     // Find bar — the same `FileFindBar` the code editor uses. The page does the search.
     @State private var findBarVisible = false
@@ -203,16 +204,16 @@ struct GitDiffView: View {
             }
             .font(.system(size: 11, weight: .medium, design: .monospaced))
             .fixedSize()
-            // Inline or side by side. Only a diff with the whole window to spend gets the
-            // choice: docked, the pane is a column of the inspector and has no room for two.
-            if store.inspectorMaximized {
+            // Inline or side by side. Only a diff in a maximized panel gets the choice:
+            // docked, the pane is a column beside the terminal and has no room for two.
+            if hasRoomForTwoColumns {
                 DetailChromeButton(
                     icon: isSplitView ? .layoutRows : .layoutColumns,
                     help: isSplitView ? localized("Show one column (inline diff)")
                                       : localized("Show two columns (side-by-side diff)")
                 ) { settings.diffSplitView.toggle() }
             }
-            // The content-area window controls (hide list / maximize / close) ride the header's
+            // The content-area window controls (hide list / close) ride the header's
             // trailing edge, after the diff's own stats.
             InspectorDetailChromeButtons()
         }

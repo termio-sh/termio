@@ -192,7 +192,7 @@ struct TerminalPane: View {
                 let card = zoomed && isSelected ? bounds : (paneFrames[id] ?? bounds)
                 let panel = PaneCard.panelLayout(in: card, isOpen: store.openPanels.contains(id),
                                                  width: panelWidth(for: id),
-                                                 covers: slidePanels.covering.contains(id),
+                                                 covers: slidePanels.covering.contains(id) || store.maximizedPanel == id,
                                                  heldWidth: slidePanels.widths[id])
                 let rect = panel.terminal
                 let context = store.surface(for: item.session)
@@ -408,7 +408,7 @@ struct TerminalPane: View {
         let card = zoomed ? bounds : (paneFrames[id] ?? bounds)
         let slidePanels = panelsThroughSlide(bounds: bounds, zoomed: zoomed)
         let layout = PaneCard.panelLayout(in: card, isOpen: true, width: panelWidth(for: id),
-                                          covers: slidePanels.covering.contains(id),
+                                          covers: slidePanels.covering.contains(id) || store.maximizedPanel == id,
                                           heldWidth: slidePanels.widths[id])
         let notched = cardNotch(card, in: bounds) != nil
         return layout.frame.map { ($0, layout.covers, notched) }
@@ -1904,7 +1904,12 @@ private struct PaneCardChrome: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHeaderHovering = false
+    /// Whether the pointer is over the header's run above the open panel, where the panel's
+    /// own close swaps in and the card's stays put.
+    @State private var isPanelHeaderHovering = false
     @State private var isOverClose = false
+
+    private var isPanelOpen: Bool { store.openPanels.contains(session.id) }
 
     /// A stream pane's default background, which a program may set with
     /// OSC 11, carried into the pane's chrome. Never the top row's color: that
@@ -1932,69 +1937,73 @@ private struct PaneCardChrome: View {
     private var header: some View {
         HStack(spacing: 6) {
             HStack(spacing: 6) {
-                Group {
-                    // Close swaps in for the icon under the pointer, as on a Safari tab: at the
-                    // leading edge, where macOS closes things, and away from the trailing buttons,
-                    // which sit over the panel when one is open and would read as closing it.
-                    // Swapping costs the title no width, so a narrow card's buttons stay clear
-                    // of the grab handle.
-                    if isHeaderHovering {
-                        Button { store.requestCloseSession(session.id) } label: {
-                            HugeIconView(icon: .close, size: 10, color: .secondary)
-                                .frame(width: 18, height: 18)
-                                .background(CloseHoverDisc(isHovering: isOverClose, diameter: 18))
-                                .contentShape(Rectangle())
+                HStack(spacing: 6) {
+                    Group {
+                        // Close swaps in for the icon under the pointer, as on a Safari tab: at the
+                        // leading edge, where macOS closes things, and away from the trailing buttons.
+                        // Swapping costs the title no width, so a narrow card's buttons stay clear
+                        // of the grab handle. Not over the panel's run, which has its own close.
+                        if isHeaderHovering && !isPanelHeaderHovering {
+                            Button { store.requestCloseSession(session.id) } label: {
+                                HugeIconView(icon: .close, size: 10, color: .secondary)
+                                    .frame(width: 18, height: 18)
+                                    .background(CloseHoverDisc(isHovering: isOverClose, diameter: 18))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .onHover { isOverClose = $0 }
+                            .help(localized("Close Session"))
+                        } else if session.isSSH {
+                            HugeIconView(icon: .serverStack, size: 13, color: .secondary)
+                        } else {
+                            AgentIconView(agent: store.effectiveAgent(for: session), size: 13)
                         }
-                        .buttonStyle(.plain)
-                        .onHover { isOverClose = $0 }
-                        .help(localized("Close Session"))
-                    } else if session.isSSH {
-                        HugeIconView(icon: .serverStack, size: 13, color: .secondary)
-                    } else {
-                        AgentIconView(agent: store.effectiveAgent(for: session), size: 13)
+                    }
+                    .frame(width: 14)
+                    Text(location)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(location)
+                        .layoutPriority(1)
+                    if let branch {
+                        HStack(spacing: 3) {
+                            HugeIconView(icon: .gitBranch, size: 11, color: .secondary)
+                            Text(branch)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .help(branch)
                     }
                 }
-                .frame(width: 14)
-                Text(location)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(location)
-                    .layoutPriority(1)
-                if let branch {
-                    HStack(spacing: 3) {
-                        HugeIconView(icon: .gitBranch, size: 11, color: .secondary)
-                        Text(branch)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    .help(branch)
-                }
-            }
-            .frame(maxWidth: panelEdgeX.map { max(0, $0 - leadingPadding - 8) } ?? .infinity, alignment: .leading)
-            .layoutPriority(1)
-            Spacer(minLength: 8)
-            HStack(spacing: 6) {
+                .layoutPriority(1)
+                Spacer(minLength: 8)
                 // Always laid out, only hidden: showing them must not reflow the title.
                 // Only the focused card's: the buttons act on the card you are in, and a row of
                 // them on every card — or on whichever one the pointer crosses — is noise.
-                buttons.opacity(isSelected ? 1 : 0)
-                    .allowsHitTesting(isSelected)
-                // The inspector reads the focused session, so only the focused card opens it.
-                if isSelected {
-                    // Pulled in so its glyph sits as far from the zoom glyph as the split glyphs sit
-                    // from each other: the menu pads its glyph by 6 where an icon button's 24pt frame
-                    // leaves 4.5, and the header's 6pt spacing is wider than the buttons' 2.
-                    InspectorPaneMenu()
-                        .padding(.leading, -5.5)
+                // Gone while the panel covers the terminal they act on.
+                if !panelCovers {
+                    buttons.opacity(isSelected ? 1 : 0)
+                        .allowsHitTesting(isSelected)
+                        .fixedSize()
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).minX } action: {
+                            publishControlsMinX($0)
+                        }
                 }
             }
-            // Measured, not summed: the panel menu grows a label while a panel is open.
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).minX } action: {
-                if publishesGeometry { PaneCardGeometry.shared.setControlsMinX($0, for: session.id) }
+            // The card's own run stops at the panel's edge; the run past it is the panel's.
+            .frame(maxWidth: panelEdgeX.map { max(0, $0 - leadingPadding - 8) } ?? .infinity, alignment: .leading)
+            .layoutPriority(1)
+            if isPanelOpen {
+                PanelHeader(sessionID: session.id)
+                    .padding(.leading, panelEdgeX == nil ? 0 : 12)
+                    .background(WindowDragArea(onHover: { isPanelHeaderHovering = $0 }, menu: sessionMenu))
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).minX } action: {
+                        if panelCovers { publishControlsMinX($0) }
+                    }
             }
         }
         .padding(.leading, leadingPadding)
@@ -2002,7 +2011,25 @@ private struct PaneCardChrome: View {
         .frame(height: PaneCard.headerHeight)
         // The header's empty run moves the window, as a titlebar would. A press here also
         // focuses the card (`PaneDragRearrange`), so the header needs no tap of its own.
-        .background(WindowDragArea(onHover: { isHeaderHovering = $0 }))
+        // A right-click opens the session's menu, the one its sidebar row and tab open.
+        .background(WindowDragArea(onHover: { isHeaderHovering = $0 }, menu: sessionMenu))
+        // A panel closed under a still pointer sends its strip no exit.
+        .onChange(of: isPanelOpen) { _, open in
+            if !open { isPanelHeaderHovering = false }
+        }
+        .modifier(PanelAvailabilityProbe(sessionID: session.id))
+    }
+
+    /// The panel lies over the terminal: a card too narrow for both, or a maximized panel.
+    private var panelCovers: Bool { isPanelOpen && panelEdgeX == nil }
+
+    /// Where the header's controls start, which ends the grab handle's run.
+    private func publishControlsMinX(_ minX: CGFloat) {
+        if publishesGeometry { PaneCardGeometry.shared.setControlsMinX(minX, for: session.id) }
+    }
+
+    private func sessionMenu() -> NSMenu {
+        sidebarMenu(sessionMenuItems(store: store, session: session))
     }
 
     private var buttons: some View {

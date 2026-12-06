@@ -634,6 +634,18 @@ final class TermioStore: ObservableObject {
         }
     }
 
+    /// What each local root has been found to hold, for the panes that exist only where
+    /// there is something to show: Changes for a git work tree, Issues for a GitHub
+    /// remote. Probed by each card's header as its root changes (`PanelAvailabilityProbe`),
+    /// and read synchronously when a session's right-click menu is built. A root not yet
+    /// probed is absent, and the menu then offers both panes.
+    var rootFacts: [String: RootFacts] = [:]
+
+    struct RootFacts: Equatable {
+        var isRepository: Bool
+        var hasGitHubRemote: Bool
+    }
+
     /// The repo's dirty-file count, surfaced from the Changes pane so callers can reflect "has
     /// changes" without the inspector being open.
     @Published var gitChangeCount = 0
@@ -654,7 +666,13 @@ final class TermioStore: ObservableObject {
     /// loose chat takes the scoped scratch directory. Whether that candidate is
     /// this Mac's to read is the checkout's answer, not the slot's.
     var inspectorCheckout: Checkout? {
-        guard let id = selectedSessionID, let slot = locate(id) else { return nil }
+        selectedSessionID.flatMap(checkout(forSession:))
+    }
+
+    /// The checkout `inspectorCheckout` would be if `id` were selected. A session's
+    /// right-click menu asks it, for a session that is not the selected one.
+    func checkout(forSession id: Session.ID) -> Checkout? {
+        guard let slot = locate(id) else { return nil }
         let session = self[slot]
         let project: Project?
         let localRoot: String?
@@ -743,7 +761,18 @@ final class TermioStore: ObservableObject {
     /// flag belongs to the session rather than to the window: a card keeps its panel —
     /// and its terminal keeps its width — whichever card has focus. Moving focus never
     /// resizes a surface (issue #245).
-    @Published var openPanels: Set<Session.ID> = []
+    @Published var openPanels: Set<Session.ID> = [] {
+        didSet {
+            if let id = maximizedPanel, !openPanels.contains(id) { restorePanel() }
+        }
+    }
+
+    /// The panel that fills its card (`togglePanelMaximized`), or nil. Not persisted: a
+    /// relaunch puts every panel back beside its terminal.
+    @Published var maximizedPanel: Session.ID?
+    /// Whether maximizing the panel also zoomed its split, so restoring it unzooms only a
+    /// zoom it made.
+    var panelZoomedSplit = false
 
     /// What an open panel showed when its card last had focus. Only the focused card's
     /// panel is live (one inspector, one file watcher, one `git status`); the others keep

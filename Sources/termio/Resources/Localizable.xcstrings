@@ -559,16 +559,6 @@
         }
       }
     },
-    "Open a panel": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开面板"
-          }
-        }
-      }
-    },
     "Pair iPhone": {
       "comment": "Row title in Settings ▸ Server ▸ Pairing, and the title of the QR code sheet.",
       "localizations": {
@@ -9768,6 +9758,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "前进 (⌘])"
+          }
+        }
+      }
+    },
+    "Panel": {
+      "comment": "Section heading in a session's right-click menu, above the inspector panes",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面板"
+          }
+        }
+      }
+    },
+    "Maximize Panel": {
+      "comment": "Button in an open panel's header",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大化面板"
+          }
+        }
+      }
+    },
+    "Restore Panel": {
+      "comment": "Button in an open panel's header",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还原面板"
           }
         }
       }

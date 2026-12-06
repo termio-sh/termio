@@ -757,9 +757,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         presenter.presentAsSheet(hostVC)
     }
 
-    /// View ▸ Show Project Files (and the card's panel menu) — opens or closes the focused
-    /// card's panel. Reached via the responder chain (the menu item and the panel menu both
-    /// target `nil`), like the other app actions.
+    /// View ▸ Show Project Files — opens or closes the focused card's panel. Reached via the
+    /// responder chain (the menu item targets `nil`), like the other app actions.
     @objc private func debugShowInspectorPane(_ note: Notification) {
         guard let name = note.object as? String, let tab = InspectorTab(rawValue: name) else { return }
         DispatchQueue.main.async { [self] in

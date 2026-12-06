@@ -1,0 +1,213 @@
+import AppKit
+import SwiftUI
+
+// MARK: - Inspector panes
+
+/// The inspector's panes (Files / Search / Changes / Issues / Info / Simulator). A card's panel
+/// is opened, switched and closed from its session's right-click menu — on the sidebar row, the
+/// tab, and the card header — so the header carries no control for it. The open panel names its
+/// pane in the header strip above it, where a close button swaps in for the pane's icon.
+enum InspectorPane {
+    struct Entry {
+        let tab: InspectorTab
+        let icon: HugeIcon
+        let title: String.LocalizationValue
+    }
+
+    static let all: [Entry] = [
+        Entry(tab: .files, icon: .listBullet, title: "Project Files"),
+        Entry(tab: .search, icon: .search, title: "Search Files"),
+        Entry(tab: .changes, icon: .gitBranch, title: "Changes"),
+        Entry(tab: .issues, icon: .github, title: "Issues"),
+        Entry(tab: .info, icon: .infoCircle, title: "Info"),
+        Entry(tab: .simulator, icon: .smartPhone, title: "iOS Simulator"),
+    ]
+
+    static func entry(_ tab: InspectorTab) -> Entry {
+        all.first { $0.tab == tab } ?? all[0]
+    }
+
+    /// Two panes exist only where they have something to show, rather than leading to a dead
+    /// pane: Issues for a project that lives on GitHub (with the integration left on in
+    /// General), Changes for a root git tracks at all. A root no card has probed yet offers
+    /// Changes and not Issues until a card on it answers.
+    @MainActor
+    static func available(for sessionID: Session.ID, store: TermioStore) -> [Entry] {
+        let root = store.checkout(forSession: sessionID)?.localRoot
+        let facts = root.flatMap { store.rootFacts[$0] }
+        return all.filter { pane in
+            switch pane.tab {
+            case .issues: store.settings.githubIntegrationEnabled && (facts?.hasGitHubRemote ?? false)
+            case .changes: facts?.isRepository ?? true
+            // Hidden where the helper cannot run (Intel, macOS 14, a build
+            // without it), rather than leading to a pane that only says so.
+            case .simulator: SimulatorHost.shared.unavailableReason == nil
+            default: true
+            }
+        }
+    }
+}
+
+extension TermioStore {
+    /// The pane a session's panel shows: the live tab for the selected session, the saved one
+    /// for any other.
+    func panelTab(for id: Session.ID) -> InspectorTab {
+        id == selectedSessionID ? inspectorTab : inspectorStates[id]?.tab ?? .files
+    }
+
+    /// Opens `tab` in the session's panel. The panel reads the selected session, so the session
+    /// is selected first; that also restores its saved pane before this one replaces it.
+    /// Set without `withAnimation`, so the content swaps instantly rather than cross-fading.
+    func showPanel(_ tab: InspectorTab, for id: Session.ID) {
+        selectedSessionID = id
+        inspectorTab = tab
+        inspectorVisible = true
+    }
+
+    func closePanel(for id: Session.ID) {
+        guard openPanels.contains(id) else { return }
+        openPanels.remove(id)
+        persistSoon()
+    }
+
+    /// Fills the session's card with its panel, and inside a split zooms the card too, so the
+    /// panel takes the window's pane area. The terminal stays mounted at its size underneath, so
+    /// maximizing never resizes the shell.
+    func togglePanelMaximized(for id: Session.ID) {
+        if maximizedPanel == id {
+            restorePanel()
+            return
+        }
+        restorePanel()
+        selectedSessionID = id
+        maximizedPanel = id
+        if splitRoot != nil, !isPaneZoomed {
+            toggleSelectedPaneZoom()
+            panelZoomedSplit = true
+        }
+    }
+
+    func restorePanel() {
+        guard maximizedPanel != nil else { return }
+        maximizedPanel = nil
+        if panelZoomedSplit {
+            panelZoomedSplit = false
+            if isPaneZoomed { toggleSelectedPaneZoom() }
+        }
+    }
+}
+
+/// A session's right-click menu rows for its panel: each pane it can show, the open one
+/// checked, and Close Panel while one is open.
+@MainActor
+func panelMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem] {
+    let id = session.id
+    let isOpen = store.openPanels.contains(id)
+    let current = store.panelTab(for: id)
+    var items: [SidebarMenuItem] = [.section(localized("Panel"))]
+    for pane in InspectorPane.available(for: id, store: store) {
+        items.append(.checked(localized(pane.title), isOn: isOpen && pane.tab == current) {
+            store.showPanel(pane.tab, for: id)
+        })
+    }
+    if isOpen {
+        items.append(.action(localized("Close Panel")) { store.closePanel(for: id) })
+    }
+    return items
+}
+
+/// Probes what a card's root holds, so its session's menu can offer Changes and Issues only
+/// where they have something to show (`TermioStore.rootFacts`). Keyed on the root and the
+/// General switch, so a `cd` in a loose terminal re-runs it and unrelated store churn does not.
+struct PanelAvailabilityProbe: ViewModifier {
+    @EnvironmentObject var store: TermioStore
+    @EnvironmentObject var settings: AppSettings
+    let sessionID: Session.ID
+
+    func body(content: Content) -> some View {
+        let root = store.checkout(forSession: sessionID)?.localRoot
+        content.task(id: "\(settings.githubIntegrationEnabled)|\(root ?? "")") {
+            if let root {
+                let isRepository = await GitService.isWorkTree(at: root)
+                let hasGitHubRemote = await !GitService.gitHubRemotes(in: root).isEmpty
+                store.rootFacts[root] = TermioStore.RootFacts(isRepository: isRepository,
+                                                              hasGitHubRemote: hasGitHubRemote)
+            }
+            // The pane someone was on can vanish out from under them (setting turned off,
+            // the root moved to a non-GitHub project or out of git) — land on Files.
+            guard store.selectedSessionID == sessionID else { return }
+            let available = InspectorPane.available(for: sessionID, store: store).map(\.tab)
+            if !available.contains(store.inspectorTab) { store.inspectorTab = .files }
+        }
+    }
+}
+
+/// The open panel's own header run: the pane's name at its leading edge, and at its trailing
+/// edge the buttons that act on the panel alone — maximize, then close.
+struct PanelHeader: View {
+    @EnvironmentObject var store: TermioStore
+    let sessionID: Session.ID
+
+    var body: some View {
+        let pane = InspectorPane.entry(store.panelTab(for: sessionID))
+        let isMaximized = store.maximizedPanel == sessionID
+        HStack(spacing: 6) {
+            HugeIconView(icon: pane.icon, size: 13, color: .secondary)
+                .frame(width: 14)
+            Text(localized(pane.title))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .fixedSize()
+            Spacer(minLength: 8)
+            HStack(spacing: 2) {
+                ChromeIconButton(icon: isMaximized ? .collapse : .expand,
+                                 help: isMaximized ? localized("Restore Panel") : localized("Maximize Panel"),
+                                 isOn: isMaximized) {
+                    store.togglePanelMaximized(for: sessionID)
+                }
+                ChromeIconButton(icon: .close, help: localized("Close Panel")) {
+                    store.closePanel(for: sessionID)
+                }
+            }
+            .fixedSize()
+        }
+    }
+}
+
+/// The AppKit view under a SwiftUI control, so an `NSMenu` can pop up below it.
+@MainActor
+final class MenuAnchor {
+    weak var view: NSView?
+}
+
+struct MenuAnchorView: NSViewRepresentable {
+    let anchor: MenuAnchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        anchor.view = view
+    }
+}
+
+/// A menu row that runs a closure — the menu is rebuilt on every open, so there is no
+/// long-lived target to hang an action on.
+final class ClosureMenuItem: NSMenuItem {
+    private let handler: @MainActor () -> Void
+
+    init(title: String, handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @MainActor @objc private func run() { handler() }
+}
