@@ -246,7 +246,7 @@ final class ProjectListViewController: UIViewController {
     /// list — their attention sessions still surface in the strip here, the
     /// cross-cutting shortcut.
     ///
-    /// Projects list A→Z by name, the Mac sidebar's order.
+    /// The roster arrives in the Mac sidebar's order (pinned, then A→Z), so it is kept as pushed.
     private func refilter() {
         // Read straight from the store, past the workspace scope. "Needs You" is
         // the cross-workspace question the phone is opened to answer, so it is
@@ -257,7 +257,6 @@ final class ProjectListViewController: UIViewController {
         projects = store.projects.filter {
             $0.kind != "chats" && $0.kind != "terminals" && scope.admits($0)
         }
-        projects.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         sections = (attention.isEmpty ? [] : [.needsYou]) + (projects.isEmpty ? [] : [.projects])
         updateTitle()
         tableView.reloadData()
