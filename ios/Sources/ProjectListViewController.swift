@@ -504,7 +504,7 @@ extension ProjectListViewController: UITableViewDataSource, UITableViewDelegate 
         }
     }
 
-    /// Trailing swipe on a strip row: the Mac session menu's "Close Session".
+    /// Trailing swipe on a strip row: the Mac session menu's "Close Tab".
     func tableView(
         _ tableView: UITableView,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath

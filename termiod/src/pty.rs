@@ -94,7 +94,7 @@ fn set_cloexec(fd: RawFd) -> Result<()> {
 const LAUNCHER_ENV_KEYS: &[&str] = &[
     "CLAUDECODE",
     "CLAUDE_EFFORT",
-    "TERMIO_SESSION",
+    "TERMIO_TAB",
     // The channel of the app that spawned the launching shell. A daemon auto-started from a
     // dev session would otherwise hand the dev stamp to every release session it spawns; the
     // app sets the right one on each session it creates.
@@ -133,7 +133,7 @@ fn is_launcher_env(key: &str) -> bool {
 
 /// The launcher variables actually present in this daemon's environment. A
 /// session that wants any of them back — `TERM_PROGRAM=termio`,
-/// `TERMIO_SESSION=<this session's id>` — gets them as an explicit override,
+/// `TERMIO_TAB=<this tab's id>` — gets them as an explicit override,
 /// which is layered after the removal.
 fn inherited_launcher_keys() -> Vec<std::ffi::OsString> {
     std::env::vars_os()
@@ -639,7 +639,7 @@ mod tests {
         assert!(is_launcher_env("CLAUDECODE"));
         assert!(is_launcher_env("TERM_PROGRAM"));
         assert!(is_launcher_env("TERM_PROGRAM_VERSION"));
-        assert!(is_launcher_env("TERMIO_SESSION"));
+        assert!(is_launcher_env("TERMIO_TAB"));
         assert!(is_launcher_env("TERMIO_SESSION_CHANNEL"));
         assert!(is_launcher_env("TMUX"));
 

@@ -3,12 +3,12 @@ title: 自定义 Agent
 description: 往 ~/.termio/config/agents 里放一个小小的 JSON 清单，就能让 Termio 认识任何命令行工具——给它名字、图标和实时状态识别，它就和内置 Agent 一样是一等公民。
 x-i18n:
   source_path: custom-agents.mdx
-  source_hash: c5418ed9a48ae8e98abd9b8ab28715848aade56c048df36f6a217f9b529d33e0
-  generated_at: 2026-10-17
+  source_hash: a84aa6063b01275d9ca4879239b6e2fb8913084d36a19851eea89459bb49aab8
+  generated_at: 2026-12-06
 ---
 
 Termio 内置了常见的编程 Agent，但这个目录是开放的：任何命令行工具都能成为一等 Agent。
-你用一个小小的 JSON 清单描述它，从此它就出现在新建会话菜单、**设置 ▸ Agent** 列表和
+你用一个小小的 JSON 清单描述它，从此它就出现在新建标签页菜单、**设置 ▸ Agent** 列表和
 侧栏里，带着自己的名字、图标和实时状态——和 Claude Code 或 Codex 别无二致。
 
 <Callout type="note">
@@ -35,7 +35,7 @@ Termio 内置了常见的编程 Agent，但这个目录是开放的：任何命�
 ```
 
 Termio 在启动时读取这个文件夹，之后每当你在 Agent 设置打开的情况下把应用切回前台时也会
-重读，所以新清单通常不用重启就会出现。之后你在任何新建会话的地方都能看到它；像其他 Agent
+重读，所以新清单通常不用重启就会出现。之后你在任何新建标签页的地方都能看到它；像其他 Agent
 一样，从 **设置 ▸ Agent** 里启用或排序。
 
 它的命令行工具装在哪里是一台设备的事实，所以命令路径是每台设备一行：在**设置 ▸ Agent**
@@ -63,7 +63,7 @@ Termio 在启动时读取这个文件夹，之后每当你在 Agent 设置打开
 | `command` | | 启动的程序与参数。省略则打开你的登录 shell。可执行文件必须在 `PATH` 上。 |
 | `icon` | | 图标——见下文。默认是一个通用字形。 |
 | `status` | | 用于实时状态的屏幕匹配规则——见下文。 |
-| `resume` | | 重新打开的会话如何续上原来那段对话——一个由启动参数模板和会话存储描述组成的对象。参见 [Agent 终端协议](/zh-CN/docs/atp#resume)。省略则每次启动都是全新的。 |
+| `resume` | | 重新打开的标签页如何续上原来那段对话——一个由启动参数模板和会话存储描述组成的对象。参见 [Agent 终端协议](/zh-CN/docs/atp#resume)。省略则每次启动都是全新的。 |
 | `permissionBypassFlag` | | 当你为该 Agent 打开「跳过权限确认」时追加的参数。 |
 | `tint` | | 一个十六进制颜色（例如 `"#14B8A6"`），用于给「工作中」指示器上色。 |
 
@@ -93,12 +93,12 @@ Termio 在启动时读取这个文件夹，之后每当你在 Agent 设置打开
 }
 ```
 
-命中 `attention` 的行会把会话切到 **需要你**（键名沿用协议里的叫法；它优先于 `working`，
+命中 `attention` 的行会把标签页切到 **需要你**（键名沿用协议里的叫法；它优先于 `working`，
 因为提示可能出现在仍在转的标题下面）；命中 `working` 的行把它标为 **工作中**。每种状态的
 含义见 [侧栏状态参考](/zh-CN/docs/sidebar#status)。
 
 <Callout type="note">
   自带 hook 机制的 Agent（比如那些内置的）通过 hooks 获得更精确的状态，而不是靠扫屏幕。
-  那条路径见 [会话控制](/zh-CN/docs/session-control)——对自定义 Agent 来说，上面的
+  那条路径见 [标签页控制](/zh-CN/docs/tab-control)——对自定义 Agent 来说，上面的
   `status` 正则是最省事的方案。
 </Callout>

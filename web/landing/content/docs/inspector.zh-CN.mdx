@@ -1,16 +1,16 @@
 ---
 title: 检查器
-description: 浏览文件、带语法高亮地编辑、读 git 差异、搜索项目——在本机上，或在会话所在的那台机器上，都不用离开终端。
+description: 浏览文件、带语法高亮地编辑、读 git 差异、搜索项目——在本机上，或在标签页所在的那台机器上，都不用离开终端。
 x-i18n:
   source_path: inspector.mdx
-  source_hash: 0df30c37a7b418a00881b7ecbb743ca18254562ef8c72e94e607ad9b1680a741
-  generated_at: 2026-10-17
+  source_hash: d8f7b6ce65cf0088c246e76e9355caa9f6ba83bb9c470abc5d94077083de3351
+  generated_at: 2026-12-06
 ---
 
-检查器是 Termio 用来处理终端*周边*一切的侧面板：文件、更改和搜索。它就在会话旁边，
+检查器是 Termio 用来处理终端*周边*一切的侧面板：文件、更改和搜索。它就在标签页旁边，
 让你不必切换应用也能看代码。
 
-每个面板读的都是当前选中会话所在那台机器上的项目。指向一个跑在 VPS 上的会话，文件树、
+每个面板读的都是当前选中标签页所在那台机器上的项目。指向一个跑在 VPS 上的标签页，文件树、
 搜索和差异就都是那台机器的——通过 Termio server 读取，而不是把东西拷回本地。
 
 ## 文件
@@ -53,7 +53,7 @@ git 面板有三个只读标签：
 
 <DocsImage
   src="/screenshots/docs/08-commit-history.png?v=20261017"
-  alt="历史面板在 Claude Code 会话旁列出近期提交"
+  alt="历史面板在 Claude Code 标签页旁列出近期提交"
   width={2584}
   height={1714}
 />
@@ -67,7 +67,7 @@ git 面板有三个只读标签：
 那一行。它搜的是文件内部，不只是文件名。这就是你在编辑器里熟悉的「在文件中查找」。
 
 结果以摘录呈现，并在匹配命中的位置着色，所以你不用挨个打开就知道要的是哪一条。搜索也
-跟着会话走：另一台机器上的检出就在那台机器上搜，那个会话里的 `cd` 会把搜索范围一起带过去。
+跟着标签页走：另一台机器上的检出就在那台机器上搜，那个标签页里的 `cd` 会把搜索范围一起带过去。
 
 <DocsImage
   src="/screenshots/docs/09-project-search.png?v=20261017"
@@ -76,7 +76,7 @@ git 面板有三个只读标签：
   height={1714}
 />
 
-想按*名字*找文件？那是 [快速打开](/zh-CN/docs/navigation)（`⇧⌘O`），它同时也在会话和最近
+想按*名字*找文件？那是 [快速打开](/zh-CN/docs/navigation)（`⇧⌘O`），它同时也在标签页和最近
 的项目之间跳转。
 
 ## 从终端里打开文件
@@ -86,7 +86,7 @@ Cmd 点击网址会用浏览器打开，`file://` 链接则打开一个只读预
 
 <DocsImage
   src="/screenshots/docs/22-open-terminal-path.png?v=20261017"
-  alt="SplitTree.swift 在引用它的 Claude Code 会话旁打开"
+  alt="SplitTree.swift 在引用它的 Claude Code 标签页旁打开"
   width={2584}
   height={1714}
 />

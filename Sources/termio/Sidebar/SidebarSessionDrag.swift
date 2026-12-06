@@ -148,8 +148,8 @@ struct SessionRowDragAndDrop: ViewModifier {
                 // The payload is the session's canonical deep link, not a private
                 // token: a drag carries plain text, so any text target — a terminal,
                 // an editor, a text field — will accept it. Shipping the link means a
-                // stray drop pastes something that works (`termio://session/<uuid>`,
-                // what `termio session` takes) instead of leaking an internal id.
+                // stray drop pastes something that works (`termio:tab_…`,
+                // what `termio tab` takes) instead of leaking an internal id.
                 // A pane recognises one of these rows by parsing that link back off the
                 // drag pasteboard (see `TermioStore.resolveDraggedSession`), so plain
                 // text is the whole payload: SwiftUI rebuilds the item provider on the

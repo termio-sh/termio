@@ -393,7 +393,7 @@ struct SimulatorCaptureCard: View {
                 if store.addPathToSelectedSessionPrompt(url) {
                     dismiss()
                 } else {
-                    SimulatorHost.shared.notice = localized("Select a session to add this to.")
+                    SimulatorHost.shared.notice = localized("Select a tab to add this to.")
                 }
             }
             TreeHeaderButton(symbol: "trash", help: localized("Move to Trash")) { trash() }

@@ -3,7 +3,7 @@ title: 简介
 description: Termio 是一款原生 Mac 应用，为你的 AI 编程 Agent 提供工作台——Claude Code、Codex 以及其他 Agent 并排运行，各自待在真实终端里，跑在本机或你自己的机器上。
 x-i18n:
   source_path: index.mdx
-  source_hash: daacc2a5564c1f597e325bff43c1ffed6c2bd326484619e35a7bc0a3e2d19151
+  source_hash: edb2f35f23416e134ebcfaf0491148d0a84e21caf570ed7eaade1ecb87183b87
   generated_at: 2026-12-06
 ---
 
@@ -16,17 +16,17 @@ Termio 是一款原生 Mac 应用，为你的 AI 编程 Agent 安了个家。你
 - **每个 Agent 一个真实终端。** Claude Code、Codex、Amp、Droid、Cursor、Copilot、
   Antigravity、Crush、Cline 等等，都跑在真正的 PTY 里，而不是被重新渲染的聊天记录。
   你在 iTerm 里看到的样子，在这里一模一样。
-- **一条会话侧栏。** 每个 Agent 和 shell 都只需一次点击。状态实时更新，哪个在
+- **一个由标签页组成的侧栏。** 每个 Agent 和 shell 都只需一次点击。状态实时更新，哪个在
   工作、哪个空闲、哪个需要你，一眼就知道。
 - **拆分窗格。** 把 Agent、开发服务器和 shell 放进同一个窗口，按你的思路排布。
 - **任何一台你自己的机器。** 工作区可以放在 VPS 上，或者房间另一头的 Mac mini 上。
-  Termio 通过 SSH 把一个二进制复制过去，把 Agent 配好；会话跑在那台机器上，你附不
+  Termio 通过 SSH 把一个二进制复制过去，把 Agent 配好；标签页跑在那台机器上，你附不
   附着都照跑。
 - **内置检查器。** 浏览工作目录、带语法高亮地编辑文件、读 git 差异、在整个项目
   里搜索——全都不用离开窗口。
-- **一套编排 API。** `termio session` 命令行让一个 Agent（或你的脚本）通过本地
+- **一套编排 API。** `termio tab` 命令行让一个 Agent（或你的脚本）通过本地
   套接字派生同伴、回答它们的提问、监督整支队伍，JSON 结构固定，退出码诚实。
-- **把手机当遥控器。** iPhone 应用配对一次，之后随时随地查看正在运行的会话——
+- **把手机当遥控器。** iPhone 应用配对一次，之后随时随地查看正在运行的标签页——
   走你自己的网络，或你自己掌控的隧道。
 
 ## 始终本地优先
@@ -43,17 +43,17 @@ Termio **免费使用**——没有账号，没有许可证密钥，也没有支
 大多数人来到这里，原因无非三种。从你真正所处的位置开始：
 
 <Cards>
-  <Card href="/zh-CN/docs/first-session" title="我只想先跑起来一个 Agent">
+  <Card href="/zh-CN/docs/first-tab" title="我只想先跑起来一个 Agent">
     安装、打开项目、在真实终端里启动 Claude Code 或 Codex，然后拆分窗口。十分钟，不需要
     先懂任何概念。
   </Card>
   <Card href="/zh-CN/docs/agents" title="我已经在同时跑好几个了">
-    真正有回报的那部分：每个会话一份实时状态、用拆分窗格并排看两个 Agent，
+    真正有回报的那部分：每个标签页一份实时状态、用拆分窗格并排看两个 Agent，
     以及把侧栏当成整支队伍的看板。
   </Card>
   <Card href="/zh-CN/docs/devices" title="我的代码在另一台机器上">
     一台 VPS、一台 Mac mini、一台开发机。Termio 通过你自己的 SSH 配置把一个二进制复制
-    过去，会话就跑在那台机器上，无论你有没有附着。
+    过去，标签页就跑在那台机器上，无论你有没有附着。
   </Card>
 </Cards>
 
@@ -76,7 +76,7 @@ Read https://termio.sh/llms.txt and then help me set up Termio for my project.
   <Card href="/zh-CN/docs/installation" title="安装">
     下载 Mac 应用并让它自动更新。无需注册账号。
   </Card>
-  <Card href="/zh-CN/docs/first-session" title="你的第一个会话">
+  <Card href="/zh-CN/docs/first-tab" title="你的第一个标签页">
     打开项目，在真实终端里启动 Agent，然后拆分窗口。
   </Card>
   <Card href="/zh-CN/docs/agents" title="同时运行多个 Agent">
@@ -88,8 +88,8 @@ Read https://termio.sh/llms.txt and then help me set up Termio for my project.
   <Card href="/zh-CN/docs/persistence" title="什么会留下来">
     关闭、退出、更新、重启——正在跑的 Agent 究竟会怎么样。
   </Card>
-  <Card href="/zh-CN/docs/session-control" title="编排与命令行">
-    用 `termio session` 让 Agent 互相派生、驱动与监督。
+  <Card href="/zh-CN/docs/tab-control" title="编排与命令行">
+    用 `termio tab` 让 Agent 互相派生、驱动与监督。
   </Card>
   <Card href="/zh-CN/docs/iphone" title="iOS 应用">
     配对手机，随时随地查看正在运行的 Agent。

@@ -39,14 +39,14 @@ const ROOT_TEMPLATE: &str = "\
 {usage-heading} {usage}
 
 Common:
-  session list        List this project's sessions and their status
-  session spawn       Start a new agent session on a prompt
-  session send        Type text into a session, then press Return
-  session read        Print a session's screen
-  session attach      Attach this terminal to a session
+  tab list            List this project's tabs and their status
+  tab spawn           Start a new agent tab on a prompt
+  tab send            Type text into a tab, then press Return
+  tab read            Print a tab's screen
+  tab attach          Attach this terminal to a tab
 
-Sessions:
-  session     List, start, drive and close sessions [alias: sessions]
+Tabs:
+  tab         List, start, drive and close tabs
   agent       Report an agent's status; install or remove agent hooks
   skill       Print or install the skill that teaches agents termio
   notify      Post a macOS notification from an agent
@@ -55,14 +55,14 @@ Machines:
   server      A machine's termiod: status, logs, deploy, service, Tailscale
   update      Update this machine's termio to the newest release
   pair        Print the link that pairs a phone or a browser
-  view        This machine's projects and how their sessions are grouped
+  view        This machine's projects and how their tabs are grouped
 
 App:
   open        Open DIR (default: the current directory) as a project
   sim         Drive the iOS Simulator shown in the Simulator pane
 
 Other:
-  whoami      Show the session, channel and host this shell runs in
+  whoami      Show the tab, channel and host this shell runs in
   version     Show the versions of this client, the app and termiod
   completion  Print a shell completion script
   help        Print help for a command
@@ -73,17 +73,17 @@ Options:
 const ROOT_EXAMPLES: &str = "\
 Examples:
   termio .
-  termio session ls
-  termio session spawn \"fix the failing test\" --agent codex
-  termio session send 8de0b387 \"run the tests\" --wait
-  termio -H mybox session ls
+  termio tab ls
+  termio tab spawn \"fix the failing test\" --agent codex
+  termio tab send tab_01h2xcej \"run the tests\" --wait
+  termio -H mybox tab ls
   termio -H mybox server deploy
   termio -H mybox update";
 
 #[derive(Parser)]
 #[command(
     name = "termio",
-    about = "Run and supervise coding-agent sessions on your own machines.",
+    about = "Run and supervise coding agents on your own machines.",
     help_template = ROOT_TEMPLATE,
     after_help = ROOT_EXAMPLES
 )]
@@ -108,15 +108,15 @@ enum Verb {
         dir: Option<PathBuf>,
     },
 
-    /// This machine's projects and how their sessions are grouped.
+    /// This machine's projects and how their tabs are grouped.
     View {
         /// Output the view as JSON.
         #[arg(long)]
         json: bool,
     },
 
-    /// List, start, drive and close sessions.
-    #[command(alias = "sessions", long_about = SESSION_HELP, after_help = SESSION_EXAMPLES)]
+    /// List, start, drive and close tabs.
+    #[command(name = "tab", long_about = SESSION_HELP, after_help = SESSION_EXAMPLES)]
     Session {
         #[command(subcommand)]
         verb: Option<SessionVerb>,
@@ -155,15 +155,15 @@ enum Verb {
     /// A machine's termiod: status, logs, deploy, service, Tailscale.
     ///
     /// This machine's by default; `termio -H <host> server …` acts on another.
-    /// Sessions are `termio session`'s.
+    /// Tabs are `termio tab`'s.
     Server(termiod::server::ServerArgs),
 
     /// Update this machine's termio to the newest release.
     ///
     /// On Linux: downloads termiod, termio and termio-tailnet for this CPU,
     /// checks each against the release's SHA256SUMS, puts them in place, and
-    /// hands the running daemon off to the new build, so its sessions keep
-    /// running. `termio -H <host> update` updates another machine. On a Mac,
+    /// hands the running daemon off to the new build, so what runs in it
+    /// keeps running. `termio -H <host> update` updates another machine. On a Mac,
     /// termio updates with the app.
     Update(termiod::update::UpdateArgs),
 
@@ -185,7 +185,7 @@ enum Verb {
         json: bool,
     },
 
-    /// Show the session, channel and host this shell runs in.
+    /// Show the tab, channel and host this shell runs in.
     #[command(long_about = WHOAMI_HELP)]
     Whoami {
         /// Print the reply as JSON.
@@ -209,7 +209,7 @@ enum Verb {
 
 #[derive(Subcommand)]
 enum SessionVerb {
-    /// List this project's sessions and their status.
+    /// List this project's tabs and their status.
     #[command(long_about = LIST_HELP, visible_alias = "ls", after_help = LIST_EXAMPLES)]
     List(ListArgs),
 
@@ -217,23 +217,23 @@ enum SessionVerb {
     #[command(long_about = WATCH_HELP, after_help = WATCH_EXAMPLES)]
     Watch(WatchArgs),
 
-    /// Start a new agent session on a prompt.
+    /// Start a new agent tab on a prompt.
     #[command(long_about = SPAWN_HELP, after_help = SPAWN_EXAMPLES)]
     Spawn(SpawnArgs),
 
-    /// Start a new terminal session that runs a shell command.
+    /// Start a new terminal tab that runs a shell command.
     #[command(long_about = RUN_HELP, after_help = RUN_EXAMPLES)]
     Run(RunArgs),
 
-    /// Start a session on termiod that no app window shows.
+    /// Start a terminal on termiod that no app window shows.
     #[command(long_about = CREATE_HELP, after_help = CREATE_EXAMPLES)]
     Create(termiod::server::CreateArgs),
 
-    /// Attach this terminal to a session.
+    /// Attach this terminal to a tab.
     #[command(long_about = ATTACH_HELP, after_help = ATTACH_EXAMPLES)]
     Attach(termiod::server::AttachArgs),
 
-    /// Type text into a session, then press Return.
+    /// Type text into a tab, then press Return.
     #[command(long_about = SEND_HELP, after_help = SEND_EXAMPLES)]
     Send(SendArgs),
 
@@ -241,15 +241,15 @@ enum SessionVerb {
     #[command(long_about = SEND_HELP, hide = true)]
     Answer(SendArgs),
 
-    /// Print a session's screen.
+    /// Print a tab's screen.
     #[command(long_about = READ_HELP, after_help = READ_EXAMPLES)]
     Read(ReadArgs),
 
-    /// Close sessions and end their programs.
+    /// Close tabs and end their programs.
     #[command(alias = "kill", long_about = CLOSE_HELP, after_help = CLOSE_EXAMPLES)]
     Close(CloseArgs),
 
-    /// Show a session in the app.
+    /// Show a tab in the app.
     #[command(long_about = FOCUS_HELP)]
     Focus(FocusArgs),
 }
@@ -464,7 +464,7 @@ struct SimDevice {
 
 #[derive(Subcommand)]
 enum AgentVerb {
-    /// Report this agent's activity to the session that owns it.
+    /// Report this agent's activity to the tab that owns it.
     Report(ReportArgs),
 
     /// Install status hooks and the termio skill for the agents on this machine.
@@ -593,7 +593,7 @@ impl AgentState {
 
 #[derive(Args)]
 struct ListArgs {
-    /// Every session this machine's termiod hosts, in every project.
+    /// Every terminal this machine's termiod hosts, in every project.
     #[arg(long)]
     all: bool,
 
@@ -608,7 +608,7 @@ struct WatchArgs {
     #[arg(long, value_name = "STATES", default_value = "")]
     state: String,
 
-    /// Skip the initial per-session status snapshot.
+    /// Skip the initial per-tab status snapshot.
     #[arg(long)]
     no_snapshot: bool,
 
@@ -618,7 +618,7 @@ struct WatchArgs {
 
 #[derive(Args)]
 struct SpawnArgs {
-    /// The prompt, e.g. `termio session spawn "fix the build"`.
+    /// The prompt, e.g. `termio tab spawn "fix the build"`.
     #[arg(value_name = "PROMPT", required = true)]
     words: Vec<String>,
 
@@ -638,7 +638,7 @@ struct SpawnArgs {
 
 #[derive(Args)]
 struct RunArgs {
-    /// The shell command, e.g. `termio session run "pnpm dev"`.
+    /// The shell command, e.g. `termio tab run "pnpm dev"`.
     #[arg(value_name = "COMMAND", required = true)]
     words: Vec<String>,
 
@@ -654,8 +654,8 @@ struct RunArgs {
 
 #[derive(Args)]
 struct SendArgs {
-    /// The session, then the text. Text alone starts a new agent, like `spawn`.
-    #[arg(value_name = "SESSION|TEXT", required = true)]
+    /// The tab, then the text. Text alone starts a new agent, like `spawn`.
+    #[arg(value_name = "TAB|TEXT", required = true)]
     words: Vec<String>,
 
     /// Press this key after the text, such as escape, up or ctrl-c.
@@ -676,8 +676,8 @@ struct SendArgs {
 
 #[derive(Args)]
 struct ReadArgs {
-    /// The session: a link, an id, an id prefix or a name.
-    #[arg(value_name = "SESSION")]
+    /// The tab: a link, a tab id, a tab id prefix or a name.
+    #[arg(value_name = "TAB")]
     session: String,
 
     /// Keep only the last N screen rows.
@@ -690,8 +690,8 @@ struct ReadArgs {
 
 #[derive(Args)]
 struct CloseArgs {
-    /// The sessions: links, ids, id prefixes or names.
-    #[arg(value_name = "SESSION", required = true)]
+    /// The tabs: links, tab ids, tab id prefixes or names.
+    #[arg(value_name = "TAB", required = true)]
     sessions: Vec<String>,
 
     #[command(flatten)]
@@ -700,8 +700,8 @@ struct CloseArgs {
 
 #[derive(Args)]
 struct FocusArgs {
-    /// The session: a link, an id or an id prefix.
-    #[arg(value_name = "SESSION")]
+    /// The tab: a link, a tab id or a tab id prefix.
+    #[arg(value_name = "TAB")]
     session: String,
 
     #[command(flatten)]
@@ -730,17 +730,11 @@ async fn daemon_read(
     lines: Option<u64>,
     format: &str,
 ) -> Option<i32> {
+    // Daemon-first claims only the app's tabs, written as this channel's tab
+    // link or as a tab id or prefix: their daemon session is named by the
+    // tab's UUID. A session adopted under any other name may be scoped and
+    // resolved differently by the app, so those targets stay with the app.
     let token = read_token(channel, target)?;
-    let token_lower = token.to_lowercase();
-    // Daemon-first claims only the canonical app-created population:
-    // sessions whose daemon name is a UUID, matched by a hex/dash token. An
-    // adopted session keeps whatever name it had, which the app may scope
-    // and resolve differently — those targets stay with the app.
-    if token_lower.is_empty()
-        || !token_lower.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
-    {
-        return None;
-    }
     let listing = tokio::time::timeout(
         termiod::server::LOOKUP_TIMEOUT,
         termiod::client::sessions_of_running_daemon(),
@@ -759,21 +753,17 @@ async fn daemon_read(
         }
         _ => return None,
     };
-    // A session named exactly the token is that session, as `send` and
-    // `close` resolve it, unless the name is an app session's own UUID.
+    // A session named exactly the target is that session, as `send` and
+    // `close` resolve it, unless the name is a tab's own UUID.
     if sessions
         .iter()
-        .any(|info| info.name == token && !uuid_shaped(&info.name.to_lowercase()))
+        .any(|info| info.name == target && termiod::tab::id_of_uuid(&info.name).is_none())
     {
         return None;
     }
     let matches: Vec<&termiod::protocol::SessionInfo> = sessions
         .iter()
-        .filter(|info| {
-            let name = info.name.to_lowercase();
-            uuid_shaped(&name)
-                && (name == token_lower || (token_lower.len() >= 8 && name.starts_with(&token_lower)))
-        })
+        .filter(|info| termiod::tab::id_of_uuid(&info.name).is_some_and(|id| id.starts_with(&token)))
         .collect();
     match matches.len() {
         0 => None,
@@ -782,42 +772,20 @@ async fn daemon_read(
             control_error_reply(
                 format,
                 "ambiguous",
-                &format!("'{target}' matches more than one session; use a longer id."),
+                &format!("'{target}' matches more than one tab; use a longer id."),
             );
             Some(1)
         }
     }
 }
 
-/// The token to match against daemon session names: a bare id as-is, this
-/// channel's own `…://session/<id>` link stripped to the id the way the
-/// app's `addressedID` does — case-insensitively, taking the component
-/// after `session/` and stopping at `/` or `?`. A foreign channel's link
-/// (and any other shape) stays with the app, which owns its error copy.
+/// The lowercase `tab_…` id or prefix `target` carries: itself, or this
+/// channel's `<scheme>:tab_…` link with any `?…` query dropped. Any other
+/// shape, a foreign channel's link included, stays with the app, which owns
+/// its error copy.
 fn read_token(channel: &Channel, target: &str) -> Option<String> {
-    let lowered = target.to_lowercase();
-    let Some(scheme_end) = lowered.find("://") else {
-        return Some(target.to_string());
-    };
-    if lowered[..scheme_end] != channel.url_scheme() {
-        return None;
-    }
-    let rest = &lowered[scheme_end + 3..];
-    let after = rest.find("session/").map(|index| &rest[index + 8..])?;
-    let id: String = after
-        .chars()
-        .take_while(|character| *character != '/' && *character != '?')
-        .collect();
-    (!id.is_empty()).then_some(id)
-}
-
-/// The 8-4-4-4-12 shape of an app-created session's daemon name.
-fn uuid_shaped(name: &str) -> bool {
-    name.len() == 36
-        && name.char_indices().all(|(index, character)| match index {
-            8 | 13 | 18 | 23 => character == '-',
-            _ => character.is_ascii_hexdigit(),
-        })
+    let token = termiod::tab::token_of_link(target, &channel.url_scheme()).unwrap_or(target);
+    termiod::tab::prefix_of(token).map(|suffix| format!("tab_{suffix}"))
 }
 
 async fn serve_daemon_read(
@@ -847,10 +815,9 @@ async fn serve_daemon_read(
         object.insert("screen", serde_json::Value::from(screen));
         object.insert(
             "target",
-            serde_json::Value::from(if uuid_shaped(&info.name.to_lowercase()) {
-                format!("{}://session/{}", channel.url_scheme(), info.name.to_lowercase())
-            } else {
-                info.id.clone()
+            serde_json::Value::from(match termiod::tab::id_of_uuid(&info.name) {
+                Some(id) => termiod::tab::link(&channel.url_scheme(), &id),
+                None => info.id.clone(),
             }),
         );
         object.insert("title", serde_json::Value::from(read_title(info)));
@@ -1123,14 +1090,13 @@ fn edit_distance(left: &str, right: &str) -> usize {
     previous[right.len()]
 }
 
-/// `termio whoami`: where this shell runs, from what the session stamped into
+/// `termio whoami`: where this shell runs, from what the tab stamped into
 /// its environment. The project, group and pane come from the host's view,
 /// asked only when this shell is a termiod session, and over a connection that
 /// never starts a daemon to answer a question about one.
 async fn whoami(channel: &Channel, json: bool) -> Result<()> {
     let variable = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-    let session = variable("TERMIO_SESSION")
-        .map(|id| format!("{}://session/{}", channel.url_scheme(), id.to_lowercase()));
+    let tab = variable("TERMIO_TAB").map(|id| termiod::tab::link(&channel.url_scheme(), &id.to_lowercase()));
     let host_session = variable("TERMIOD_SESSION_ID");
     let socket = termiod::paths::socket_path()?;
 
@@ -1158,7 +1124,7 @@ async fn whoami(channel: &Channel, json: bool) -> Result<()> {
     let host = host_name();
     let app = app_running(channel);
     let reply = serde_json::json!({
-        "session": session,
+        "tab": tab,
         "host_session": host_session,
         "project": project,
         "group": group,
@@ -1173,7 +1139,7 @@ async fn whoami(channel: &Channel, json: bool) -> Result<()> {
         return Ok(());
     }
     let show = |value: &Option<String>| value.clone().unwrap_or_else(|| "none".to_string());
-    println!("session:      {}", show(&session));
+    println!("tab:          {}", show(&tab));
     println!("host session: {}", show(&host_session));
     println!("project:      {}", show(&project));
     println!("group:        {}", show(&group));
@@ -1368,7 +1334,7 @@ async fn sessions(channel: &Channel, verb: SessionVerb) -> Result<()> {
             // is still visible.
             if let Some(named) = &args.agent {
                 if named.eq_ignore_ascii_case("terminal") || named.eq_ignore_ascii_case("shell") {
-                    fail("termio: spawn starts agents — for a plain terminal running a command, use `termio session run \"<command>\"`");
+                    fail("termio: spawn starts agents — for a plain terminal running a command, use `termio tab run \"<command>\"`");
                 }
                 agent = named.clone();
             }
@@ -1442,13 +1408,13 @@ async fn sessions(channel: &Channel, verb: SessionVerb) -> Result<()> {
             // that is already drawn, which a booting agent has none of.
             if args.no_enter {
                 if target.is_empty() {
-                    fail("termio: --no-enter needs a session to send to");
+                    fail("termio: --no-enter needs a tab to send to");
                 }
                 push(&mut extra, "\"enter\":false");
             }
             if !args.keys.is_empty() {
                 if target.is_empty() {
-                    fail("termio: --key needs a session to press it in");
+                    fail("termio: --key needs a tab to press it in");
                 }
                 // Order matters — the app presses them in the order named — so
                 // they accumulate into a JSON array rather than a set. The
@@ -1507,7 +1473,7 @@ async fn sessions(channel: &Channel, verb: SessionVerb) -> Result<()> {
         Fallback::Send { first, .. } if target.is_empty() && no_app => refuse(
             format,
             "not_found",
-            &format!("no session matches '{first}', and starting an agent needs the Termio app, which is not running"),
+            &format!("no tab matches '{first}', and starting an agent needs the Termio app, which is not running"),
         ),
         Fallback::Send { enter, app_only, .. } if !target.is_empty() => {
             match on_termiod(&reply, &target).await {
@@ -1560,7 +1526,7 @@ async fn on_termiod(
     }
     match termiod::server::resolve_running(target, termiod::server::LOOKUP_TIMEOUT).await {
         Ok(Some(info)) => Ok(Some(info)),
-        Ok(None) => Err(("not_found".to_string(), format!("no session matches '{target}'"))),
+        Ok(None) => Err(("not_found".to_string(), format!("no tab matches '{target}'"))),
         Err(error) => {
             let (code, message) = lookup_error(&error);
             Err((code.to_string(), message))
@@ -1717,7 +1683,7 @@ fn mine_field(payload: &serde_json::Value, field: &str) -> Option<String> {
 
 /// `termio notify [--title T] "<message>"` — post a macOS notification on
 /// demand, routed through the running app so the banner wears termio's
-/// identity and a click focuses the calling session.
+/// identity and a click focuses the calling tab.
 fn notify(channel: &Channel, args: NotifyArgs) -> Result<()> {
     let body = join(&args.words);
     if body.is_empty() {
@@ -1921,7 +1887,7 @@ async fn open_project(channel: &Channel, directory: &Path) -> Result<()> {
             return Ok(());
         }
         eprintln!(
-            "termio: this session belongs to the '{}' channel, and its app did not open; opening in Termio instead",
+            "termio: this tab belongs to the '{}' channel, and its app did not open; opening in Termio instead",
             channel.name
         );
         release = Channel::from_program_name("termio");
@@ -2005,8 +1971,8 @@ async fn print_view(json: bool) -> Result<()> {
 const NOTIFY_HELP: &str = "\
 Post a macOS notification from the running app, such as \"build finished\" or
 \"need a decision\", whether or not Termio is in front. --title replaces the
-default title, the calling agent's name. Clicking the banner shows the session
-that posted it.";
+default title, the calling agent's name. Clicking the banner shows the tab that
+posted it.";
 
 const SKILL_HELP: &str = "\
 Print or install the skill that teaches agents the termio command. The text is
@@ -2022,10 +1988,9 @@ Examples:
   termio skill uninstall";
 
 const WHOAMI_HELP: &str = "\
-Show the session, project, group and pane this shell runs in, with the host,
-the channel and the socket it talks to. A value this shell does not have
-prints as `none`. Run it inside a Termio session to see where a command will
-land.";
+Show the tab, project, group and pane this shell runs in, with the host, the
+channel and the socket it talks to. A value this shell does not have prints as
+`none`. Run it inside a Termio tab to see where a command will land.";
 
 const SIM_HELP: &str = "\
 Drive the iOS Simulator shown in termio's Simulator pane, so an agent can run
@@ -2052,8 +2017,8 @@ boot), so start the build in between.
   termio sim screenshot --out /tmp/screen.png
 
 With no --device, a command uses the first of these that is booted: the device
-this session used last; the device the pane shows, unless another session is
-driving it; a device no other session is driving; any device. When nothing is
+this tab used last; the device the pane shows, unless another tab is driving
+it; a device no other tab is driving; any device. When nothing is
 booted, name one with `attach --device`. Build with xcodebuild in your shell;
 `logs` reads the app's log and `crash-report` its last crash.
 Needs a Mac with Apple silicon and macOS 15 or later.";
@@ -2071,44 +2036,45 @@ button that shares it, so check the type. When the reply names a modal, stay
 inside it. --json prints idb's full accessibility document instead.";
 
 const SESSION_HELP: &str = "\
-List, start, drive and close sessions.
+List, start, drive and close tabs.
 
-With the Termio app running, these commands act on the sessions of the
-project you run them in. With no app running, they act on this machine's
-termiod. `create`, `attach` and `ls --all` always act on termiod, and so
-does `read` of a session the app opened.
-`termio -H <host> session …` acts on another machine.
+With the Termio app running, these commands act on the tabs of the project
+you run them in. With no app running, they act on this machine's termiod.
+`create`, `attach` and `ls --all` always act on termiod, and so does `read`
+of a tab the app opened.
+`termio -H <host> tab …` acts on another machine.
 
-A SESSION is a termio://session/<id> link, an id, an id prefix of 8 or more
-characters, or a name. `ls` and a `spawn` reply print them. With the app
-running, `send` reads a first word that is not a link or id as prompt text.
+A TAB is a termio:tab_<id> link, a tab id such as tab_01h2xcejqtf2nbrexx3vqjhp41,
+a tab id prefix of 8 or more characters after tab_, or a name. `ls` and a
+`spawn` reply print them. With the app running, `send` reads a first word that
+is not a link or id as prompt text.
 
 A command waits up to $TERMIO_CLI_TIMEOUT seconds (default 15) for the app.";
 
 const SESSION_EXAMPLES: &str = "\
 Examples:
-  termio session ls
-  termio session spawn \"fix the failing test\"
-  termio session send 8de0b387 \"run the tests\" --wait
-  termio session read 8de0b387 --lines 20
-  termio -H mybox session ls";
+  termio tab ls
+  termio tab spawn \"fix the failing test\"
+  termio tab send tab_01h2xcej \"run the tests\" --wait
+  termio tab read tab_01h2xcej --lines 20
+  termio -H mybox tab ls";
 
 const LIST_HELP: &str = "\
-List this project's sessions and their status: working, idle, done or
-needs-you. --json adds each agent's transcript path once it has reported one.
+List this project's tabs and their status: working, idle, done or needs-you.
+--json adds each agent's transcript path once it has reported one.
 
---all lists every session this machine's termiod hosts instead, in every
+--all lists every terminal this machine's termiod hosts instead, in every
 project. With no app running, that is what `ls` lists.";
 
 const LIST_EXAMPLES: &str = "\
 Examples:
-  termio session ls
-  termio session ls --json
-  termio session ls --all";
+  termio tab ls
+  termio tab ls --json
+  termio tab ls --all";
 
 const WATCH_HELP: &str = "\
-Print one line each time a session's status changes, until Ctrl-C. It starts
-with one line per session; --no-snapshot skips them.
+Print one line each time a tab's status changes, until Ctrl-C. It starts with
+one line per tab; --no-snapshot skips them.
 
 --state picks the states to print, from working, idle, done, needs-you and
 stalled (default: done,needs-you). `stalled` means working for 20 minutes or
@@ -2120,79 +2086,81 @@ stream.";
 
 const WATCH_EXAMPLES: &str = "\
 Examples:
-  termio session watch
-  termio session watch --state done,needs-you,stalled --json";
+  termio tab watch
+  termio tab watch --state done,needs-you,stalled --json";
 
 const SPAWN_HELP: &str = "\
-Start a new agent session on PROMPT, in a pane beside yours. The reply is the
-session's link. The prompt is typed in once the agent has started.
+Start a new agent tab on PROMPT, in a pane beside yours. The reply is the
+tab's link. The prompt is typed in once the agent has started.
 
 --agent picks the agent (default: the kind that calls). --direction and --ratio
 place the pane. --wait returns when the agent's first turn settles.
 
 An agent that stops on a startup prompt, such as a trust prompt, takes PROMPT
-as its answer. `session ls --json` then flags it as prompt_undelivered; send
-the prompt again with `session send`.
+as its answer. `tab ls --json` then flags it as prompt_undelivered; send the
+prompt again with `tab send`.
 
 Needs the Termio app. Exit codes: 0 done, 1 error, 3 timed out.";
 
 const SPAWN_EXAMPLES: &str = "\
 Examples:
-  termio session spawn \"fix the failing test\"
-  termio session spawn \"review this branch\" --agent codex --direction down
-  termio session spawn \"write the changelog\" --wait --json";
+  termio tab spawn \"fix the failing test\"
+  termio tab spawn \"review this branch\" --agent codex --direction down
+  termio tab spawn \"write the changelog\" --wait --json";
 
 const RUN_HELP: &str = "\
-Start a new terminal session and run COMMAND in it, such as a dev server or a
-test run. The reply is the session's link. A plain command has no transcript;
-`session read` prints its screen.
+Start a new terminal tab and run COMMAND in it, such as a dev server or a test
+run. The reply is the tab's link. A plain command has no transcript;
+`tab read` prints its screen.
 
 --direction and --ratio place the pane: `--direction down --ratio 0.25` is a
 strip under yours. --wait returns when the screen stops changing.
 
-With no app running, the command runs in a session on termiod instead.
+With no app running, the command runs in a terminal on termiod instead, and
+the reply is its termiod id.
 Exit codes: 0 done, 1 error, 3 timed out.";
 
 const RUN_EXAMPLES: &str = "\
 Examples:
-  termio session run \"pnpm dev\" --direction down --ratio 0.25
-  termio session run \"cargo test\" --wait";
+  termio tab run \"pnpm dev\" --direction down --ratio 0.25
+  termio tab run \"cargo test\" --wait";
 
 const CREATE_HELP: &str = "\
-Start a session on termiod that no app window shows, and print its id. It runs
-PROGRAM, or your login shell, until it exits or you close it. Attach to it
-with `session attach`.";
+Start a terminal on termiod that no app window shows, and print its termiod
+id. It runs PROGRAM, or your login shell, until it exits or you close it.
+Attach to it with `tab attach`.";
 
 const CREATE_EXAMPLES: &str = "\
 Examples:
-  termio session create --name build -- cargo watch -x test
-  termio -H mybox session create --name api --cwd ~/api -- npm start";
+  termio tab create --name build -- cargo watch -x test
+  termio -H mybox tab create --name api --cwd ~/api -- npm start";
 
 const ATTACH_HELP: &str = "\
-Attach this terminal to a session on termiod. Detach with Ctrl-\\; the session
-keeps running. A name that matches no session creates one with that name.
+Attach this terminal to a tab, or to a terminal on termiod.
+Detach with Ctrl-\\; the tab keeps running. A name that matches nothing
+creates a terminal with that name.
 
 --observe watches without a keyboard and needs no terminal.";
 
 const ATTACH_EXAMPLES: &str = "\
 Examples:
-  termio session attach build
-  termio session attach 8de0b387 --observe
-  termio -H mybox session attach api";
+  termio tab attach build
+  termio tab attach tab_01h2xcej --observe
+  termio -H mybox tab attach api";
 
 const READ_HELP: &str = "\
-Print a session's screen, without the scrollback, and leave the session where
-it is. --lines keeps the last N rows. It is how you read a `run` session's
-result, or check on an agent.";
+Print a tab's screen, without the scrollback, and leave the tab where it is.
+--lines keeps the last N rows. It is how you read a `run` tab's result, or
+check on an agent.";
 
 const READ_EXAMPLES: &str = "\
 Examples:
-  termio session read 8de0b387
-  termio session read build --lines 20";
+  termio tab read tab_01h2xcej
+  termio tab read build --lines 20";
 
 const SEND_HELP: &str = "\
-Type text into a session, then press Return: a prompt, or an answer such as
-\"1\" or \"yes\". Without a SESSION, `send` starts a new agent, like `spawn`.
+Type text into a tab, then press Return: a prompt, or an answer such as
+\"1\" or \"yes\". Without a TAB, `send` starts a new agent, like `spawn`.
 
 --no-enter types the text and no Return: the lone `t` a trust prompt waits
 for.
@@ -2207,26 +2175,26 @@ chords are refused. For a meta chord, send `--key escape --key b`.
 status, the transcript path and the line range of the answer.
 
 --key and --wait need the Termio app. Exit codes: 0 done, 1 error, including
-a stalled or closed session, 3 timed out.";
+a stalled or closed tab, 3 timed out.";
 
 const SEND_EXAMPLES: &str = "\
 Examples:
-  termio session send 8de0b387 \"run the tests\"
-  termio session send 8de0b387 --key escape
-  termio session send 8de0b387 t --no-enter
-  termio session send 8de0b387 \"summarise the diff\" --wait --json";
+  termio tab send tab_01h2xcej \"run the tests\"
+  termio tab send tab_01h2xcej --key escape
+  termio tab send tab_01h2xcej t --no-enter
+  termio tab send tab_01h2xcej \"summarise the diff\" --wait --json";
 
 const CLOSE_HELP: &str = "\
-Close sessions and end their programs. Each SESSION gets its own attempt and
-reply line; if any fails, the command fails. `kill` is the same command.";
+Close tabs and end their programs. Each TAB gets its own attempt and reply
+line; if any fails, the command fails. `kill` is the same command.";
 
 const CLOSE_EXAMPLES: &str = "\
 Examples:
-  termio session close 8de0b387
-  termio session close build api";
+  termio tab close tab_01h2xcej
+  termio tab close build api";
 
 const FOCUS_HELP: &str = "\
-Select the session in the app and bring Termio to the front. Needs the
+Select the tab in the app and bring Termio to the front. Needs the
 Termio app.";
 
 #[cfg(test)]
@@ -2238,27 +2206,23 @@ mod tests {
     }
 
     #[test]
-    fn links_resolve_the_way_the_apps_addressed_id_does() {
-        let id = "8de0b387-485a-4016-8990-cbcbfff03199";
-        let link = format!("termio://session/{id}");
-        assert_eq!(read_token(&release(), &link).as_deref(), Some(id));
-        // Case-insensitive scheme and id, trailing slash, query suffix.
-        assert_eq!(
-            read_token(&release(), &format!("TERMIO://session/{}", id.to_uppercase())).as_deref(),
-            Some(id)
-        );
-        assert_eq!(read_token(&release(), &format!("{link}/")).as_deref(), Some(id));
-        assert_eq!(read_token(&release(), &format!("{link}?focus=1")).as_deref(), Some(id));
-        // A bare token passes through untouched.
-        assert_eq!(read_token(&release(), "8de0b387").as_deref(), Some("8de0b387"));
+    fn a_read_token_is_a_tab_id_or_this_channels_link() {
+        let id = "tab_01h2xcejqtf2nbrexx3vqjhp41";
+        assert_eq!(read_token(&release(), &format!("termio:{id}")).as_deref(), Some(id));
+        // Case-insensitive scheme and id, query suffix.
+        assert_eq!(read_token(&release(), &format!("TERMIO:{}", id.to_uppercase())).as_deref(), Some(id));
+        assert_eq!(read_token(&release(), &format!("termio:{id}?host=box")).as_deref(), Some(id));
+        assert_eq!(read_token(&release(), id).as_deref(), Some(id));
+        assert_eq!(read_token(&release(), "tab_01h2xcej").as_deref(), Some("tab_01h2xcej"));
     }
 
     #[test]
-    fn foreign_and_malformed_links_stay_with_the_app() {
-        assert_eq!(read_token(&release(), "termio-dev://session/8de0b387"), None);
-        assert_eq!(read_token(&release(), "https://example.com/session/x"), None);
-        assert_eq!(read_token(&release(), "termio://nothing-here"), None);
-        assert_eq!(read_token(&release(), "termio://session/"), None);
+    fn foreign_old_and_plain_targets_stay_with_the_app() {
+        assert_eq!(read_token(&release(), "termio-dev:tab_01h2xcejqtf2nbrexx3vqjhp41"), None);
+        assert_eq!(read_token(&release(), "termio://session/8de0b387-485a-4016-8990-cbcbfff03199"), None);
+        assert_eq!(read_token(&release(), "8de0b387"), None);
+        assert_eq!(read_token(&release(), "tab_01h2xce"), None);
+        assert_eq!(read_token(&release(), "build"), None);
     }
 
     /// The root help is written by hand, so it must name every command a
@@ -2307,13 +2271,5 @@ mod tests {
         assert_eq!(edit_distance("sever", "server"), 1);
         assert_eq!(edit_distance("view", "view"), 0);
         assert_eq!(edit_distance("", "skill"), 5);
-    }
-
-    #[test]
-    fn only_uuid_shaped_names_belong_to_the_daemon_first_path() {
-        assert!(uuid_shaped("8de0b387-485a-4016-8990-cbcbfff03199"));
-        assert!(!uuid_shaped("8de0b387"));
-        assert!(!uuid_shaped("deadbeef-server"));
-        assert!(!uuid_shaped("8de0b387-485a-4016-8990-cbcbfff0319g"));
     }
 }

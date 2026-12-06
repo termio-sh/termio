@@ -254,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         menuBar = MenuBarController(store: store) { [weak self] id in
             // The tray's "come look at this" — same verb as a notification click
-            // and `termio session focus` (select + acknowledge + raise).
+            // and `termio tab focus` (select + acknowledge + raise).
             self?.store.revealSession(id)
         }
 
@@ -380,7 +380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             alert.messageText = localized("Let your agents coordinate?")
             alert.informativeText = localized("""
                 termio can teach the agents you run (Claude Code, Codex, …) a `termio \
-                sessions` command so they can see, drive, and read each other's sessions \
+                tab` command so they can see, drive, and read each other's tabs \
                 in a project.
 
                 Enabling adds a short note to your ~/.claude/CLAUDE.md and installs \
@@ -505,7 +505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Entry point for the `termio` CLI and for session deep links: macOS
     /// delivers both the folder passed to `open -b sh.termio.app <dir>` and any
-    /// clicked `termio://` link here. Because termio is single-instance, an
+    /// clicked `termio:tab_…` link here. Because termio is single-instance, an
     /// already-running app receives this in place, so the project opens in the
     /// existing window rather than spawning a second one.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -1158,7 +1158,7 @@ extension AppDelegate: NSMenuDelegate {
         // delegate doesn't own, so emptying them would take the rest of the menu
         // with it.
         switch menu.title {
-        case localized("File"), localized("New Session"):
+        case localized("File"), localized("New Tab"):
             refreshDeviceItems(in: menu)
             return
         default:
@@ -1166,7 +1166,7 @@ extension AppDelegate: NSMenuDelegate {
         }
         menu.removeAllItems()
         switch menu.title {
-        case localized("Session"):
+        case localized("Tab"):
             fillSessionMenu(menu)
         case localized("New SSH Connection"):
             fillNewSSHMenu(menu)
@@ -1309,12 +1309,12 @@ extension AppDelegate: NSMenuDelegate {
     private func fillSessionMenu(_ menu: NSMenu) {
         sessionMenuWorkingItems.removeAll()
         menu.addItem(
-            withTitle: localized("Next Session"),
+            withTitle: localized("Next Tab"),
             action: #selector(nextSession(_:)),
             command: .nextSession
         )
         menu.addItem(
-            withTitle: localized("Previous Session"),
+            withTitle: localized("Previous Tab"),
             action: #selector(previousSession(_:)),
             command: .previousSession
         )
@@ -1379,7 +1379,7 @@ extension AppDelegate: NSMenuDelegate {
     /// unconditionally: `menuWillOpen` can precede the `menuNeedsUpdate` fill,
     /// so the working rows may not exist yet when the menu opens.
     func menuWillOpen(_ menu: NSMenu) {
-        guard menu.title == localized("Session") else { return }
+        guard menu.title == localized("Tab") else { return }
         sessionMenuCometTimer?.invalidate()
         let interval = 1.0 / 15.0
         let period = 1.1  // matches the sidebar's WorkingIndicator
@@ -1397,7 +1397,7 @@ extension AppDelegate: NSMenuDelegate {
     }
 
     func menuDidClose(_ menu: NSMenu) {
-        guard menu.title == localized("Session") else { return }
+        guard menu.title == localized("Tab") else { return }
         sessionMenuCometTimer?.invalidate()
         sessionMenuCometTimer = nil
     }
@@ -1560,7 +1560,7 @@ func makeNewSessionMenu() -> NSMenu {
     // open: one machine keeps it a plain verb, a second grows it into a device
     // submenu (see `refreshNewTerminalItem`). Its rows target the AppDelegate,
     // which is where both the local and the per-device actions live.
-    let menu = NSMenu(title: localized("New Session"))
+    let menu = NSMenu(title: localized("New Tab"))
     menu.delegate = NSApp.delegate as? AppDelegate
     let terminal = NSMenuItem(title: localized("New Terminal at Home"),
                               action: #selector(AppDelegate.newScratchTerminal(_:)),
@@ -1710,7 +1710,7 @@ private func buildMainMenu() -> NSMenu {
     // enabled with no session selected so ⌘W still reaches the fallthrough
     // instead of being swallowed by a dimmed menu item.
     fileMenu.addItem(
-        withTitle: localized("Close Session"),
+        withTitle: localized("Close Tab"),
         action: #selector(AppDelegate.closeSelectedSession(_:)),
         command: .closeSession
     )
@@ -1884,7 +1884,7 @@ private func buildMainMenu() -> NSMenu {
     // runs `menuNeedsUpdate` during its key-equivalent sweep too.
     let sessionItem = NSMenuItem()
     mainMenu.addItem(sessionItem)
-    let sessionMenu = NSMenu(title: localized("Session"))
+    let sessionMenu = NSMenu(title: localized("Tab"))
     sessionMenu.delegate = NSApp.delegate as? AppDelegate
     sessionItem.submenu = sessionMenu
 

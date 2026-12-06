@@ -99,7 +99,7 @@ extension TermioStore {
     /// `SendEnv` whitelist, so `COLORTERM` needs `sshd` changes on the far end.
     /// Spawning the process ourselves means we simply declare it.
     ///
-    /// `TERMIO_SESSION` is deliberately *not* here: it is identity, not
+    /// `TERMIO_TAB` is deliberately *not* here: it is identity, not
     /// presentation, and a hook that echoes it back would be reporting to a
     /// control socket on the wrong machine.
     static func presentationEnvironment(from env: [String: String]) -> [[String]] {
@@ -144,7 +144,7 @@ extension TermioStore {
         // that matters: an agent running on a VPS reports to the daemon that
         // owns its PTY, and this is the only path by which that reaches the Mac
         // — the hook socket is on the wrong machine, which is exactly why
-        // `presentationEnvironment` withholds `TERMIO_SESSION` from a remote.
+        // `presentationEnvironment` withholds `TERMIO_TAB` from a remote.
         link.onStatus = { [weak self] status in
             self?.applyTermiodStatus(status, for: session.id)
         }
@@ -268,7 +268,7 @@ extension TermioStore {
     /// which is exactly why this plane signals and never kills — no new
     /// `SessionStatus` case, and the sidebar and menu bar do not move.
     ///
-    /// The default `termio session watch` filter is done + needs-you, so this
+    /// The default `termio tab watch` filter is done + needs-you, so this
     /// stays opt-in behind `--state stalled`. The evidence sentence is worded
     /// here rather than on the device, because it is prose a person reads.
     func applyTermiodStalled(_ stall: Termiod.StalledPayload, for id: Session.ID) {
@@ -523,7 +523,7 @@ extension TermioStore {
         """)
         surface?.receive(Data((
             "\r\n\u{1B}[31m"
-            + localized("This session couldn’t be started.")
+            + localized("This tab couldn’t be started.")
             + "\u{1B}[0m\r\n" + message + "\r\n").utf8))
     }
 
@@ -1762,7 +1762,7 @@ extension TermioStore {
                         let alert = NSAlert()
                         alert.messageText = localized("Couldn’t remove “\(name)” from \(machine)")
                         alert.informativeText = localized(
-                            "Other sessions are running in this project. Close them, then remove the project again.")
+                            "Other tabs are running in this project. Close them, then remove the project again.")
                         alert.alertStyle = .warning
                         alert.runModal()
                     }

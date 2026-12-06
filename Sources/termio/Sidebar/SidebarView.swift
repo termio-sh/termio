@@ -695,7 +695,7 @@ func projectMenuItems(store: TermioStore, settings: AppSettings, project: Projec
     if store.isOnAnotherDevice(project) {
         var items: [SidebarMenuItem] = [
             .action(localized("New Terminal")) { addSession(.terminal) },
-            .submenu(localized("New Agent Session"), enabledAgentPresets(settings)
+            .submenu(localized("New Agent Tab"), enabledAgentPresets(settings)
                 .filter { $0 != .terminal }
                 .map { preset in .agent(preset) { addSession(preset) } }),
             .separator,
@@ -716,7 +716,7 @@ func projectMenuItems(store: TermioStore, settings: AppSettings, project: Projec
     }
     var items: [SidebarMenuItem] = [
         newTerminalMenuItem(store: store, project: project) { addSession(.terminal) },
-        .submenu(localized("New Agent Session"), enabledAgentPresets(settings)
+        .submenu(localized("New Agent Tab"), enabledAgentPresets(settings)
             .filter { $0 != .terminal }
             .map { preset in .agent(preset) { addSession(preset) } }),
     ]
@@ -753,7 +753,7 @@ func sessionMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem]
         },
         .separator,
         .action(localized("Rename…")) { store.renameSession(session.id) },
-        .action(localized("Copy Session Link")) {
+        .action(localized("Copy Tab Link")) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(store.sessionLink(for: session), forType: .string)
         },
@@ -776,7 +776,7 @@ func sessionMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem]
         .separator,
         .action(session.pinned ? localized("Unpin") : localized("Pin")) { store.toggleSessionPinned(session.id) },
         .separator,
-        .action(localized("Close Session")) { store.requestCloseSession(session.id) },
+        .action(localized("Close Tab")) { store.requestCloseSession(session.id) },
     ])
     return items
 }
@@ -958,7 +958,7 @@ private struct AgentQuickAddButton: View {
         }
         .buttonStyle(PressShrinkStyle())
         .onHover { isHovering = $0 }
-        .help(localized("New \(preset.displayName) session"))
+        .help(localized("New \(preset.displayName) tab"))
     }
 }
 
@@ -1183,7 +1183,7 @@ private struct SessionRow: View {
         // drag of the whole row (no separate handle), so the cluster carries only the close.
         .overlay(alignment: .trailing) {
             ZStack(alignment: .trailing) {
-                SessionRowCloseButton(help: localized("Close session"), chrome: chrome) {
+                SessionRowCloseButton(help: localized("Close tab"), chrome: chrome) {
                     store.requestCloseSession(session.id)
                 }
                 .opacity(isHovering ? 1 : 0)
@@ -1343,7 +1343,7 @@ private struct EndedSessionRow: View {
         .onHover { isHovering = $0 }
         .simultaneousGesture(TapGesture().onEnded { store.selectedSessionID = session.id })
         .background(SidebarRowContextMenu(items: {
-            [.action(localized("Close Session")) { store.requestCloseSession(session.id) }]
+            [.action(localized("Close Tab")) { store.requestCloseSession(session.id) }]
         }))
         .listRowBackground(
             SidebarRowHighlight(isSelected: (isSelected && !isLiftedOut) || isDropTarget,

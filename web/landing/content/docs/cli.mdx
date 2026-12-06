@@ -1,12 +1,12 @@
 ---
 title: Command-line tool
-description: The termio command — open a project from the shell, and the termio session orchestration API that lets you or another agent spawn, drive, and supervise sessions.
+description: The termio command — open a project from the shell, and the termio tab orchestration API that lets you or another agent spawn, drive, and supervise tabs.
 ---
 
 `termio` is the shell side of the app: it opens projects, and through
-`termio session` it is the orchestration API one agent uses to see and steer
+`termio tab` it is the orchestration API one agent uses to see and steer
 its siblings. The switch that exposes it is
-[Session control](/docs/session-control).
+[Tab control](/docs/tab-control).
 
 Turn on **Settings ▸ Server ▸ Command line ▸ Command-line tool**. It symlinks a `termio`
 command onto your `PATH` (at `/usr/local/bin/termio`; macOS asks for permission
@@ -24,19 +24,20 @@ shell equivalent of **Open Project**.
 
 ## The orchestration model
 
-The `termio session` family is Termio’s orchestration API: it lets one agent —
-or your own scripts — see and steer sibling sessions in the same project. Before
+The `termio tab` family is Termio’s orchestration API: it lets one agent —
+or your own scripts — see and steer sibling tabs in the same project. Before
 the verb reference, the design rules everything below follows:
 
 - **Project-scoped by default.** Every command resolves the caller to its own
-  project (via the session id the PTY carries, or the working directory) and can
-  only see and drive siblings there — never sessions in unrelated projects.
-- **One address, one target.** Sessions are addressed by
-  `termio://session/<uuid>` deep links minted at creation and printed by
-  `list` (a bare id or unique id-prefix works too). The link names the pane,
-  never its mutable contents, so a copied address survives the session
-  promoting, demoting, or being renamed — and stays self-describing when
-  pasted anywhere.
+  project (via the tab id the PTY carries in `TERMIO_TAB`, or the working
+  directory) and can only see and drive siblings there — never tabs in
+  unrelated projects.
+- **One address, one target.** Tabs are addressed by `termio:tab_<id>` links
+  minted at creation and printed by `list`. The tab id alone works too, such as
+  `tab_01h2xcejqtf2nbrexx3vqjhp41`, or a prefix of 8 or more characters after
+  `tab_`. The link names the pane, never its mutable contents, so a copied
+  address survives the tab promoting, demoting, or being renamed — and stays
+  self-describing when pasted anywhere.
 - **Transcript as truth.** An agent’s *result* is read from its own structured
   transcript (the path and line range the replies hand back), never scraped off
   the screen. The screen is the result channel only for plain `run` terminals,
@@ -45,48 +46,49 @@ the verb reference, the design rules everything below follows:
   `--wait` always means the same thing: wait for the turn’s *outcome*, fail
   fast when no outcome can come, and split the result across exit codes.
 - **Signal, never kill.** The supervision plane observes and reports — `watch`
-  events, the `stalled` alarm — but never terminates or auto-answers a session.
+  events, the `stalled` alarm — but never terminates or auto-answers a tab.
   Acting on a signal is always the supervisor’s decision.
 
-## Drive sessions
+## Drive tabs
 
 Add `--json` to any command for machine-readable output.
 
 | Command | What it does |
 | --- | --- |
-| `termio session list` | List the sessions in this project with their live status. |
-| `termio session watch` | Block and stream one line per status change — the push alternative to polling `list`. |
-| `termio session spawn "<prompt>"` | Start a new agent session on the prompt; replies immediately with its session link. |
-| `termio session run "<command>"` | Start a new plain terminal session typing that shell command — a dev server, a test run — in a visible pane, no LLM. |
-| `termio session send <link> "<text>"` | Type text into an existing session and submit it with a real Return keypress — a prompt to drive it, or a menu choice (`"1"`, `"yes"`) to answer a permission prompt. |
-| `termio session read <link>` | Print the session’s current screen without focusing it (`--lines N` keeps the tail) — the result channel for `run` sessions. |
-| `termio session close <link>` | Close one or more sessions. Their programs end. |
-| `termio session focus <link>` | Bring a session to the front in the app. |
-| `termio session create -- <program>` | Start a session on this machine’s Termio server that no app window shows, and print its id. |
-| `termio session attach <link>` | Attach this terminal to a session. Ctrl-\ detaches; the session keeps running. |
+| `termio tab list` | List the tabs in this project with their live status. |
+| `termio tab watch` | Block and stream one line per status change — the push alternative to polling `list`. |
+| `termio tab spawn "<prompt>"` | Start a new agent tab on the prompt; replies immediately with its tab link. |
+| `termio tab run "<command>"` | Start a new terminal tab typing that shell command — a dev server, a test run — in a visible pane, no LLM. |
+| `termio tab send <tab> "<text>"` | Type text into an existing tab and submit it with a real Return keypress — a prompt to drive it, or a menu choice (`"1"`, `"yes"`) to answer a permission prompt. |
+| `termio tab read <tab>` | Print the tab’s current screen without focusing it (`--lines N` keeps the tail) — the result channel for `run` tabs. |
+| `termio tab close <tab>` | Close one or more tabs. Their programs end. |
+| `termio tab focus <tab>` | Select the tab in the app and bring Termio to the front. |
+| `termio tab create -- <program>` | Start a terminal on this machine’s Termio server that no app window shows, and print its termiod id. |
+| `termio tab attach <tab>` | Attach this terminal to a tab. Ctrl-\ detaches; the tab keeps running. |
 
-`<link>` is the `termio://session/<uuid>` address `list` prints (a bare id,
-unique id-prefix, session title or session name also works). Commands are
-scoped to the current project automatically, and `termio session <verb> --help`
-prints focused help for any one verb. `ls` is short for `list`, and `sessions`
-is the old name of `session`; both still work.
+`<tab>` is the `termio:tab_<id>` link `list` prints. A tab id such as
+`tab_01h2xcejqtf2nbrexx3vqjhp41` also works, and so does a prefix of 8 or more
+characters after `tab_`, or a name. A prefix that matches more than one tab is
+an `ambiguous` error. Commands are scoped to the current project automatically,
+and `termio tab <verb> --help` prints focused help for any one verb. `ls` is
+short for `list`, and `kill` is the same command as `close`.
 
 <DocsImage
   src="/screenshots/docs/18-sessions-list.png?v=20261017"
-  alt="The termio session list command showing eight project sessions below Codex and Claude Code"
+  alt="The termio tab list command showing eight project tabs below Codex and Claude Code"
   width={2584}
   height={1714}
 />
 
 <Callout type="note">
-  `answer` is a deprecated alias of `send` (meaningful for agent sessions only), and `send` with no target behaves like
+  `answer` is a deprecated alias of `send` (meaningful for agent tabs only), and `send` with no target behaves like
   `spawn` — both kept so existing scripts keep working. Prefer `spawn` and `send`.
 </Callout>
 
 ## Spawning without waiting
 
-`spawn` returns the moment the session exists: the reply carries the new
-session’s link, and the prompt itself is typed in once the agent finishes
+`spawn` returns the moment the tab exists: the reply carries the new
+tab’s link, and the prompt itself is typed in once the agent finishes
 booting. Add
 `--agent <id>` (e.g. `codex`, `grok`, `pi`) to choose the agent; it defaults to
 the caller’s own kind.
@@ -98,21 +100,21 @@ one share their run evenly. `run` takes the same two flags.
 
 Readiness is judged from the screen. An agent stopped on a startup prompt, such
 as a trust prompt or a first-run notice, looks ready, and takes your prompt as
-its answer. The reply cannot know this. `list --json` then flags the session as
+its answer. The reply cannot know this. `list --json` then flags the tab as
 `prompt_undelivered`: check it before you wait on a reply, then send the prompt
 again with `send`.
 
 ## Running plain commands
 
-Not everything in a fleet is an agent. `run` starts a *terminal* session on a
+Not everything in a fleet is an agent. `run` starts a *terminal* tab on a
 shell command — a dev server, a test watcher, a build — in a visible pane you
-can watch and take over, and `read` prints any session’s current screen
+can watch and take over, and `read` prints any tab’s current screen
 without focusing it. A plain command has no transcript, so its screen is its
 result channel; agent results keep flowing through transcripts.
 
 ```bash
-termio session run "pnpm test"
-termio session read 1a2b3c4d --lines 40
+termio tab run "pnpm test"
+termio tab read tab_01h2xcej --lines 40
 ```
 
 ## Typing keys
@@ -146,16 +148,16 @@ accept it (with an optional `--timeout <ms>`, default 300000, clamped
 1000–600000):
 
 ```bash
-termio session send termio://session/ab12cd34-9f2e-4c31-b8d7-3e5a12c90f44 "run the tests" --wait
-termio session spawn "summarize the failing CI job" --wait --timeout 120000
+termio tab send termio:tab_01h2xcejqtf2nbrexx3vqjhp41 "run the tests" --wait
+termio tab spawn "summarize the failing CI job" --wait --timeout 120000
 ```
 
-The call blocks until the turn settles — the session was seen `working` and has
+The call blocks until the turn settles — the tab was seen `working` and has
 rested off it — and the reply carries the final `status`, the `transcript` path,
 and the `cursor`..`cursor_end` line range the response landed in, so the caller
 reads exactly the new content with its own file tools. Two special cases:
 
-- A session that stops to ask something short-circuits the wait immediately:
+- A tab that stops to ask something short-circuits the wait immediately:
   the reply is `status: "needs-you"` with the on-screen question in `prompt` —
   answer it with another `send`.
 - A plain terminal with no status signal falls back to screen settling: the
@@ -167,11 +169,11 @@ come:
 - A prompt that shows no effect within 5 seconds — no status move, no screen
   change — errors as `prompt_stalled`: the input was eaten (an agent still
   booting, a program that ignores typed text), and no turn is coming.
-- A session that closes mid-wait errors as `session_closed`; an agent that
+- A tab that closes mid-wait errors as `session_closed`; an agent that
   exits back to its shell mid-wait errors as `agent_gone`.
 
 On timeout the reply still comes back (`timed_out: true`) with whatever the
-current status is; the session keeps running. The exit code splits the three
+current status is; the tab keeps running. The exit code splits the three
 outcomes so scripts can branch without parsing: **0** settled, **1** error
 (including stalled/vanished), **3** timed out.
 
@@ -179,23 +181,23 @@ outcomes so scripts can branch without parsing: **0** settled, **1** error
 
 `watch` is built so an agent can supervise a fleet without polling:
 
-- **Snapshot on attach.** It first prints one line per session with its
+- **Snapshot on attach.** It first prints one line per tab with its
   *current* status (tagged `"snapshot":true` in `--json`), so a supervisor
-  attaching late still learns a session is already waiting on input. Skip it
+  attaching late still learns a tab is already waiting on input. Skip it
   with `--no-snapshot`.
 - **Filtered by default.** Live events default to the two states a supervisor
   acts on, `done` and `needs-you`; widen with
   `--state working,idle,done,needs-you`.
 - **Stall alarm, opt-in.** `--state stalled` adds a watch-plane signal for the
-  unattended runaway: a session still `working` that has made **no repo change
+  unattended runaway: a tab still `working` that has made **no repo change
   and next-to-no transcript growth for 20+ minutes**. Sustained output — a long
   build streaming logs — suppresses it. The event carries the detector’s
   reasoning in `evidence` (`"working 42m, no repo change, transcript +3
   lines"`), fires once per quiet stretch, and re-arms when progress resumes.
-  Termio only signals; it never kills — the session’s real status stays
+  Termio only signals; it never kills — the tab’s real status stays
   `working` and the sidebar is untouched. Not in the default filter.
 - **Actionable events.** A `needs-you` event carries the on-screen question in
-  `prompt`; a `done` event carries the session’s `transcript` path and
+  `prompt`; a `done` event carries the tab’s `transcript` path and
   `cursor_end` — enough to answer, or to read the result, without another
   round-trip.
 - **Heartbeat.** In `--json` mode the app writes `{"heartbeat":true}` after 30
@@ -204,32 +206,32 @@ outcomes so scripts can branch without parsing: **0** settled, **1** error
   the stream closed from the app side — “I chose to stop” and “Termio went
   away” are different outcomes.
 
-## Sessions without the app
+## Tabs without the app
 
-Every session runs on a [Termio server](/docs/server), and the app is only one
-way to see it. So `termio session` works with no app at all:
+Every tab runs as a terminal on a [Termio server](/docs/server), and the app is
+only one way to see it. So `termio tab` works with no app at all:
 
-- With the app running, a command acts on the sessions of your project, as
-  above. The project scope and the Session control switch hold, with one
-  exception: `read` of a session the app opened answers from the Termio server
+- With the app running, a command acts on the tabs of your project, as
+  above. The project scope and the Tab control switch hold, with one
+  exception: `read` of a tab the app opened answers from the Termio server
   directly.
 - With no app running, every command goes to the Termio server. `list` shows
-  every session on the machine, `run` types its command into a new shell
-  session there, and a session’s name works as its address while no other
-  session has it.
+  every terminal on the machine, `run` runs its command in a new terminal
+  there and replies with its termiod id, and a terminal’s name works as its
+  address while no other terminal has it.
 
-`list --all` shows every session on the machine even when the app is running.
+`list --all` shows every terminal on the machine even when the app is running.
 `create` and `attach` always act on the server:
 
 ```bash
-termio session create --name build -- cargo watch -x test
-termio session attach build          # Ctrl-\ detaches
-termio session ls --all
+termio tab create --name build -- cargo watch -x test
+termio tab attach build          # Ctrl-\ detaches
+termio tab ls --all
 ```
 
-While the app runs, `send`, `read` and `close` reach a session that `create`
+While the app runs, `send`, `read` and `close` reach a terminal that `create`
 made only when the app shows it in your project. `send` then needs the link
-that `termio session ls` prints for it: a bare name is read as a prompt.
+that `termio tab ls` prints for it: a bare name is read as a prompt.
 
 What only the app has: `spawn`, `watch`, `focus`, pane placement, `--key` and
 `--wait`. A command that needs one of them says so.
@@ -241,8 +243,8 @@ with that machine’s own `termio`. The host is an alias from `~/.ssh/config`,
 or `user@host`. `-H` goes before the command.
 
 ```bash
-termio -H mybox session ls
-termio -H mybox session attach api
+termio -H mybox tab ls
+termio -H mybox tab attach api
 termio -H mybox server deploy        # install or update the server there first
 ```
 
@@ -252,10 +254,10 @@ with its own build. See [Remote hosts](/docs/remote-hosts).
 
 ## Where am I: `whoami`
 
-`termio whoami` shows the session, project, group and pane the current shell
+`termio whoami` shows the tab, project, group and pane the current shell
 runs in, with the host, the channel and the socket it talks to. A value the
 shell does not have prints as `none`. Run it before a command that acts on
-"this session", to see where that command will land.
+"this tab", to see where that command will land.
 
 ```bash
 termio whoami
@@ -275,15 +277,15 @@ termio skill uninstall   # remove it; hooks stay
 
 `termio agent install` installs the skill and the status hooks together.
 
-## Spawned sessions know their caller
+## Spawned tabs know their caller
 
-When one Termio session spawns another, the delivered prompt opens with a short
+When one Termio tab spawns another, the delivered prompt opens with a short
 provenance envelope: it names the caller’s link and allows exactly one
 back-channel — a mid-task question, or a one-line completion ping, via
-`termio session send <caller-link> …`. Nothing else travels that way: no
+`termio tab send <caller-link> …`. Nothing else travels that way: no
 conversation, no delegating tasks back. Results stay transcript-as-truth — the
 supervisor reads the worker’s transcript, with `watch` as the backstop. A
-`spawn` from a plain shell (outside any Termio session) gets no envelope.
+`spawn` from a plain shell (outside any Termio tab) gets no envelope.
 
 ## Fail loud
 
@@ -291,10 +293,10 @@ The CLI is built for callers that trust exit codes, not prose. A command that
 runs and fails — an error reply, an empty one — exits `1`; a command it cannot
 parse exits `2` without contacting the app. Flags take either spelling,
 `--agent codex` or `--agent=codex`, and `--` ends them, which is how text
-beginning with a dash reaches a session:
+beginning with a dash reaches a tab:
 
 ```sh
-termio session send <session> -- --force
+termio tab send <tab> -- --force
 ```
 
 One-shot commands give up after a 15-second client timeout rather than hanging
@@ -327,26 +329,26 @@ brevity):
 
 | Verb | Reply fields |
 | --- | --- |
-| `list` | `project`, `sessions: [{link, id, title, agent, status, description, transcript?}]` — `link` is the canonical address, `id` its 8-char short form |
+| `list` | `project`, `sessions: [{link, id, title, agent, status, description, transcript?}]` — `link` is the canonical address, `id` the tab id (`tab_…`) |
 | `spawn` / `run` | `target`, `title`, `created: true`, `queued: true` — the payload is still being delivered |
 | `send` | `target`, `title`, `transcript?`, `cursor?` — read the response from `cursor` onward |
 | `read` | `target`, `title`, `screen` — the current viewport, right-trimmed, trailing blank rows dropped |
 | `send`/`spawn`/`run` `--wait` | `target`, `title`, `status`, `timed_out`, `created?`, `transcript?`, `cursor?`, `cursor_end?`, `prompt?` |
 | `close` | `closed`, `title` |
 | `focus` | `focused` |
-| `list --all`, and `list` with no app | `sessions: [{id, name, cwd, command, pid, status, …}]` — the Termio server’s own rows |
+| `list --all`, and `list` with no app | `sessions: [{id, name, cwd, command, pid, status, link?, …}]` — the Termio server’s own rows; `link` is set on a terminal the app opened as a tab |
 | `create` | `id` |
-| `run`, `send`, `read`, `close` with no app | as above, with the session’s id as `target`; `read` of a session the app opened keeps its link |
+| `run`, `send`, `read`, `close` with no app | as above, with the terminal’s termiod id as `target`; `read` of a tab the app opened keeps its link |
 
 The two wait verbs share one reply shape (`--wait` means the same thing
 everywhere): the final `status`, and the transcript line range
 `cursor`..`cursor_end` holding the response. `prompt` appears only on a
-`needs-you` outcome — the question the session is showing on screen.
+`needs-you` outcome — the question the tab is showing on screen.
 
 `watch` streams newline-delimited JSON events rather than one reply:
 
 ```json
-{"schema_version": 1, "link": "termio://session/ab12cd34-9f2e-4c31-b8d7-3e5a12c90f44",
+{"schema_version": 1, "link": "termio:tab_01h2xcejqtf2nbrexx3vqjhp41",
  "status": "done", "title": "…", "cwd": "…", "snapshot": true, "prompt": "…",
  "transcript": "…", "cursor_end": 42}
 ```
@@ -356,13 +358,13 @@ roster lines; `prompt` rides on `needs-you` events, `transcript` +
 `cursor_end` on `done` events (exactly as in wait replies), and `evidence` on
 `stalled` events — the stall detector’s reasoning, e.g.
 `"working 42m, no repo change, transcript +3 lines"`. `stalled` appears only
-on the watch stream, never as a session’s `status` in `list` or wait replies.
+on the watch stream, never as a tab’s `status` in `list` or wait replies.
 After 30 seconds of silence the app writes `{"heartbeat": true}`.
 
 <Callout type="tip">
   This is what lets one agent hand work to another — `spawn` a task in a sibling
-  session, then `watch` (or poll `list`) until it reports **done** and read the
-  result. Watching several at once, `termio session watch` prints the link the
+  tab, then `watch` (or poll `list`) until it reports **done** and read the
+  result. Watching several at once, `termio tab watch` prints the link the
   moment any of them turns **done** or **needs-you** — one agent supervising a
   fleet, all on your own machine.
 </Callout>

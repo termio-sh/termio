@@ -112,7 +112,7 @@ enum LocalSocket {
     }
 }
 
-/// One request from the `termio session …` CLI, sent as a single JSON object
+/// One request from the `termio tab …` CLI, sent as a single JSON object
 /// over `AppSocketListener`'s local socket. Where an agent's hook *reports* ("this
 /// session is now working", via `termio agent report`), a request here *acts on* a
 /// sibling session — listing them, sending a prompt, answering a menu, closing or
@@ -121,11 +121,11 @@ enum LocalSocket {
 /// - `op` — `list` / `read` / `send` / `answer` / `close` / `focus`.
 /// - `format` — `text` (human-readable lines, the default) or `json`.
 /// - `callerSession` / `callerCwd` — who is asking, used to scope every operation
-///   to the caller's own project. `callerSession` is the `TERMIO_SESSION` the PTY
+///   to the caller's own project. `callerSession` is the `TERMIO_TAB` the PTY
 ///   carries; `callerCwd` (`$PWD`) is the fallback for a shell that isn't a termio
 ///   session but sits inside an open project's directory.
-/// - `target` — the session to act on: a `termio://session/<uuid>` link from
-///   `list`, or a bare id / id prefix / title. Empty for `send` means "start a
+/// - `target` — the session to act on: a `termio:tab_…` link from
+///   `list`, a `tab_…` id or 8+ character prefix, or a title. Empty for `send` means "start a
 ///   fresh session".
 /// - `text` — the prompt (`send`) or menu answer (`answer`).
 /// - `agent` — the agent for a fresh session (`send` with no target).
@@ -318,7 +318,7 @@ final class AppSocketListener: @unchecked Sendable {
         // EADDRINUSE, so it has to go — but only once we know nobody is behind it.
         // An unconditional unlink lets a second instance steal the path from a
         // *healthy* app, which then keeps listening on an inode no client can
-        // reach and never learns it went deaf: every `termio session` call dies
+        // reach and never learns it went deaf: every `termio tab` call dies
         // with ECONNREFUSED while the app looks perfectly fine. The usual thief is
         // a bare SwiftPM binary — no bundle id means `AppChannel.suffix` is empty,
         // so `swift run` during development lands on the *release* channel.
@@ -518,13 +518,13 @@ final class AppSocketListener: @unchecked Sendable {
     }
 }
 
-/// One status transition, pushed to every `termio session watch` client scoped to
+/// One status transition, pushed to every `termio tab watch` client scoped to
 /// the session's project and interested in the new state. Built on the main actor
 /// (where `setStatus` lives) and handed to `SessionWatchHub`, which does the socket
 /// writes off the main thread.
 struct SessionWatchEvent {
     let projectID: UUID
-    /// Canonical deep link (`termio://session/<uuid>`) — the address that
+    /// Canonical deep link (`termio:tab_…`) — the address that
     /// survives promotion (docs/design/20260801-session-deep-link.md).
     let link: String
     /// Wire status token (`working` / `idle` / `done` / `needs-you`), or the
@@ -715,7 +715,7 @@ private extension SessionWatchEvent {
 
 /// Installs and audits the `termio` command-line tool — the bundled script the
 /// app symlinks onto the user's PATH so any shell (and any agent's shell tool)
-/// can run `termio session …` and `termio .`. Modeled on VS Code's `code` tool,
+/// can run `termio tab …` and `termio .`. Modeled on VS Code's `code` tool,
 /// with one twist: the symlink (and every agent hook) points at a channel-stable
 /// *copy* under Application Support, not into the bundle, because the bundle's
 /// location is transient — a dev build launched from a since-deleted git worktree

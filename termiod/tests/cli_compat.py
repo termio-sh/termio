@@ -118,7 +118,7 @@ def run(client, args, env_extra=None):
         "HOME": HOME,
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "PWD": HOME,
-        "TERMIO_SESSION": "TEST-SESSION",
+        "TERMIO_TAB": "tab_01h2xcejqtf2nbrexx3vqjhp41",
         # A dead daemon socket: the Rust client answers `read` from a local
         # daemon when one owns the target, and this harness diffs the
         # app-socket halves — so pin the daemon side to a path nothing serves
@@ -231,141 +231,142 @@ def main():
     err = b'{"error":"no_scope","message":"Couldn\xe2\x80\x99t tell.","ok":false,"schema_version":1}'
 
     print("== requests and replies ==")
-    compare("list text", ["sessions", "list"], [ok])
-    compare("list json", ["sessions", "list", "--json"], [ok])
-    compare("list default op", ["sessions"], [ok])
-    compare("error reply exits 1", ["sessions", "list", "--json"], [err])
-    compare("text error prefix exits 1", ["sessions", "list"], [b"error: nope\n"])
-    compare("send to target", ["sessions", "send", "8de0b387", "hello", "world"], [ok])
-    compare("send full link", ["sessions", "send", "termio://session/8de0b387-485a-4016-8990-cbcbfff03199", "hi"], [ok])
-    compare("send no-enter with key", ["sessions", "send", "8de0b387", "t", "--no-enter", "--key", "escape", "--key", "enter"], [ok])
-    compare("send no target aliases spawn", ["sessions", "send", "fix", "the", "build"], [ok])
-    compare("send 7-hex token is text", ["sessions", "send", "deadbee", "tail"], [ok])
-    compare("answer", ["sessions", "answer", "8de0b387", "yes"], [ok])
-    compare("spawn with placement", ["sessions", "spawn", "fix it", "--agent", "codex", "--direction", "down", "--ratio", "0.25"], [ok])
-    compare("run", ["sessions", "run", "pnpm dev", "--direction", "right"], [ok])
-    compare("read with lines", ["sessions", "read", "8de0b387", "--lines", "12"], [ok])
-    compare("focus", ["sessions", "focus", "8de0b387"], [ok])
-    compare("close two targets", ["sessions", "close", "8de0b387", "deadbeef"], [ok, ok])
-    compare("close second fails", ["sessions", "close", "8de0b387", "deadbeef"], [ok, err])
+    compare("list text", ["tab", "list"], [ok])
+    compare("list json", ["tab", "list", "--json"], [ok])
+    compare("list default op", ["tab"], [ok])
+    compare("error reply exits 1", ["tab", "list", "--json"], [err])
+    compare("text error prefix exits 1", ["tab", "list"], [b"error: nope\n"])
+    compare("send to target", ["tab", "send", "8de0b387", "hello", "world"], [ok])
+    compare("send full link", ["tab", "send", "termio:tab_01h2xcejqtf2nbrexx3vqjhp41", "hi"], [ok])
+    compare("send tab id prefix", ["tab", "send", "tab_01h2xcej", "hi"], [ok])
+    compare("send no-enter with key", ["tab", "send", "8de0b387", "t", "--no-enter", "--key", "escape", "--key", "enter"], [ok])
+    compare("send no target aliases spawn", ["tab", "send", "fix", "the", "build"], [ok])
+    compare("send 7-hex token is text", ["tab", "send", "deadbee", "tail"], [ok])
+    compare("answer", ["tab", "answer", "8de0b387", "yes"], [ok])
+    compare("spawn with placement", ["tab", "spawn", "fix it", "--agent", "codex", "--direction", "down", "--ratio", "0.25"], [ok])
+    compare("run", ["tab", "run", "pnpm dev", "--direction", "right"], [ok])
+    compare("read with lines", ["tab", "read", "8de0b387", "--lines", "12"], [ok])
+    compare("focus", ["tab", "focus", "8de0b387"], [ok])
+    compare("close two targets", ["tab", "close", "8de0b387", "deadbeef"], [ok, ok])
+    compare("close second fails", ["tab", "close", "8de0b387", "deadbeef"], [ok, err])
     compare("notify", ["notify", "tests", "passed"], [ok])
-    compare("trailing newline eaten", ["sessions", "spawn", "hello\n"], [ok])
-    compare("interior newline survives", ["sessions", "spawn", "a\nb"], [ok])
-    compare("two trailing newlines keep one", ["sessions", "spawn", "a\n\n"], [ok])
-    compare("close splits one argument", ["sessions", "close", "one two"], [ok, ok])
-    compare("close whitespace-only argument", ["sessions", "close", "  "], [ok])
-    compare("send text then address is all text", ["sessions", "send", "fix", "8de0b387aa", "please"], [ok])
-    compare("json after positionals", ["sessions", "send", "8de0b387", "hi", "--json"], [ok])
-    compare("ok-false inside text reply", ["sessions", "list"], [b'something "ok":false something\n'])
+    compare("trailing newline eaten", ["tab", "spawn", "hello\n"], [ok])
+    compare("interior newline survives", ["tab", "spawn", "a\nb"], [ok])
+    compare("two trailing newlines keep one", ["tab", "spawn", "a\n\n"], [ok])
+    compare("close splits one argument", ["tab", "close", "one two"], [ok, ok])
+    compare("close whitespace-only argument", ["tab", "close", "  "], [ok])
+    compare("send text then address is all text", ["tab", "send", "fix", "8de0b387aa", "please"], [ok])
+    compare("json after positionals", ["tab", "send", "8de0b387", "hi", "--json"], [ok])
+    compare("ok-false inside text reply", ["tab", "list"], [b'something "ok":false something\n'])
     compare("notify with title", ["notify", "--title", "ci", "done", "--json"], [ok])
 
     print("== --wait ==")
     waited = b'{"ok":true,"status":"done","timed_out":false}'
     timed = b'{"ok":true,"status":"working","timed_out":true}'
-    compare("wait settled", ["sessions", "send", "8de0b387", "go", "--wait", "--timeout", "5000", "--json"], [waited])
-    compare("wait timeout exits 3 json", ["sessions", "send", "8de0b387", "go", "--wait", "--timeout", "5000", "--json"], [timed])
-    compare("wait timeout exits 3 text", ["sessions", "spawn", "go", "--wait"], [b"working \xe2\x80\x94 timed out after 300s\ndetail\n"])
-    compare("wait timeout marker on later line", ["sessions", "spawn", "go", "--wait"], [b"working\nlater \xe2\x80\x94 timed out\n"])
+    compare("wait settled", ["tab", "send", "8de0b387", "go", "--wait", "--timeout", "5000", "--json"], [waited])
+    compare("wait timeout exits 3 json", ["tab", "send", "8de0b387", "go", "--wait", "--timeout", "5000", "--json"], [timed])
+    compare("wait timeout exits 3 text", ["tab", "spawn", "go", "--wait"], [b"working \xe2\x80\x94 timed out after 300s\ndetail\n"])
+    compare("wait timeout marker on later line", ["tab", "spawn", "go", "--wait"], [b"working\nlater \xe2\x80\x94 timed out\n"])
 
     print("== watch ==")
     stream = b'{"snapshot":true,"session":"a"}\n{"session":"a","status":"done"}\n'
-    compare("watch stream then eof", ["sessions", "watch", "--json"], [stream])
-    compare("watch error first line", ["sessions", "watch"], [b'error: control disabled\n'])
-    compare("watch no-snapshot state filter", ["sessions", "watch", "--state", "done,stalled", "--no-snapshot", "--json"], [stream])
-    compare("watch unterminated final line", ["sessions", "watch", "--json"], [b'{"snapshot":true}\n{"session":"a","status":"done"}'])
-    compare("watch unterminated first line", ["sessions", "watch", "--json"], [b'{"snapshot":true}'])
+    compare("watch stream then eof", ["tab", "watch", "--json"], [stream])
+    compare("watch error first line", ["tab", "watch"], [b'error: control disabled\n'])
+    compare("watch no-snapshot state filter", ["tab", "watch", "--state", "done,stalled", "--no-snapshot", "--json"], [stream])
+    compare("watch unterminated final line", ["tab", "watch", "--json"], [b'{"snapshot":true}\n{"session":"a","status":"done"}'])
+    compare("watch unterminated first line", ["tab", "watch", "--json"], [b'{"snapshot":true}'])
 
     print("== validation: refused before the app hears about it ==")
     for name, args in [
-        ("spawn empty", ["sessions", "spawn"]),
-        ("spawn terminal refused", ["sessions", "spawn", "x", "--agent", "terminal"]),
-        ("spawn Shell refused", ["sessions", "spawn", "x", "--agent", "Shell"]),
-        ("run empty", ["sessions", "run"]),
-        ("send empty", ["sessions", "send"]),
-        ("read no target", ["sessions", "read"]),
-        ("answer no target", ["sessions", "answer"]),
-        ("focus no target", ["sessions", "focus"]),
-        ("close no target", ["sessions", "close"]),
-        ("ratio bare5", ["sessions", "spawn", "x", "--ratio", ".5"]),
-        ("ratio trailing dot", ["sessions", "spawn", "x", "--ratio", "0."]),
-        ("ratio percent", ["sessions", "spawn", "x", "--ratio", "50%"]),
-        ("direction bad", ["sessions", "spawn", "x", "--direction", "left"]),
-        ("timeout not ms", ["sessions", "send", "8de0b387", "x", "--timeout", "5s"]),
-        ("timeout leading plus", ["sessions", "send", "8de0b387", "x", "--timeout", "+5"]),
-        ("timeout negative", ["sessions", "send", "8de0b387", "x", "--timeout", "-5"]),
-        ("lines not number", ["sessions", "read", "8de0b387", "--lines", "two"]),
-        ("wait on list", ["sessions", "list", "--wait"]),
-        ("placement on send", ["sessions", "send", "8de0b387", "x", "--direction", "down"]),
-        ("no-enter on spawn", ["sessions", "spawn", "x", "--no-enter"]),
-        ("no-enter without target", ["sessions", "send", "x", "--no-enter"]),
-        ("key without target", ["sessions", "send", "x", "--key", "escape"]),
-        ("key missing value", ["sessions", "send", "8de0b387", "--key"]),
-        ("agent missing value", ["sessions", "spawn", "x", "--agent"]),
-        ("state missing value", ["sessions", "watch", "--state"]),
+        ("spawn empty", ["tab", "spawn"]),
+        ("spawn terminal refused", ["tab", "spawn", "x", "--agent", "terminal"]),
+        ("spawn Shell refused", ["tab", "spawn", "x", "--agent", "Shell"]),
+        ("run empty", ["tab", "run"]),
+        ("send empty", ["tab", "send"]),
+        ("read no target", ["tab", "read"]),
+        ("answer no target", ["tab", "answer"]),
+        ("focus no target", ["tab", "focus"]),
+        ("close no target", ["tab", "close"]),
+        ("ratio bare5", ["tab", "spawn", "x", "--ratio", ".5"]),
+        ("ratio trailing dot", ["tab", "spawn", "x", "--ratio", "0."]),
+        ("ratio percent", ["tab", "spawn", "x", "--ratio", "50%"]),
+        ("direction bad", ["tab", "spawn", "x", "--direction", "left"]),
+        ("timeout not ms", ["tab", "send", "8de0b387", "x", "--timeout", "5s"]),
+        ("timeout leading plus", ["tab", "send", "8de0b387", "x", "--timeout", "+5"]),
+        ("timeout negative", ["tab", "send", "8de0b387", "x", "--timeout", "-5"]),
+        ("lines not number", ["tab", "read", "8de0b387", "--lines", "two"]),
+        ("wait on list", ["tab", "list", "--wait"]),
+        ("placement on send", ["tab", "send", "8de0b387", "x", "--direction", "down"]),
+        ("no-enter on spawn", ["tab", "spawn", "x", "--no-enter"]),
+        ("no-enter without target", ["tab", "send", "x", "--no-enter"]),
+        ("key without target", ["tab", "send", "x", "--key", "escape"]),
+        ("key missing value", ["tab", "send", "8de0b387", "--key"]),
+        ("agent missing value", ["tab", "spawn", "x", "--agent"]),
+        ("state missing value", ["tab", "watch", "--state"]),
         ("title missing value", ["notify", "--title"]),
         ("notify empty", ["notify"]),
-        ("unknown sessions cmd", ["sessions", "bogus"]),
+        ("unknown tab cmd", ["tab", "bogus"]),
         # The two defects this port exists to close: the shell client swallowed
         # both into the payload and exited 0.
-        ("unknown flag refused", ["sessions", "spawn", "hi", "--agnet", "codex"]),
+        ("unknown flag refused", ["tab", "spawn", "hi", "--agnet", "codex"]),
         ("unknown flag on notify", ["notify", "hi", "--bogus"]),
-        ("unknown flag on read", ["sessions", "read", "8de0b387", "--bogus"]),
+        ("unknown flag on read", ["tab", "read", "8de0b387", "--bogus"]),
     ]:
         rejects(name, args)
 
     print("== parsing shapes the shell client never had ==")
-    compare("eq-form flag", ["sessions", "read", "8de0b387", "--lines=12"], [ok],
-            expect_script=["sessions", "read", "8de0b387", "--lines", "12"])
-    compare("eq-form on spawn", ["sessions", "spawn", "x", "--agent=codex"], [ok],
-            expect_script=["sessions", "spawn", "x", "--agent", "codex"])
+    compare("eq-form flag", ["tab", "read", "8de0b387", "--lines=12"], [ok],
+            expect_script=["tab", "read", "8de0b387", "--lines", "12"])
+    compare("eq-form on spawn", ["tab", "spawn", "x", "--agent=codex"], [ok],
+            expect_script=["tab", "spawn", "x", "--agent", "codex"])
     # A payload that genuinely starts with `--` stays expressible after `--`.
-    compare("dash-dash payload", ["sessions", "send", "8de0b387", "--", "--force"], [ok],
-            expect_script=["sessions", "send", "8de0b387", "--force"])
+    compare("dash-dash payload", ["tab", "send", "8de0b387", "--", "--force"], [ok],
+            expect_script=["tab", "send", "8de0b387", "--force"])
 
     print("== error taxonomy ==")
     # `focus` is a verb only the app answers. `list` with no app lists the
     # daemon's sessions instead (tests/session_routing.rs), so the socket
     # errors are held on `focus`.
-    compare("no socket at all", ["sessions", "focus", "8de0b387"], no_server=True)
+    compare("no socket at all", ["tab", "focus", "8de0b387"], no_server=True)
     # Reversed from the shell client on purpose: argv is now diagnosed before
     # the app is contacted, so a malformed flag reports itself rather than
     # reporting that the app is down.
-    rejects("flag validation before socket error", ["sessions", "spawn", "x", "--ratio", "bad"])
-    diagnoses("parse error beats socket error", ["sessions", "spawn", "x", "--ratio", "bad"],
+    rejects("flag validation before socket error", ["tab", "spawn", "x", "--ratio", "bad"])
+    diagnoses("parse error beats socket error", ["tab", "spawn", "x", "--ratio", "bad"],
               "invalid value")
-    diagnoses("spawn/run split beats socket error", ["sessions", "spawn", "x", "--agent", "terminal"],
+    diagnoses("spawn/run split beats socket error", ["tab", "spawn", "x", "--agent", "terminal"],
               "spawn starts agents")
-    diagnoses("no-enter target beats socket error", ["sessions", "send", "x", "--no-enter"],
-              "needs a session to send to")
-    diagnoses("key target beats socket error", ["sessions", "send", "x", "--key", "escape"],
-              "needs a session to press it in")
+    diagnoses("no-enter target beats socket error", ["tab", "send", "x", "--no-enter"],
+              "needs a tab to send to")
+    diagnoses("key target beats socket error", ["tab", "send", "x", "--key", "escape"],
+              "needs a tab to press it in")
     compare("notify no socket", ["notify", "hi"], no_server=True)
     # A plain file where the socket should be: the -S pre-check refuses.
     with open(SOCK, "w") as handle:
         handle.write("")
-    compare("socket is a plain file", ["sessions", "focus", "8de0b387"], no_server=True)
+    compare("socket is a plain file", ["tab", "focus", "8de0b387"], no_server=True)
     os.unlink(SOCK)
     # An app older than the socket rename: both clients fall back to the name it
     # binds, and both must name the same path when what sits there is not a socket.
     legacy = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     legacy.bind(LEGACY_SOCK)
     legacy.close()
-    compare("falls back to the pre-rename socket", ["sessions", "focus", "8de0b387"], no_server=True)
+    compare("falls back to the pre-rename socket", ["tab", "focus", "8de0b387"], no_server=True)
     os.unlink(LEGACY_SOCK)
     with open(LEGACY_SOCK, "w") as handle:
         handle.write("")
-    compare("pre-rename plain file is not an older app", ["sessions", "focus", "8de0b387"],
+    compare("pre-rename plain file is not an older app", ["tab", "focus", "8de0b387"],
             no_server=True)
     os.unlink(LEGACY_SOCK)
     # A socket file whose listener is gone: connect refused.
     stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     stale.bind(SOCK)
     stale.close()
-    compare("stale socket refused", ["sessions", "focus", "8de0b387"], no_server=True)
+    compare("stale socket refused", ["tab", "focus", "8de0b387"], no_server=True)
     os.unlink(SOCK)
     compare(
         "silent app times out",
-        ["sessions", "list"],
+        ["tab", "list"],
         hold=True,
         env_extra={"TERMIO_CLI_TIMEOUT": "1"},
     )
@@ -410,34 +411,32 @@ def main():
     print("== help ==")
     # The per-verb help is this client's own; the frame around it (Usage,
     # Options) is clap's. Assert one phrase of the prose and the usage line.
-    # `sessions` is the old name of `session` and must still parse.
     for name, args, needle, usage in [
-        ("usage", ["--help"], "session", "Usage: termio"),
-        ("usage via help", ["help"], "session", "Usage: termio"),
-        ("session usage", ["session", "--help"], "spawn", "Usage: termio session"),
-        ("sessions alias usage", ["sessions", "--help"], "spawn", "Usage: termio session"),
-        ("list help", ["session", "list", "--help"], "--all lists every session",
-         "Usage: termio session list"),
-        ("watch help", ["session", "watch", "--help"], "no repository change",
-         "Usage: termio session watch"),
-        ("spawn help", ["session", "spawn", "--help"], "prompt_undelivered",
-         "Usage: termio session spawn"),
-        ("run help", ["session", "run", "--help"], "A plain command has no transcript",
-         "Usage: termio session run"),
-        ("create help", ["session", "create", "--help"], "no app window shows",
-         "Usage: termio session create"),
-        ("attach help", ["session", "attach", "--help"], "Detach with Ctrl-\\",
-         "Usage: termio session attach"),
-        ("send help", ["session", "send", "--help"], "Option and Command",
-         "Usage: termio session send"),
-        ("answer help", ["sessions", "answer", "--help"], "Option and Command",
-         "Usage: termio session answer"),
-        ("read help", ["session", "read", "--help"], "without the scrollback",
-         "Usage: termio session read [OPTIONS] <SESSION>"),
-        ("close help", ["session", "close", "--help"], "its own attempt and",
-         "Usage: termio session close [OPTIONS] <SESSION>..."),
-        ("focus help", ["session", "focus", "--help"], "bring Termio to the front",
-         "Usage: termio session focus [OPTIONS] <SESSION>"),
+        ("usage", ["--help"], "tab", "Usage: termio"),
+        ("usage via help", ["help"], "tab", "Usage: termio"),
+        ("tab usage", ["tab", "--help"], "spawn", "Usage: termio tab"),
+        ("list help", ["tab", "list", "--help"], "--all lists every terminal",
+         "Usage: termio tab list"),
+        ("watch help", ["tab", "watch", "--help"], "no repository change",
+         "Usage: termio tab watch"),
+        ("spawn help", ["tab", "spawn", "--help"], "prompt_undelivered",
+         "Usage: termio tab spawn"),
+        ("run help", ["tab", "run", "--help"], "A plain command has no transcript",
+         "Usage: termio tab run"),
+        ("create help", ["tab", "create", "--help"], "no app window shows",
+         "Usage: termio tab create"),
+        ("attach help", ["tab", "attach", "--help"], "Detach with Ctrl-\\",
+         "Usage: termio tab attach"),
+        ("send help", ["tab", "send", "--help"], "Option and Command",
+         "Usage: termio tab send"),
+        ("answer help", ["tab", "answer", "--help"], "Option and Command",
+         "Usage: termio tab answer"),
+        ("read help", ["tab", "read", "--help"], "without the scrollback",
+         "Usage: termio tab read [OPTIONS] <TAB>"),
+        ("close help", ["tab", "close", "--help"], "its own attempt and",
+         "Usage: termio tab close [OPTIONS] <TAB>..."),
+        ("focus help", ["tab", "focus", "--help"], "bring Termio to the front",
+         "Usage: termio tab focus [OPTIONS] <TAB>"),
         ("notify help", ["notify", "--help"], "need a decision",
          "Usage: termio notify"),
         ("version flag names the channel", ["--version"], "(release)", None),

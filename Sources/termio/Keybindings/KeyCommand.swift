@@ -86,14 +86,14 @@ enum KeyCommandCatalog {
         // convention; ghostty's own next/previous_tab on the same keys are
         // unbound in the surface config (see `applyAppearance`) so they reach
         // the menu.
-        .init(id: .nextSession, category: localized("Session"), title: localized("Next Session"),
+        .init(id: .nextSession, category: localized("Tab"), title: localized("Next Tab"),
               defaultShortcut: .init(modifiers: [.command, .shift], key: .char("]"))),
-        .init(id: .previousSession, category: localized("Session"), title: localized("Previous Session"),
+        .init(id: .previousSession, category: localized("Tab"), title: localized("Previous Tab"),
               defaultShortcut: .init(modifiers: [.command, .shift], key: .char("["))),
         // ⌘W is Chrome's Close Tab, read onto termio's tab-shaped object: the
         // session. With no session in the window it falls through to closing the
         // window, the way Chrome's last tab does, and ⌘⇧W stays the window key.
-        .init(id: .closeSession, category: localized("Session"), title: localized("Close Session"),
+        .init(id: .closeSession, category: localized("Tab"), title: localized("Close Tab"),
               defaultShortcut: .init(modifiers: [.command], key: .char("w"))),
         // Branch — GitHub Desktop's Branch-menu binding verbatim.
         .init(id: .newPullRequest, category: localized("Branch"), title: localized("New Pull Request"),

@@ -7,19 +7,19 @@ Termio is built to run from the keyboard. The tables below are generated from th
 app’s command catalog, so they list exactly what this version ships. Every command
 is rebindable — see [Customizing](#customizing).
 
-## Sessions and projects
+## Tabs and projects
 
 <Keybindings category="File" />
 
 New Terminal opens the shell where you already are — the working directory of the
-focused session — and puts the new session beside it, in the same project. New
+focused tab — and puts the new tab beside it, in the same project. New
 Terminal at Home always starts at `~`; it ships unbound, so bind it under
 [Customizing](#customizing) if that is the one you reach for.
 
-Cycling follows the sidebar’s visual order, so `⇧⌘]` moves to the next session as
-you see it listed, not in the order the sessions were created.
+Cycling follows the sidebar’s visual order, so `⇧⌘]` moves to the next tab as
+you see it listed, not in the order the tabs were created.
 
-<Keybindings category="Session" />
+<Keybindings category="Tab" />
 
 ## Workspaces
 
@@ -35,7 +35,7 @@ each name so you read the number instead of remembering it. See
 <Keybindings category="Navigation" />
 
 Both panels are fuzzy-matched. The Command Palette runs *actions*; Open Quickly
-jumps to *things* — sessions, projects, and files. See
+jumps to *things* — tabs, projects, and files. See
 [Command palette & Open Quickly](/docs/navigation).
 
 ## Panes
@@ -47,12 +47,12 @@ directions people reach for constantly get the keys, and the mirrored pair stays
 menu verb until you bind it yourself. Both are always available from the Command
 Palette and the pane’s context menu.
 
-`⌘W` is **Close Session**, the way `⌘W` closes a tab in a browser: it ends the
-focused session, and its pane collapses with it. Once no session is left, `⌘W`
-closes the window — the app keeps running with every other session alive.
+`⌘W` is **Close Tab**, the way `⌘W` closes a tab in a browser: it ends the
+focused tab, and its pane collapses with it. Once no tab is left, `⌘W`
+closes the window — the app keeps running with every other tab alive.
 
 **Ungroup** is the other half, and it ships unbound: it takes the focused pane out
-of the group and leaves the session running on its own. It’s in the View menu, the
+of the group and leaves the tab running on its own. It’s in the View menu, the
 Command Palette, and the pane’s context menu, and you can give it a key in
 Settings ▸ Keyboard.
 
@@ -90,7 +90,7 @@ are saved to:
 
 <DocsImage
   src="/screenshots/docs/16-rebind-shortcut.png?v=20261017"
-  alt="Keyboard settings showing the shortcuts for file, navigation, session, and branch commands"
+  alt="Keyboard settings showing the shortcuts for file, navigation, tab, and branch commands"
   width={1964}
   height={1614}
 />

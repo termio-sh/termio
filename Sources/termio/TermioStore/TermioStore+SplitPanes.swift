@@ -92,7 +92,7 @@ extension TermioStore {
 
     /// Adds a session to a project and drops it in **beside** a visible pane as a
     /// split, instead of replacing the view the way `addSession` does. This is the
-    /// path the CLI / an agent spawning a sibling takes (`termio session spawn`):
+    /// path the CLI / an agent spawning a sibling takes (`termio tab spawn`):
     /// there the whole point is to *see* the new agent next to the one you were
     /// watching, not to have it hijack the terminal area and push its predecessor
     /// off to a sidebar row.
@@ -363,7 +363,7 @@ extension TermioStore {
     /// Ungroups the focused *pane* — the layout operation, not the session one.
     /// The session stays alive in the sidebar (its shell keeps running, its
     /// surface stays cached); it just leaves its group, and focus moves to its
-    /// layout neighbour. Killing the session outright remains "Close Session",
+    /// layout neighbour. Killing the session outright remains "Close Tab",
     /// which prunes the groups through `pruneSessionsFromSplit`.
     func ungroupSelectedPane() {
         guard let focusedID = selectedSessionID,

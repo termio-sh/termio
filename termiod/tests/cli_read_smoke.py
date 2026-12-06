@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The daemon half of `termio session read` against a real termiod.
+"""The daemon half of `termio tab read` against a real termiod.
 
 Spawns a pinned-socket daemon, creates a session no window has ever opened,
 and reads its screen through the Rust client with no app socket anywhere —
@@ -86,6 +86,7 @@ def main():
             return 2
 
         name = "8D0FBEEF-0000-4000-8000-000000000001"
+        tab = "tab_4d1yzey0008008000000000001"
         code, out, err = run(
             TERMIO,
             ["server", "create", "--name", name, "--", "/bin/sh", "-c",
@@ -97,7 +98,7 @@ def main():
         # sleep on a loaded CI runner.
         deadline = time.time() + 15
         while True:
-            code, out, err = run(TERMIO, ["sessions", "read", "8d0fbeef"])
+            code, out, err = run(TERMIO, ["tab", "read", "tab_4d1yzey0"])
             if code == 0 and "hello from the daemon screen" in out:
                 break
             if time.time() > deadline:
@@ -109,7 +110,7 @@ def main():
             f"    {code} {out!r} {err!r}",
         )
 
-        code, out, err = run(TERMIO, ["sessions", "read", name.lower(), "--json"])
+        code, out, err = run(TERMIO, ["tab", "read", tab, "--json"])
         try:
             reply = json.loads(out)
         except ValueError:
@@ -120,13 +121,13 @@ def main():
             and reply.get("ok") is True
             and reply.get("schema_version") == 1
             and "hello from the daemon screen" in reply.get("screen", "")
-            and reply.get("target") == f"termio://session/{name.lower()}"
+            and reply.get("target") == f"termio:{tab}"
             and sorted(reply) == ["ok", "schema_version", "screen", "target", "title"],
             f"    {code} {out!r} {err!r}",
         )
 
         code, out, err = run(
-            TERMIO, ["sessions", "read", f"termio://session/{name.lower()}", "--lines", "1"]
+            TERMIO, ["tab", "read", f"termio:{tab}", "--lines", "1"]
         )
         check(
             "read by link with --lines",
@@ -135,11 +136,11 @@ def main():
         )
 
         # With no app anywhere, every target is the daemon's to answer, so one
-        # it does not hold is "no session matches", not "the app is down".
-        code, out, err = run(TERMIO, ["sessions", "read", "ffffffff"])
+        # it does not hold is "no tab matches", not "the app is down".
+        code, out, err = run(TERMIO, ["tab", "read", "ffffffff"])
         check(
             "unowned target with no app is not found on the daemon",
-            code == 1 and "no session matches 'ffffffff'" in out,
+            code == 1 and "no tab matches 'ffffffff'" in out,
             f"    {code} {out!r} {err!r}",
         )
     finally:

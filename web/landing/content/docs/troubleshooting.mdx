@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: The things that actually go wrong — a status dot that never moves, an agent that won’t launch, sessions missing after a reboot, a box that stopped answering, a phone that can’t connect — each with a way to look rather than guess.
+description: The things that actually go wrong — a status dot that never moves, an agent that won’t launch, tabs missing after a reboot, a box that stopped answering, a phone that can’t connect — each with a way to look rather than guess.
 ---
 
 Almost everything that looks like a Termio bug is one of the cases below, and
@@ -12,7 +12,7 @@ On any machine, in any state, these answer most of the question:
 
 ```bash
 termio server status           # what's installed here, and is a daemon answering?
-termio session ls --all        # what sessions is it holding?
+termio tab ls --all        # what terminals is it holding?
 termio server logs -n 200      # what happened while nobody was watching
 ```
 
@@ -30,8 +30,8 @@ and Termio falls back to reading the screen.
 
 Open **Settings ▸ Remote Hosts**, pick the machine, open its **Agents** page and
 press **Reinstall Hooks and Skill**. For this Mac the same repair is
-**Install on This Mac**, on **Settings ▸ Agents**. See [Status hooks & session
-control](/docs/session-control).
+**Install on This Mac**, on **Settings ▸ Agents**. See [Status hooks & tab
+control](/docs/tab-control).
 
 ## The agent is sitting on a “trust these hooks?” prompt
 
@@ -41,7 +41,7 @@ nasty because the hooks *are* the status channel: until you answer, the agent
 reports nothing, so the sidebar shows the last status it knew rather than
 **needs you**.
 
-If a session looks idle but nothing is happening, look at the pane itself. Answer
+If a tab looks idle but nothing is happening, look at the pane itself. Answer
 the prompt once and status resumes. Termio re-asserts its hooks on launch (that
 is what keeps other tools from quietly replacing them), so the prompt can come
 back after an update.
@@ -70,9 +70,9 @@ the front, so on this Mac it usually heals by itself. That sweep is local only:
 another machine keeps whatever is on it until you repair it there, with
 **Reinstall Hooks and Skill** on that machine’s **Agents** page.
 
-## `termio session` says `disabled`
+## `termio tab` says `disabled`
 
-The orchestration API is opt-in. Turn on **Settings ▸ Agents ▸ Session control**,
+The orchestration API is opt-in. Turn on **Settings ▸ Agents ▸ Tab control**,
 which also installs the `termio` skill that teaches agents the commands exist.
 
 Every CLI error has the same shape and a nonzero exit code, so a script can
@@ -83,11 +83,11 @@ branch on `error` rather than parse prose — the codes are listed in the
 
 The command is a symlink the app installs for you: **Settings ▸ Server ▸ Command
 line ▸ Command-line tool**, which links `termio` into `/usr/local/bin` (macOS
-asks once). If the toggle is already on, open a new shell — a session started
+asks once). If the toggle is already on, open a new shell — a tab started
 before the link existed has a stale `PATH` hash. `termiod` is a different command
 that lives on each machine; see [The Termio server](/docs/server).
 
-## Sessions are gone after a reboot
+## Tabs are gone after a reboot
 
 Without a service, the server lives as long as your login session. Install one
 and it survives logouts, crashes and reboots:
@@ -107,12 +107,12 @@ own `~/.ssh/config` and never carries its own credentials.
 
 ```bash
 ssh mybox true                 # does SSH itself work?
-termio -H mybox session ls --all       # is the server answering there?
+termio -H mybox tab ls --all       # is the server answering there?
 termio -H mybox server deploy     # reinstall and verify it
 ```
 
 `deploy` is a reconcile, so running it against a box in a bad state is safe. A key
-is the credential that works everywhere, including for sessions already running on
+is the credential that works everywhere, including for tabs already running on
 the box; a passphrase-protected key needs to be loaded into `ssh-agent` first, the
 same as it would for any non-interactive `ssh`. The machine’s own page has a
 **Test** button that names which outcome you have — see [Remote
@@ -169,5 +169,5 @@ Open an issue at
 [github.com/termio-sh/termio](https://github.com/termio-sh/termio/issues) with
 the output of `termio server status` and the tail of `termio server logs`. Those two answer
 most of the questions a maintainer would otherwise have to ask. Add the macOS
-version, the Termio version, and whether the session was local or on another
+version, the Termio version, and whether the tab was local or on another
 machine.

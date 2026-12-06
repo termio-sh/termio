@@ -183,7 +183,7 @@ extension Workspace {
     /// What the one workspace every user starts with is called. It is the only
     /// workspace most people will ever have, so it is named for what it holds
     /// rather than for the feature.
-    static let defaultName = "Sessions"
+    static let defaultName = "Tabs"
 
     /// The owner a project decodes to when the state file predates workspaces —
     /// "nobody has said yet". `WorkspaceMigration` replaces every one of these; a

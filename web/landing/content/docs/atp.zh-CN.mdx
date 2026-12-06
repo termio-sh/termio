@@ -3,8 +3,8 @@ title: Agent 终端协议
 description: ATP 是 Termio 托管任意 Agent 命令行工具的方式——一份 JSON 清单声明如何启动它、它如何汇报状态、如何精确恢复那段对话。Agent 自己的 TUI 始终留在真实终端里。
 x-i18n:
   source_path: atp.mdx
-  source_hash: 2f51dccdbf356ac52a0ae23bb27d5c9873147318bf9d9b651be00ee664354485
-  generated_at: 2026-08-30
+  source_hash: f668198d85a4563ea84f2a0b3543915751871945b901c3cd9b1c2a2370d91953
+  generated_at: 2026-12-06
 ---
 
 编辑器类协议把你的 Agent 重新渲染进编辑器面板。ATP 押的是相反的注：Agent 自己的 TUI
@@ -53,19 +53,19 @@ API。
 
 | 字段 | 含义 |
 | --- | --- |
-| `id` | 稳定标识。会话会持久化它，所以一旦发布就不再更改。 |
+| `id` | 稳定标识。标签页会持久化它，所以一旦发布就不再更改。 |
 | `name` | 选择器和侧栏里显示的名字。 |
 | `command` | 要启动的命令行，在你登录 shell 的 `PATH` 上解析。 |
 | `permissionBypassFlag` | 厂商的跳过权限参数，接到一个一键开关上。可选。 |
 | `icon` | `vector`（内置品牌标记）、`path`（你自己的 PNG/SVG 文件）或 `symbol`（一个 SF Symbol），可附带 `tint`。 |
 | `install` | 厂商的安装页面，在找不到该命令时提示。可选。 |
 | `order` | 在 Agent 选择器里的位置。可选；未声明的清单排在最后。 |
-| `skills` | Agent 的用户级技能目录（`{"dir": "~/.claude/skills"}`），Termio 的会话控制技能就写在那儿。可选；没有技能生态的 Agent 可以不写。 |
+| `skills` | Agent 的用户级技能目录（`{"dir": "~/.claude/skills"}`），Termio 的 `termio` 技能就写在那儿。可选；没有技能生态的 Agent 可以不写。 |
 | `configHome` | Agent 自己文档里那个用来搬走配置树的环境变量，以及它替换掉的路径（`{"env": "CLAUDE_CONFIG_DIR", "path": "~/.claude"}`）。写上它，Termio 就会装到 Agent 真正读取的位置，而不是那个字面默认值。可选。 |
 
 ## 状态
 
-会话始终处于四种状态之一——`working`、`attention`（被你挡住）、`done` 或 `idle`——显示在
+标签页始终处于四种状态之一——`working`、`attention`（被你挡住）、`done` 或 `idle`——显示在
 侧栏、菜单栏和你的 iPhone 上。清单声明 Agent 通过哪三条通道汇报它们：
 
 | 通道 | 作用 |
@@ -76,13 +76,13 @@ API。
 
 `hooks.conversation` 指出 Agent 自己的会话 id 出现在它 hook 载荷的哪个位置（shell hooks
 是 stdin JSON 的某个字段，插件是事件的键路径）。有了它，每次状态汇报也一并带上对话*身份*
-——于是当 Agent 在会话中途切到新对话（`/new`、`/clear`）时，Termio 会在下一个事件到达的
-瞬间把标签重新绑定到活着的那一段。
+——于是当 Agent 在同一个标签页里切到新对话（`/new`、`/clear`）时，Termio 会在下一个事件到达的
+瞬间把标签页重新绑定到活着的那一段。
 
 ## 恢复 [#resume]
 
-重新打开一个会话，会把 Agent 重新启动进同一段对话。恢复是 **要么精确、要么不做**：Termio
-要么恢复到某个标签所绑定的那段确切对话，要么全新启动——它绝不猜。根据出现了哪些字段，分成
+重新打开一个标签页，会把 Agent 重新启动进同一段对话。恢复是 **要么精确、要么不做**：Termio
+要么恢复到某个标签页所绑定的那段确切对话，要么全新启动——它绝不猜。根据出现了哪些字段，分成
 两类：
 
 **固定 id** —— 命令行接受在启动时指定会话 id。`create` 用 Termio 生成的 id 开启一段新对话，
@@ -92,7 +92,7 @@ API。
 **发现式 id** —— id 由 Agent 自己生成。`discover` 描述的是机制，而不是某个 Agent：会话记录
 存在哪里、一条记录怎么读，以及指向 id 和工作目录的键路径。一条记录要么是 `jsonl`（日志的
 第一行，而这份日志本身就是对话记录），要么是 `json`（一个独立的元数据文件）。Termio 找回
-这个 id，把它绑定到标签上，从此精确恢复。
+这个 id，把它绑定到标签页上，从此精确恢复。
 
 ```json
 "resume": {
