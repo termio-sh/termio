@@ -99,6 +99,8 @@ struct AgentIconView: View {
         case .terminalGlyph:
             // Filled, so it carries the same weight as the opaque vendor marks
             // beside it; a thin outline read washed out next to them.
+            // The session mark stays the filled Hugeicons terminal: SF's `apple.terminal`
+            // reads as a stiff box at sidebar sizes.
             HugeIconSolidView(icon: .terminal, size: size, color: .primary)
         case .huge(let icon):
             HugeIconView(icon: icon, size: size, color: .primary)
@@ -360,3 +362,109 @@ private func scaledVectorPath(_ glyph: CGPath, viewBox: CGFloat, in rect: CGRect
     return Path(scaled)
 }
 
+
+/// Draws a `HugeIcon` as its SF Symbol, so the app's glyphs match the system's menus,
+/// toolbars, and Settings. GitHub has no SF Symbol, so it keeps its own mark.
+struct SymbolIconView: View {
+    let icon: HugeIcon
+    let size: CGFloat
+    let color: Color
+    /// A heavier stroke asks for a heavier symbol weight; SF Symbols have no free stroke width.
+    let lineWidthOverride: CGFloat?
+
+    init(icon: HugeIcon, size: CGFloat, color: Color, lineWidthOverride: CGFloat? = nil) {
+        self.icon = icon
+        self.size = size
+        self.color = color
+        self.lineWidthOverride = lineWidthOverride
+    }
+
+    var body: some View {
+        if let name = icon.systemSymbolName {
+            // A symbol's ink at point size P is about P wide; a Hugeicons glyph inked
+            // three quarters of its box, so 0.8 keeps every call site's box and visual size.
+            Image(systemName: name)
+                .font(.system(size: size * 0.8, weight: weight))
+                .foregroundStyle(color)
+                .frame(width: size, height: size)
+        } else {
+            TermioShared.HugeIconView(icon: icon, size: size, color: color, lineWidthOverride: lineWidthOverride)
+        }
+    }
+
+    private var weight: Font.Weight {
+        guard let lineWidthOverride else { return .regular }
+        return lineWidthOverride > size * 2 / 24 ? .semibold : .regular
+    }
+}
+
+extension HugeIcon {
+    var systemSymbolName: String? {
+        switch self {
+        case .terminal: "apple.terminal"
+        case .folder, .folderOpen: "folder"
+        case .camera: "camera"
+        case .folderSymlink: "folder.badge.questionmark"
+        case .chevronRight: "chevron.right"
+        case .chevronLeft: "chevron.left"
+        case .gitPullRequest: "arrow.triangle.pull"
+        case .squareArrowUpRight: "arrow.up.right.square"
+        case .filter: "line.3.horizontal.decrease"
+        case .edit: "pencil"
+        case .view: "eye"
+        case .bookOpen: "book"
+        case .settings: "gearshape"
+        case .paintBoard: "paintpalette"
+        case .sidebarLeft, .panelLeftCollapse, .panelLeftExpand: "sidebar.left"
+        case .serverStack: "server.rack"
+        case .keyboard: "keyboard"
+        case .bot: "cpu"
+        case .smartPhoneWifi: "iphone.radiowaves.left.and.right"
+        case .network: "network"
+        case .gitBranch: "arrow.triangle.branch"
+        case .key: "key"
+        case .fileDoc: "doc"
+        case .download: "arrow.down.circle"
+        case .infoCircle: "info.circle"
+        case .search: "magnifyingglass"
+        case .wireless: "wifi"
+        case .listBullet: "list.bullet"
+        case .cardStack: "rectangle.stack"
+        case .copy: "doc.on.doc"
+        case .clock: "clock"
+        case .bubbleChatAdd: "plus.bubble"
+        case .fileQuestion: "questionmark.square.dashed"
+        case .checkCircle: "checkmark.circle"
+        case .layoutColumns: "rectangle.split.2x1"
+        case .layoutRows: "rectangle.split.1x2"
+        case .expand: "arrow.up.left.and.arrow.down.right"
+        case .square: "square"
+        case .plusSquare: "plus.square"
+        case .sidebarRight: "sidebar.right"
+        case .refresh: "arrow.clockwise"
+        case .cursorDisabled: "cursorarrow.slash"
+        case .arrowsLeftRight: "arrow.left.and.right"
+        case .textFont: "textformat"
+        case .image: "photo"
+        case .filePdf: "doc.richtext"
+        case .fileText: "doc.text"
+        case .fileAudio: "waveform"
+        case .fileVideo: "film"
+        case .bubbleChat: "bubble.left"
+        case .add: "plus"
+        case .link: "link"
+        case .qrCode: "qrcode"
+        case .devicePair: "laptopcomputer.and.iphone"
+        case .wifiError: "wifi.exclamationmark"
+        case .inbox: "tray"
+        case .github: nil
+        case .voice: "mic"
+        case .close: "xmark"
+        case .collapse: "arrow.down.right.and.arrow.up.left"
+        case .smartPhone: "iphone"
+        case .home: "house"
+        case .laptop: "laptopcomputer"
+        case .dashboardSquareAdd: "plus.rectangle.on.rectangle"
+        }
+    }
+}

@@ -386,10 +386,10 @@ enum AgentIcon: Hashable {
     case huge(HugeIcon)
 }
 
-/// The Hugeicons glyph set now lives in `TermioShared` (single source shared
-/// with iOS); these aliases keep the app's unqualified references compiling.
+/// The icon names live in `TermioShared` (shared with iOS). The Mac draws each one
+/// as its SF Symbol through `SymbolIconView`.
 typealias HugeIcon = TermioShared.HugeIcon
-typealias HugeIconView = TermioShared.HugeIconView
+typealias HugeIconView = SymbolIconView
 
 /// GitHub's Octicons for issue/PR state, shared with iOS from `TermioShared`.
 typealias StateOcticon = TermioShared.StateOcticon
