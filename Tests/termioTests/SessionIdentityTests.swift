@@ -567,9 +567,16 @@ final class SavedWorktreePathTests: XCTestCase {
     }
 
     func testASavedSpawnDirectoryOutranksTheWorktree() throws {
+        let existing = FileManager.default.temporaryDirectory.path
         let session = try decode(
-            #", "worktreePath": "/work/alpha-feature", "spawnDirectory": "/work/alpha-feature/src""#)
-        XCTAssertEqual(session.spawnDirectory, "/work/alpha-feature/src")
+            #", "worktreePath": "/work/alpha-feature", "spawnDirectory": "\#(existing)""#)
+        XCTAssertEqual(session.spawnDirectory, existing)
+    }
+
+    func testAGoneSpawnDirectoryFallsBackToTheWorktree() throws {
+        let session = try decode(
+            #", "worktreePath": "/work/alpha-feature", "spawnDirectory": "/work/alpha-feature/gone""#)
+        XCTAssertEqual(session.spawnDirectory, "/work/alpha-feature")
     }
 
     func testTheWorktreeIsNotWrittenBack() throws {

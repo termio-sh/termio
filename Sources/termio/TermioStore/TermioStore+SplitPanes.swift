@@ -148,8 +148,12 @@ extension TermioStore {
         // way ⌘D does. An agent does not: where an agent is turned loose is a
         // decision about what it may read and write, and it is made by the
         // project, never by wherever a neighbouring shell wandered.
+        // An agent split from an agent shares the folder that agent was opened in,
+        // so a helper never lands in a different checkout than the one it helps.
         if agent == .terminal {
             newSession.spawnDirectory = liveWorkingDirectory(for: anchorID)
+        } else if let anchor = session(anchorID), anchor.agent != .terminal {
+            newSession.spawnDirectory = anchor.spawnDirectory
         }
         // And the anchor's device, for the same reason: a split of a session on
         // another machine stays on that machine.
