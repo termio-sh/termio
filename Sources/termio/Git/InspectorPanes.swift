@@ -64,6 +64,13 @@ extension TermioStore {
         inspectorVisible = true
     }
 
+    /// Probes what `root` holds into `rootFacts`.
+    func refreshRootFacts(_ root: String) async {
+        let isRepository = await GitService.isWorkTree(at: root)
+        let hasGitHubRemote = await !GitService.gitHubRemotes(in: root).isEmpty
+        rootFacts[root] = RootFacts(isRepository: isRepository, hasGitHubRemote: hasGitHubRemote)
+    }
+
     func closePanel(for id: Session.ID) {
         guard openPanels.contains(id) else { return }
         openPanels.remove(id)
@@ -118,6 +125,11 @@ func panelMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem] {
     if isOpen {
         items.append(.action(localized("Close Panel")) { store.closePanel(for: id) })
     }
+    // The menu is built from what is known now; a `git init` or a new remote since the last
+    // probe shows from the next open on.
+    if let root = store.checkout(forSession: id)?.localRoot {
+        Task { await store.refreshRootFacts(root) }
+    }
     return items
 }
 
@@ -137,10 +149,7 @@ struct PanelAvailabilityProbe: ViewModifier {
         // `git init`, a new remote). A card losing focus keeps what it knew.
         content.task(id: "\(settings.githubIntegrationEnabled)|\(root ?? "")|\(isSelected)") {
             if let root, isSelected || store.rootFacts[root] == nil {
-                let isRepository = await GitService.isWorkTree(at: root)
-                let hasGitHubRemote = await !GitService.gitHubRemotes(in: root).isEmpty
-                store.rootFacts[root] = TermioStore.RootFacts(isRepository: isRepository,
-                                                              hasGitHubRemote: hasGitHubRemote)
+                await store.refreshRootFacts(root)
             }
             landOnAvailablePane()
         }

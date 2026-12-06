@@ -258,10 +258,10 @@ struct TerminalPane: View {
                 ) {
                     ManagedTerminalSurface(
                         context: context,
-                        // Selected for focus only while nothing in the panel holds the keyboard:
-                        // its focus binding takes first responder directly, so on a remount, or
-                        // when a maximized panel is restored, it would pull the keyboard back.
-                        isSelected: isSelected && !Self.panelHoldsKeyboard(id, store: store),
+                        isSelected: isSelected,
+                        // Its focus binding takes first responder directly, so a covered terminal
+                        // would pull the keyboard back on a remount.
+                        mayTakeFocus: store.maximizedPanel != id,
                         isVisible: isVisible,
                         onFocused: { selectFocusedSurface(id) },
                         onVisibility: {
@@ -593,19 +593,16 @@ struct TerminalPane: View {
     /// Whether the session's terminal may take the keyboard now: the embedded
     /// surface's focus driver and the stream view ask the same question.
     static func terminalMayTakeKeyboard(_ id: Session.ID, store: TermioStore) -> Bool {
-        store.selectedSessionID == id
-            && store.visiblePaneIDs.contains(id)
-            && !panelHoldsKeyboard(id, store: store)
-            && store.paletteMode == nil
-    }
-
-    /// Whether the session's panel keeps the keyboard from its terminal: an open detail on
-    /// screen (in its panel, or maximized over the window, which shows it whether the panel is
-    /// open or not), or a maximized panel lying over the terminal.
-    static func panelHoldsKeyboard(_ id: Session.ID, store: TermioStore) -> Bool {
+        // An open detail keeps the keyboard while it is on screen: in its panel, or
+        // maximized over the window, which shows it whether the panel is open or not.
         let hasDetail = store.openFileURL != nil || store.openingRemoteFile != nil || store.openDiff != nil
         let detailShown = hasDetail && (store.inspectorVisible || store.inspectorMaximized)
-        return detailShown || store.maximizedPanel == id
+        return store.selectedSessionID == id
+            && store.visiblePaneIDs.contains(id)
+            && !detailShown
+            // A maximized panel covers the terminal: keys typed there must not reach it.
+            && store.maximizedPanel != id
+            && store.paletteMode == nil
     }
 
     private func injectTerminalFocusOrphan() {
@@ -1037,6 +1034,9 @@ private struct StreamLinkReport: View {
 private struct ManagedTerminalSurface: View {
     let context: TerminalViewState
     let isSelected: Bool
+    /// False while a maximized panel covers the terminal. Kept apart from `isSelected`: the
+    /// session stays selected, and its focus is only withheld, never taken back on restore.
+    let mayTakeFocus: Bool
     let isVisible: Bool
     let onFocused: () -> Void
     /// The same fact `setSurfaceVisible` acts on, told to the daemon: a pane
@@ -1055,18 +1055,21 @@ private struct ManagedTerminalSurface: View {
                 // reconciliation. Re-check first responder on the following runloop,
                 // after any transient detach/resign has settled.
                 TerminalFocusRepairProbe {
-                    guard isSelected, isVisible else { return }
+                    guard isSelected, mayTakeFocus, isVisible else { return }
                     requestFocus(.surfaceUpdated)
                 }
             }
             .onAppear {
-                guard isSelected else { return }
+                guard isSelected, mayTakeFocus else { return }
                 surfaceFocus = true
                 requestFocus(.surfaceMounted)
             }
             .onChange(of: isSelected, initial: true) { _, selected in
-                surfaceFocus = selected
-                if selected { requestFocus(.selectionChanged) }
+                surfaceFocus = selected && mayTakeFocus
+                if selected, mayTakeFocus { requestFocus(.selectionChanged) }
+            }
+            .onChange(of: mayTakeFocus) { _, may in
+                if !may { surfaceFocus = false }
             }
             .onChange(of: surfaceFocus) { _, focused in
                 if focused { onFocused() }
