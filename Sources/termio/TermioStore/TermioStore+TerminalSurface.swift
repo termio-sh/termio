@@ -170,7 +170,7 @@ extension TermioStore {
 
     /// `path` when it still names a real directory, else `nil`. A recorded cwd outlives
     /// the folder it points at, and a shell spawned in a deleted directory lands at `/`.
-    nonisolated static func existingDirectory(_ path: String?) -> String? {
+    static func existingDirectory(_ path: String?) -> String? {
         guard let path else { return nil }
         var isDirectory: ObjCBool = false
         let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
@@ -616,7 +616,7 @@ extension TermioStore {
         guard let session = session(id),
               session.agent.resumeSpec.discover != nil,
               session.launched,
-              let directory = agentDirectory(for: id)
+              let directory = session.spawnDirectory ?? project(for: id)?.path
         else { return }
         // An agent whose manifest declares an identity locator reports the id
         // whenever it is attributable; a report *without* one is deliberate (an
@@ -649,20 +649,10 @@ extension TermioStore {
         let target = canonical(directory)
         for project in projects {
             for peer in project.sessions where peer.agent == agent && peer.id != id {
-                if let peerDirectory = agentDirectory(for: peer.id),
-                   canonical(peerDirectory) == target { return false }
+                if canonical(peer.spawnDirectory ?? project.path) == target { return false }
             }
         }
         return true
-    }
-
-    /// The directory a project session's agent works in: where its process is now,
-    /// else where the session was opened, else the project root. The live cwd comes
-    /// first because a shell promoted to an agent may have moved since it opened,
-    /// and an agent store keys its records by the directory the agent ran in.
-    func agentDirectory(for id: Session.ID) -> String? {
-        guard let session = session(id), let project = project(for: id) else { return nil }
-        return liveWorkingDirectory(for: id) ?? session.spawnDirectory ?? project.path
     }
 
     /// Pushes the current font and theme onto every live surface without tearing
@@ -1047,7 +1037,7 @@ extension TermioStore {
         // because the glyph is a Unicode letter (Pi reports "π - termio"); either way
         // it names the folder, not the agent's activity, so it is not meaningful. Test
         // both the whole title and the segment after a " - " separator.
-        let workingDirectory = agentDirectory(for: session.id)
+        let workingDirectory = session.spawnDirectory ?? project(for: session.id)?.path
         if let workingDirectory {
             let folder = (workingDirectory as NSString).lastPathComponent.lowercased()
             let tail = lowered.components(separatedBy: " - ").last ?? lowered

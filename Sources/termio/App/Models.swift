@@ -674,15 +674,10 @@ struct Session: Identifiable, Hashable, Codable {
         promptTitle = try container.decodeIfPresent(String.self, forKey: .promptTitle)
         lastWorkingDirectory = try container.decodeIfPresent(String.self, forKey: .lastWorkingDirectory)
         // A session that ran in a worktree keeps starting there: the folder becomes
-        // its spawn directory, and the session sits flat under its project. A saved
-        // subfolder that is gone gives way to the worktree, as it did before.
-        let savedSpawn = try container.decodeIfPresent(String.self, forKey: .spawnDirectory)
-        if let worktree = try decoder.container(keyedBy: LegacyCodingKeys.self)
-            .decodeIfPresent(String.self, forKey: .worktreePath) {
-            spawnDirectory = TermioStore.existingDirectory(savedSpawn) ?? worktree
-        } else {
-            spawnDirectory = savedSpawn
-        }
+        // its spawn directory, and the session sits flat under its project.
+        spawnDirectory = try container.decodeIfPresent(String.self, forKey: .spawnDirectory)
+            ?? decoder.container(keyedBy: LegacyCodingKeys.self)
+                .decodeIfPresent(String.self, forKey: .worktreePath)
         sshHost = try container.decodeIfPresent(String.self, forKey: .sshHost)
         termiodRemoteHost = try container.decodeIfPresent(String.self, forKey: .termiodRemoteHost)
         termiodRemoteCwd = try container.decodeIfPresent(String.self, forKey: .termiodRemoteCwd)
