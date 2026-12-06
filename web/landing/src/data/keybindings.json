@@ -65,11 +65,6 @@
       "title": "Branch",
       "commands": [
         {
-          "id": "newWorktree",
-          "title": "New Worktree…",
-          "shortcut": "⇧⌘N"
-        },
-        {
           "id": "newPullRequest",
           "title": "New Pull Request",
           "shortcut": "⌘R"

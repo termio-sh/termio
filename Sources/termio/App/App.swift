@@ -1059,23 +1059,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return project
     }
 
-    /// File ▸ New Worktree… — the sidebar context menu's verb promoted to the
-    /// menu bar (and a shortcut), so the agent-per-worktree loop doesn't need a
-    /// right-click. Acts on the selected session's project.
-    @objc func newWorktree(_ sender: Any?) {
-        guard let project = currentBranchProject else { return }
-        store.addWorktree(from: project.id)
-    }
-
     /// File ▸ New Pull Request — GitHub Desktop's browser hand-off, verbatim:
-    /// opens the forge's compare page for the current branch (the session's
-    /// worktree branch when it lives in one). termio never authors the PR —
+    /// opens the forge's compare page for the project's current branch. termio never authors the PR —
     /// committing and pushing stay in the terminal — so an unpushed branch gets
     /// an explainer, not a push.
     @objc func newPullRequest(_ sender: Any?) {
-        guard let project = currentBranchProject,
-              let sessionID = store.selectedSessionID else { return }
-        let dir = store.session(sessionID)?.worktreePath ?? project.path
+        guard let project = currentBranchProject else { return }
+        let dir = project.path
         Task { @MainActor in
             if let url = await GitService.newPullRequestPage(in: dir) {
                 NSWorkspace.shared.open(url)
@@ -1518,7 +1508,7 @@ extension AppDelegate: NSMenuItemValidation {
         switch menuItem.action {
         case #selector(nextSession(_:)), #selector(previousSession(_:)):
             return !store.sidebarSessionGroups.isEmpty
-        case #selector(newWorktree(_:)), #selector(newPullRequest(_:)):
+        case #selector(newPullRequest(_:)):
             return currentBranchProject != nil
         case #selector(pasteFromEditMenu(_:)):
             return validateOrdinaryPaste(menuItem)
@@ -1707,17 +1697,9 @@ private func buildMainMenu() -> NSMenu {
         command: .openProject
     )
     fileMenu.addItem(.separator())
-    // The two branch verbs that fit termio's read-only git surface, with
-    // GitHub Desktop's Branch-menu bindings: creating a worktree (termio's
-    // branch-creation verb, the sidebar context menu's action promoted) and
-    // the New Pull Request browser hand-off. Both act on the selected
-    // session's project and dim without one (see `validateMenuItem`) — too few
-    // to carry a top-level Branch menu, so they live with the project verbs.
-    fileMenu.addItem(
-        withTitle: localized("New Worktree…"),
-        action: #selector(AppDelegate.newWorktree(_:)),
-        command: .newWorktree
-    )
+    // The New Pull Request browser hand-off, on GitHub Desktop's binding. It acts
+    // on the selected session's project and dims without one (see
+    // `validateMenuItem`), so it lives with the project verbs.
     fileMenu.addItem(
         withTitle: localized("New Pull Request"),
         action: #selector(AppDelegate.newPullRequest(_:)),

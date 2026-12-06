@@ -52,11 +52,7 @@ extension TermioStore {
         let siblings = roster(at: home)
         let terminalCount = siblings.filter { $0.agent == .terminal }.count
         var newSession = Session(title: "Terminal \(terminalCount + 1)")
-        // A worktree session runs somewhere other than the project root; the
-        // companion shell should land where the focused session actually works.
-        newSession.worktreePath = session(focusedID)?.worktreePath
-        // …and "where it works" is where its shell *is*, not just which checkout
-        // it belongs to: a pane split off one sitting in `packages/web` opens in
+        // The companion shell lands where the focused session's shell *is*: a pane split off one sitting in `packages/web` opens in
         // `packages/web`, so the split costs no `cd` (#497). Ghostty states the
         // same rule as `split-inherit-working-directory`, on by default.
         newSession.spawnDirectory = liveWorkingDirectory(for: focusedID)
@@ -148,13 +144,10 @@ extension TermioStore {
             ? "Terminal \(scope.sessions.filter { $0.agent == .terminal }.count + 1)"
             : agent.displayName
         var newSession = Session(title: title, agent: agent)
-        // Share the anchor's working directory so a worktree agent's sibling lands
-        // in the same checkout — the same courtesy `splitSelectedPane` extends.
-        newSession.worktreePath = session(anchorID)?.worktreePath
-        // A *shell* also follows the anchor down to wherever it has `cd`'d, the
+        // A *shell* follows the anchor down to wherever it has `cd`'d, the
         // way ⌘D does. An agent does not: where an agent is turned loose is a
         // decision about what it may read and write, and it is made by the
-        // checkout above, never by wherever a neighbouring shell wandered.
+        // project, never by wherever a neighbouring shell wandered.
         if agent == .terminal {
             newSession.spawnDirectory = liveWorkingDirectory(for: anchorID)
         }
@@ -209,17 +202,13 @@ extension TermioStore {
         groupIndex(containing: id) != nil
     }
 
-    /// The sessions `id` can be grouped *with* — same project, same working
-    /// bucket (root vs a given worktree, keyed by `worktreePath`), and not
-    /// already grouped with `id`. The bucket match is what keeps the resulting
-    /// group a single adjacent run in the sidebar, so its ┌/└ bracket draws.
+    /// The sessions `id` can be grouped *with* — same roster, and not
+    /// already grouped with `id`.
     func groupableTargets(for id: Session.ID) -> [Session] {
         guard let home = locate(id) else { return [] }
-        let me = self[home]
         let myGroup = groupIndex(containing: id)
         return roster(at: home).filter { other in
             other.id != id
-                && other.worktreePath == me.worktreePath
                 && !(myGroup != nil && groupIndex(containing: other.id) == myGroup)
         }
     }
@@ -262,17 +251,14 @@ extension TermioStore {
         splice(moved, beside: anchor, direction: nil, slot: slot)
     }
 
-    /// Whether `moved` may be grouped in beside `anchor`: same roster, and the
-    /// same working bucket (project root vs a given worktree). The bucket match
-    /// is what keeps a group's sidebar rows one adjacent run, so its ┌/└ bracket
-    /// draws — the same rule `groupableTargets` filters the menu with, exposed so
+    /// Whether `moved` may be grouped in beside `anchor`: same roster — the same rule `groupableTargets` filters the menu with, exposed so
     /// a drag can light its drop cue only where a release would actually land.
     func canGroup(_ moved: Session.ID, with anchor: Session.ID) -> Bool {
         guard moved != anchor,
               let anchorHome = locate(anchor), let movedHome = locate(moved),
               anchorHome.sharesRoster(with: movedHome)
         else { return false }
-        return session(moved)?.worktreePath == session(anchor)?.worktreePath
+        return true
     }
 
     /// The session a drag is carrying, read off the drag pasteboard and cached in

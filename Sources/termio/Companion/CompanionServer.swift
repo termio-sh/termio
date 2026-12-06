@@ -1362,10 +1362,7 @@ extension TermioStore {
             title: displayTitle(for: session),
             agent: Self.wireAgent(session.agent),
             status: Self.wireStatus(status(for: session.id)),
-            subtitle: activity.isEmpty ? nil : activity,
-            // Worktree sessions ride the project's flat roster, so the checkout's
-            // branch is the phone's only clue that a row lives off the main one.
-            branch: session.worktreePath.flatMap { branch(forFolder: $0) }
+            subtitle: activity.isEmpty ? nil : activity
         )
     }
 

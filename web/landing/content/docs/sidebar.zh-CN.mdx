@@ -3,8 +3,8 @@ title: 侧栏
 description: 侧栏是 Termio 的控制台——一次只显示一个工作区，终端、聊天和项目归在同一个列表里，每个会话都汇报实时状态。
 x-i18n:
   source_path: sidebar.mdx
-  source_hash: 2c88a6e8f21b2efc406d85f60d3c26390a320b085142ca85cbe7897e51599410
-  generated_at: 2026-10-31
+  source_hash: cb9e8b0ccf3ce01a7290bf633dc3a9e9f20c32e4f28c3355c6a775c9d51a89da
+  generated_at: 2026-12-06
 ---
 
 你在 Termio 里跑的一切都住在左侧的侧栏里。它是一个可滚动的列表，按区块分组，每一行
@@ -25,9 +25,7 @@ x-i18n:
 
 - **终端** —— 用 `⌘T` 启动的独立 shell 和 Agent，不属于任何项目。你的草稿区。
 - **聊天** —— 用来快速提问的一次性 Agent 会话（见下文）。
-- **项目** —— 你打开过的文件夹。每个项目展开后是其中运行的会话，git worktree 再往下
-  嵌一层，形成三级树：项目 → worktree → 会话。参见
-  [Git worktree](/zh-CN/docs/worktrees)。
+- **项目** —— 你打开过的文件夹。每个项目展开后是其中运行的会话。
 
 空的区块会自动隐藏，所以列表里只有你真正在用的东西。
 
@@ -38,7 +36,7 @@ x-i18n:
 
 <DocsImage
   src="/screenshots/docs/04-project-session-hierarchy.png?v=20261017"
-  alt="Termio 项目侧栏显示成组的 Agent 会话和 worktree 文件夹"
+  alt="Termio 项目侧栏显示成组的 Agent 会话"
   width={2584}
   height={1714}
 />

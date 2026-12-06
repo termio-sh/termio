@@ -261,7 +261,7 @@ extension TermioStore {
         if session.agent.resumeSpec.discover != nil, let resumeID = session.resumeID {
             return AgentSessionStore.transcript(agent: session.agent, id: resumeID)
         }
-        guard let directory = session.worktreePath ?? project(for: id)?.path else { return nil }
+        guard let directory = project(for: id)?.path else { return nil }
         return AgentSessionStore.discoverTranscript(
             agent: session.agent, directory: directory, after: session.launchedAt)
     }

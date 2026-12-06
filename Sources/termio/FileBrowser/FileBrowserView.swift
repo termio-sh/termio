@@ -3,7 +3,7 @@ import Quartz
 import SwiftUI
 
 /// The trailing inspector's content: a disclosure tree of the selected session's
-/// project (`FileTreeWebView`), rooted at the project (or worktree) directory. Selecting a
+/// project (`FileTreeWebView`), rooted at the project directory. Selecting a
 /// file and pressing space opens it in Quick Look (Finder's gesture); dragging
 /// files from the Finder onto the panel copies them into the project root.
 ///

@@ -20,7 +20,6 @@ export const metadata: Metadata = {
     "macOS terminal",
     "Claude Code",
     "Codex",
-    "git worktree",
     "Apple Silicon",
     "Intel Mac",
   ],

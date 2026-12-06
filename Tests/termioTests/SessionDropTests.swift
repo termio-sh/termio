@@ -122,22 +122,6 @@ final class SessionDropTests: XCTestCase {
         XCTAssertTrue(store.splitGroups.isEmpty)
     }
 
-    /// Two sessions in different checkouts can't be grouped — their rows can't be
-    /// made adjacent without breaking the other bucket's run, which is what the
-    /// group bracket is drawn from.
-    func testSessionsInDifferentWorktreesDoNotGroup() {
-        var anchor = Session(title: "Terminal 1")
-        anchor.worktreePath = "/tmp/checkout-a"
-        var moved = Session(title: "Terminal 2")
-        moved.worktreePath = "/tmp/checkout-b"
-        let store = makeStore(sessions: [anchor, moved])
-
-        XCTAssertFalse(store.canGroup(moved.id, with: anchor.id))
-        store.dropSession(moved.id, onto: anchor.id, zone: .right)
-
-        XCTAssertTrue(store.splitGroups.isEmpty)
-    }
-
     // MARK: - Sidebar row gaps
 
     /// The insertion line names a gap, so the row lands in that gap — not in the one

@@ -1,10 +1,10 @@
 ---
 title: 核心概念
-description: Termio 由这几个名词构成——设备、工作区、项目、会话、窗格、worktree——再加上一套状态模型，告诉你哪个 Agent 需要你。
+description: Termio 由这几个名词构成——设备、工作区、项目、会话、窗格——再加上一套状态模型，告诉你哪个 Agent 需要你。
 x-i18n:
   source_path: concepts.mdx
-  source_hash: d4a784733687ec8362a3b04a1b1978128db4c03c7e51c6ca9c32f58a449611ac
-  generated_at: 2026-10-18
+  source_hash: 7b059dbdc8b0b5fd7b9437137c3a2c1e173140f1c5ddfc47f587d5f5586afdd0
+  generated_at: 2026-12-06
 ---
 
 Termio 是一个用来同时运行多个编程 Agent 的终端。应用里的一切都由六个名词和一套状态
@@ -68,17 +68,9 @@ Termio 是一个用来同时运行多个编程 Agent 的终端。应用里的一
 
 绑定见 [键盘快捷键](/zh-CN/docs/keyboard#panes)。
 
-## Worktree
-
-git worktree 是同一个仓库的第二份检出，位于自己的分支上。当两个 Agent 同时动一个仓库
-时，worktree 正是让它们互不干扰文件的东西。
-
-Termio 直接从 git 读取（`git worktree list`），而不是自己另存一份，并把每个 worktree
-显示为项目下嵌套的文件夹。你在应用里创建，或者在命令行用 `git worktree add` 创建，
-两边看到的都一致，因为 git 才是事实来源。参见 [Git worktree](/zh-CN/docs/worktrees)。
-
 <Callout type="note" title="「工作区」指的是侧栏的作用域">
-  在这里，一台机器上检出的仓库叫*项目*，同一个仓库的第二份检出叫 *worktree*。工作区这个
+  在这里，一台机器上检出的文件夹叫*项目*。同一个仓库的第二份检出（比如 git worktree）
+  是另一个项目。工作区这个
   词留给侧栏里那个具名的作用域——尽管别的工具会拿它指文件夹。
 </Callout>
 

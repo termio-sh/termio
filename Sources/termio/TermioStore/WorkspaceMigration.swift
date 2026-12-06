@@ -27,7 +27,6 @@ enum WorkspaceMigration {
         var path: String
         var branch: String
         var sessions: [Session]
-        var worktrees: [Worktree]
         var pinned: Bool
         var kind: Kind
         var remoteCheckouts: [String: String]
@@ -36,7 +35,7 @@ enum WorkspaceMigration {
 
         init(
             id: UUID = UUID(), name: String, path: String, branch: String,
-            sessions: [Session], worktrees: [Worktree] = [], pinned: Bool = false,
+            sessions: [Session], pinned: Bool = false,
             kind: Kind = .folder, remoteCheckouts: [String: String] = [:],
             sshHost: String? = nil, deviceID: String? = nil
         ) {
@@ -45,7 +44,6 @@ enum WorkspaceMigration {
             self.path = path
             self.branch = branch
             self.sessions = sessions
-            self.worktrees = worktrees
             self.pinned = pinned
             self.kind = kind
             self.remoteCheckouts = remoteCheckouts
@@ -54,7 +52,7 @@ enum WorkspaceMigration {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case id, name, path, branch, sessions, worktrees, pinned, kind, remoteCheckouts,
+            case id, name, path, branch, sessions, pinned, kind, remoteCheckouts,
                  sshHost, deviceID
         }
 
@@ -65,7 +63,6 @@ enum WorkspaceMigration {
             path = try c.decode(String.self, forKey: .path)
             branch = try c.decode(String.self, forKey: .branch)
             sessions = try c.decode([Session].self, forKey: .sessions)
-            worktrees = try c.decodeIfPresent([Worktree].self, forKey: .worktrees) ?? []
             pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
             kind = try c.decodeIfPresent(Kind.self, forKey: .kind) ?? .folder
             remoteCheckouts =
@@ -117,7 +114,6 @@ enum WorkspaceMigration {
                     path: container.path,
                     branch: container.branch,
                     sessions: container.sessions,
-                    worktrees: container.worktrees,
                     pinned: container.pinned,
                     remoteCheckouts: container.remoteCheckouts
                 ))

@@ -385,12 +385,10 @@ public enum Termiod {
     public struct WorkstreamSpecification: Encodable, Sendable {
         public let agentId: String
         public let project: String
-        public let worktree: String?
 
-        public init(agentId: String, project: String, worktree: String? = nil) {
+        public init(agentId: String, project: String) {
             self.agentId = agentId
             self.project = project
-            self.worktree = worktree
         }
     }
 

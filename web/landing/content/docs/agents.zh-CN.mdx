@@ -3,8 +3,8 @@ title: 同时运行多个 Agent
 description: 让一支 Agent 队伍并排工作，一眼读出它们的实时状态，并知道每个 Agent 是通过哪条信号汇报的——program status 协议、hooks、终端标题，还是最后才用的屏幕。
 x-i18n:
   source_path: agents.mdx
-  source_hash: bdf393896f34370fbfc9f8d0a5a16967b2cf0ecd90b0d02396384bc24392b620
-  generated_at: 2026-10-25
+  source_hash: 1e9c196151be919b38258e9c60787bbe0a682ed0bafc5060788acb23dda01fb6
+  generated_at: 2026-12-06
 ---
 
 Termio 就是为同时运行多个 Agent 造的。侧栏是你的控制台：每个会话是一行，每一行都汇报
@@ -144,9 +144,8 @@ Claude Code 和 Codex 的状态点跟着各自的终端标题走，Pi 和 omp �
 ## 让两个 Agent 别动同一批文件
 
 两个 Agent 在同一个检出里一定会撞车：同一个工作树、同一个索引、同一个分支。解法不是协调，
-而是分开——给每条线一个自己的 Git worktree，各指一个 Agent 过去。Termio 直接从 Git 读
-worktree 并把它们嵌在项目下面，所以这是一次右键，而不是一步配置。参见
-[Git worktree](/zh-CN/docs/worktrees)。
+而是分开——给每条线一份自己的检出，各指一个 Agent 过去。用 `git worktree add` 或再克隆一份
+建出这个文件夹，然后把它当作一个独立的项目打开。
 
 ## 让 Agent 互相驱动
 

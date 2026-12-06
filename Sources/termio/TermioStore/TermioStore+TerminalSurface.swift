@@ -185,12 +185,10 @@ extension TermioStore {
             return existing
         }
 
-        // An isolated worktree (if one was created for this session) wins over the
-        // project's own directory, so the agent edits the branch in place.
-        // A loose terminal instead respawns at the cwd it last reported over OSC 7
+        // A loose terminal respawns at the cwd it last reported over OSC 7
         // (its path is the session's own mutable property, not a container's) —
         // so a relaunch drops the user back where they `cd`'d, not at `$HOME`.
-        // Ahead of the worktree/project anchor sits the directory the session was
+        // Ahead of the project anchor sits the directory the session was
         // opened in (⌘T): where the user asked *this* shell to start, even when the
         // session belongs to a project rooted elsewhere. Each rung must still exist —
         // a stale path falls through rather than dropping the shell at `/`.
@@ -217,7 +215,6 @@ extension TermioStore {
         }
         let spawnPath = restoredCwd
             ?? Self.existingDirectory(session.spawnDirectory)
-            ?? session.worktreePath
             ?? localRoot
 
         // Resolve the launch command *with* any resume arguments, so a session that was
@@ -619,7 +616,7 @@ extension TermioStore {
         guard let session = session(id),
               session.agent.resumeSpec.discover != nil,
               session.launched,
-              let directory = session.worktreePath ?? project(for: id)?.path
+              let directory = project(for: id)?.path
         else { return }
         // An agent whose manifest declares an identity locator reports the id
         // whenever it is attributable; a report *without* one is deliberate (an
@@ -652,7 +649,7 @@ extension TermioStore {
         let target = canonical(directory)
         for project in projects {
             for peer in project.sessions where peer.agent == agent && peer.id != id {
-                if canonical(peer.worktreePath ?? project.path) == target { return false }
+                if canonical(project.path) == target { return false }
             }
         }
         return true
@@ -1040,7 +1037,7 @@ extension TermioStore {
         // because the glyph is a Unicode letter (Pi reports "π - termio"); either way
         // it names the folder, not the agent's activity, so it is not meaningful. Test
         // both the whole title and the segment after a " - " separator.
-        let workingDirectory = session.worktreePath ?? project(for: session.id)?.path
+        let workingDirectory = project(for: session.id)?.path
         if let workingDirectory {
             let folder = (workingDirectory as NSString).lastPathComponent.lowercased()
             let tail = lowered.components(separatedBy: " - ").last ?? lowered

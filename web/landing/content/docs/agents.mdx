@@ -162,9 +162,8 @@ them by name — see [Navigation](/docs/navigation).
 
 Two agents in one checkout will collide: same working tree, same index, same
 branch. The fix isn’t coordination, it’s separation — give each line of work its
-own git worktree and point an agent at each. Termio reads worktrees from git
-itself and nests them under the project, so this is a right-click rather than a
-setup step. See [Git worktrees](/docs/worktrees).
+own checkout and point an agent at each. Make one with `git worktree add` or a
+second clone, then open that folder as its own project.
 
 ## Letting agents drive each other
 

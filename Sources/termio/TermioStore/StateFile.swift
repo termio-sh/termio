@@ -145,7 +145,7 @@ struct StateFile {
 
     /// The persisted slice of a session's inspector layout: which tab, and the file it
     /// had open (validated for existence on restore, since the file may have been deleted
-    /// or its worktree removed while the app was closed).
+    /// while the app was closed).
     struct InspectorLayout: Codable {
         var tab: InspectorTab
         var filePath: String?

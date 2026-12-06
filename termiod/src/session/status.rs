@@ -1613,7 +1613,7 @@ pub struct CarriedStall {
 pub enum StallStep {
     Nothing,
     /// Seed a fresh window's baseline. The directory is resolved by the caller,
-    /// which is the only side that knows a session's worktree.
+    /// which is the only side that knows a session's directory.
     Capture { generation: u64 },
     /// Judge against the existing baseline, reusing its directory for the whole
     /// window so an agent `cd`-ing between repos cannot look like progress.

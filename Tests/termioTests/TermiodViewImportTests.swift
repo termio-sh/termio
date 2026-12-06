@@ -10,7 +10,7 @@ import TermioShared
 final class TermiodViewImportTests: XCTestCase {
     /// A state file in the shape this app writes: several workspaces on this
     /// Mac and one on a box, loose terminals and chats, a pinned project, a
-    /// worktree session, and split groups inside a project and among loose
+    /// session saved by the removed worktree feature, and split groups inside a project and among loose
     /// terminals. Paths are placeholders the integration test points at real
     /// folders.
     static func stateJSON(alpha: String, beta: String, gone: String) -> String {
@@ -131,8 +131,8 @@ final class TermiodViewImportTests: XCTestCase {
         XCTAssertEqual(tree.projects.map(\.label), ["alpha", "Beta Docs", "gone"])
         XCTAssertEqual(tree.projects.map(\.pinned), [false, true, false])
 
-        // The split pair shares a group, in the split's order; the worktree
-        // session is a group of its own.
+        // The split pair shares a group, in the split's order; the session
+        // saved in a worktree is a group of its own, flat in its project.
         XCTAssertEqual(tree.projects[0].groups.map(\.sessions), [
             ["50000000-0000-0000-0000-000000000003", "50000000-0000-0000-0000-000000000001"],
             ["50000000-0000-0000-0000-000000000002"],

@@ -310,15 +310,10 @@ struct CommandPaletteView: View {
                 $0.requestCloseSession(sid)
             })
         }
-        // The branch verbs (File menu), listed only when the selected session
+        // The branch verb (File menu), listed only when the selected session
         // lives in a real git project — the menu bar's own enablement rule.
         if let sid = store.selectedSessionID, let project = store.project(for: sid),
            project.branch != "—" {
-            actions.append(.init(id: "new-worktree", title: localized("New Worktree…"),
-                                 icon: .gitBranch,
-                                 shortcut: keys.display(for: .newWorktree)) { _ in
-                NSApp.sendAction(#selector(AppDelegate.newWorktree(_:)), to: nil, from: nil)
-            })
             actions.append(.init(id: "new-pull-request", title: localized("New Pull Request"),
                                  icon: .gitPullRequest,
                                  shortcut: keys.display(for: .newPullRequest)) { _ in

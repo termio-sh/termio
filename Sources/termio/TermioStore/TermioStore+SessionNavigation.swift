@@ -25,11 +25,8 @@ struct SessionGroup {
 extension TermioStore {
     /// Every session in the app, grouped the way the sidebar groups it: for each
     /// workspace, its Terminals, then its Chats, then its projects in sidebar
-    /// order; within a project the primary checkout's sessions precede each
-    /// worktree's, mirroring the sidebar's nesting. Blocks with no sessions are
-    /// skipped — the menu is a jump list, not a browser. (Sessions pointing at a
-    /// worktree the project no longer records are dropped here exactly as the
-    /// sidebar drops them.)
+    /// order. Blocks with no sessions are
+    /// skipped — the menu is a jump list, not a browser.
     ///
     /// It spans every workspace on purpose. A menu that only listed the current
     /// scope would hide an agent waiting on the user behind a switch they would
@@ -46,19 +43,8 @@ extension TermioStore {
                                            tier: .chats, sessions: workspace.chats))
             }
             for project in projects(inWorkspace: workspace.id) where !project.sessions.isEmpty {
-                guard !project.worktrees.isEmpty else {
-                    groups.append(SessionGroup(name: project.name, workspace: workspace.name,
-                                               tier: .project, sessions: project.sessions))
-                    continue
-                }
-                let primary = project.sessions.filter {
-                    $0.worktreePath == nil || $0.worktreePath == project.path
-                }
-                let nested = project.worktrees.flatMap { worktree in
-                    project.sessions.filter { $0.worktreePath == worktree.path }
-                }
                 groups.append(SessionGroup(name: project.name, workspace: workspace.name,
-                                           tier: .project, sessions: primary + nested))
+                                           tier: .project, sessions: project.sessions))
             }
         }
         return groups

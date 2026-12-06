@@ -1,6 +1,6 @@
 ---
 title: Concepts
-description: The nouns Termio is built from — device, workspace, project, session, pane, and worktree — plus the status model that tells you which agent needs you.
+description: The nouns Termio is built from — device, workspace, project, session, and pane — plus the status model that tells you which agent needs you.
 ---
 
 Termio is a terminal for running several coding agents at once. Everything in the
@@ -76,20 +76,10 @@ changes how sessions are arranged, not what they are.
 
 See [Keyboard shortcuts](/docs/keyboard#panes) for the bindings.
 
-## Worktree
-
-A git worktree is a second checkout of the same repository on its own branch. When
-two agents work one repo at once, worktrees are what keep them out of each other’s
-files.
-
-Termio reads them from git (`git worktree list`) rather than tracking its own copy,
-and shows each one as a nested folder under the project. Create one in the app or
-with `git worktree add` on the command line — either way both agree, because git
-is the source of truth. See [Git worktrees](/docs/worktrees).
-
 <Callout type="note" title="“Workspace” means the sidebar’s scope">
-  A repository checked out on a machine is a *project* here, and a second
-  checkout of it is a *worktree*. Workspace is reserved for the named scope in
+  A folder checked out on a machine is a *project* here. A second checkout of
+  the same repository, such as a git worktree, is a project of its own.
+  Workspace is reserved for the named scope in
   the sidebar, even though some other tools use it for the folder.
 </Callout>
 
