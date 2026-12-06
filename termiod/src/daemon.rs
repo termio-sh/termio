@@ -1968,6 +1968,52 @@ async fn process_control(
             };
             send_response(out, response_cache, seq, response);
         }
+        Control::PaneSplit {
+            pane,
+            direction,
+            before,
+            ratio,
+            spec,
+            seq,
+        } => {
+            let response = if !connection.capabilities.contains("arrange") {
+                error(seq, ErrorCode::Denied, "the arrange capability was not negotiated", false)
+            } else {
+                match spawn_beside(manager, spec, &pane, direction, before, ratio).await {
+                    Ok((id, new_pane)) => Control::Created {
+                        id: id.to_string(),
+                        pane: Some(new_pane),
+                        re: seq,
+                    },
+                    Err(refusal) => refusal.reply(seq),
+                }
+            };
+            send_response(out, response_cache, seq, response);
+        }
+        Control::PaneMove { pane, target, seq } => {
+            let response = arrange(connection, manager, seq, |view| view.move_pane(&pane, &target));
+            send_response(out, response_cache, seq, response);
+        }
+        Control::PaneFocus { pane, seq } => {
+            let response = arrange(connection, manager, seq, |view| view.focus_pane(&pane));
+            send_response(out, response_cache, seq, response);
+        }
+        Control::PaneZoom { pane, on, seq } => {
+            let response = arrange(connection, manager, seq, |view| view.zoom_pane(&pane, on));
+            send_response(out, response_cache, seq, response);
+        }
+        Control::GroupArrange {
+            group,
+            root,
+            focused,
+            zoomed,
+            seq,
+        } => {
+            let response = arrange(connection, manager, seq, |view| {
+                view.arrange_group(&group, root, &focused, zoomed.as_deref())
+            });
+            send_response(out, response_cache, seq, response);
+        }
         Control::List { seq } => {
             let sessions = manager.list().await;
             send_response(
@@ -3647,6 +3693,84 @@ async fn spawn_placed_reusing(
     };
     manager.publish_created(&id).await;
     Ok((id, pane))
+}
+
+/// One arrangement change: refused without the `arrange` capability, answered
+/// with the revision after it, and `not_found` when it names what is not there.
+fn arrange(
+    connection: &Connection,
+    manager: &Manager,
+    seq: Option<u64>,
+    change: impl FnOnce(&mut crate::view::View) -> anyhow::Result<bool>,
+) -> Control {
+    if !connection.capabilities.contains("arrange") {
+        return error(seq, ErrorCode::Denied, "the arrange capability was not negotiated", false);
+    }
+    match manager.view.change(|view| Ok(((), change(view)?))) {
+        Ok(((), revision)) => Control::Revised { revision, re: seq },
+        Err(e) => view_error(seq, ErrorCode::NotFound, e),
+    }
+}
+
+/// Start a session in a new pane beside `pane`. Refused before the spawn when
+/// `pane` is not in the view, or while a handoff carries it: a session whose
+/// pane could not be put where it was asked for would land somewhere else.
+async fn spawn_beside(
+    manager: &Manager,
+    spec: crate::protocol::CreateSpec,
+    pane: &str,
+    direction: crate::view::Direction,
+    before: bool,
+    ratio: Option<f64>,
+) -> std::result::Result<(SessionId, String), Refusal> {
+    if manager.view.is_frozen() {
+        return Err(Refusal {
+            code: ErrorCode::Busy,
+            message: format!("{:#}", crate::view::Frozen),
+            retryable: true,
+        });
+    }
+    if manager.view.snapshot().session_of(pane).is_none() {
+        return Err(Refusal {
+            code: ErrorCode::NotFound,
+            message: format!("no such pane: {pane}"),
+            retryable: false,
+        });
+    }
+    if ratio.is_some_and(|share| !(0.05..=0.95).contains(&share)) {
+        return Err(Refusal {
+            code: ErrorCode::ProtoError,
+            message: "a split's ratio must be between 0.05 and 0.95".to_string(),
+            retryable: false,
+        });
+    }
+    let cwd = placement_cwd(spec.cwd.as_deref().unwrap_or_default()).await;
+    let id = manager.create(spec).map_err(|e| Refusal {
+        code: ErrorCode::CreateFailed,
+        message: format!("{e:#}"),
+        retryable: false,
+    })?;
+    let session = id.to_string();
+    let kind = crate::view::PaneKind::Terminal {
+        session: session.clone(),
+    };
+    let placed = manager.view.change(|view| {
+        // The pane can close while the session spawns; the session still gets
+        // a pane, in a group of its own, as any `create` would place it.
+        match view.split_pane(pane, direction, before, ratio, kind) {
+            Ok(new_pane) => Ok((new_pane, true)),
+            Err(_) => Ok((view.place_terminal(&session, &cwd, &crate::view::Place::default())?, true)),
+        }
+    });
+    manager.publish_created(&id).await;
+    match placed {
+        Ok((new_pane, _)) => Ok((id, new_pane)),
+        Err(e) => Err(Refusal {
+            code: ErrorCode::Internal,
+            message: format!("session {session} started but has no pane: {e:#}"),
+            retryable: false,
+        }),
+    }
 }
 
 /// The reply for a view change that failed: `busy`, worth retrying, while a
