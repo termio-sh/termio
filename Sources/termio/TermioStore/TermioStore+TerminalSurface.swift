@@ -616,7 +616,7 @@ extension TermioStore {
         guard let session = session(id),
               session.agent.resumeSpec.discover != nil,
               session.launched,
-              let directory = session.spawnDirectory ?? project(for: id)?.path
+              let directory = project(for: id)?.path
         else { return }
         // An agent whose manifest declares an identity locator reports the id
         // whenever it is attributable; a report *without* one is deliberate (an
@@ -649,7 +649,7 @@ extension TermioStore {
         let target = canonical(directory)
         for project in projects {
             for peer in project.sessions where peer.agent == agent && peer.id != id {
-                if canonical(peer.spawnDirectory ?? project.path) == target { return false }
+                if canonical(project.path) == target { return false }
             }
         }
         return true
@@ -1037,7 +1037,7 @@ extension TermioStore {
         // because the glyph is a Unicode letter (Pi reports "π - termio"); either way
         // it names the folder, not the agent's activity, so it is not meaningful. Test
         // both the whole title and the segment after a " - " separator.
-        let workingDirectory = session.spawnDirectory ?? project(for: session.id)?.path
+        let workingDirectory = project(for: session.id)?.path
         if let workingDirectory {
             let folder = (workingDirectory as NSString).lastPathComponent.lowercased()
             let tail = lowered.components(separatedBy: " - ").last ?? lowered
