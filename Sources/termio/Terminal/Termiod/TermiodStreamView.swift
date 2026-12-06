@@ -22,7 +22,7 @@ final class TermiodStreamView: NSView {
     /// The terminal's default background, each time it changes, for the
     /// pane's header (`TermiodStreamRenderer.background`).
     var onBackgroundColor: (NSColor) -> Void = { _ in }
-    private var reportedBackground: (r: UInt8, g: UInt8, b: UInt8)?
+    private var reportedBackground: (r: UInt8, g: UInt8, b: UInt8, displayP3: Bool)?
     /// Writes bytes to the session as typed — the link's `send`, which claims
     /// the write token as typing in the embedded surface does. Only Ghostty's
     /// editing bindings use it; they send fixed bytes in any mode.
@@ -277,11 +277,14 @@ final class TermiodStreamView: NSView {
                 scroller.apply(state, cellHeight: renderer.cellSize.height, replaced: replaced)
             }
             let color = renderer.background
-            if reportedBackground.map({ $0 != (color.r, color.g, color.b) }) ?? true {
-                reportedBackground = (color.r, color.g, color.b)
-                onBackgroundColor(NSColor(
-                    srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255, blue: CGFloat(color.b) / 255, alpha: 1
-                ))
+            // In the drawable's own space, so the header beside the grid matches it.
+            let displayP3 = renderer.appearance.displayP3
+            if reportedBackground.map({ $0 != (color.r, color.g, color.b, displayP3) }) ?? true {
+                reportedBackground = (color.r, color.g, color.b, displayP3)
+                let red = CGFloat(color.r) / 255, green = CGFloat(color.g) / 255, blue = CGFloat(color.b) / 255
+                onBackgroundColor(displayP3
+                    ? NSColor(displayP3Red: red, green: green, blue: blue, alpha: 1)
+                    : NSColor(srgbRed: red, green: green, blue: blue, alpha: 1))
             }
         } catch {
             Log.termiod.error("stream frame failed: \(String(describing: error), privacy: .public)")

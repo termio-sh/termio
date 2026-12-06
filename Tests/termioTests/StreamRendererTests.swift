@@ -342,6 +342,46 @@ final class StreamRendererTests: XCTestCase {
         XCTAssertLessThan(atlas.metrics.height, Int(UInt16.max))
     }
 
+    /// A glyph squeezed by negative spacing reaches into the next cell; linear
+    /// blending must leave that cell drawn as native blending draws it.
+    func testLinearBlendingStaysInsideTheGlyphsCell() throws {
+        func render(_ blending: TermiodStreamRenderer.AlphaBlending) throws -> (Data, CGImage, TermiodCellMetrics) {
+            let terminal = try terminal()
+            terminal.write(Data("\u{1b}[2J\u{1b}[H\u{1b}[31;42mM\u{1b}[44m \u{1b}[0m".utf8))
+            var styled = appearance
+            styled.typography = .init(cellWidthAdjustment: -50, cellWidthIsPercent: true, alphaBlending: blending)
+            let renderer = try TermiodStreamRenderer(appearance: styled, scale: 2)
+            let image = try renderer.image(of: terminal, width: 200, height: 60)
+            return (try XCTUnwrap(image.dataProvider?.data as Data?), image, renderer.atlas.metrics)
+        }
+        let (native, image, metrics) = try render(.native)
+        let (linear, _, _) = try render(.linearCorrected)
+        let left = Int(appearance.paddingX * 2) + metrics.width
+        let top = Int(appearance.paddingY * 2)
+        for y in top..<(top + metrics.height) {
+            for x in left..<(left + metrics.width) {
+                let offset = y * image.bytesPerRow + x * 4
+                XCTAssertEqual(native[offset..<offset + 4], linear[offset..<offset + 4], "pixel \(x),\(y)")
+            }
+        }
+    }
+
+    /// Bold italic in a family with a real Bold and no italic slants that
+    /// Bold rather than stroking a slanted Regular.
+    func testBoldItalicSlantsARealBold() throws {
+        let installed = CTFontCreateWithFontDescriptor(
+            CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: "PT Mono"] as CFDictionary), 13, nil)
+        try XCTSkipUnless((CTFontCopyFamilyName(installed) as String) == "PT Mono", "PT Mono is not installed")
+        let device = try TermiodStreamRenderer(appearance: appearance, scale: 2).device
+        var styled = appearance
+        styled.fontFamily = "PT Mono"
+        let atlas = try TermiodGlyphAtlas(device: device, appearance: styled, scale: 2)
+        let bold = try XCTUnwrap(atlas.slot(graphemes: [0x4D], bold: true, italic: false, cells: 1))
+        let boldItalic = try XCTUnwrap(atlas.slot(graphemes: [0x4D], bold: true, italic: true, cells: 1))
+        // A stroked glyph carries the stroke's extra padding; a real Bold does not.
+        XCTAssertEqual(boldItalic.size.y, bold.size.y, "bold italic was stroked")
+    }
+
     /// Force theme palette moves an RGB color to the nearest of the 16.
     func testNearestThemeColor() {
         var colors = GhosttyRenderStateColors()

@@ -737,8 +737,14 @@ extension TermioStore {
     /// by `setTerminalConfiguration`, which reconfigures a running surface in
     /// place — no shell restart.
     private func applyAppearance(to builder: inout TerminalConfiguration.Builder) {
-        if !settings.fontFamily.isEmpty {
-            builder.withFontFamily(settings.fontFamily)
+        // System monospace is named here when fallbacks follow it: the first
+        // `font-family` is the primary, so a bare fallback would replace it.
+        // It is the face the stream renderer draws for an empty family.
+        let primaryFamily = settings.fontFamily.isEmpty && !settings.terminalFontFallbacks.isEmpty
+            ? NSFont.userFixedPitchFont(ofSize: 13)?.familyName ?? ""
+            : settings.fontFamily
+        if !primaryFamily.isEmpty {
+            builder.withFontFamily(primaryFamily)
             // Fallback faces from the user's Ghostty config ride along even over a
             // termio-chosen primary — repeated font-family keys form Ghostty's fallback
             // chain, and they only engage for glyphs the primary lacks (CJK above all).
@@ -750,7 +756,7 @@ extension TermioStore {
             // PingFang per glyph, whose weight and metrics visibly fight the Latin face.
             // (The grid's cell width still follows the primary; only a dual-width *primary*
             // removes the spacing gaps entirely.)
-            let chain = [settings.fontFamily] + settings.terminalFontFallbacks
+            let chain = [primaryFamily] + settings.terminalFontFallbacks
             if let cjkFallback = InstalledFonts.cjkMonospaceFallback(existingChain: chain) {
                 builder.withFontFamily(cjkFallback)
             }

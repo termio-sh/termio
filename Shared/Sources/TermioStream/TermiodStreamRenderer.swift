@@ -515,11 +515,11 @@ public struct TermiodStreamRectangle {
 }
 
 public struct TermiodStreamGlyph {
-    public init(cellX: UInt16, cellY: UInt16, atlasX: UInt16, atlasY: UInt16, atlasWidth: UInt16, atlasHeight: UInt16, offsetX: Int16, offsetY: Int16, r: UInt8, g: UInt8, b: UInt8, a: UInt8, background: GhosttyColorRgb? = nil, colored: UInt32) {
+    public init(cellX: UInt16, cellY: UInt16, atlasX: UInt16, atlasY: UInt16, atlasWidth: UInt16, atlasHeight: UInt16, offsetX: Int16, offsetY: Int16, r: UInt8, g: UInt8, b: UInt8, a: UInt8, background: GhosttyColorRgb? = nil, backgroundCells: UInt8 = 1, colored: UInt32) {
         backgroundR = background?.r ?? 0
         backgroundG = background?.g ?? 0
         backgroundB = background?.b ?? 0
-        backgroundKnown = background == nil ? 0 : 255
+        backgroundKnown = background == nil ? 0 : backgroundCells
         self.cellX = cellX
         self.cellY = cellY
         self.atlasX = atlasX
@@ -540,7 +540,9 @@ public struct TermiodStreamGlyph {
     public var offsetX: Int16, offsetY: Int16
     public var r: UInt8, g: UInt8, b: UInt8, a: UInt8
     /// The opaque color the glyph is drawn over, which linear blending mixes
-    /// against; `backgroundKnown` 0 leaves the glyph to native blending.
+    /// against. `backgroundKnown` is how many cells that color covers from the
+    /// glyph's own: past them, or at 0, the glyph blends natively, since what
+    /// lies there is another cell's.
     public var backgroundR: UInt8, backgroundG: UInt8, backgroundB: UInt8, backgroundKnown: UInt8
     /// 1 when the sprite carries its own color (emoji), so the shader keeps it.
     public var colored: UInt32
@@ -553,7 +555,7 @@ using namespace metal;
 struct Uniforms { float2 viewport; float2 cell; float2 atlas; float2 origin; uint blending; uint displayP3; };
 struct Rectangle { ushort2 cell; short2 offset; ushort2 size; uchar4 color; uchar4 extra; };
 struct Glyph { ushort2 cell; ushort2 atlasOrigin; ushort2 atlasSize; short2 offset; uchar4 color; uchar4 background; uint colored; };
-struct VertexOut { float4 position [[position]]; float2 uv; float4 color; float4 background; uint colored [[flat]]; };
+struct VertexOut { float4 position [[position]]; float2 uv; float4 color; float4 background; float4 cell [[flat]]; uint colored [[flat]]; };
 
 constant float2 corners[4] = { float2(0, 0), float2(1, 0), float2(0, 1), float2(1, 1) };
 
@@ -571,6 +573,7 @@ vertex VertexOut rectangle_vertex(uint vid [[vertex_id]], uint iid [[instance_id
     out.uv = float2(0);
     out.color = float4(r.color) / 255.0;
     out.background = float4(0);
+    out.cell = float4(0);
     out.colored = 0;
     return out;
 }
@@ -589,7 +592,10 @@ vertex VertexOut glyph_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     out.position = clip(pixel, u.viewport);
     out.uv = (float2(g.atlasOrigin) + corners[vid] * size) / u.atlas;
     out.color = float4(g.color) / 255.0;
-    out.background = float4(g.background) / 255.0;
+    out.background = float4(float3(g.background.rgb) / 255.0, float(g.background.a));
+    // The glyph's own cells in pixels, where its background is the one known.
+    float2 cellOrigin = u.origin + float2(g.cell) * u.cell;
+    out.cell = float4(cellOrigin, cellOrigin + u.cell * float2(max(1.0, float(g.background.a)), 1.0));
     out.colored = g.colored;
     return out;
 }
@@ -639,7 +645,8 @@ fragment float4 glyph_fragment(VertexOut in [[stage_in]], texture2d<float> atlas
         return u.displayP3 != 0 ? srgbToDisplayP3(color) : color;
     }
     float coverage = texel.a * in.color.a;
-    if (u.blending == 0 || in.background.a == 0 || coverage <= 0) {
+    bool ownCell = all(in.position.xy >= in.cell.xy) && all(in.position.xy < in.cell.zw);
+    if (u.blending == 0 || in.background.a == 0 || coverage <= 0 || !ownCell) {
         return float4(in.color.rgb * coverage, coverage);
     }
     // Ghostty's `alpha-blending`: the edge mixed in linear light against the
@@ -1049,17 +1056,19 @@ public final class TermiodGlyphAtlas {
             if let named = Self.face(face, of: base, size: pointSize) { return (named, false) }
             if let real = CTFontCreateCopyWithSymbolicTraits(base, 0, nil, traits, traits) { return (real, false) }
             guard typography.synthetic else { return (base, false) }
-            var font = base
-            if traits.contains(.traitItalic) {
-                if let realItalic = traits.contains(.traitBold)
-                    ? CTFontCreateCopyWithSymbolicTraits(base, 0, nil, .traitItalic, .traitItalic) : nil {
-                    font = realItalic
-                } else {
-                    var skew = CGAffineTransform(a: 1, b: 0, c: Self.syntheticSlant, d: 1, tx: 0, ty: 0)
-                    font = CTFontCreateCopyWithAttributes(base, pointSize, &skew, nil)
-                }
+            // Fake only the style the family lacks: bold italic in a family
+            // with a real Bold slants that Bold, and with a real Italic
+            // strokes that Italic.
+            let realBold = traits.contains(.traitBold)
+                ? CTFontCreateCopyWithSymbolicTraits(base, 0, nil, .traitBold, .traitBold) : nil
+            let realItalic = traits.contains(.traitItalic) && realBold == nil
+                ? CTFontCreateCopyWithSymbolicTraits(base, 0, nil, .traitItalic, .traitItalic) : nil
+            var font = realBold ?? realItalic ?? base
+            if traits.contains(.traitItalic), realItalic == nil {
+                var skew = CGAffineTransform(a: 1, b: 0, c: Self.syntheticSlant, d: 1, tx: 0, ty: 0)
+                font = CTFontCreateCopyWithAttributes(font, pointSize, &skew, nil)
             }
-            return (font, traits.contains(.traitBold))
+            return (font, traits.contains(.traitBold) && realBold == nil)
         }
         let regular = (font: base, fakesBold: false)
         let bold = typography.bold ? variant(.traitBold, face: typography.boldFace) : regular
@@ -2015,7 +2024,7 @@ public final class TermiodStreamFrameBuilder {
                 atlasWidth: slot.size.x, atlasHeight: slot.size.y,
                 offsetX: slot.offset.x, offsetY: slot.offset.y,
                 r: foreground.r, g: foreground.g, b: foreground.b, a: alpha,
-                background: background,
+                background: background, backgroundCells: UInt8(clamping: max(1, Int(span))),
                 colored: slot.colored ? 1 : 0
             ))
         }
