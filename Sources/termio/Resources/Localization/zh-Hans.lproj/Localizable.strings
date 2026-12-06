@@ -326,8 +326,6 @@
 	<string>选取 App</string>
 	<key>Choose another branch to compare with.</key>
 	<string>请另选一个用于对比的分支。</string>
-	<key>Choose how projects are ordered</key>
-	<string>选取项目的排序方式</string>
 	<key>Choose which repository’s issues to show</key>
 	<string>选择显示哪个仓库的 issue</string>
 	<key>Choose…</key>
@@ -1242,8 +1240,6 @@
 	<string>已就绪</string>
 	<key>Recent</key>
 	<string>最近</string>
-	<key>Recent Activity</key>
-	<string>最近活动</string>
 	<key>Reconnect</key>
 	<string>重新连接</string>
 	<key>Reconnect to sign in with a different account, or grant Termio access to the organization that owns this repository.</key>

@@ -1216,8 +1216,6 @@ extension TermioStore {
         // agent hook event to overwrite the old attention state. Routed through
         // `markSeen` so the Mac's delivered task banner is withdrawn too.
         markSeen(session.id)
-        // A deliberate attach from the phone, like desktop selection — float it now.
-        if let project = project(for: session.id) { noteProjectActivity(project.id, force: true) }
         // Surfacing is what guarantees the session exists on the daemon; the
         // attach below then resolves it by name rather than creating a second.
         _ = surface(for: session)

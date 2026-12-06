@@ -162,7 +162,7 @@ final class TrafficLights {
 }
 
 /// One size for every clickable glyph in the window's top row and the cards' headers: the same
-/// icon family (Hugeicons), the same glyph size, the same hit area and hover chip. Mixed sizes
+/// icon family (SF Symbols), the same glyph size, the same hit area and hover chip. Mixed sizes
 /// read as mixed importance, and two families side by side never share an optical weight.
 enum ChromeGlyph {
     /// Sized against the traffic lights beside the first of them: a Hugeicons glyph draws
@@ -174,21 +174,9 @@ enum ChromeGlyph {
     static let prominentSize: CGFloat = 20
     static let prominentFrame = CGSize(width: 32, height: 28)
 
-    /// The point size that makes `icon` look `size`. Equal point sizes are not equal glyphs: a
-    /// diagonal that runs corner to corner (✕, the zoom arrows), a funnel, a plus, or a pencil and an eye fill
-    /// their box, where the outlined panels and boxes keep a margin inside it, so at one point
-    /// size those read visibly bigger. Each is scaled to the outlined glyphs' apparent size.
+    /// SF Symbols are optically balanced against each other, so every glyph takes the same size.
     static func size(for icon: HugeIcon, base: CGFloat = size) -> CGFloat {
-        switch icon {
-        case .close: base * 0.8
-        case .filter, .add: base * 0.85
-        case .expand, .collapse: base * 0.87
-        case .edit, .view, .bookOpen, .network: base * 0.9
-        // A chevron is twice as tall as it is wide, so the shape fits it by height and it fills
-        // the whole box where its neighbours stop at three quarters. Scaled to the ✕'s height.
-        case .chevronLeft, .chevronRight: base * 0.6
-        default: base
-        }
+        base
     }
 
     /// The stroke an icon drawn at `base` carries. Passed with every optically scaled glyph: the
@@ -349,9 +337,8 @@ struct ChromeMenuButton: View {
 }
 
 /// The sidebar's own controls, in the titlebar strip above its list: the navigator toggle beside
-/// the traffic lights, the workspace name, then sort and `+` at the trailing edge.
+/// the traffic lights, the workspace name, then `+` at the trailing edge.
 struct SidebarControlRow: View {
-    @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var geometry: NavigatorGeometry
     @EnvironmentObject var window: WindowContext
 
@@ -361,8 +348,6 @@ struct SidebarControlRow: View {
             WorkspaceSwitcherToolbarView()
                 .padding(.leading, 6)
             Spacer(minLength: 4)
-            ChromeMenuButton(icon: .filter, help: localized("Choose how projects are ordered"),
-                             makeMenu: { ProjectSortMenu.make(settings: settings) })
             ChromeMenuButton(icon: .add, help: localized("New terminal or project"),
                              makeMenu: makeNewSessionMenu)
         }
@@ -851,31 +836,3 @@ final class SidebarSlideController: NSViewController {
     }
 }
 
-/// The sort pull-down: one entry per `ProjectSortOrder`, the active one checked.
-@MainActor
-enum ProjectSortMenu {
-    static func make(settings: AppSettings) -> NSMenu {
-        let menu = NSMenu()
-        for order in ProjectSortOrder.allCases {
-            let item = NSMenuItem(title: order.displayName, action: #selector(Target.choose(_:)), keyEquivalent: "")
-            item.target = Target.shared
-            item.representedObject = order.rawValue
-            item.state = order == settings.projectSortOrder ? .on : .off
-            menu.addItem(item)
-        }
-        Target.shared.settings = settings
-        return menu
-    }
-
-    @MainActor
-    private final class Target: NSObject {
-        static let shared = Target()
-        weak var settings: AppSettings?
-
-        @objc func choose(_ sender: NSMenuItem) {
-            guard let raw = sender.representedObject as? String,
-                  let order = ProjectSortOrder(rawValue: raw) else { return }
-            settings?.projectSortOrder = order
-        }
-    }
-}

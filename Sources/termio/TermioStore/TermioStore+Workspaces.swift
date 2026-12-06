@@ -460,26 +460,13 @@ extension TermioStore {
         return workspace.looseSessions + projects(inWorkspace: id).flatMap(\.sessions)
     }
 
-    /// The workspace's projects in sidebar display order: pinned first, then the
-    /// rest, each group ordered by the user's chosen sort. A computed view over
-    /// `projects` — the stored array keeps its own insertion order, so ordering
-    /// is a presentation concern that never mutates (or persists) the tree.
+    /// The workspace's projects in sidebar display order: pinned first, then A→Z by
+    /// name. A computed view over `projects` — the stored array keeps its own insertion
+    /// order, so ordering is a presentation concern that never mutates (or persists) the tree.
     func projects(inWorkspace id: Workspace.ID) -> [Project] {
-        let order = settings.projectSortOrder
-        return projects.filter { $0.workspaceID == id }.sorted { a, b in
-            // Pinned projects always float to the top, whichever sort is active.
+        projects.filter { $0.workspaceID == id }.sorted { a, b in
             if a.pinned != b.pinned { return a.pinned }
-            switch order {
-            case .name:
-                return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-            case .recentActivity:
-                let da = liveActivity[a.id] ?? .distantPast
-                let db = liveActivity[b.id] ?? .distantPast
-                // Newer activity first; equal timestamps keep the array's stable order
-                // (Swift's sort is stable), so untouched projects hold their positions.
-                if da != db { return da > db }
-                return false
-            }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
     }
 
