@@ -292,9 +292,8 @@ struct DetailListColumnToggle: View {
     }
 }
 
-/// The detail's own window controls, drawn at the trailing edge of each detail's header. Both
-/// act on the content area, so they live
-/// *in* it rather than in the window toolbar — which also sidesteps the flaky
+/// The detail's own close, drawn at the trailing edge of each detail's header. It acts on the
+/// content area, so it lives *in* it rather than in the window toolbar — which also sidesteps the flaky
 /// `NSTrackingSeparatorToolbarItem` layout the toolbar-hosted versions destabilized. Hugeicons
 /// glyphs, matching the inspector's other pane-header buttons.
 struct InspectorDetailChromeButtons: View {
@@ -302,11 +301,8 @@ struct InspectorDetailChromeButtons: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            DetailChromeButton(
-                icon: store.inspectorMaximized ? .collapse : .expand,
-                help: store.inspectorMaximized ? "Restore detail to the inspector"
-                                               : "Maximize detail to fill the window"
-            ) { store.inspectorMaximized.toggle() }
+            // No maximize of its own: the panel header's maximize fills the card with the panel,
+            // detail included, and a second one a row below read as the same button twice.
             // The X is optically heavy (two full-width diagonals), so it's drawn a touch smaller to
             // sit even with the others.
             DetailChromeButton(icon: .close, help: "Close (Esc)") {

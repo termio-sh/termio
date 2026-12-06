@@ -594,24 +594,33 @@ struct WindowDragArea: NSViewRepresentable {
     /// Whether the pointer is over the area, from a tracking area. SwiftUI's `onHover` never
     /// fires over a pane card's header, so the header asks this view instead.
     var onHover: ((Bool) -> Void)?
+    /// The right-click menu, built when it pops. A pane card's header opens its session's.
+    var menu: (@MainActor () -> NSMenu)?
 
     func makeNSView(context: Context) -> NSView {
         let view = DragView()
         view.onHover = onHover
+        view.menuBuilder = menu
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
         (nsView as? DragView)?.onHover = onHover
+        (nsView as? DragView)?.menuBuilder = menu
     }
 
     private final class DragView: NSView {
         var onHover: ((Bool) -> Void)? {
             didSet { if (oldValue == nil) != (onHover == nil) { updateTrackingAreas() } }
         }
+        var menuBuilder: (@MainActor () -> NSMenu)?
         private var hoverArea: NSTrackingArea?
 
         override var mouseDownCanMoveWindow: Bool { true }
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            menuBuilder?()
+        }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()

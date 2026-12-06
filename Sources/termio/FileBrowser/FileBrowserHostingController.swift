@@ -136,6 +136,17 @@ final class InspectorPanelHost {
         return view.convert(view.bounds, to: nil).contains(point)
     }
 
+    /// Moves the keyboard into the panel, unless it is already there (an editor, a search field).
+    /// A view rather than nil: the terminal's surface takes back a first responder resigned to
+    /// nothing or to the window.
+    func takeKeyboard() {
+        guard let view = controller?.view, let window = view.window else { return }
+        if let responder = window.firstResponder as? NSView, responder.isDescendant(of: view) { return }
+        if !window.makeFirstResponder(view) {
+            Log.app.error("the panel refused the keyboard; the covered terminal keeps it")
+        }
+    }
+
     /// A still of the panel as it is on screen now, or nil when it is not on screen. Web and
     /// Metal-backed content (a Markdown preview, a PDF) may come out blank — the picture is
     /// a reminder of where the card was, and focusing the card brings the real one back.

@@ -842,6 +842,8 @@
 	<string>Match Case</string>
 	<key>Match Whole Word</key>
 	<string>Match Whole Word</string>
+	<key>Maximize Panel</key>
+	<string>Maximize Panel</string>
 	<key>Merged</key>
 	<string>Merged</string>
 	<key>Minimize</key>
@@ -1100,8 +1102,6 @@
 	<string>Open a Project on %@</string>
 	<key>Open a machine to put them there.</key>
 	<string>Open a machine to put them there.</string>
-	<key>Open a panel</key>
-	<string>Open a panel</string>
 	<key>Open in %@</key>
 	<string>Open in %@</string>
 	<key>Open in Browser</key>
@@ -1152,6 +1152,8 @@
 	<string>Pairing Token</string>
 	<key>Pairs your iPhone straight to this Mac's session host. Projects with nothing running don't appear yet.</key>
 	<string>Pairs your iPhone straight to this Mac's session host. Projects with nothing running don't appear yet.</string>
+	<key>Panel</key>
+	<string>Panel</string>
 	<key>Panes</key>
 	<string>Panes</string>
 	<key>Passed to %@ every time a session starts.</key>
@@ -1326,6 +1328,8 @@
 	<string>Restarting the tunnel changes the address, and every paired iPhone has to scan again.</string>
 	<key>Restore Defaults</key>
 	<string>Restore Defaults</string>
+	<key>Restore Panel</key>
+	<string>Restore Panel</string>
 	<key>Reveal in Finder</key>
 	<string>Reveal in Finder</string>
 	<key>Rotate Left</key>
