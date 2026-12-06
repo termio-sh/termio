@@ -285,10 +285,6 @@ struct TerminalPane: View {
                         .clipShape(PaneCard.panelClip(covers: panel.covers, notched: notch != nil))
                         .position(x: frame.midX, y: frame.midY)
                         .onTapGesture { store.selectedSessionID = id }
-                    let edge = PaneCard.panelEdgeFrame(frame, covers: panel.covers)
-                    PanelEdge(covers: panel.covers, notched: notch != nil)
-                        .frame(width: edge.width, height: edge.height)
-                        .position(x: edge.midX, y: edge.midY)
                 }
                 if let frame = panel.frame, isVisible, !panel.covers {
                     // Above the live panel, which comes later in this stack: the grip lights
@@ -321,12 +317,6 @@ struct TerminalPane: View {
                 .onChange(of: live) { _, frame in
                     if let frame { lastLivePanelFrame = frame }
                 }
-            if let livePanel {
-                let edge = PaneCard.panelEdgeFrame(livePanel.frame, covers: livePanel.covers)
-                PanelEdge(covers: livePanel.covers, notched: livePanel.notched)
-                    .frame(width: edge.width, height: edge.height)
-                    .position(x: edge.midX, y: edge.midY)
-            }
             if let layout, !zoomed {
                 ForEach(layout.dividers) { divider in
                     SplitDividerHandle(
@@ -1712,40 +1702,34 @@ private struct SplitDividerHandle: View {
     let onRatioChange: (Double) -> Void
     let onDragEnded: () -> Void
     @State private var anchorRatio: Double?
-    @State private var isHovering = false
 
     /// Whether the divider line runs vertically (panes side by side).
     private var verticalLine: Bool { spec.direction == .horizontal }
     private static let hitThickness: CGFloat = 9
 
     var body: some View {
-        SashGrip(axis: verticalLine ? .vertical : .horizontal,
-                 isActive: isHovering || anchorRatio != nil)
-            .overlay {
-                SashHandle(
-                    axis: verticalLine ? .vertical : .horizontal,
-                    onHover: { isHovering = $0 },
-                    onBegin: {
-                        anchorRatio = spec.ratio
-                        // AppKit never sees this as a split-view drag, so without this the
-                        // panes it resizes declare on the 400ms animation debounce and the
-                        // session only reflows after release.
-                        GeometryDragTracker.shared.beginDrag()
-                    },
-                    onChange: { delta in
-                        guard let start = anchorRatio, spec.span > 0 else { return }
-                        onRatioChange(start + Double(delta / spec.span))
-                    },
-                    onEnd: {
-                        guard anchorRatio != nil else { return }
-                        anchorRatio = nil
-                        GeometryDragTracker.shared.endDrag()
-                        // The release's own layout pass is still ahead of us; flush after it
-                        // so the settling size goes out at once instead of waiting out the
-                        // stream's window.
-                        DispatchQueue.main.async { onDragEnded() }
-                    })
-            }
+        SashHandle(
+            axis: verticalLine ? .vertical : .horizontal,
+            onBegin: {
+                anchorRatio = spec.ratio
+                // AppKit never sees this as a split-view drag, so without this the
+                // panes it resizes declare on the 400ms animation debounce and the
+                // session only reflows after release.
+                GeometryDragTracker.shared.beginDrag()
+            },
+            onChange: { delta in
+                guard let start = anchorRatio, spec.span > 0 else { return }
+                onRatioChange(start + Double(delta / spec.span))
+            },
+            onEnd: {
+                guard anchorRatio != nil else { return }
+                anchorRatio = nil
+                GeometryDragTracker.shared.endDrag()
+                // The release's own layout pass is still ahead of us; flush after it
+                // so the settling size goes out at once instead of waiting out the
+                // stream's window.
+                DispatchQueue.main.async { onDragEnded() }
+            })
             .frame(width: verticalLine ? Self.hitThickness : spec.frame.width,
                    height: verticalLine ? spec.frame.height : Self.hitThickness)
             .position(x: spec.frame.midX, y: spec.frame.midY)
@@ -1851,15 +1835,6 @@ enum PaneCard {
                                       style: .continuous)
     }
 
-    /// Where a panel's edge is drawn. Beside the terminal it runs the card's full height, from
-    /// the top border through the header to the bottom border, so the header's strip over the
-    /// panel is the panel's too; a panel covering the terminal keeps its own rect.
-    static func panelEdgeFrame(_ panel: CGRect, covers: Bool) -> CGRect {
-        guard !covers else { return panel }
-        return CGRect(x: panel.minX, y: panel.minY - headerHeight,
-                      width: panel.width, height: panel.height + headerHeight + borderWidth)
-    }
-
     /// Clips the body's bottom corners — the ones it shares with the card — to the card's
     /// radius, inside its border.
     /// `topLeading` for the card that leaves its top-leading corner out (`notch`): the terminal
@@ -1903,8 +1878,8 @@ private struct PaneCardChrome: View {
     /// The corner left out for the window's controls (`PaneCard.notch`).
     let notch: CGSize?
     /// Where the panel's edge crosses the header, from the card's leading edge, while a panel
-    /// sits beside the terminal. The edge runs the card's full height (`PanelEdge`), so the
-    /// title stops short of it and the buttons past it sit in the panel.
+    /// sits beside the terminal. The title stops short of it, and the buttons past it sit in
+    /// the panel.
     var panelEdgeX: CGFloat?
     /// Whether the header's measurements feed the shared pane-drag geometry. Only the active
     /// window's cards do: the geometry is keyed by session, and an inactive window drawing the
@@ -2253,8 +2228,8 @@ struct PaneCardShape: InsettableShape {
 /// The card's outline, drawn over the surface as a lit rim in the manner of Liquid Glass's
 /// specular edge: light from the top leading corner catches the top edge and fades down the
 /// sides, brightest at the leading end and fainter at the trailing one, and a weaker reflection
-/// lights the bottom trailing corner, over a hairline that keeps the other edges defined. Only the focused card is lit — the one cue for where typing
-/// goes; the others keep the hairline.
+/// lights the bottom trailing corner. Only the focused card is lit, the one cue for where typing
+/// goes; the others draw no outline.
 private struct PaneCardBorder: View {
     let isFocused: Bool
     let notch: CGSize?
@@ -2263,7 +2238,6 @@ private struct PaneCardBorder: View {
         let shape = PaneCardShape(notch: notch)
         let peak = 0.6
         ZStack {
-            shape.strokeBorder(Color.primary.opacity(isFocused ? 0.12 : 0.08), lineWidth: PaneCard.borderWidth)
             if isFocused {
                 shape.strokeBorder(
                     LinearGradient(
@@ -2319,19 +2293,11 @@ private struct PanelDividerHandle: View {
     let panelFrame: CGRect
     let card: CGRect
     @State private var anchorWidth: CGFloat?
-    @State private var isHovering = false
 
     var body: some View {
-        // The grip lights over the seam itself (`PanelEdge`), at its full height through the
-        // header: centred in the gap, it stood beside the seam and stopped short under the header.
-        let edge = PaneCard.panelEdgeFrame(panelFrame, covers: false)
         ZStack {
-            SashGrip(axis: .vertical, isActive: isHovering || anchorWidth != nil)
-                .frame(width: SashGrip.lineWidth, height: edge.height)
-                .position(x: panelFrame.minX + PaneCard.borderWidth / 2, y: edge.midY)
             SashHandle(
                 axis: .vertical,
-                onHover: { isHovering = $0 },
                 onBegin: {
                     // The width on screen, which a narrow card may have fitted down from the
                     // shared one: starting from that keeps the panel under the pointer.
@@ -2363,42 +2329,5 @@ private struct PanelDividerHandle: View {
             anchorWidth = nil
             GeometryDragTracker.shared.endDrag()
         }
-    }
-}
-
-/// The panel's own frame inside its card: a top edge and, beside a terminal, a leading edge,
-/// joined by a rounded corner — so the panel reads as one sheet laid in the card rather than a
-/// column split off it. Its other two edges are the card's border, and are not drawn twice.
-private struct PanelEdge: View {
-    let covers: Bool
-    /// The card leaves its top-leading corner out, whose rounded shoulder the card's own border
-    /// draws: a covering panel's top line starts past it rather than running straight through.
-    var notched = false
-
-    var body: some View {
-        PanelEdgeShape(leading: !covers,
-                       startInset: covers && notched ? PaneCard.cornerRadius : 0)
-            .stroke(Color.primary.opacity(0.1), lineWidth: PaneCard.borderWidth)
-            .allowsHitTesting(false)
-    }
-}
-
-private struct PanelEdgeShape: Shape {
-    let leading: Bool
-    var startInset: CGFloat = 0
-
-    func path(in rect: CGRect) -> Path {
-        // Half a line in, so the stroke lands inside the panel's rect.
-        let edge = rect.insetBy(dx: PaneCard.borderWidth / 2, dy: PaneCard.borderWidth / 2)
-        var path = Path()
-        if leading {
-            // Straight from the card's top border to its bottom border, meeting each square.
-            path.move(to: CGPoint(x: edge.minX, y: edge.maxY))
-            path.addLine(to: CGPoint(x: edge.minX, y: edge.minY))
-            return path
-        }
-        path.move(to: CGPoint(x: rect.minX + startInset, y: edge.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: edge.minY))
-        return path
     }
 }
