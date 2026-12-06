@@ -712,6 +712,8 @@
 	<string>字体平滑</string>
 	<key>Force theme palette for text</key>
 	<string>文字强制使用主题调色板</string>
+	<key>Force theme palette has no effect on a host running an older Termio server.</key>
+	<string>主机上的 Termio server 较旧时，“文字强制使用主题调色板”不起作用。</string>
 	<key>Forward</key>
 	<string>前进</string>
 	<key>Forward (⌘])</key>
@@ -1136,6 +1138,8 @@
 	<string>离线 · %@</string>
 	<key>On Your Tailnet</key>
 	<string>你的 tailnet 上</string>
+	<key>On a host running an older Termio server, the cursor blinks at Normal speed.</key>
+	<string>主机上的 Termio server 较旧时，光标按“正常”速度闪烁。</string>
 	<key>On iPhone, tap the Mac pill ▸ Scan QR Code.</key>
 	<string>在 iPhone 上轻点 Mac 胶囊按钮 ▸ 扫描二维码。</string>
 	<key>On iPhone, tap the Mac pill ▸ Scan QR Code. The token is minted on %@ and demanded on every connection.</key>

@@ -268,7 +268,9 @@ public final class TermiodStreamRenderer {
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
               let image = CGImage(
                   width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-                  space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                  // Labelled as the window's drawable is, so a capture shows what the pane does.
+                  space: CGColorSpace(name: appearance.displayP3 ? CGColorSpace.displayP3 : CGColorSpace.sRGB)
+                      ?? CGColorSpaceCreateDeviceRGB(),
                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
                       | CGBitmapInfo.byteOrder32Little.rawValue),
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
@@ -317,7 +319,10 @@ public final class TermiodStreamRenderer {
             origin: SIMD2(Float(appearance.paddingX * scale).rounded(), Float(appearance.paddingY * scale).rounded()),
             // Linear blending writes the finished pixel over a known opaque
             // background; a see-through window has none, so it stays native.
-            blending: appearance.backgroundOpacity >= 1 ? appearance.typography.alphaBlending.rawValue : 0
+            // Images under the text are not the cell background either.
+            blending: appearance.backgroundOpacity >= 1 && images.placements.isEmpty
+                ? appearance.typography.alphaBlending.rawValue : 0,
+            displayP3: appearance.displayP3
         )
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<TermiodStreamUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<TermiodStreamUniforms>.stride, index: 1)
@@ -463,9 +468,11 @@ public final class TermiodStreamRenderResources {
 /// 4-byte aligned in Metal, so Swift lays them out the same way.
 public struct TermiodStreamUniforms {
     public init(
-        viewport: SIMD2<Float>, cell: SIMD2<Float>, atlas: SIMD2<Float>, origin: SIMD2<Float>, blending: UInt32 = 0
+        viewport: SIMD2<Float>, cell: SIMD2<Float>, atlas: SIMD2<Float>, origin: SIMD2<Float>, blending: UInt32 = 0,
+        displayP3: Bool = false
     ) {
         self.blending = blending
+        self.displayP3 = displayP3 ? 1 : 0
         self.viewport = viewport
         self.cell = cell
         self.atlas = atlas
@@ -477,7 +484,9 @@ public struct TermiodStreamUniforms {
     public var origin: SIMD2<Float>
     /// `AlphaBlending`'s raw value, read by the glyph shader.
     public var blending: UInt32
-    private var padding: UInt32 = 0
+    /// 1 when the drawable is Display P3: sRGB pixels (emoji, images) are
+    /// converted into it rather than read as P3.
+    public var displayP3: UInt32
 }
 
 /// A solid rectangle inside a cell, in pixels from the cell's top-left.
@@ -541,7 +550,7 @@ private let streamShaderSource = """
 #include <metal_stdlib>
 using namespace metal;
 
-struct Uniforms { float2 viewport; float2 cell; float2 atlas; float2 origin; uint blending; uint padding; };
+struct Uniforms { float2 viewport; float2 cell; float2 atlas; float2 origin; uint blending; uint displayP3; };
 struct Rectangle { ushort2 cell; short2 offset; ushort2 size; uchar4 color; uchar4 extra; };
 struct Glyph { ushort2 cell; ushort2 atlasOrigin; ushort2 atlasSize; short2 offset; uchar4 color; uchar4 background; uint colored; };
 struct VertexOut { float4 position [[position]]; float2 uv; float4 color; float4 background; uint colored [[flat]]; };
@@ -596,25 +605,39 @@ vertex ImageOut image_vertex(uint vid [[vertex_id]], constant Image& image [[buf
     return out;
 }
 
-fragment float4 image_fragment(ImageOut in [[stage_in]], texture2d<float> pixels [[texture(0)]]) {
-    constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_edge);
-    // Uploaded premultiplied.
-    return pixels.sample(s, in.uv);
-}
-
 static float3 linearize(float3 c) {
     return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
 }
 static float3 delinearize(float3 c) {
     return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308);
 }
+
+/// A premultiplied sRGB sample as Display P3, which shares sRGB's curve.
+static float4 srgbToDisplayP3(float4 premultiplied) {
+    if (premultiplied.a <= 0) { return premultiplied; }
+    float3 linearColor = linearize(premultiplied.rgb / premultiplied.a);
+    float3x3 toP3 = float3x3(float3(0.8225, 0.0332, 0.0171), float3(0.1774, 0.9669, 0.0724), float3(0.0, 0.0, 0.9108));
+    return float4(delinearize(clamp(toP3 * linearColor, 0.0, 1.0)) * premultiplied.a, premultiplied.a);
+}
+
+fragment float4 image_fragment(ImageOut in [[stage_in]], texture2d<float> pixels [[texture(0)]],
+                               constant Uniforms& u [[buffer(1)]]) {
+    constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_edge);
+    // Uploaded premultiplied.
+    float4 sample = pixels.sample(s, in.uv);
+    return u.displayP3 != 0 ? srgbToDisplayP3(sample) : sample;
+}
+
 static float luminance(float3 linearColor) { return dot(linearColor, float3(0.2126, 0.7152, 0.0722)); }
 
 fragment float4 glyph_fragment(VertexOut in [[stage_in]], texture2d<float> atlas [[texture(0)]],
                                constant Uniforms& u [[buffer(1)]]) {
     constexpr sampler s(coord::normalized, filter::nearest);
     float4 texel = atlas.sample(s, in.uv);
-    if (in.colored != 0) { return texel * in.color.a; }
+    if (in.colored != 0) {
+        float4 color = texel * in.color.a;
+        return u.displayP3 != 0 ? srgbToDisplayP3(color) : color;
+    }
     float coverage = texel.a * in.color.a;
     if (u.blending == 0 || in.background.a == 0 || coverage <= 0) {
         return float4(in.color.rgb * coverage, coverage);
@@ -625,11 +648,15 @@ fragment float4 glyph_fragment(VertexOut in [[stage_in]], texture2d<float> atlas
     float3 ground = linearize(in.background.rgb);
     float weight = coverage;
     if (u.blending == 2) {
-        // Corrected: the coverage that gives the luminance native blending
-        // would, so the glyph keeps its weight without the dark fringes.
-        float wanted = luminance(linearize(mix(in.background.rgb, in.color.rgb, coverage)));
+        // Ghostty's correction: blend the two luminances as native blending
+        // would, in gamma space, and find the linear weight that lands there,
+        // so the glyph keeps its weight without the dark fringes.
         float from = luminance(ground), to = luminance(foreground);
-        if (abs(to - from) > 0.001) { weight = clamp((wanted - from) / (to - from), 0.0, 1.0); }
+        if (abs(to - from) > 0.001) {
+            float gammaFrom = delinearize(float3(from)).x, gammaTo = delinearize(float3(to)).x;
+            float wanted = linearize(float3(gammaTo * coverage + gammaFrom * (1.0 - coverage))).x;
+            weight = clamp((wanted - from) / (to - from), 0.0, 1.0);
+        }
     }
     return float4(delinearize(mix(ground, foreground, weight)), 1);
 }
@@ -1015,13 +1042,13 @@ public final class TermiodGlyphAtlas {
             primary, pointSize, nil,
             CTFontDescriptorCreateWithAttributes([kCTFontCascadeListAttribute: cascade] as CFDictionary)
         )
-        var synthesizedBold = [false, false, false, false]
         // A family without the face draws the style faked when synthetic
         // styles are on, else in regular, as Ghostty's `font-synthetic-style`.
-        func variant(_ traits: CTFontSymbolicTraits, face: String) -> CTFont {
-            if let named = Self.face(face, of: base, size: pointSize) { return named }
-            if let real = CTFontCreateCopyWithSymbolicTraits(base, 0, nil, traits, traits) { return real }
-            guard typography.synthetic else { return base }
+        // A face named in Settings is drawn as it is, never faked over.
+        func variant(_ traits: CTFontSymbolicTraits, face: String) -> (font: CTFont, fakesBold: Bool) {
+            if let named = Self.face(face, of: base, size: pointSize) { return (named, false) }
+            if let real = CTFontCreateCopyWithSymbolicTraits(base, 0, nil, traits, traits) { return (real, false) }
+            guard typography.synthetic else { return (base, false) }
             var font = base
             if traits.contains(.traitItalic) {
                 if let realItalic = traits.contains(.traitBold)
@@ -1032,23 +1059,18 @@ public final class TermiodGlyphAtlas {
                     font = CTFontCreateCopyWithAttributes(base, pointSize, &skew, nil)
                 }
             }
-            return font
+            return (font, traits.contains(.traitBold))
         }
-        let bold = typography.bold ? variant(.traitBold, face: typography.boldFace) : base
-        let italic = typography.italic ? variant(.traitItalic, face: typography.italicFace) : base
-        func lacksBold(_ font: CTFont) -> Bool {
-            typography.synthetic && !CTFontGetSymbolicTraits(font).contains(.traitBold)
-        }
+        let regular = (font: base, fakesBold: false)
+        let bold = typography.bold ? variant(.traitBold, face: typography.boldFace) : regular
+        let italic = typography.italic ? variant(.traitItalic, face: typography.italicFace) : regular
         // With either style off, bold italic text is regular, as Ghostty draws
         // it with `font-style-bold-italic = false`.
         let boldItalic = typography.bold && typography.italic
             ? variant([.traitBold, .traitItalic], face: typography.boldItalicFace)
-            : base
-        fonts = [base, bold, italic, boldItalic]
-        if typography.bold {
-            synthesizedBold[1] = lacksBold(bold)
-            if typography.italic { synthesizedBold[3] = lacksBold(boldItalic) }
-        }
+            : regular
+        fonts = [base, bold.font, italic.font, boldItalic.font]
+        let synthesizedBold = [false, bold.fakesBold, italic.fakesBold, boldItalic.fakesBold]
         self.synthesizedBold = synthesizedBold
         boldStroke = max(1, pointSize / 28)
         ligaturesEnabled = typography.ligatures
@@ -1064,14 +1086,17 @@ public final class TermiodGlyphAtlas {
         let descent = CTFontGetDescent(base)
         let leading = CTFontGetLeading(base)
         let naturalHeight = Int((ascent + descent + leading).rounded(.up))
-        let height = max(1, Int((CGFloat(naturalHeight) * CGFloat(100 + typography.cellHeightPercent) / 100).rounded()))
+        let height = min(naturalHeight * 4,
+                         max(1, Int((CGFloat(naturalHeight) * CGFloat(100 + typography.cellHeightPercent) / 100).rounded())))
         // Extra line height is split above and below the text, as Ghostty centres it.
         let baseline = Int((ascent + leading / 2).rounded(.up)) + (height - naturalHeight) / 2
         let thickness = max(1, Int(CTFontGetUnderlineThickness(base).rounded()))
         let fontWidth = max(1, Int(advance.width.rounded()))
-        let width = typography.cellWidthIsPercent
+        // Held to four times the font's own width: cell sizes reach the GPU
+        // as 16-bit values, and no reading spacing is wider.
+        let width = min(fontWidth * 4, typography.cellWidthIsPercent
             ? max(1, Int((CGFloat(fontWidth) * CGFloat(100 + typography.cellWidthAdjustment) / 100).rounded()))
-            : max(1, fontWidth + typography.cellWidthAdjustment)
+            : max(1, fontWidth + typography.cellWidthAdjustment))
         spacingShift = (width - fontWidth) / 2
         metrics = TermiodCellMetrics(
             width: width,

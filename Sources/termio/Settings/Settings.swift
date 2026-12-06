@@ -330,8 +330,17 @@ final class AppSettings: ObservableObject {
 
     /// Pixels added to every terminal cell's width (Ghostty's `adjust-cell-width`).
     @Published var characterSpacing: Int {
-        didSet { store.set(characterSpacing, forKey: Key.characterSpacing) }
+        didSet {
+            // A typed value is not held to the stepper's range; a cell wider
+            // than the renderer can address would trap it.
+            let clamped = Self.clampedSpacing(characterSpacing)
+            if clamped != characterSpacing { characterSpacing = clamped; return }
+            store.set(characterSpacing, forKey: Key.characterSpacing)
+        }
     }
+
+    /// The widest range either unit's stepper offers.
+    static func clampedSpacing(_ value: Int) -> Int { min(100, max(-50, value)) }
 
     @Published var ligatures: Bool {
         didSet { store.set(ligatures, forKey: Key.ligatures) }
@@ -882,7 +891,7 @@ final class AppSettings: ObservableObject {
         fontFamily = store.string(Key.fontFamily) ?? ""
         fontSize = store.double(Key.fontSize)
         fontThicken = store.bool(Key.fontThicken)
-        characterSpacing = store.integer(Key.characterSpacing)
+        characterSpacing = Self.clampedSpacing(store.integer(Key.characterSpacing))
         ligatures = store.bool(Key.ligatures)
         fontStyles = store.string(Key.fontStyles).flatMap(FontStyleRendering.init) ?? .both
         boldFace = store.string(Key.boldFace) ?? ""
@@ -906,11 +915,13 @@ final class AppSettings: ObservableObject {
         lightThemeName = store.string(Key.lightThemeName) ?? ""
         darkThemeName = store.string(Key.darkThemeName) ?? ""
         cursorStyle = store.string(Key.cursorStyle).flatMap(CursorStyle.init) ?? .block
-        cursorBlink = store.bool(Key.cursorBlink)
         // The speed replaces the old switch; an install that turned blinking
-        // off keeps it off.
-        cursorBlinkSpeed = store.string(Key.cursorBlinkSpeed).flatMap(CursorBlinkSpeed.init)
+        // off keeps it off. The switch is then derived from the speed, since
+        // `didSet` does not run here and both renderers read the switch.
+        let blinkSpeed = store.string(Key.cursorBlinkSpeed).flatMap(CursorBlinkSpeed.init)
             ?? (store.bool(Key.cursorBlink) ? .normal : .off)
+        cursorBlinkSpeed = blinkSpeed
+        cursorBlink = blinkSpeed != .off
         windowPadding = store.integer(Key.windowPadding)
         backgroundOpacity = store.double(Key.backgroundOpacity)
         backgroundBlur = store.integer(Key.backgroundBlur)

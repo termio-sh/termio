@@ -712,6 +712,8 @@
 	<string>Font smoothing</string>
 	<key>Force theme palette for text</key>
 	<string>Force theme palette for text</string>
+	<key>Force theme palette has no effect on a host running an older Termio server.</key>
+	<string>Force theme palette has no effect on a host running an older Termio server.</string>
 	<key>Forward</key>
 	<string>Forward</string>
 	<key>Forward (⌘])</key>
@@ -1136,6 +1138,8 @@
 	<string>Offline · %@</string>
 	<key>On Your Tailnet</key>
 	<string>On Your Tailnet</string>
+	<key>On a host running an older Termio server, the cursor blinks at Normal speed.</key>
+	<string>On a host running an older Termio server, the cursor blinks at Normal speed.</string>
 	<key>On iPhone, tap the Mac pill ▸ Scan QR Code.</key>
 	<string>On iPhone, tap the Mac pill ▸ Scan QR Code.</string>
 	<key>On iPhone, tap the Mac pill ▸ Scan QR Code. The token is minted on %@ and demanded on every connection.</key>

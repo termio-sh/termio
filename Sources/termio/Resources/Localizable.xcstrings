@@ -10352,6 +10352,26 @@
           }
         }
       }
+    },
+    "Force theme palette has no effect on a host running an older Termio server.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机上的 Termio server 较旧时，“文字强制使用主题调色板”不起作用。"
+          }
+        }
+      }
+    },
+    "On a host running an older Termio server, the cursor blinks at Normal speed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机上的 Termio server 较旧时，光标按“正常”速度闪烁。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

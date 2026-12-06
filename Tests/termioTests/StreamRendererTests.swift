@@ -320,6 +320,28 @@ final class StreamRendererTests: XCTestCase {
         XCTAssertNotEqual(linear, corrected, "the correction changed nothing")
     }
 
+    /// A face picked in Settings is drawn as it is: Regular chosen as the
+    /// bold face is not stroked into a faux bold.
+    func testAChosenFaceIsNeverFakedBold() throws {
+        let device = try TermiodStreamRenderer(appearance: appearance, scale: 2).device
+        var styled = appearance
+        styled.typography = .init(boldFace: "Regular")
+        let atlas = try TermiodGlyphAtlas(device: device, appearance: styled, scale: 2)
+        let regular = try XCTUnwrap(atlas.slot(graphemes: [0x4D], bold: false, italic: false, cells: 1))
+        let bold = try XCTUnwrap(atlas.slot(graphemes: [0x4D], bold: true, italic: false, cells: 1))
+        XCTAssertEqual(bold.size, regular.size, "the chosen Regular face was stroked")
+    }
+
+    /// No spacing can widen a cell past what the GPU's 16-bit sizes hold.
+    func testCellSizeStaysAddressable() throws {
+        let device = try TermiodStreamRenderer(appearance: appearance, scale: 2).device
+        var styled = appearance
+        styled.typography = .init(cellWidthAdjustment: 70_000, cellHeightPercent: 70_000)
+        let atlas = try TermiodGlyphAtlas(device: device, appearance: styled, scale: 2)
+        XCTAssertLessThan(atlas.metrics.width, Int(UInt16.max))
+        XCTAssertLessThan(atlas.metrics.height, Int(UInt16.max))
+    }
+
     /// Force theme palette moves an RGB color to the nearest of the 16.
     func testNearestThemeColor() {
         var colors = GhosttyRenderStateColors()

@@ -80,6 +80,12 @@ struct TerminalSettingsTab: View {
                 }
             } header: {
                 SectionHeaderLabel(title: localized("Colors"))
+            } footer: {
+                // The embedded surface has no Ghostty key for it, and draws a
+                // pane only where the host's server cannot stream the terminal.
+                Text(localized("Force theme palette has no effect on a host running an older Termio server."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
             }
             Section {
                 Picker(localized("Style"), selection: $settings.cursorStyle) {
@@ -99,6 +105,10 @@ struct TerminalSettingsTab: View {
                 }
             } header: {
                 SectionHeaderLabel(title: localized("Cursor"))
+            } footer: {
+                Text(localized("On a host running an older Termio server, the cursor blinks at Normal speed."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
             }
             Section {
                 Picker(localized("Option key"), selection: $settings.optionAsAlt) {
