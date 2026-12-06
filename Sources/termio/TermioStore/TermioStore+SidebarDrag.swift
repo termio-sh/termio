@@ -57,7 +57,7 @@ extension TermioStore {
         withAnimation(Self.rowReflow) { sessionRowDrop = drop }
     }
 
-    /// Over a row the dragged one cannot land beside, another project's or worktree's: the
+    /// Over a row the dragged one cannot land beside, another project's: the
     /// rows close back up and any group lets go, so a release there leaves everything as it was.
     func withdrawSessionRowPreview() {
         cancelSessionGroupDwell()

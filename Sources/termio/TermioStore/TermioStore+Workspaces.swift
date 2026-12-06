@@ -612,7 +612,7 @@ extension TermioStore {
     }
 
     /// What the new-workspace field opens with: "Workspace", bumped past the names
-    /// already taken, the way `uniqueWorktreeDirName` bumps a worktree folder.
+    /// already taken.
     ///
     /// The default is what makes the panel work at all. `promptForWorkspaceName`
     /// treats an empty field as a cancel, so opening empty meant Return created
@@ -668,8 +668,8 @@ extension TermioStore {
         removeWorkspace(id)
     }
 
-    /// A one-field name prompt, the same `NSAlert` shape the worktree and rename
-    /// prompts use. Returns the trimmed entry, or `nil` if cancelled or emptied.
+    /// A one-field name prompt, the same `NSAlert` shape the rename
+    /// prompt uses. Returns the trimmed entry, or `nil` if cancelled or emptied.
     private func promptForWorkspaceName(
         title: String, message: String, confirm: String, defaultName: String
     ) -> String? {

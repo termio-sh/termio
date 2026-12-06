@@ -21,10 +21,6 @@ struct MockSession: Identifiable {
     var projectPath: String?
     /// The project's current git branch (nil for non-repos / mock rows).
     var branch: String?
-    /// The branch of the worktree checkout this session runs in — set only
-    /// when the session lives off the project's main checkout, so rows label
-    /// worktree sessions without repeating the project branch on every line.
-    var worktreeBranch: String?
 
     static let samples: [MockSession] = [
         .init(title: "fix-sidebar", project: "termio", agent: .sampleClaude,
@@ -163,8 +159,6 @@ extension SessionStatus {
 extension MockSession {
     init(roster: RosterSession, project: RosterProject, agentsByID: [String: RosterAgent]) {
         let projectBranch = project.branch.isEmpty ? nil : project.branch
-        // "—" is the desktop's placeholder for "no branch"; drop it here.
-        let worktreeBranch = roster.branch.flatMap { $0 == "—" || $0.isEmpty ? nil : $0 }
         self.init(
             title: roster.title,
             project: project.name,
@@ -175,10 +169,7 @@ extension MockSession {
             rosterID: roster.id,
             projectRosterID: project.id,
             projectPath: project.path,
-            // The terminal top bar shows where the session actually runs, so
-            // a worktree's branch wins over the project checkout's.
-            branch: worktreeBranch ?? projectBranch,
-            worktreeBranch: worktreeBranch
+            branch: projectBranch
         )
     }
 }

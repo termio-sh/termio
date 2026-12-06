@@ -213,7 +213,7 @@ final class TermioStore: ObservableObject {
 
     /// The session currently being dragged out of the sidebar, recorded when the row
     /// drag begins so a hovered row can ask `canReorder` whether it's a legal drop
-    /// target (same project + worktree bucket) and light its background only then.
+    /// target (same project) and light its background only then.
     ///
     /// `@Published` because the terminal area draws from it too: the pane you are
     /// carrying is washed for the length of the drag, which is the only thing that
@@ -270,7 +270,7 @@ final class TermioStore: ObservableObject {
 
     /// Each session row's frame, written as rows lay out and read by the sidebar's
     /// floating copy of a dragged row. Keyed by the row on screen, not the session:
-    /// a pinned worktree shows its sessions twice. Not published: it changes on every
+    /// a pinned session shows twice. Not published: it changes on every
     /// scroll, and only that copy, which redraws every frame of a drag anyway, reads it.
     var sessionRowFrames: [UUID: CGRect] = [:]
     /// The row on screen a drag picked up, and the one an armed group targets.
@@ -660,7 +660,7 @@ final class TermioStore: ObservableObject {
     /// it belongs to the same place.
     ///
     /// The candidate local root comes from the slot: a project session takes its
-    /// worktree if it has one and the project folder otherwise, a loose terminal
+    /// project folder, a loose terminal
     /// takes its *live* cwd (falling back to the cwd persisted from the last run,
     /// then `$HOME`) so the tree, search, and changes panes follow a `cd`, and a
     /// loose chat takes the scoped scratch directory. Whether that candidate is
@@ -678,7 +678,7 @@ final class TermioStore: ObservableObject {
         switch slot {
         case .project(let index, _):
             project = projects[index]
-            localRoot = session.worktreePath ?? projects[index].path
+            localRoot = projects[index].path
             followsWorkingDirectory = false
         case .terminals:
             project = nil
@@ -1096,13 +1096,13 @@ final class TermioStore: ObservableObject {
         liveActivity[pid] = now
     }
 
-    /// User preferences (appearance, agent commands, worktree behaviour). Held so
+    /// User preferences (appearance, agent commands). Held so
     /// surfaces can be configured on creation and re-styled live when settings
     /// change; also handed to the settings UI and sidebar.
     let settings: AppSettings
 
-    /// Live current-branch per folder (project checkouts and session worktrees). The
-    /// sidebar's worktree nodes and the terminal title bar read their branch label
+    /// Live current-branch per project folder. The
+    /// sidebar and the terminal title bar read their branch label
     /// from here, so a `git checkout` inside a session updates the UI on its own.
     let branchModel = BranchModel()
 
@@ -1269,20 +1269,6 @@ final class TermioStore: ObservableObject {
     private var deviceBranchObserver: AnyCancellable?
     private var linkObserver: AnyCancellable?
     private var appActiveObserver: AnyCancellable?
-    /// Debounces the worktree re-scan so a burst of git-dir events (a rebase, a fetch)
-    /// coalesces into one `git worktree list`.
-    private var worktreeReconcileWork: DispatchWorkItem?
-    /// Issued to each reconcile pass, and the newest one each project has applied.
-    /// A pass that finishes after a newer one has landed is dropped rather than
-    /// overwriting what the newer one learned.
-    private var worktreeReconcileTicket = 0
-    private var appliedWorktreeReconcile: [Project.ID: Int] = [:]
-    /// The folders whose git state changed since the last reconcile pass, plus whether
-    /// a full pass (app activation) was requested meanwhile. One `.git` change used to
-    /// re-scan *every* folder project — N git spawns for one repo's event; scoping the
-    /// pass to the projects that own the changed folder removes that amplification.
-    private var pendingReconcileFolders: Set<String> = []
-    private var reconcileAllPending = false
     private var linkClickMonitor: Any?
     private let stateFile = StateFile()
     /// Coalesces the ratio-drag flood of `splitGroups` writes into one save.
@@ -1443,19 +1429,10 @@ final class TermioStore: ObservableObject {
         // the selected checkout's device watch has to be armed by hand once.
         syncDeviceBranchWatch()
 
-        // Keep the worktree list honest against git, so worktrees made on the CLI show up
-        // and ones removed drop out. Re-scan the affected project when a watched folder's
-        // git *state* changes (covers a `git worktree add` run inside termio), and
-        // everything when the app regains focus (covers one run in another terminal
-        // while termio was in the background). See `reconcileWorktrees`.
-        branchModel.onGitStateChange = { [weak self] folder in
-            self?.scheduleWorktreeReconcile(for: folder)
-        }
         appActiveObserver = NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in
                 guard let self else { return }
-                self.scheduleWorktreeReconcile()
-                // Also the retry for a device branch watch whose box was
+                // The retry for a device branch watch whose box was
                 // unreachable when the selection landed on it.
                 self.syncDeviceBranchWatch()
                 // Somebody coming back to the app is the best evidence there is
@@ -1469,7 +1446,6 @@ final class TermioStore: ObservableObject {
                 // is already byte-identical.
                 if self.settings.agentHooksEnabled { self.syncAgentIntegration() }
             }
-        reconcileWorktrees()
 
         // The support copy exists to version-update with the app, but the
         // hook-sync paths refresh it only when a toggle changes or on refocus
@@ -1482,28 +1458,18 @@ final class TermioStore: ObservableObject {
         startAppSocket()
     }
 
-    /// The live branch label for a folder (a project checkout or a session
-    /// worktree), or `nil` when it is not a git repo — in which case the UI hides
+    /// The live branch label for a folder, or `nil` when it is not a git repo — in which case the UI hides
     /// the branch chip rather than showing an empty token.
     func branch(forFolder folder: String) -> String? {
         branchModel.branch(for: folder)
     }
 
-    func isDetachedHead(forFolder folder: String) -> Bool {
-        branchModel.isDetached(folder)
-    }
-
     /// Tells the BranchModel which folders to keep a live branch for: every project's
-    /// own directory, every stored worktree (including empty ones), and legacy
-    /// session-only worktree paths. Called once at init and after tree changes.
+    /// own directory. Called once at init and after tree changes.
     private func syncWatchedFolders() {
         var folders = Set<String>()
         for project in projects {
             folders.insert(project.path)
-            for worktree in project.worktrees { folders.insert(worktree.path) }
-            for session in project.sessions {
-                if let worktree = session.worktreePath { folders.insert(worktree) }
-            }
         }
         branchModel.setWatched(folders)
     }
@@ -1524,190 +1490,6 @@ final class TermioStore: ObservableObject {
     /// whose device was unreachable the first time.
     func syncDeviceBranchWatch() {
         deviceBranchModel.setWatched([inspectorCheckout].compactMap { $0 })
-    }
-
-    /// Coalesces a burst of git-state events into a single re-scan a beat later,
-    /// remembering *which* folders moved so the pass stays scoped. No folder means
-    /// "everything" (app activation).
-    private func scheduleWorktreeReconcile(for folder: String? = nil) {
-        if let folder {
-            pendingReconcileFolders.insert(folder)
-        } else {
-            reconcileAllPending = true
-        }
-        worktreeReconcileWork?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            let folders = self.reconcileAllPending ? nil : self.pendingReconcileFolders
-            self.reconcileAllPending = false
-            self.pendingReconcileFolders = []
-            self.reconcileWorktrees(limitedTo: folders)
-        }
-        worktreeReconcileWork = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: item)
-    }
-
-    /// Reconciles folder projects' `worktrees` with what git actually reports:
-    /// worktrees created outside termio (`git worktree add` on the CLI) get added, ones
-    /// removed on the CLI drop out, and termio's own keep their id/metadata. Git is the
-    /// source of truth — the sidebar mirrors the repo rather than a private list.
-    /// `limitedTo` scopes the pass to the projects owning those folders (a project
-    /// path or one of its worktree paths); `nil` re-scans every folder project.
-    func reconcileWorktrees(limitedTo folders: Set<String>? = nil) {
-        for project in projects {
-            if let folders, !projectOwns(project, anyOf: folders) { continue }
-            let id = project.id
-            let path = project.path
-            // The spellings this pass will compare, handed over so they can be
-            // resolved off the main actor with the git read.
-            let known = project.worktrees.map(\.path)
-                + project.sessions.compactMap(\.worktreePath)
-            // Stamped so a pass that was overtaken cannot land on top of a newer
-            // one. The debounce cancels work that has not started; it cannot
-            // cancel a git read already running, and a result from before a
-            // worktree's folder came back would mark that row unusable again —
-            // stripping its verbs until some unrelated git event.
-            worktreeReconcileTicket += 1
-            let ticket = worktreeReconcileTicket
-            Task { [weak self] in
-                // `nil` means git errored (not a repo, transient) → leave the list untouched.
-                guard let reconciled = await WorktreeService.reconcile(in: path, against: known)
-                else { return }
-                await MainActor.run {
-                    guard let self, self.acceptWorktreeReconcile(ticket, for: id) else { return }
-                    self.applyDiscoveredWorktrees(reconciled, to: id)
-                }
-            }
-        }
-    }
-
-    /// Whether any of `folders` (standardized paths from the branch watcher) is this
-    /// project's checkout or one of its worktrees — i.e. whether a git change there
-    /// can alter this project's worktree list.
-    private func projectOwns(_ project: Project, anyOf folders: Set<String>) -> Bool {
-        if folders.contains(Self.standardizedPath(project.path)) { return true }
-        for worktree in project.worktrees
-        where folders.contains(Self.standardizedPath(worktree.path)) { return true }
-        for session in project.sessions {
-            if let path = session.worktreePath,
-               folders.contains(Self.standardizedPath(path)) { return true }
-        }
-        return false
-    }
-
-    /// Whether a finished reconcile is still the newest word on this project, and
-    /// claims that standing when it is. An older pass landing after a newer one
-    /// would undo what the newer one learned.
-    private func acceptWorktreeReconcile(_ ticket: Int, for projectID: Project.ID) -> Bool {
-        guard ticket > appliedWorktreeReconcile[projectID] ?? 0 else { return false }
-        appliedWorktreeReconcile[projectID] = ticket
-        return true
-    }
-
-    /// Merges git's linked-worktree paths into one project's `worktrees`, in git's order.
-    /// A path git no longer reports is pruned — unless a live session still points at it,
-    /// so an in-use worktree never vanishes from under its sessions. Only writes back when
-    /// something actually changed, so a stable repo doesn't churn the persisted tree.
-    func applyDiscoveredWorktrees(
-        _ reconciled: WorktreeService.Reconcile, to projectID: Project.ID
-    ) {
-        guard let index = projects.firstIndex(where: { $0.id == projectID }) else { return }
-        // Matched the way the removal matches (`WorktreeService.canonicalPath`),
-        // which resolves symlinks rather than only standardizing. Under a
-        // symlinked ancestor git's spelling never equalled a stored row's, so
-        // this appended a *second* row for a checkout that already had one.
-        //
-        // Looked up, never computed: those spellings were resolved off-main with
-        // the git read. A path that appeared since then — a row added in the last
-        // moments — falls back to the lexical form for this pass and is resolved
-        // on the next one, which is a stale match at worst and never a stalled
-        // main thread.
-        let canonical = { (path: String) in
-            reconciled.canonical[path] ?? Self.standardizedPath(path)
-        }
-        let discovered = reconciled.discovered
-        let discoveredSet = Set(discovered.map(canonical))
-        let existing = projects[index].worktrees
-        let byPath = Dictionary(existing.map { (canonical($0.path), $0) },
-                                uniquingKeysWith: { first, _ in first })
-        let sessionAnchored = Set(projects[index].sessions.compactMap { $0.worktreePath }
-            .map(canonical))
-
-        // Discovered worktrees first (reusing existing entries to preserve id/createdAt)…
-        var rebuilt = discovered.map { path -> Worktree in
-            var row = byPath[canonical(path)] ?? Worktree(path: path)
-            // git offers it again: whatever was wrong with it no longer is.
-            row.missing = false
-            return row
-        }
-        // …then any entry git no longer offers that still has a reason to stay: a
-        // session is in it, or git still holds a registration for it that only
-        // the user's own Remove can let go of. Dropping that second kind is what
-        // left a deleted-folder worktree unreachable — no row, so no way to
-        // reach the removal, and its registration and branch stayed in the
-        // repository for good. It is kept rather than swept because deregistering
-        // it without being asked would delete that worktree's HEAD, index and
-        // reflogs, and a folder that is merely unreachable — an unmounted share,
-        // a cloud provider that is not running — looks exactly like a deleted
-        // one from here.
-        //
-        // One row per checkout here too: duplicates took this path rather than
-        // the merge above, so both survived every pass — the sessions moving onto
-        // the first and the second staying forever, empty and unremovable.
-        let staleSet = Set(reconciled.stale.map(canonical))
-        // Marked for having nowhere to work, not for git having lost track: a
-        // folder that is still there can be opened whatever git thinks of it.
-        let absentSet = Set(reconciled.absent.map(canonical))
-        var kept = discoveredSet
-        for worktree in existing {
-            let key = canonical(worktree.path)
-            guard !kept.contains(key),
-                  sessionAnchored.contains(key) || staleSet.contains(key)
-            else { continue }
-            kept.insert(key)
-            var row = worktree
-            // Marked so nothing offers to start a session in a checkout that is
-            // not there. The row stays, because removing it is what the user
-            // still needs to be able to do.
-            row.missing = absentSet.contains(key)
-            rebuilt.append(row)
-        }
-
-        if projects[index].worktrees != rebuilt { projects[index].worktrees = rebuilt }
-        adoptWorktreeSpellings(in: index, canonical: canonical)
-    }
-
-    /// Moves each session onto the spelling of the worktree row it belongs to.
-    ///
-    /// Sessions are matched to rows by exact path elsewhere in the app, so a
-    /// session left on a spelling no row carries belongs to no row: it drops out
-    /// of the sidebar entirely while staying in the saved roster, and nothing
-    /// short of editing state on disk brings it back. That is what merging two
-    /// rows for one checkout would otherwise do to the loser's sessions — and
-    /// those duplicate rows exist on disk today, made by the lexical matching
-    /// this pass replaces.
-    private func adoptWorktreeSpellings(in index: Int, canonical: (String) -> String) {
-        let rowsByKey = Dictionary(projects[index].worktrees.map { (canonical($0.path), $0.path) },
-                                   uniquingKeysWith: { first, _ in first })
-        // Built whole and assigned once. Writing through `projects` in the loop
-        // fired the store's own `didSet` per session — a synchronous state-file
-        // write each time, on the main actor, in a pass that runs on every git
-        // change. Nothing is assigned at all when no session moved.
-        var sessions = projects[index].sessions
-        var moved = false
-        for position in sessions.indices {
-            guard let path = sessions[position].worktreePath,
-                  let row = rowsByKey[canonical(path)],
-                  row != path
-            else { continue }
-            sessions[position].worktreePath = row
-            moved = true
-        }
-        if moved { projects[index].sessions = sessions }
-    }
-
-    private static func standardizedPath(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.path
     }
 
     /// Builds a store from the persisted session tree, falling back to the seed
@@ -1855,8 +1637,8 @@ final class TermioStore: ObservableObject {
         runtimes[sessionID]?.workingDirectory
     }
 
-    /// The folder the window chrome names for a session: a project session's worktree
-    /// if it has one, else its project folder. A loose terminal belongs to no project
+    /// The folder the window chrome names for a session: a project session's
+    /// project folder. A loose terminal belongs to no project
     /// but owns its path, so it names its live cwd — the same place the sidebar row and
     /// the inspector already follow (see `inspectorCheckout`). `nil` for a loose chat,
     /// whose scoped scratch directory is not a place worth naming, and for an unknown id.
@@ -1869,7 +1651,7 @@ final class TermioStore: ObservableObject {
     func titleFolder(for sessionID: Session.ID) -> String? {
         guard let session = session(sessionID) else { return nil }
         if let project = project(for: sessionID) {
-            return session.worktreePath ?? project.path
+            return project.path
         }
         guard isLooseTerminal(sessionID) else { return nil }
         return workingDirectory(for: sessionID)
@@ -2244,11 +2026,11 @@ final class TermioStore: ObservableObject {
         if openingRemoteFile != nil { openingRemoteFile = nil }
     }
 
-    /// The working directory of the selected session (its worktree, else the project root), used as
+    /// The working directory of the selected session (its project root), used as
     /// the fall-back base for resolving a relative path when the surface hasn't reported an OSC 7 cwd.
     private var selectedSessionRoot: String? {
         guard let id = selectedSessionID, let session = session(id) else { return nil }
-        return session.worktreePath ?? project(for: id)?.path
+        return project(for: id)?.path
     }
 }
 

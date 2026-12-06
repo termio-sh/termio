@@ -659,21 +659,16 @@ public struct RosterSession: Codable, Sendable, Equatable {
     /// shows it as the row's preview line, Messages-style. Optional so older
     /// peers that don't send it still decode; nil when there is nothing to say.
     public let subtitle: String?
-    /// The branch of the linked worktree checkout this session runs in — nil
-    /// for sessions in the project's main checkout, so the phone can label
-    /// only the rows that live somewhere other than the project's own branch.
-    public let branch: String?
 
     public init(
         id: String, title: String, agent: String, status: String,
-        subtitle: String? = nil, branch: String? = nil
+        subtitle: String? = nil
     ) {
         self.id = id
         self.title = title
         self.agent = agent
         self.status = status
         self.subtitle = subtitle
-        self.branch = branch
     }
 }
 

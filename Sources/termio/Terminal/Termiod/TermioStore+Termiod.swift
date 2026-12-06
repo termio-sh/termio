@@ -1774,7 +1774,7 @@ extension TermioStore {
     /// The project an adopted session files under: the one whose root **on the
     /// adopting device** contains the session's cwd, deepest root winning when
     /// checkouts nest. Roots are read per device — a local project answers with
-    /// its path and worktrees, a project cloned to the device with its recorded
+    /// its path, a project cloned to the device with its recorded
     /// checkout — because matching a device's cwd against another machine's
     /// paths is how a row lands in the wrong repo.
     private func adoptionProjectIndex(forCwd cwd: String, on device: KnownDevice) -> Int? {
@@ -1788,7 +1788,6 @@ extension TermioStore {
                 // there, not here.
                 guard projectWorkspace?.deviceAlias == nil else { continue }
                 roots.append(project.path)
-                roots.append(contentsOf: project.worktrees.map(\.path))
             } else if let alias = device.alias {
                 if let checkout = project.remoteCheckout(device: device.deviceID, alias: alias) {
                     roots.append(checkout)

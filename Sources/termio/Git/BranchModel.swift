@@ -3,7 +3,7 @@ import Combine
 
 /// Tracks the *current* git branch of one or more folders and keeps each label
 /// live: when the user runs `git checkout` / `git switch` inside a folder, the
-/// label updates on its own. This is what lets the sidebar's worktree nodes and
+/// label updates on its own. This is what lets the sidebar and
 /// the terminal title bar show a folder's real branch instead of a value frozen
 /// at the moment the project was opened.
 ///
@@ -16,8 +16,7 @@ import Combine
 /// (not the file) survives git's atomic replace-on-write of `HEAD`, where the file
 /// inode is swapped out from under a file-level watch.
 ///
-/// The state itself is read **in-process** — `HEAD` is a one-line text file and the
-/// linked worktrees are a directory listing. The previous shape spawned 2–3 `git
+/// The state itself is read **in-process** — `HEAD` is a one-line text file. The previous shape spawned 2–3 `git
 /// rev-parse` processes per event, and the watched directory is `.git` itself, whose
 /// busiest file by far is `index`: every `git status` run by *anyone* (an agent's
 /// shell loop, the git pane's own reload) rewrites it and fired this watch. With a
@@ -35,17 +34,6 @@ final class BranchModel: ObservableObject, @unchecked Sendable {
     /// folder is in a detached HEAD). Absent when the folder is not a git repo, so
     /// callers can hide the branch chip entirely.
     @Published private(set) var branches: [String: String] = [:]
-    /// Detached state stays separate from the label because existing branch chips
-    /// still use the short SHA, while a worktree folder node uses its directory name
-    /// and keeps that SHA for the tooltip.
-    @Published private(set) var detachedFolders: Set<String> = []
-
-    /// Fired on the main thread when a watched folder's git state *actually changed*:
-    /// its HEAD moved (checkout, commit, rebase) or its linked-worktree set gained or
-    /// lost an entry. Deliberately not fired for every `.git` directory event — index
-    /// refreshes are the overwhelming majority and mean nothing to the worktree list.
-    /// Carries the folder so the store can reconcile just that project, not all of them.
-    var onGitStateChange: ((String) -> Void)?
 
     private let queue = DispatchQueue(label: "sh.termio.branch", qos: .utility)
     private var watchers: [String: Watcher] = [:]
@@ -55,10 +43,6 @@ final class BranchModel: ObservableObject, @unchecked Sendable {
     private var arming: Set<String> = []
     /// Pending debounce work items per folder, touched only on `queue`.
     private var pending: [String: DispatchWorkItem] = [:]
-    /// The last state read per folder, touched only on `queue` — the change gate for
-    /// `onGitStateChange`.
-    private var lastStates: [String: GitState] = [:]
-
     /// A live file-system observer on the directory holding a folder's `HEAD`.
     private final class Watcher {
         let source: DispatchSourceFileSystemObject
@@ -71,10 +55,6 @@ final class BranchModel: ObservableObject, @unchecked Sendable {
         branches[Self.standardized(folder)]
     }
 
-    func isDetached(_ folder: String) -> Bool {
-        detachedFolders.contains(Self.standardized(folder))
-    }
-
     /// Reconciles the watched set with `folders`: starts watching (and resolves) any
     /// newly present folder and stops watching any that has gone. Idempotent, so the
     /// store can call it after every change to the project tree. Main-actor only.
@@ -85,8 +65,6 @@ final class BranchModel: ObservableObject, @unchecked Sendable {
             watcher.source.cancel()
             watchers[folder] = nil
             branches[folder] = nil
-            detachedFolders.remove(folder)
-            queue.async { [weak self] in self?.lastStates[folder] = nil }
         }
         for folder in wanted where watchers[folder] == nil && !arming.contains(folder) {
             arming.insert(folder)
@@ -103,10 +81,8 @@ final class BranchModel: ObservableObject, @unchecked Sendable {
                     guard let headDirectory, self.wanted.contains(folder),
                           self.watchers[folder] == nil else { return }
                     self.arm(folder, headDirectory: headDirectory)
-                    // Seed the state without notifying: the store reconciles everything
-                    // at launch anyway; the seed makes the first *event* comparable.
                     self.queue.async { [weak self] in
-                        self?.refresh(folder, headDirectory: headDirectory, notify: false)
+                        self?.refresh(folder, headDirectory: headDirectory)
                     }
                 }
             }
@@ -137,62 +113,32 @@ final class BranchModel: ObservableObject, @unchecked Sendable {
         pending[folder]?.cancel()
         let item = DispatchWorkItem { [weak self] in
             self?.pending[folder] = nil
-            self?.refresh(folder, headDirectory: headDirectory, notify: true)
+            self?.refresh(folder, headDirectory: headDirectory)
         }
         pending[folder] = item
         queue.asyncAfter(deadline: .now() + 0.12, execute: item)
     }
 
-    /// Re-reads a folder's git state, publishes the branch label, and — when notifying
-    /// and something really moved — reports the change. Runs on `queue`.
-    private func refresh(_ folder: String, headDirectory: String, notify: Bool) {
-        let state = readGitState(headDirectory: headDirectory)
-        let changed = lastStates[folder] != state
-        lastStates[folder] = state
-        publish(folder, state: state.branch)
-        guard notify, changed else { return }
-        DispatchQueue.main.async { [weak self] in self?.onGitStateChange?(folder) }
+    /// Re-reads a folder's `HEAD` and publishes its branch label. Runs on `queue`.
+    private func refresh(_ folder: String, headDirectory: String) {
+        publish(folder, label: readBranch(headDirectory: headDirectory))
     }
 
-    private func publish(_ folder: String, state: BranchState?) {
+    private func publish(_ folder: String, label: String?) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            let isDetached = state?.isDetached == true
-            if isDetached {
-                self.detachedFolders.insert(folder)
-            } else {
-                self.detachedFolders.remove(folder)
-            }
-            if self.branches[folder] != state?.label { self.branches[folder] = state?.label }
+            if self.branches[folder] != label { self.branches[folder] = label }
         }
     }
 
     // MARK: - In-process git state
-
-    private struct BranchState: Equatable {
-        var label: String
-        var isDetached: Bool
-    }
-
-    /// Everything a git-dir event can meaningfully change for us: where HEAD points,
-    /// and which linked worktrees exist. Equatable so an `index` refresh — same HEAD,
-    /// same worktrees — is recognized as the no-op it is.
-    private struct GitState: Equatable {
-        var branch: BranchState?
-        var worktreeEntries: [String]
-    }
-
-    private func readGitState(headDirectory: String) -> GitState {
-        GitState(branch: readBranch(headDirectory: headDirectory),
-                 worktreeEntries: readWorktreeEntries(headDirectory: headDirectory))
-    }
 
     /// Parses `HEAD` directly instead of spawning `git rev-parse`: the file is either
     /// `ref: refs/heads/<branch>` or a bare commit hash (detached). The label matches
     /// what `--abbrev-ref` printed, except a detached SHA is always 7 chars (git may
     /// lengthen its abbreviation for ambiguity; for a display chip that nicety isn't
     /// worth a process per event).
-    private func readBranch(headDirectory: String) -> BranchState? {
+    private func readBranch(headDirectory: String) -> String? {
         guard let raw = try? String(
             contentsOfFile: headDirectory + "/HEAD", encoding: .utf8) else { return nil }
         let head = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -200,46 +146,12 @@ final class BranchModel: ObservableObject, @unchecked Sendable {
             let ref = head.dropFirst("ref: ".count)
             let label = ref.hasPrefix("refs/heads/") ? ref.dropFirst("refs/heads/".count) : ref
             guard !label.isEmpty else { return nil }
-            return BranchState(label: String(label), isDetached: false)
+            return String(label)
         }
         // Detached HEAD (rebase in progress, or checked out at a bare commit): show
-        // the short SHA so the node still reads as "somewhere specific".
+        // the short SHA so the label still reads as "somewhere specific".
         guard head.count >= 7, head.allSatisfy(\.isHexDigit) else { return nil }
-        return BranchState(label: String(head.prefix(7)), isDetached: true)
-    }
-
-    /// The primary checkout's git directory — where the `worktrees` listing lives.
-    /// A linked worktree's HEAD directory (`<common>/worktrees/<name>`) carries a
-    /// `commondir` file pointing back, usually relatively, at the common dir; the
-    /// primary checkout has no such file and is its own common dir.
-    private func commonDirectory(for headDirectory: String) -> String {
-        guard let raw = try? String(
-            contentsOfFile: headDirectory + "/commondir", encoding: .utf8) else {
-            return headDirectory
-        }
-        let path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !path.isEmpty else { return headDirectory }
-        if path.hasPrefix("/") { return path }
-        return URL(fileURLWithPath: headDirectory)
-            .appendingPathComponent(path).standardizedFileURL.path
-    }
-
-    /// One line per linked worktree: the entry name plus its admin `gitdir` contents,
-    /// so an add, a remove, *and* a `git worktree move` (same name, new checkout path)
-    /// all read as changes. Resolved through the common dir, so a linked checkout's
-    /// events see the same listing the primary one does — its own HEAD directory has
-    /// no `worktrees` child. Empty for a repo with no linked worktrees.
-    private func readWorktreeEntries(headDirectory: String) -> [String] {
-        let root = commonDirectory(for: headDirectory) + "/worktrees"
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: root) else {
-            return []
-        }
-        return names.sorted().map { name in
-            let gitdir = (try? String(
-                contentsOfFile: root + "/" + name + "/gitdir", encoding: .utf8))?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return name + "\u{0}" + gitdir
-        }
+        return String(head.prefix(7))
     }
 
     // MARK: - Git (watch setup only)

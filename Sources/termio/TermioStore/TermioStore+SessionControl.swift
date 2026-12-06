@@ -1055,7 +1055,7 @@ extension TermioStore {
 
     /// Resolves the calling agent to its project: by the `TERMIO_SESSION` the PTY
     /// carries (exact), else by a working directory that sits inside a project's
-    /// directory or one of its session worktrees (the fallback for a plain shell).
+    /// directory (the fallback for a plain shell).
     private func callerScope(session id: String?, cwd: String?) -> ControlScope? {
         if let id, let uuid = UUID(uuidString: id), let home = locate(uuid) {
             return scope(at: home)
@@ -1065,12 +1065,6 @@ extension TermioStore {
         func contains(_ directory: String) -> Bool {
             let base = URL(fileURLWithPath: directory).standardizedFileURL.path
             return target == base || target.hasPrefix(base + "/")
-        }
-        // A session worktree is the most specific match, so prefer it.
-        for (index, project) in projects.enumerated() {
-            for session in project.sessions where session.worktreePath.map(contains) == true {
-                return scope(at: .project(project: index, session: 0))
-            }
         }
         if let index = projects.firstIndex(where: { contains($0.path) }) {
             return scope(at: .project(project: index, session: 0))
@@ -1148,7 +1142,7 @@ extension TermioStore {
         }
         // Match the *displayed* title only, never the stored one: `list` shows the
         // display title (terminals are re-indexed live), so that's what an agent
-        // references. The stored title is an internal worktree-slug seed and can
+        // references. The stored title is an internal seed and can
         // collide with another session's display title — matching it would make an
         // unambiguous name read as ambiguous.
         let matches = scope.sessions.filter { session in

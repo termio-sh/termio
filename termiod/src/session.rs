@@ -1076,18 +1076,11 @@ impl Session {
         });
     }
 
-    /// Where probe 2 fingerprints: the workstream's worktree when it has one,
-    /// else the child's live cwd, else the session's own directory. Resolved
+    /// Where probe 2 fingerprints: the child's live cwd, else the
+    /// workstream's project, else the session's own directory. Resolved
     /// once per window and then reused, so an agent `cd`-ing between repos
     /// cannot masquerade as repo progress.
     fn stall_probe_directory(&self) -> Option<String> {
-        if let Some(worktree) = self
-            .workstream
-            .as_ref()
-            .and_then(|workstream| workstream.worktree.clone())
-        {
-            return Some(worktree);
-        }
         if let Some(cwd) = self.foreground.current().cwd.clone() {
             return Some(cwd);
         }
@@ -6970,7 +6963,6 @@ mod tests {
             Some(crate::protocol::WorkstreamSpec {
                 agent_id: "claude".to_string(),
                 project: "/Users/someone/code/termio".to_string(),
-                worktree: None,
             }),
             on_exit,
             events,

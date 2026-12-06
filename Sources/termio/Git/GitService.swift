@@ -12,7 +12,7 @@ import TermioShared
 /// timed out.
 ///
 /// It is applied at *every* git spawn site (GitService, BranchModel,
-/// WorktreeService, CommandPalette, CompanionServer), not just the pane's, so no
+/// CommandPalette, CompanionServer), not just the pane's, so no
 /// path can reintroduce the loop — the same reason VS Code's git extension sets it
 /// globally rather than per-command. Safe for writes too: `--no-optional-locks`
 /// only skips *optional* locks, never the ones a real mutation needs. The inherited

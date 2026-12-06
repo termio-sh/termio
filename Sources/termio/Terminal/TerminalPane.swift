@@ -1510,7 +1510,7 @@ private struct GroupDropDelegate: DropDelegate {
     }
 
     /// A session drag is refused by every pane it cannot join — its own pane, another
-    /// project, another worktree — so the pointer shows the no-drop cursor rather than
+    /// project — so the pointer shows the no-drop cursor rather than
     /// accepting a release that would do nothing. Anything that is not one of our rows
     /// is a payload for the prompt, and always lands.
     func validateDrop(info: DropInfo) -> Bool {

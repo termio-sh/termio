@@ -2299,16 +2299,6 @@
         }
       }
     },
-    "Commit or discard the changes in “%@” before removing it.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除前请先提交或放弃“%@”中的更改。"
-          }
-        }
-      }
-    },
     "Commits": {
       "localizations": {
         "zh-Hans": {
@@ -2629,36 +2619,6 @@
         }
       }
     },
-    "Couldn’t create the worktrees folder: %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法创建 worktrees 文件夹：%@"
-          }
-        }
-      }
-    },
-    "Couldn’t create worktree session": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法创建 worktree 会话"
-          }
-        }
-      }
-    },
-    "Couldn’t inspect worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法检查 worktree"
-          }
-        }
-      }
-    },
     "Couldn’t install %@ on %@.\n%@": {
       "localizations": {
         "zh-Hans": {
@@ -2705,16 +2665,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法移除 %@。"
-          }
-        }
-      }
-    },
-    "Couldn’t remove worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法移除 worktree"
           }
         }
       }
@@ -2986,16 +2936,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "部署 `termiod`，查找你的 Agent 命令行工具，然后安装 Termio 的 hooks 和技能。"
-          }
-        }
-      }
-    },
-    "Detached at %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已分离于 %@"
           }
         }
       }
@@ -3547,16 +3487,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Git 忽略模式无法表示包含换行符的文件名。"
-          }
-        }
-      }
-    },
-    "Git worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git worktree"
           }
         }
       }
@@ -4441,16 +4371,6 @@
         }
       }
     },
-    "Name the worktree. A new branch of this name is created from HEAD and nested under this project.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "为 worktree 命名。将从 HEAD 创建一个同名新分支，并嵌套在此项目下。"
-          }
-        }
-      }
-    },
     "Navigation": {
       "localizations": {
         "zh-Hans": {
@@ -4657,26 +4577,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "新建工作区…"
-          }
-        }
-      }
-    },
-    "New Worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建 Worktree"
-          }
-        }
-      }
-    },
-    "New Worktree…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建 Worktree…"
           }
         }
       }
@@ -6168,16 +6068,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除工作区"
-          }
-        }
-      }
-    },
-    "Remove Worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除 Worktree"
           }
         }
       }
@@ -8525,16 +8415,6 @@
         }
       }
     },
-    "Worktree has changes": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Worktree 存在更改"
-          }
-        }
-      }
-    },
     "Yellow": {
       "localizations": {
         "zh-Hans": {
@@ -8692,36 +8572,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%2$lld 个文件中的前 %1$lld 个"
-          }
-        }
-      }
-    },
-    "git couldn’t check “%@” for changes, so it was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 无法检查“%@”是否有更改，因此未将其移除。"
-          }
-        }
-      }
-    },
-    "git couldn’t create a worktree for “%@”. Is it a git repository with at least one commit?": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 无法为“%@”创建 worktree。请确认它是包含至少一个提交的 git 仓库。"
-          }
-        }
-      }
-    },
-    "git couldn’t remove “%@”.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 无法移除“%@”。"
           }
         }
       }
@@ -8898,96 +8748,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@”未安装，正在显示系统默认字体。"
-          }
-        }
-      }
-    },
-    "Worktree is locked": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Worktree 已锁定"
-          }
-        }
-      }
-    },
-    "Unlock “%@” (git worktree unlock) before removing it.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请先解锁“%@”（git worktree unlock）再移除。"
-          }
-        }
-      }
-    },
-    "git still lists “%@”, so it was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 仍列出“%@”，因此未移除。"
-          }
-        }
-      }
-    },
-    "git couldn’t read this project’s worktrees, so “%@” was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 无法读取此项目的 worktree，因此未移除“%@”。"
-          }
-        }
-      }
-    },
-    "termio couldn’t read “%@”, so it was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "termio 无法读取“%@”，因此未移除。"
-          }
-        }
-      }
-    },
-    "git can no longer inspect “%@”, and its folder still holds files. Delete the folder to remove the worktree.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 已无法检查“%@”，且其文件夹中仍有文件。请删除该文件夹后再移除 worktree。"
-          }
-        }
-      }
-    },
-    "Something other than a folder is at “%@”. Move or delete it, then remove the worktree.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”所在位置现在不是文件夹。请先移走或删除它，再移除 worktree。"
-          }
-        }
-      }
-    },
-    "termio couldn’t remove the empty folder at “%@”, so the worktree was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "termio 无法删除“%@”处的空文件夹，因此未移除 worktree。"
-          }
-        }
-      }
-    },
-    "git no longer tracks “%@”, and its folder still holds files. Delete the folder to remove the worktree.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 已不再跟踪“%@”，且其文件夹中仍有文件。请删除该文件夹后再移除 worktree。"
           }
         }
       }

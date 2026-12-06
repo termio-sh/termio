@@ -157,7 +157,7 @@ final class WireProtocolTests: XCTestCase {
                     sessions: [
                         RosterSession(
                             id: "s1", title: "Session", agent: "claude", status: "working",
-                            subtitle: "Working — Bash", branch: "fix/wire-tolerance"
+                            subtitle: "Working — Bash"
                         )
                     ]
                 )

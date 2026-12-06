@@ -549,3 +549,32 @@ final class SavedAgentIDTests: XCTestCase {
         XCTAssertEqual(agent.id, "opencode")
     }
 }
+
+/// Termio once managed git worktrees and saved the one a session ran in. That
+/// feature is gone; a saved session keeps starting in the same folder.
+final class SavedWorktreePathTests: XCTestCase {
+    private func decode(_ extra: String) throws -> Session {
+        let json = """
+        {"id": "50000000-0000-0000-0000-000000000009", "title": "Terminal 1",
+         "agent": "terminal", "createdAt": 814595618.0\(extra)}
+        """
+        return try JSONDecoder().decode(Session.self, from: Data(json.utf8))
+    }
+
+    func testAWorktreeSessionStartsInItsWorktree() throws {
+        let session = try decode(#", "worktreePath": "/work/alpha-feature""#)
+        XCTAssertEqual(session.spawnDirectory, "/work/alpha-feature")
+    }
+
+    func testASavedSpawnDirectoryOutranksTheWorktree() throws {
+        let session = try decode(
+            #", "worktreePath": "/work/alpha-feature", "spawnDirectory": "/work/alpha-feature/src""#)
+        XCTAssertEqual(session.spawnDirectory, "/work/alpha-feature/src")
+    }
+
+    func testTheWorktreeIsNotWrittenBack() throws {
+        let session = try decode(#", "worktreePath": "/work/alpha-feature""#)
+        let written = try XCTUnwrap(String(data: JSONEncoder().encode(session), encoding: .utf8))
+        XCTAssertFalse(written.contains("worktreePath"))
+    }
+}

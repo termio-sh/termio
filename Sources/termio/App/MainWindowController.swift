@@ -467,7 +467,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// The title is hidden (`titleVisibility = .hidden`), and each pane's card
     /// header names its own folder and branch, so this only feeds the Window menu and Mission
     /// Control. The path is the
-    /// session's real working directory, so a worktree session shows where it actually runs.
+    /// session's real working directory.
     private func updateWindowTitle() {
         guard let id = context.selectedSessionID,
               let folder = store.titleFolder(for: id) else {

@@ -549,8 +549,6 @@ pub enum ErrorCode {
 pub struct WorkstreamSpec {
     pub agent_id: String,
     pub project: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub worktree: Option<String>,
 }
 
 /// How to spawn a session's process.

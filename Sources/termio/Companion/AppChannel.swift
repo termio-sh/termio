@@ -110,7 +110,7 @@ enum AppChannel {
             .appendingPathComponent("." + name, isDirectory: true)
     }
 
-    /// User-facing config the user drops files into (agent definitions, worktrees):
+    /// User-facing config the user drops files into (agent definitions):
     /// `~/.termio[-dev]`.
     static var homeConfigDirectory: URL {
         if isRunningTests {

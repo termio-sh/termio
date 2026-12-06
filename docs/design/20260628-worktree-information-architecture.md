@@ -1,12 +1,15 @@
 ---
 title: Worktree information architecture
-status: approved
+status: archived
 type: design
 created: 2026-06-28
-updated: 2026-07-16
+updated: 2026-12-06
 related:
   - 20260706-worktree-creation-lifecycle.md
 ---
+
+> **Archived 2026-12-06.** Termio no longer manages git worktrees. A worktree is a
+> folder: open it as its own project.
 
 # Worktree information architecture
 
