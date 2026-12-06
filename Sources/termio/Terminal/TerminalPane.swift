@@ -258,7 +258,10 @@ struct TerminalPane: View {
                 ) {
                     ManagedTerminalSurface(
                         context: context,
-                        isSelected: isSelected,
+                        // Selected for focus only while it can take the keyboard: a maximized
+                        // panel covers it, and its focus binding would otherwise pull the
+                        // keyboard back on a remount. Restoring the panel hands it back.
+                        isSelected: isSelected && store.maximizedPanel != id,
                         isVisible: isVisible,
                         onFocused: { selectFocusedSurface(id) },
                         onVisibility: {
