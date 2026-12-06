@@ -284,9 +284,28 @@ impl View {
 
     fn has_id(&self, id: &str) -> bool {
         self.projects.iter().any(|project| project.id == id)
-            || self
-                .groups()
-                .any(|group| group.id == id || group.panes().iter().any(|pane| pane.id == id))
+            || self.groups().any(|group| {
+                let mut splits = Vec::new();
+                group.root.split_ids(&mut splits);
+                group.id == id || group.panes().iter().any(|pane| pane.id == id) || splits.contains(&id)
+            })
+    }
+
+    /// Every id the view uses, outside the group `except`.
+    fn ids_outside(&self, except: &str) -> std::collections::HashSet<String> {
+        let mut ids: std::collections::HashSet<String> =
+            self.projects.iter().map(|project| project.id.clone()).collect();
+        for group in self.groups() {
+            ids.insert(group.id.clone());
+            if group.id == except {
+                continue;
+            }
+            ids.extend(group.panes().iter().map(|pane| pane.id.clone()));
+            let mut splits = Vec::new();
+            group.root.split_ids(&mut splits);
+            ids.extend(splits.into_iter().map(str::to_string));
+        }
+        ids
     }
 
     fn fresh_id(&self, prefix: &str) -> String {
@@ -637,7 +656,45 @@ pub enum MoveTarget {
 /// The smallest share either side of a divider may hold.
 const RATIO_FLOOR: f64 = 0.05;
 
+/// The deepest a group's tree may nest. Far past any screen, and far inside
+/// the parser's own recursion limit: a deeper tree would save a view.json the
+/// next start could not read back.
+const MAX_DEPTH: usize = 32;
+
 impl Node {
+    fn depth(&self) -> usize {
+        match self {
+            Node::Pane(_) => 1,
+            Node::Split(split) => 1 + split.before.depth().max(split.after.depth()),
+        }
+    }
+
+    fn split_ids<'a>(&'a self, out: &mut Vec<&'a str>) {
+        if let Node::Split(split) = self {
+            if let Some(id) = &split.id {
+                out.push(id);
+            }
+            split.before.split_ids(out);
+            split.after.split_ids(out);
+        }
+    }
+
+    /// Give every divider without an id, or with one already `taken`, a fresh
+    /// one from `fresh`, and add each id it keeps to `taken`.
+    fn name_splits(&mut self, taken: &mut std::collections::HashSet<String>, fresh: &mut impl FnMut(&std::collections::HashSet<String>) -> String) {
+        if let Node::Split(split) = self {
+            let keep = split.id.as_ref().is_some_and(|id| !taken.contains(id));
+            if !keep {
+                split.id = Some(fresh(taken));
+            }
+            if let Some(id) = &split.id {
+                taken.insert(id.clone());
+            }
+            split.before.name_splits(taken, fresh);
+            split.after.name_splits(taken, fresh);
+        }
+    }
+
     /// Replace the pane `id` with `build(pane)`. Returns whether it was found.
     fn replace_pane(&mut self, id: &str, build: &mut Option<impl FnOnce(Pane) -> Node>) -> bool {
         match self {
@@ -768,6 +825,9 @@ impl View {
         let group = self
             .group_of_mut(pane)
             .ok_or_else(|| anyhow!("no such pane: {pane}"))?;
+        if group.root.depth() >= MAX_DEPTH {
+            return Err(anyhow!("the group is split as deep as it may go"));
+        }
         let new_pane = Node::Pane(Pane {
             id: new_id.clone(),
             label: None,
@@ -804,6 +864,15 @@ impl View {
             }
             if self.home_of(anchor).is_none() {
                 return Err(anyhow!("no such pane: {anchor}"));
+            }
+        }
+        if let MoveTarget::Beside { anchor, .. } = target {
+            let deep = self
+                .groups()
+                .find(|group| group.holds(anchor))
+                .is_some_and(|group| group.root.depth() >= MAX_DEPTH);
+            if deep {
+                return Err(anyhow!("the group is split as deep as it may go"));
             }
         }
         if *target == MoveTarget::NewGroup {
@@ -920,6 +989,24 @@ impl View {
         focused: &str,
         zoomed: Option<&str>,
     ) -> Result<bool> {
+        if root.depth() > MAX_DEPTH {
+            return Err(anyhow!("the arrangement nests deeper than a group may"));
+        }
+        // A divider keeps the id the client gave it unless that id is in use:
+        // elsewhere in the view, or twice in this tree.
+        let mut taken = self.ids_outside(group);
+        let revision = self.revision;
+        let mut counter = 0u64;
+        root.name_splits(&mut taken, &mut |taken| loop {
+            counter += 1;
+            let mut hasher = RandomState::new().build_hasher();
+            hasher.write_u64(revision);
+            hasher.write_u64(counter);
+            let id = format!("split:{:012x}", hasher.finish() & 0xffff_ffff_ffff);
+            if !taken.contains(&id) {
+                return id;
+            }
+        });
         let existing = self
             .group_by_id_mut(group)
             .ok_or_else(|| anyhow!("no such group: {group}"))?;
@@ -1267,6 +1354,54 @@ mod tests {
         assert!(arranged.panes()[0].shows("b"), "the host keeps what each pane is");
         let Node::Split(split) = &arranged.root else { panic!("a split") };
         assert_eq!((split.direction, split.ratio, split.pinned), (Direction::Down, 0.7, true));
+    }
+
+    #[test]
+    fn a_group_never_nests_deeper_than_a_restart_can_read() {
+        let mut view = View::default();
+        let a = view.place_terminal("a", "/tmp", &Place::default()).unwrap();
+        let mut refused = false;
+        for index in 0..64 {
+            let kind = PaneKind::Terminal { session: format!("s{index}") };
+            if view.split_pane(&a, Direction::Right, false, None, kind).is_err() {
+                refused = true;
+                break;
+            }
+        }
+        assert!(refused);
+        assert!(view.loose[0].root.depth() <= MAX_DEPTH);
+        let text = serde_json::to_string(&view).unwrap();
+        let back: View = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, view);
+    }
+
+    #[test]
+    fn an_arrangement_cannot_reuse_a_divider_id() {
+        let mut view = View::default();
+        let a = view.place_terminal("a", "/tmp", &Place::default()).unwrap();
+        let b = view
+            .split_pane(&a, Direction::Right, false, None, PaneKind::Terminal { session: "b".into() })
+            .unwrap();
+        let c = view
+            .split_pane(&b, Direction::Down, false, None, PaneKind::Terminal { session: "c".into() })
+            .unwrap();
+        let group = view.loose[0].id.clone();
+        let pane = |id: &str| Node::Pane(Pane { id: id.into(), label: None, kind: PaneKind::Terminal { session: String::new() } });
+        let split = |before: Node, after: Node| Node::Split(Split {
+            id: Some("split:same".into()),
+            direction: Direction::Right,
+            ratio: 0.5,
+            pinned: false,
+            before: Box::new(before),
+            after: Box::new(after),
+        });
+        let root = split(pane(&a), split(pane(&b), pane(&c)));
+        assert!(view.arrange_group(&group, root, &a, None).unwrap());
+        let mut ids = Vec::new();
+        view.loose[0].root.split_ids(&mut ids);
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1]);
+        assert!(ids.contains(&"split:same"));
     }
 
     #[test]

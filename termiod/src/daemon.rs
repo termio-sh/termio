@@ -1982,7 +1982,7 @@ async fn process_control(
                 match spawn_beside(manager, spec, &pane, direction, before, ratio).await {
                     Ok((id, new_pane)) => Control::Created {
                         id: id.to_string(),
-                        pane: Some(new_pane),
+                        pane: new_pane,
                         re: seq,
                     },
                     Err(refusal) => refusal.reply(seq),
@@ -3722,7 +3722,7 @@ async fn spawn_beside(
     direction: crate::view::Direction,
     before: bool,
     ratio: Option<f64>,
-) -> std::result::Result<(SessionId, String), Refusal> {
+) -> std::result::Result<(SessionId, Option<String>), Refusal> {
     if manager.view.is_frozen() {
         return Err(Refusal {
             code: ErrorCode::Busy,
@@ -3763,13 +3763,15 @@ async fn spawn_beside(
         }
     });
     manager.publish_created(&id).await;
+    // A handoff that froze the view after the spawn carries the session, and
+    // the new image gives every carried session without a pane one: the same
+    // answer `create` gives. The session is running either way.
     match placed {
-        Ok((new_pane, _)) => Ok((id, new_pane)),
-        Err(e) => Err(Refusal {
-            code: ErrorCode::Internal,
-            message: format!("session {session} started but has no pane: {e:#}"),
-            retryable: false,
-        }),
+        Ok((new_pane, _)) => Ok((id, Some(new_pane))),
+        Err(e) => {
+            eprintln!("termiod: session {session} has no pane: {e:#}");
+            Ok((id, None))
+        }
     }
 }
 
