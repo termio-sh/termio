@@ -258,10 +258,10 @@ struct TerminalPane: View {
                 ) {
                     ManagedTerminalSurface(
                         context: context,
-                        // Selected for focus only while it can take the keyboard: a maximized
-                        // panel covers it, and its focus binding would otherwise pull the
-                        // keyboard back on a remount. Restoring the panel hands it back.
-                        isSelected: isSelected && store.maximizedPanel != id,
+                        // Selected for focus only while nothing in the panel holds the keyboard:
+                        // its focus binding takes first responder directly, so on a remount, or
+                        // when a maximized panel is restored, it would pull the keyboard back.
+                        isSelected: isSelected && !Self.panelHoldsKeyboard(id, store: store),
                         isVisible: isVisible,
                         onFocused: { selectFocusedSurface(id) },
                         onVisibility: {
@@ -593,16 +593,19 @@ struct TerminalPane: View {
     /// Whether the session's terminal may take the keyboard now: the embedded
     /// surface's focus driver and the stream view ask the same question.
     static func terminalMayTakeKeyboard(_ id: Session.ID, store: TermioStore) -> Bool {
-        // An open detail keeps the keyboard while it is on screen: in its panel, or
-        // maximized over the window, which shows it whether the panel is open or not.
+        store.selectedSessionID == id
+            && store.visiblePaneIDs.contains(id)
+            && !panelHoldsKeyboard(id, store: store)
+            && store.paletteMode == nil
+    }
+
+    /// Whether the session's panel keeps the keyboard from its terminal: an open detail on
+    /// screen (in its panel, or maximized over the window, which shows it whether the panel is
+    /// open or not), or a maximized panel lying over the terminal.
+    static func panelHoldsKeyboard(_ id: Session.ID, store: TermioStore) -> Bool {
         let hasDetail = store.openFileURL != nil || store.openingRemoteFile != nil || store.openDiff != nil
         let detailShown = hasDetail && (store.inspectorVisible || store.inspectorMaximized)
-        return store.selectedSessionID == id
-            && store.visiblePaneIDs.contains(id)
-            && !detailShown
-            // A maximized panel covers the terminal: keys typed there must not reach it.
-            && store.maximizedPanel != id
-            && store.paletteMode == nil
+        return detailShown || store.maximizedPanel == id
     }
 
     private func injectTerminalFocusOrphan() {

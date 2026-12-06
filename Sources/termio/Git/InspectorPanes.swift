@@ -131,21 +131,19 @@ struct PanelAvailabilityProbe: ViewModifier {
 
     func body(content: Content) -> some View {
         let root = store.checkout(forSession: sessionID)?.localRoot
-        content
-            .task(id: "\(settings.githubIntegrationEnabled)|\(root ?? "")") {
-                if let root {
-                    let isRepository = await GitService.isWorkTree(at: root)
-                    let hasGitHubRemote = await !GitService.gitHubRemotes(in: root).isEmpty
-                    store.rootFacts[root] = TermioStore.RootFacts(isRepository: isRepository,
-                                                                  hasGitHubRemote: hasGitHubRemote)
-                }
-                landOnAvailablePane()
+        let isSelected = store.selectedSessionID == sessionID
+        // Keyed on selection too: selecting the card restores its saved pane, which may have
+        // gone away while another card had focus, and the root may have changed under it (a
+        // `git init`, a new remote). A card losing focus keeps what it knew.
+        content.task(id: "\(settings.githubIntegrationEnabled)|\(root ?? "")|\(isSelected)") {
+            if let root, isSelected || store.rootFacts[root] == nil {
+                let isRepository = await GitService.isWorkTree(at: root)
+                let hasGitHubRemote = await !GitService.gitHubRemotes(in: root).isEmpty
+                store.rootFacts[root] = TermioStore.RootFacts(isRepository: isRepository,
+                                                              hasGitHubRemote: hasGitHubRemote)
             }
-            // Selecting the card restores its saved pane, which may have gone away while
-            // another card had focus; the cached facts answer without probing again.
-            .onChange(of: store.selectedSessionID == sessionID) { _, selected in
-                if selected { landOnAvailablePane() }
-            }
+            landOnAvailablePane()
+        }
     }
 
     /// The pane someone was on can vanish out from under them (setting turned off, the root
