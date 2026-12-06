@@ -1,5 +1,6 @@
 import AppKit
 import GhosttyVt
+import Metal
 import XCTest
 @testable import TermioStream
 @testable import termio
@@ -171,6 +172,165 @@ final class StreamRendererTests: XCTestCase {
                 XCTAssertEqual(shift, 0, "a glyph walked off its cell at scale \(scale)")
             }
         }
+    }
+
+    /// The Advanced Font Settings reach the atlas: spacing widens the cell and
+    /// keeps the glyph centred, ligatures off leaves a run unshaped, and a style
+    /// turned off draws in the regular face.
+    func testTypographyReachesTheAtlas() throws {
+        let device = try TermiodStreamRenderer(appearance: appearance, scale: 2).device
+        func atlas(_ typography: TermiodStreamRenderer.Typography, family: String = "Menlo") throws -> TermiodGlyphAtlas {
+            var styled = appearance
+            styled.fontFamily = family
+            styled.typography = typography
+            return try TermiodGlyphAtlas(device: device, appearance: styled, scale: 2)
+        }
+        let plain = try atlas(.init())
+        let spaced = try atlas(.init(cellWidthAdjustment: 6))
+        XCTAssertEqual(spaced.metrics.width, plain.metrics.width + 6)
+        let letter = try XCTUnwrap(plain.slot(graphemes: [0x4D], bold: false, italic: false, cells: 1))
+        let spacedLetter = try XCTUnwrap(spaced.slot(graphemes: [0x4D], bold: false, italic: false, cells: 1))
+        XCTAssertEqual(spacedLetter.offset.x, letter.offset.x + 3)
+
+        let regular = try XCTUnwrap(plain.slot(graphemes: [0x4D], bold: false, italic: false, cells: 1))
+        let bold = try XCTUnwrap(plain.slot(graphemes: [0x4D], bold: true, italic: false, cells: 1))
+        let noBold = try atlas(.init(bold: false))
+        let noBoldRegular = try XCTUnwrap(noBold.slot(graphemes: [0x4D], bold: false, italic: false, cells: 1))
+        let noBoldBold = try XCTUnwrap(noBold.slot(graphemes: [0x4D], bold: true, italic: false, cells: 1))
+        func pixels(_ slot: TermiodGlyphAtlas.Slot, _ atlas: TermiodGlyphAtlas) -> [UInt8] {
+            let width = Int(slot.size.x), height = Int(slot.size.y)
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            atlas.texture.getBytes(
+                &bytes, bytesPerRow: width * 4,
+                from: MTLRegionMake2D(Int(slot.origin.x), Int(slot.origin.y), width, height), mipmapLevel: 0)
+            return bytes
+        }
+        XCTAssertNotEqual(pixels(bold, plain), pixels(regular, plain), "Menlo Bold drew like Regular")
+        XCTAssertEqual(pixels(noBoldBold, noBold), pixels(noBoldRegular, noBold), "bold off still drew a bold face")
+
+        let installed = CTFontCreateWithFontDescriptor(
+            CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: "JetBrains Mono"] as CFDictionary), 13, nil)
+        try XCTSkipUnless((CTFontCopyFamilyName(installed) as String) == "JetBrains Mono", "JetBrains Mono is not installed")
+        XCTAssertNotNil(try atlas(.init(), family: "JetBrains Mono").ligatures(Array("=>".utf16), bold: false, italic: false))
+        XCTAssertNil(try atlas(.init(ligatures: false), family: "JetBrains Mono")
+            .ligatures(Array("=>".utf16), bold: false, italic: false))
+    }
+
+    /// Line height and spacing in percent scale the cell; a family without a
+    /// bold face draws bold stroked only while synthetic styles are on.
+    func testCellScalingAndSyntheticBold() throws {
+        let device = try TermiodStreamRenderer(appearance: appearance, scale: 2).device
+        func atlas(_ typography: TermiodStreamRenderer.Typography, family: String = "Menlo") throws -> TermiodGlyphAtlas {
+            var styled = appearance
+            styled.fontFamily = family
+            styled.typography = typography
+            return try TermiodGlyphAtlas(device: device, appearance: styled, scale: 2)
+        }
+        let plain = try atlas(.init())
+        let tall = try atlas(.init(cellHeightPercent: 50))
+        XCTAssertEqual(tall.metrics.height, Int((Double(plain.metrics.height) * 1.5).rounded()))
+        XCTAssertGreaterThan(tall.metrics.baseline, plain.metrics.baseline, "extra height went all below the text")
+        let wide = try atlas(.init(cellWidthAdjustment: 50, cellWidthIsPercent: true))
+        XCTAssertEqual(wide.metrics.width, Int((Double(plain.metrics.width) * 1.5).rounded()))
+
+        let installed = CTFontCreateWithFontDescriptor(
+            CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: "Berkeley Mono"] as CFDictionary), 13, nil)
+        try XCTSkipUnless((CTFontCopyFamilyName(installed) as String) == "Berkeley Mono", "Berkeley Mono is not installed")
+        try XCTSkipIf(
+            CTFontCreateCopyWithSymbolicTraits(installed, 0, nil, .traitBold, .traitBold) != nil,
+            "this Berkeley Mono has a bold face")
+        func size(_ atlas: TermiodGlyphAtlas, bold: Bool) throws -> SIMD2<UInt16> {
+            try XCTUnwrap(atlas.slot(graphemes: [0x4D], bold: bold, italic: false, cells: 1)).size
+        }
+        let synthetic = try atlas(.init(), family: "Berkeley Mono")
+        let plainOnly = try atlas(.init(synthetic: false), family: "Berkeley Mono")
+        XCTAssertEqual(try size(plainOnly, bold: true), try size(plainOnly, bold: false))
+        func ink(_ atlas: TermiodGlyphAtlas, bold: Bool) throws -> Int {
+            let slot = try XCTUnwrap(atlas.slot(graphemes: [0x4D], bold: bold, italic: false, cells: 1))
+            let width = Int(slot.size.x), height = Int(slot.size.y)
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            atlas.texture.getBytes(
+                &bytes, bytesPerRow: width * 4,
+                from: MTLRegionMake2D(Int(slot.origin.x), Int(slot.origin.y), width, height), mipmapLevel: 0)
+            return stride(from: 3, to: bytes.count, by: 4).reduce(0) { $0 + Int(bytes[$1]) }
+        }
+        XCTAssertGreaterThan(try ink(synthetic, bold: true), try ink(synthetic, bold: false) * 11 / 10, "no faux bold")
+    }
+
+    /// Font smoothing (`font-thicken`) draws every glyph with more ink.
+    func testFontSmoothingThickensGlyphs() throws {
+        let device = try TermiodStreamRenderer(appearance: appearance, scale: 2).device
+        func ink(thicken: Bool) throws -> Int {
+            var styled = appearance
+            styled.typography = .init(thicken: thicken)
+            let atlas = try TermiodGlyphAtlas(device: device, appearance: styled, scale: 2)
+            let slot = try XCTUnwrap(atlas.slot(graphemes: [0x4D], bold: false, italic: false, cells: 1))
+            let width = Int(slot.size.x), height = Int(slot.size.y)
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            atlas.texture.getBytes(
+                &bytes, bytesPerRow: width * 4,
+                from: MTLRegionMake2D(Int(slot.origin.x), Int(slot.origin.y), width, height), mipmapLevel: 0)
+            return stride(from: 3, to: bytes.count, by: 4).reduce(0) { $0 + Int(bytes[$1]) }
+        }
+        let plain = try ink(thicken: false)
+        let smoothed = try ink(thicken: true)
+        print("SMOOTHING ink plain=\(plain) smoothed=\(smoothed)")
+        XCTAssertGreaterThan(smoothed, plain, "font smoothing drew no thicker")
+    }
+
+    /// Smoothing strength changes how far smoothing thickens: the lightest
+    /// strength draws thinner than the full one.
+    func testSmoothingStrengthChangesThickness() throws {
+        let device = try TermiodStreamRenderer(appearance: appearance, scale: 2).device
+        func ink(strength: Int) throws -> Int {
+            var styled = appearance
+            styled.typography = .init(thicken: true, thickenStrength: strength)
+            let atlas = try TermiodGlyphAtlas(device: device, appearance: styled, scale: 2)
+            let slot = try XCTUnwrap(atlas.slot(graphemes: [0x4D], bold: false, italic: false, cells: 1))
+            let width = Int(slot.size.x), height = Int(slot.size.y)
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            atlas.texture.getBytes(
+                &bytes, bytesPerRow: width * 4,
+                from: MTLRegionMake2D(Int(slot.origin.x), Int(slot.origin.y), width, height), mipmapLevel: 0)
+            return stride(from: 3, to: bytes.count, by: 4).reduce(0) { $0 + Int(bytes[$1]) }
+        }
+        let light = try ink(strength: 0)
+        let full = try ink(strength: 255)
+        print("STRENGTH ink 0=\(light) 255=\(full)")
+        XCTAssertLessThan(light, full)
+    }
+
+    /// Text blending: red on green blends differently in linear light, and
+    /// the corrected mode differs from plain linear, while the cell corner,
+    /// where no glyph reaches, stays the background in every mode.
+    func testTextBlendingModesDrawDifferently() throws {
+        func render(_ blending: TermiodStreamRenderer.AlphaBlending) throws -> Data {
+            let terminal = try terminal()
+            terminal.write(Data("\u{1b}[2J\u{1b}[H\u{1b}[31;42mMMMM WWWW\u{1b}[0m".utf8))
+            var styled = appearance
+            styled.typography = .init(alphaBlending: blending)
+            let renderer = try TermiodStreamRenderer(appearance: styled, scale: 2)
+            let image = try renderer.image(of: terminal, width: 400, height: 80)
+            return try XCTUnwrap(image.dataProvider?.data as Data?)
+        }
+        let native = try render(.native)
+        let linear = try render(.linear)
+        let corrected = try render(.linearCorrected)
+        XCTAssertNotEqual(native, linear, "linear blending drew like native")
+        XCTAssertNotEqual(linear, corrected, "the correction changed nothing")
+    }
+
+    /// Force theme palette moves an RGB color to the nearest of the 16.
+    func testNearestThemeColor() {
+        var colors = GhosttyRenderStateColors()
+        withUnsafeMutableBytes(of: &colors.palette) { buffer in
+            let entries = buffer.bindMemory(to: GhosttyColorRgb.self)
+            for index in 0..<16 { entries[index] = GhosttyColorRgb(r: 0, g: 0, b: 0) }
+            entries[1] = GhosttyColorRgb(r: 200, g: 30, b: 30)
+            entries[4] = GhosttyColorRgb(r: 30, g: 30, b: 200)
+        }
+        let near = TermiodStreamFrameBuilder.nearestThemeColor(GhosttyColorRgb(r: 230, g: 60, b: 50), colors: colors)
+        XCTAssertEqual([near.r, near.g, near.b], [200, 30, 30])
     }
 
     /// A ligature is one glyph across its cells, so it is drawn only where

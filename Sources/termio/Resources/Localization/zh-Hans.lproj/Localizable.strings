@@ -80,12 +80,16 @@
 	<string>%lld 个文件</string>
 	<key>%lld installed</key>
 	<string>已安装 %lld 个</string>
+	<key>%lld ms</key>
+	<string>%lld 毫秒</string>
 	<key>%lld not installed</key>
 	<string>%lld 个未安装</string>
 	<key>%lld of %lld</key>
 	<string>第 %lld 项（共 %lld 项）</string>
 	<key>%lld pt</key>
 	<string>%lld 点</string>
+	<key>%lld px</key>
+	<string>%lld 像素</string>
 	<key>%lld%@ matches in %lld files</key>
 	<string>在 %3$lld 个文件中找到 %1$lld%2$@ 个匹配项</string>
 	<key>%lldd</key>
@@ -148,6 +152,12 @@
 	<string>地址</string>
 	<key>Adds a Host block to ~/.ssh/config.</key>
 	<string>在 ~/.ssh/config 中添加一个 Host 配置块。</string>
+	<key>Add…</key>
+	<string>添加…</string>
+	<key>Advanced Customization</key>
+	<string>高级自定义</string>
+	<key>Advanced Font Settings</key>
+	<string>高级字体设置</string>
 	<key>Agent</key>
 	<string>Agent</string>
 	<key>Agent Unavailable</key>
@@ -202,6 +212,8 @@
 	<string>外观</string>
 	<key>Appends a Host block to ~/.ssh/config, so the alias works in plain `ssh %@` too.</key>
 	<string>将 Host 块追加到 ~/.ssh/config，该别名也可直接用于 `ssh %@`。</string>
+	<key>Applies to the file editor and diffs. The terminal’s line height is under Terminal.</key>
+	<string>用于文件编辑器和差异视图。终端的行高在“终端”中设置。</string>
 	<key>Apply</key>
 	<string>应用</string>
 	<key>Approve this Mac in the Tailscale admin console.</key>
@@ -222,12 +234,18 @@
 	<string>指派人</string>
 	<key>Auth failed</key>
 	<string>认证失败</string>
+	<key>Automatic</key>
+	<string>自动</string>
+	<key>Automatic (%@)</key>
+	<string>自动（%@）</string>
 	<key>Available when Termio runs from the built app bundle.</key>
 	<string>仅当 Termio 从构建的应用包运行时可用。</string>
 	<key>Back</key>
 	<string>后退</string>
 	<key>Back (⌘[)</key>
 	<string>后退 (⌘[)</string>
+	<key>Background blur</key>
+	<string>背景模糊</string>
 	<key>Bar</key>
 	<string>竖线</string>
 	<key>Base Branch Missing</key>
@@ -242,14 +260,28 @@
 	<string>二进制文件，请在 GitHub 上打开查看。</string>
 	<key>Blink</key>
 	<string>闪烁</string>
+	<key>Blink interval</key>
+	<string>闪烁间隔</string>
+	<key>Blink speed</key>
+	<string>闪烁速度</string>
 	<key>Block</key>
 	<string>方块</string>
 	<key>Blue</key>
 	<string>蓝色</string>
 	<key>Blur</key>
 	<string>模糊</string>
+	<key>Bold face</key>
+	<string>粗体字型</string>
+	<key>Bold italic face</key>
+	<string>粗斜体字型</string>
+	<key>Bold only</key>
+	<string>仅粗体</string>
 	<key>Booting %@…</key>
 	<string>正在启动 %@…</string>
+	<key>Both</key>
+	<string>两者</string>
+	<key>Both send Alt</key>
+	<string>两侧都发送 Alt</string>
 	<key>Branch</key>
 	<string>分支</string>
 	<key>Bring All to Front</key>
@@ -292,6 +324,8 @@
 	<string>更改</string>
 	<key>Channels</key>
 	<string>渠道</string>
+	<key>Character spacing</key>
+	<string>字符间距</string>
 	<key>Chat with the developer and other users.</key>
 	<string>与开发者和其他用户交流。</string>
 	<key>Chats</key>
@@ -374,6 +408,8 @@
 	<string>全部折叠</string>
 	<key>Collapse Results</key>
 	<string>折叠结果</string>
+	<key>Colors</key>
+	<string>颜色</string>
 	<key>Command</key>
 	<string>命令</string>
 	<key>Command Palette…</key>
@@ -578,6 +614,10 @@
 	<string>把一个 Agent 拖到另一个上可重新排序。就绪状态涵盖你使用的每台设备。</string>
 	<key>Drag the list to change the order agents appear in.</key>
 	<string>拖动列表可以调整 Agent 出现的顺序。</string>
+	<key>Draws a faux bold or italic where this font has no such face.</key>
+	<string>字体缺少粗体或斜体字型时，模拟绘制。</string>
+	<key>Draws a program’s own RGB and 256 colors in the nearest theme color.</key>
+	<string>把程序自带的 RGB 和 256 色换成最接近的主题颜色。</string>
 	<key>Drop a Ghostty theme file into the Themes folder to add your own.</key>
 	<string>把 Ghostty 格式的主题文件放进主题文件夹，即可添加自己的主题。</string>
 	<key>Duplicate to Themes Folder</key>
@@ -590,6 +630,8 @@
 	<string>在配置中编辑</string>
 	<key>Edit source</key>
 	<string>编辑源代码</string>
+	<key>Editor</key>
+	<string>编辑器</string>
 	<key>Edit…</key>
 	<string>编辑…</string>
 	<key>Enable</key>
@@ -622,8 +664,12 @@
 	<string>FPS：%lld</string>
 	<key>FPS: idle</key>
 	<string>FPS：空闲</string>
+	<key>Fallback fonts</key>
+	<string>后备字体</string>
 	<key>Family</key>
 	<string>系列</string>
+	<key>Fast</key>
+	<string>快</string>
 	<key>File</key>
 	<string>文件</string>
 	<key>File Tree</key>
@@ -658,8 +704,14 @@
 	<string>聚焦上方窗格</string>
 	<key>Font</key>
 	<string>字体</string>
+	<key>Font and theme values you haven’t set here follow your Ghostty config.</key>
+	<string>这里没有设置的字体和主题，沿用你的 Ghostty 配置。</string>
 	<key>Font name</key>
 	<string>字体名称</string>
+	<key>Font smoothing</key>
+	<string>字体平滑</string>
+	<key>Force theme palette for text</key>
+	<string>文字强制使用主题调色板</string>
 	<key>Forward</key>
 	<string>前进</string>
 	<key>Forward (⌘])</key>
@@ -722,6 +774,10 @@
 	<string>找不到主机</string>
 	<key>Hosts</key>
 	<string>主机</string>
+	<key>How much Font smoothing thickens text.</key>
+	<string>字体平滑把文字加粗多少。</string>
+	<key>How much of the desktop shows through the terminal’s background.</key>
+	<string>终端背景透出多少桌面。</string>
 	<key>Icon</key>
 	<string>图标</string>
 	<key>Ignore %lld Selected Files (Add to .gitignore)</key>
@@ -730,6 +786,8 @@
 	<string>忽略所有 .%@ 文件（添加到 .gitignore）</string>
 	<key>Ignore File (Add to .gitignore)</key>
 	<string>忽略文件（添加到 .gitignore）</string>
+	<key>Improve text contrast</key>
+	<string>提高文字对比度</string>
 	<key>Increase Font Size</key>
 	<string>增大字体</string>
 	<key>Info</key>
@@ -768,6 +826,10 @@
 	<string>Issues</string>
 	<key>Issues a new token and revokes every paired iPhone.</key>
 	<string>签发新的 Token 并撤销所有已配对的 iPhone。</string>
+	<key>Italic face</key>
+	<string>斜体字型</string>
+	<key>Italic only</key>
+	<string>仅斜体</string>
 	<key>Its apps, data and settings are removed, as on a new device. It restarts when the erase is done.</key>
 	<string>它的 App、数据和设置都会被移除，就像一台新设备。抹掉完成后它会重新启动。</string>
 	<key>Join</key>
@@ -796,12 +858,16 @@
 	<string>布局</string>
 	<key>Leave a path empty to launch the agent the way %@’s login shell would. Which agents appear at all is Settings ▸ Agents.</key>
 	<string>留空则按 %@ 的登录 shell 的方式启动该 Agent。要显示哪些 Agent 在“设置 ▸ Agents”中设定。</string>
+	<key>Left Option sends Alt</key>
+	<string>左 Option 发送 Alt</string>
 	<key>Let your agents coordinate?</key>
 	<string>让你的 Agent 相互协作？</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</key>
 	<string>让 Agent 通过 `termio tab` 命令查看并驱动本项目中的同级标签页。</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</key>
 	<string>允许 Agent 通过 `termio tab` 命令查看并驱动本项目中的其他标签页。会将 termio 技能安装到各 Agent 的技能文件夹中。</string>
+	<key>Ligatures</key>
+	<string>连字</string>
 	<key>Light</key>
 	<string>浅色</string>
 	<key>Line height</key>
@@ -810,6 +876,12 @@
 	<string>行高应用于文件编辑器和差异对比；终端保持字体自身的行高。</string>
 	<key>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</key>
 	<string>行高应用于文件编辑器和差异对比；终端保持字体自身的行高。此处未设置的字体与主题项将沿用你的 Ghostty 配置。</string>
+	<key>Linear</key>
+	<string>线性</string>
+	<key>Linear removes dark edges between some colors, such as red on green.</key>
+	<string>线性混合去掉某些配色（比如绿底红字）文字边缘的暗边。</string>
+	<key>Linear, corrected</key>
+	<string>线性（校正）</string>
 	<key>Links `%@` into /usr/local/bin so you (and agents) can run `%@ tab …` from any shell.</key>
 	<string>将 `%@` 链接到 /usr/local/bin，让你（和 Agent）可在任意 shell 中运行 `%@ tab …`。</string>
 	<key>Live</key>
@@ -878,6 +950,8 @@
 	<string>需要上面的“实时 Agent 状态”：没有它，就没有东西告诉 Termio 一个 Agent 完成了。</string>
 	<key>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</key>
 	<string>需要先在那台机器上运行 `ngrok config add-authtoken`。免费版的地址每次重启都会变。</string>
+	<key>Neither</key>
+	<string>都不</string>
 	<key>Network</key>
 	<string>网络</string>
 	<key>New</key>
@@ -1012,6 +1086,8 @@
 	<string>未找到</string>
 	<key>None of this project’s remotes point at github.com, so there is no issue tracker to show.</key>
 	<string>该项目的远程仓库都未指向 github.com，因此没有可显示的 issue 跟踪器。</string>
+	<key>Normal</key>
+	<string>正常</string>
 	<key>Not Connected</key>
 	<string>未连接</string>
 	<key>Not Now</key>
@@ -1050,6 +1126,8 @@
 	<string>Termio 的通知已在“系统设置”中关闭。</string>
 	<key>OK</key>
 	<string>好</string>
+	<key>Off</key>
+	<string>关闭</string>
 	<key>Off — SSH only</key>
 	<string>关闭 — 仅 SSH</string>
 	<key>Offline</key>
@@ -1122,6 +1200,8 @@
 %@</string>
 	<key>Opens the ~/.ssh/config entry this machine is defined in.</key>
 	<string>打开定义该设备的 ~/.ssh/config 条目。</string>
+	<key>Option key</key>
+	<string>Option 键</string>
 	<key>Other machines</key>
 	<string>其他设备</string>
 	<key>Other tabs are running in this project. Close them, then remove the project again.</key>
@@ -1220,6 +1300,8 @@
 	<string>请先将当前分支推送到仓库的远程，然后重试。（远程还需是 Termio 能识别的代码托管平台：GitHub、GitLab、Bitbucket 或 Gitea。）</string>
 	<key>Quit Termio</key>
 	<string>退出 Termio</string>
+	<key>Raises text that nearly disappears against its background.</key>
+	<string>提亮在背景上几乎看不见的文字。</string>
 	<key>Reachable</key>
 	<string>可连接</string>
 	<key>Reached by</key>
@@ -1228,6 +1310,8 @@
 	<string>通过 SSH 连接</string>
 	<key>Reaching %@…</key>
 	<string>正在连接 %@…</string>
+	<key>Reads theme and program colors as Display P3, for wider color.</key>
+	<string>把主题和程序颜色按 Display P3 解释，色域更广。</string>
 	<key>Reads ~/.ssh/config directly — Termio keeps no separate host list.</key>
 	<string>直接读取 ~/.ssh/config——Termio 不保留单独的主机列表。</string>
 	<key>Ready</key>
@@ -1252,6 +1336,8 @@
 	<string>矩形</string>
 	<key>Refresh</key>
 	<string>刷新</string>
+	<key>Regular</key>
+	<string>常规</string>
 	<key>Reinstall</key>
 	<string>重新安装</string>
 	<key>Reinstall Hooks and Skill</key>
@@ -1302,6 +1388,8 @@
 	<string>重命名“%@”</string>
 	<key>Rename…</key>
 	<string>重命名…</string>
+	<key>Render bold and italic</key>
+	<string>显示粗体和斜体</string>
 	<key>Replace</key>
 	<string>替换</string>
 	<key>Replace All</key>
@@ -1324,6 +1412,8 @@
 	<string>还原面板</string>
 	<key>Reveal in Finder</key>
 	<string>在“访达”中显示</string>
+	<key>Right Option sends Alt</key>
+	<string>右 Option 发送 Alt</string>
 	<key>Rotate Left</key>
 	<string>向左旋转</string>
 	<key>Rotate Right</key>
@@ -1370,6 +1460,8 @@
 	<string>截屏已存储</string>
 	<key>Scrollback</key>
 	<string>回滚</string>
+	<key>Scrolling</key>
+	<string>滚动</string>
 	<key>Search</key>
 	<string>搜索</string>
 	<key>Search %@</key>
@@ -1396,6 +1488,8 @@
 	<string>选择一个标签页以查看其信息。</string>
 	<key>Select text in the document, then choose Highlight.</key>
 	<string>在文稿中选中文本，然后从右键菜单中选取标注颜色。</string>
+	<key>Selection</key>
+	<string>选择</string>
 	<key>Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account.</key>
 	<string>每天发送一条匿名事件，用于统计活跃安装数。不含项目路径、终端内容和账号。</string>
 	<key>Server</key>
@@ -1498,8 +1592,12 @@
 	<string>技能已重新安装</string>
 	<key>Skip permission prompts</key>
 	<string>跳过权限确认</string>
+	<key>Slow</key>
+	<string>慢</string>
 	<key>Slow Animations</key>
 	<string>慢速动画</string>
+	<key>Smoothing strength</key>
+	<string>平滑强度</string>
 	<key>Somebody else wrote this file after you opened it. Overwriting replaces their version.</key>
 	<string>在你打开之后，有人写入了这个文件。覆盖会替换掉对方的版本。</string>
 	<key>Something else already owns %@.</key>
@@ -1544,6 +1642,8 @@
 	<string>样式</string>
 	<key>Switch between project files, search, changes, and info</key>
 	<string>在项目文件、搜索、更改和信息之间切换</string>
+	<key>Synthesize missing styles</key>
+	<string>模拟缺少的字型</string>
 	<key>System</key>
 	<string>系统</string>
 	<key>System (%@)</key>
@@ -1590,6 +1690,8 @@
 	<string>测试</string>
 	<key>Test Connection</key>
 	<string>测试连接</string>
+	<key>Text blending</key>
+	<string>文字混合</string>
 	<key>The Simulator pane needs a Mac with Apple silicon.</key>
 	<string>模拟器窗格需要搭载 Apple 芯片的 Mac。</string>
 	<key>The Simulator pane needs macOS 15 or later.</key>
@@ -1782,6 +1884,10 @@
 	<string>已在“设置 ▸ Agents”中关闭，因此 Termio 会把它们从 %@ 上移除。</string>
 	<key>Type this code at github.com/login/device to approve Termio. Waiting for approval…</key>
 	<string>在 github.com/login/device 输入此代码以授权 Termio。正在等待批准…</string>
+	<key>Types special characters</key>
+	<string>输入特殊字符</string>
+	<key>Typography</key>
+	<string>排版</string>
 	<key>URL Pattern</key>
 	<string>URL 模式</string>
 	<key>Underline</key>
@@ -1790,6 +1896,8 @@
 	<string>撤销</string>
 	<key>Ungroup</key>
 	<string>取消编组</string>
+	<key>Unit</key>
+	<string>单位</string>
 	<key>Unpin</key>
 	<string>取消固定</string>
 	<key>Unsaved changes — press ⌘S to save to %@</key>
@@ -1806,12 +1914,16 @@
 	<string>已更新。</string>
 	<key>Usage statistics</key>
 	<string>使用统计</string>
+	<key>Use Display P3 color space</key>
+	<string>使用 Display P3 色彩空间</string>
 	<key>Use Regular Expression</key>
 	<string>使用正则表达式</string>
 	<key>Use Selection for Find</key>
 	<string>用所选内容查找</string>
 	<key>Used for this invite only. To make it stick, start the daemon there with --wss-origin.</key>
 	<string>仅用于本次邀请。要长期生效，请在那台机器上用 --wss-origin 启动守护进程。</string>
+	<key>Used in order for characters the terminal font doesn’t have.</key>
+	<string>终端字体缺少的字符，按顺序用这些字体显示。</string>
 	<key>User</key>
 	<string>用户</string>
 	<key>Uses %@</key>
@@ -1836,6 +1948,8 @@
 	<string>微信</string>
 	<key>WeChat group</key>
 	<string>微信群</string>
+	<key>Weight</key>
+	<string>字重</string>
 	<key>What Termio writes into each agent’s config on %@ so it can report. Reinstall after hand-editing one.</key>
 	<string>Termio 写入 %@ 上每个 Agent 配置里的内容，让它能回报状态。手工改过某个配置后请重新安装。</string>
 	<key>What the daemon said</key>
@@ -1860,6 +1974,12 @@
 	<string>iPhone 连接到哪台机器。每台机器各自提供自己的会话。</string>
 	<key>Window</key>
 	<string>窗口</string>
+	<key>Window Background</key>
+	<string>窗口背景</string>
+	<key>Window transparency</key>
+	<string>窗口透明度</string>
+	<key>Window transparency and blur.</key>
+	<string>窗口透明度和模糊。</string>
 	<key>Working Directory</key>
 	<string>工作目录</string>
 	<key>Works from any network while Tailscale is connected on both devices. Traffic stays on your tailnet.</key>
@@ -1930,6 +2050,8 @@
 	<string>可选</string>
 	<key>optional — ~/.ssh/id_ed25519</key>
 	<string>可选 — ~/.ssh/id_ed25519</string>
+	<key>px</key>
+	<string>像素</string>
 	<key>set a command and URL pattern for the custom relay</key>
 	<string>为自定义中继设置命令和 URL 模式</string>
 	<key>ssh unavailable</key>

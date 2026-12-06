@@ -21,6 +21,114 @@ enum CursorStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// How fast the terminal cursor blinks. Off is the old Blink switch turned off.
+enum CursorBlinkSpeed: String, CaseIterable, Identifiable {
+    case off
+    case slow
+    case normal
+    case fast
+    case custom
+
+    var id: String { rawValue }
+
+    /// Milliseconds the cursor stays in each half of a blink; nil when it does not blink.
+    func interval(custom: Int) -> Int? {
+        switch self {
+        case .off: return nil
+        case .slow: return 1000
+        case .normal: return 600
+        case .fast: return 300
+        case .custom: return custom
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .off: return localized("Off")
+        case .slow: return localized("Slow")
+        case .normal: return localized("Normal")
+        case .fast: return localized("Fast")
+        case .custom: return localized("Custom")
+        }
+    }
+}
+
+/// Which Option keys send Alt (an Escape prefix) instead of typing special
+/// characters, as Ghostty's `macos-option-as-alt`.
+enum OptionAsAlt: String, CaseIterable, Identifiable {
+    case off = "false"
+    case left
+    case right
+    case both = "true"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .off: return localized("Types special characters")
+        case .left: return localized("Left Option sends Alt")
+        case .right: return localized("Right Option sends Alt")
+        case .both: return localized("Both send Alt")
+        }
+    }
+}
+
+/// The unit Character spacing counts in, as Ghostty's `adjust-cell-width`
+/// takes either.
+enum SpacingUnit: String, CaseIterable, Identifiable {
+    case pixels
+    case percent
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .pixels: return localized("px")
+        case .percent: return "%"
+        }
+    }
+}
+
+/// Where glyph edges blend with the background, as Ghostty's `alpha-blending`.
+enum TextBlending: String, CaseIterable, Identifiable {
+    case native
+    case linear
+    case linearCorrected = "linear-corrected"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .native: return localized("System")
+        case .linear: return localized("Linear")
+        case .linearCorrected: return localized("Linear, corrected")
+        }
+    }
+}
+
+/// Which of bold and italic text the terminal draws in their own faces. The
+/// others draw in the regular face, as Ghostty's `font-style-* = false`.
+enum FontStyleRendering: String, CaseIterable, Identifiable {
+    case both
+    case bold
+    case italic
+    case neither
+
+    var id: String { rawValue }
+
+    var drawsBold: Bool { self == .both || self == .bold }
+    var drawsItalic: Bool { self == .both || self == .italic }
+
+    var displayName: String {
+        switch self {
+        case .both: return localized("Both")
+        case .bold: return localized("Bold only")
+        case .italic: return localized("Italic only")
+        case .neither: return localized("Neither")
+        }
+    }
+}
+
 /// How termio resolves its light/dark appearance: follow the system, or pin to
 /// one. Raw values persist; `App` maps these to an `NSAppearance`, and the
 /// terminal's light/dark theme pair follows the resulting effective appearance.
@@ -83,6 +191,12 @@ final class AppSettings: ObservableObject {
     /// installs into the light/dark pair.
     private static let fileManagedKeys: Set<String> = [
         Key.fontFamily, Key.fontSize, Key.fontThicken, Key.codeLineHeight,
+        Key.characterSpacing, Key.ligatures, Key.fontStyles,
+        Key.boldFace, Key.italicFace, Key.boldItalicFace, Key.fontFallbacks,
+        Key.fontFace, Key.fontWeight, Key.terminalLineHeight, Key.characterSpacingUnit,
+        Key.syntheticStyles, Key.improveContrast, Key.forceThemePalette, Key.displayP3,
+        Key.cursorBlinkSpeed, Key.cursorBlinkInterval, Key.optionAsAlt,
+        Key.smoothingStrength, Key.textBlending,
         Key.appearanceMode, Key.lightThemeName, Key.darkThemeName,
         Key.cursorStyle, Key.cursorBlink, Key.windowPadding,
         Key.backgroundOpacity, Key.backgroundBlur,
@@ -102,6 +216,26 @@ final class AppSettings: ObservableObject {
         static let fontFamily = "appearance.fontFamily"
         static let fontSize = "appearance.fontSize"
         static let fontThicken = "appearance.fontThicken"
+        static let characterSpacing = "appearance.characterSpacing"
+        static let ligatures = "appearance.ligatures"
+        static let fontStyles = "appearance.fontStyles"
+        static let boldFace = "appearance.boldFace"
+        static let italicFace = "appearance.italicFace"
+        static let boldItalicFace = "appearance.boldItalicFace"
+        static let fontFallbacks = "appearance.fontFallbacks"
+        static let fontFace = "appearance.fontFace"
+        static let fontWeight = "appearance.fontWeight"
+        static let terminalLineHeight = "appearance.terminalLineHeight"
+        static let characterSpacingUnit = "appearance.characterSpacingUnit"
+        static let syntheticStyles = "appearance.syntheticStyles"
+        static let improveContrast = "terminal.improveContrast"
+        static let forceThemePalette = "terminal.forceThemePalette"
+        static let displayP3 = "terminal.displayP3"
+        static let cursorBlinkSpeed = "appearance.cursorBlinkSpeed"
+        static let cursorBlinkInterval = "appearance.cursorBlinkInterval"
+        static let optionAsAlt = "terminal.optionAsAlt"
+        static let smoothingStrength = "appearance.smoothingStrength"
+        static let textBlending = "appearance.textBlending"
         static let codeLineHeight = "appearance.codeLineHeight"
         static let appearanceMode = "appearance.mode"
         static let lightThemeName = "appearance.lightThemeName"
@@ -192,6 +326,118 @@ final class AppSettings: ObservableObject {
     /// readability win on long agent transcripts.
     @Published var fontThicken: Bool {
         didSet { store.set(fontThicken, forKey: Key.fontThicken) }
+    }
+
+    /// Pixels added to every terminal cell's width (Ghostty's `adjust-cell-width`).
+    @Published var characterSpacing: Int {
+        didSet { store.set(characterSpacing, forKey: Key.characterSpacing) }
+    }
+
+    @Published var ligatures: Bool {
+        didSet { store.set(ligatures, forKey: Key.ligatures) }
+    }
+
+    /// Which of bold and italic the terminal draws in their own faces.
+    @Published var fontStyles: FontStyleRendering {
+        didSet { store.set(fontStyles.rawValue, forKey: Key.fontStyles) }
+    }
+
+    /// A style name of the terminal family for bold text; empty lets the system pick.
+    @Published var boldFace: String {
+        didSet { store.set(boldFace, forKey: Key.boldFace) }
+    }
+
+    @Published var italicFace: String {
+        didSet { store.set(italicFace, forKey: Key.italicFace) }
+    }
+
+    @Published var boldItalicFace: String {
+        didSet { store.set(boldItalicFace, forKey: Key.boldItalicFace) }
+    }
+
+    /// Families tried, in order, for characters the terminal font lacks. Ahead of
+    /// the Ghostty config's own fallbacks, because they were chosen here.
+    @Published var fontFallbacks: [String] {
+        didSet { store.set(fontFallbacks, forKey: Key.fontFallbacks) }
+    }
+
+    /// A style name of the family for regular text ("Light", "Book"); empty is the family's own regular.
+    @Published var fontFace: String {
+        didSet { store.set(fontFace, forKey: Key.fontFace) }
+    }
+
+    /// The `wght` axis of a variable terminal font; 0 leaves the face's own weight.
+    @Published var fontWeight: Double {
+        didSet { store.set(fontWeight, forKey: Key.fontWeight) }
+    }
+
+    /// Percent added to or taken from the terminal's line height (Ghostty's `adjust-cell-height`).
+    @Published var terminalLineHeight: Int {
+        didSet { store.set(terminalLineHeight, forKey: Key.terminalLineHeight) }
+    }
+
+    @Published var characterSpacingUnit: SpacingUnit {
+        didSet { store.set(characterSpacingUnit.rawValue, forKey: Key.characterSpacingUnit) }
+    }
+
+    /// Faux bold and italic for a family that has no such faces (`font-synthetic-style`).
+    @Published var syntheticStyles: Bool {
+        didSet { store.set(syntheticStyles, forKey: Key.syntheticStyles) }
+    }
+
+    /// Raises low-contrast text against its background (Ghostty's `minimum-contrast`).
+    @Published var improveContrast: Bool {
+        didSet { store.set(improveContrast, forKey: Key.improveContrast) }
+    }
+
+    /// Draws RGB and 256-color text in the nearest theme color.
+    @Published var forceThemePalette: Bool {
+        didSet { store.set(forceThemePalette, forKey: Key.forceThemePalette) }
+    }
+
+    /// Reads theme and program colors as Display P3 (`window-colorspace`).
+    @Published var displayP3: Bool {
+        didSet { store.set(displayP3, forKey: Key.displayP3) }
+    }
+
+    @Published var cursorBlinkSpeed: CursorBlinkSpeed {
+        didSet {
+            store.set(cursorBlinkSpeed.rawValue, forKey: Key.cursorBlinkSpeed)
+            cursorBlink = cursorBlinkSpeed != .off
+        }
+    }
+
+    /// Milliseconds per blink half when the speed is Custom.
+    @Published var cursorBlinkInterval: Int {
+        didSet { store.set(cursorBlinkInterval, forKey: Key.cursorBlinkInterval) }
+    }
+
+    /// How far Font smoothing thickens, 0 to 255 (`font-thicken-strength`).
+    @Published var smoothingStrength: Int {
+        didSet { store.set(smoothingStrength, forKey: Key.smoothingStrength) }
+    }
+
+    @Published var textBlending: TextBlending {
+        didSet { store.set(textBlending.rawValue, forKey: Key.textBlending) }
+    }
+
+    @Published var optionAsAlt: OptionAsAlt {
+        didSet { store.set(optionAsAlt.rawValue, forKey: Key.optionAsAlt) }
+    }
+
+    /// The contrast floor text is drawn with. Light themes always get it;
+    /// Improve text contrast extends it to dark ones. It is the same 1.5, not
+    /// a higher one: libghostty snaps failing text to black or white, so a
+    /// higher floor blackens legible yellows (see `lightContrastFloor`).
+    func minimumContrast(dark: Bool) -> Double {
+        improveContrast || !dark ? TermioStore.lightContrastFloor : 1
+    }
+
+    /// The terminal's fallback chain after its primary: this app's list, then the
+    /// Ghostty config's, each family once and never the primary itself.
+    var terminalFontFallbacks: [String] {
+        var seen: Set<String> = [fontFamily]
+        return (fontFallbacks + ghosttyFontFallbacks).filter { seen.insert($0).inserted }
     }
 
     /// Line height for the file editor and diffs, as a multiple of the font size
@@ -303,8 +549,15 @@ final class AppSettings: ObservableObject {
         didSet { store.set(cursorStyle.rawValue, forKey: Key.cursorStyle) }
     }
 
+    /// Whether the cursor blinks at all. Follows Blink speed; kept as its own
+    /// key so the value older builds read stays true to it.
     @Published var cursorBlink: Bool {
         didSet { store.set(cursorBlink, forKey: Key.cursorBlink) }
+    }
+
+    /// Milliseconds per blink half, or nil when the cursor does not blink.
+    var cursorBlinkMilliseconds: Int? {
+        cursorBlinkSpeed.interval(custom: max(100, cursorBlinkInterval))
     }
 
     /// Inset (points) between the terminal grid and the window edge, applied on
@@ -559,6 +812,24 @@ final class AppSettings: ObservableObject {
             Key.fontFamily: "SF Mono",
             Key.fontSize: 13.0,
             Key.fontThicken: false,
+            Key.characterSpacing: 0,
+            Key.ligatures: true,
+            Key.fontStyles: FontStyleRendering.both.rawValue,
+            Key.boldFace: "",
+            Key.italicFace: "",
+            Key.boldItalicFace: "",
+            Key.fontFace: "",
+            Key.fontWeight: 0.0,
+            Key.terminalLineHeight: 0,
+            Key.characterSpacingUnit: SpacingUnit.pixels.rawValue,
+            Key.syntheticStyles: true,
+            Key.improveContrast: false,
+            Key.forceThemePalette: false,
+            Key.displayP3: false,
+            Key.cursorBlinkInterval: 600,
+            Key.optionAsAlt: OptionAsAlt.off.rawValue,
+            Key.smoothingStrength: 255,
+            Key.textBlending: TextBlending.native.rawValue,
             Key.codeLineHeight: 1.5,
             Key.appearanceMode: "system",
             Key.lightThemeName: "",
@@ -611,12 +882,35 @@ final class AppSettings: ObservableObject {
         fontFamily = store.string(Key.fontFamily) ?? ""
         fontSize = store.double(Key.fontSize)
         fontThicken = store.bool(Key.fontThicken)
+        characterSpacing = store.integer(Key.characterSpacing)
+        ligatures = store.bool(Key.ligatures)
+        fontStyles = store.string(Key.fontStyles).flatMap(FontStyleRendering.init) ?? .both
+        boldFace = store.string(Key.boldFace) ?? ""
+        italicFace = store.string(Key.italicFace) ?? ""
+        boldItalicFace = store.string(Key.boldItalicFace) ?? ""
+        fontFallbacks = store.stringArray(Key.fontFallbacks) ?? []
+        fontFace = store.string(Key.fontFace) ?? ""
+        fontWeight = store.double(Key.fontWeight)
+        terminalLineHeight = store.integer(Key.terminalLineHeight)
+        characterSpacingUnit = store.string(Key.characterSpacingUnit).flatMap(SpacingUnit.init) ?? .pixels
+        syntheticStyles = store.bool(Key.syntheticStyles)
+        improveContrast = store.bool(Key.improveContrast)
+        forceThemePalette = store.bool(Key.forceThemePalette)
+        displayP3 = store.bool(Key.displayP3)
+        cursorBlinkInterval = store.integer(Key.cursorBlinkInterval)
+        optionAsAlt = store.string(Key.optionAsAlt).flatMap(OptionAsAlt.init) ?? .off
+        smoothingStrength = store.integer(Key.smoothingStrength)
+        textBlending = store.string(Key.textBlending).flatMap(TextBlending.init) ?? .native
         codeLineHeight = store.double(Key.codeLineHeight)
         appearanceMode = store.string(Key.appearanceMode).flatMap(AppearanceMode.init) ?? .system
         lightThemeName = store.string(Key.lightThemeName) ?? ""
         darkThemeName = store.string(Key.darkThemeName) ?? ""
         cursorStyle = store.string(Key.cursorStyle).flatMap(CursorStyle.init) ?? .block
         cursorBlink = store.bool(Key.cursorBlink)
+        // The speed replaces the old switch; an install that turned blinking
+        // off keeps it off.
+        cursorBlinkSpeed = store.string(Key.cursorBlinkSpeed).flatMap(CursorBlinkSpeed.init)
+            ?? (store.bool(Key.cursorBlink) ? .normal : .off)
         windowPadding = store.integer(Key.windowPadding)
         backgroundOpacity = store.double(Key.backgroundOpacity)
         backgroundBlur = store.integer(Key.backgroundBlur)

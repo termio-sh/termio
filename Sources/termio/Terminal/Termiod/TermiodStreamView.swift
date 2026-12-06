@@ -94,8 +94,9 @@ final class TermiodStreamView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         metalLayer.pixelFormat = .bgra8Unorm
-        // Theme colors are sRGB values, as the embedded surface treats them.
-        metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        // Theme colors are sRGB values, as the embedded surface treats them,
+        // unless Display P3 asks to read them as P3.
+        metalLayer.colorspace = Self.colorSpace(appearance)
         metalLayer.framebufferOnly = true
         metalLayer.isOpaque = appearance.backgroundOpacity >= 1
         metalLayer.maximumDrawableCount = 3
@@ -124,10 +125,15 @@ final class TermiodStreamView: NSView {
     /// Metal or the shaders could not be set up, so this view can draw nothing.
     var hasRenderer: Bool { renderer != nil }
 
+    private static func colorSpace(_ appearance: TermiodStreamRenderer.Appearance) -> CGColorSpace? {
+        CGColorSpace(name: appearance.displayP3 ? CGColorSpace.displayP3 : CGColorSpace.sRGB)
+    }
+
     func setAppearance(_ appearance: TermiodStreamRenderer.Appearance) {
         guard let renderer else { return }
         do {
             metalLayer.isOpaque = appearance.backgroundOpacity >= 1
+            metalLayer.colorspace = Self.colorSpace(appearance)
             if try renderer.update(appearance: appearance, scale: currentScale) {
                 declareViewport()
             }
@@ -298,6 +304,13 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
             return
         }
         let action: Termiod.InputEvent.Action = event.isARepeat ? .repeat : .press
+        if markedText.length == 0, let appearance = renderer?.appearance,
+           let key = TermiodStreamKeyboard.optionAsAlt(
+               event, action: action, left: appearance.leftOptionAsAlt, right: appearance.rightOptionAsAlt) {
+            // Not through the input method: it would type ∫ for ⌥B.
+            pressKey(key, keyCode: event.keyCode)
+            return
+        }
         let composingBefore = markedText.length > 0
         let layoutBefore = composingBefore ? nil : Self.keyboardLayoutID
         collectedText = []
