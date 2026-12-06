@@ -25,6 +25,28 @@ struct ChromeTheme {
     let secondaryForeground: Color
     /// Selection/hover tint for sidebar rows.
     let accent: Color
+    /// The quietest text that still reads: captions, placeholders, counts.
+    let tertiaryForeground: Color
+    /// A hairline between rows and around cards, there without drawing the eye.
+    let stroke: Color
+    /// The edge of a control or a focus ring, which must read on its own (3:1).
+    let strongStroke: Color
+    /// Row fills for the pointer over it, the press, and the selection, in that
+    /// order of strength, each a solid step in lightness off the panel.
+    let hoverFill: Color
+    let pressedFill: Color
+    let selectedFill: Color
+
+    /// The floors every role holds against what it sits on, on every theme.
+    /// `ChromeThemeTests` checks them across the whole bundled catalog.
+    enum Floor {
+        /// WCAG AA body text.
+        static let text = 4.5
+        /// WCAG AA large text and non-text UI: captions, control edges, links.
+        static let quiet = 3.0
+        /// Visible as a line, not as a statement.
+        static let hairline = 1.25
+    }
     /// Whether the theme reads as dark, so the window can match its system
     /// appearance (traffic lights, scrollbars) to the theme.
     let isDark: Bool
@@ -43,7 +65,8 @@ struct ChromeTheme {
         else { return nil }
         let dark = definition.isDark
         self.background = background
-        self.foreground = foreground
+        // Kept as the theme wrote it where it reads; pushed off the panel only
+        // when it would not, which 27 of the 485 bundled themes need.
         // Every surface is a step in Oklab lightness, not a mix with white or
         // black in sRGB. The sRGB mix was measured across the built-in themes: a
         // dark panel landed anywhere from 0.030 to 0.170 lighter than its
@@ -68,7 +91,45 @@ struct ChromeTheme {
         // the foreground toward the panel until 4.5 gives every theme the same
         // step between its two text levels. A theme whose own foreground cannot
         // reach 4.5 on the panel keeps the foreground.
-        self.secondaryForeground = Self.ink(from: foreground, toward: panel, contrast: 4.5)
+        // One direction for every fill, toward the text, so a stronger state
+        // is always more ink rather than sometimes lighter, sometimes darker.
+        var readable = foreground
+        for ground in [panel, background, panel] {
+            readable = Self.ensure(readable, on: ground, contrast: Floor.text, dark: dark)
+        }
+        // The fills give way to the text, not the other way round: on a
+        // mid-tone theme a full step would sink the row's title, so the steps
+        // shrink together until it reads, then the text moves the rest of the
+        // way. They step toward the text's side, as a dark theme lightens its
+        // hover; only a ground so mid-tone that this sinks the text on the
+        // panel itself (Grass) steps the other way.
+        func derive(toward: CGFloat) -> (content: Color, fill: (CGFloat) -> Color) {
+            var step: CGFloat = 0.085
+            func fill(_ share: CGFloat) -> Color {
+                Self.surface(panel, lightness: toward * step * share, chroma: 0.75)
+            }
+            while step > 0.045, Self.contrastRatio(readable, fill(1)) < Floor.text { step -= 0.005 }
+            let finalStep = step
+            let content = Self.ensure(readable, on: fill(1), contrast: Floor.text, dark: dark)
+            return (content, { Self.surface(panel, lightness: toward * finalStep * $0, chroma: 0.75) })
+        }
+        var derived = derive(toward: dark ? 1 : -1)
+        if [panel, background].contains(where: { Self.contrastRatio(derived.content, $0) < Floor.text }) {
+            derived = derive(toward: dark ? -1 : 1)
+        }
+        let content = derived.content
+        let fill = derived.fill
+        let selected = fill(1)
+        self.foreground = content
+        self.secondaryForeground = Self.ink(from: content, toward: panel, contrast: Floor.text)
+        self.tertiaryForeground = Self.ink(from: content, toward: panel, contrast: Floor.quiet)
+        self.strongStroke = Self.ink(from: content, toward: panel, contrast: Floor.quiet)
+        self.stroke = Self.ensure(
+            Self.surface(panel, lightness: dark ? 0.09 : -0.09, chroma: 0.5),
+            on: panel, contrast: Floor.hairline, dark: dark)
+        self.hoverFill = fill(0.4)
+        self.pressedFill = fill(0.7)
+        self.selectedFill = selected
         // The active row reads as accent-tinted (VSCode's active list item) and the
         // same color inks document links, so a theme whose ANSI blue is deep enough to
         // vanish on its own background (Melange Light 2.80, Cobalt2 2.64) must use
@@ -79,9 +140,9 @@ struct ChromeTheme {
             .compactMap { $0 }
             .compactMap(Color.init(hex:))
         let accentCandidate = blues.max { Self.contrastRatio($0, background) < Self.contrastRatio($1, background) }
-        self.accent = accentCandidate
-            ?? definition.selectionBackground.flatMap(Color.init(hex:))
-            ?? foreground
+        self.accent = Self.ensure(
+            accentCandidate ?? definition.selectionBackground.flatMap(Color.init(hex:)) ?? content,
+            on: background, contrast: Floor.quiet, dark: dark)
         self.isDark = dark
     }
 
@@ -120,6 +181,26 @@ struct ChromeTheme {
     /// WCAG contrast ratio between two opaque colors (1…21). Colors that can't be
     /// resolved into sRGB components report the neutral 1.0 rather than trapping,
     /// which makes them lose every comparison instead of winning one by accident.
+    /// `ink` moved away from `ground` in Oklab lightness, keeping its hue,
+    /// until it holds `contrast`. Unchanged when it already does.
+    /// The theme's own direction first (lighter text on a dark theme); a
+    /// mid-tone ground that cannot reach the floor that way flips to the other.
+    static func ensure(_ ink: Color, on ground: Color, contrast: Double, dark: Bool) -> Color {
+        guard contrastRatio(ink, ground) < contrast, let lab = Oklab(NSColor(ink)) else { return ink }
+        for target: CGFloat in dark ? [1, 0] : [0, 1] {
+            for step in 1...100 {
+                let t = CGFloat(step) / 100
+                let candidate = Color(nsColor: Oklab(
+                    lightness: lab.lightness + (target - lab.lightness) * t,
+                    a: lab.a * (1 - t), b: lab.b * (1 - t)
+                ).color)
+                if contrastRatio(candidate, ground) >= contrast { return candidate }
+            }
+        }
+        let white = Color(nsColor: .white), black = Color(nsColor: .black)
+        return contrastRatio(white, ground) >= contrastRatio(black, ground) ? white : black
+    }
+
     static func contrastRatio(_ first: Color, _ second: Color) -> Double {
         guard let firstLuminance = relativeLuminance(first),
               let secondLuminance = relativeLuminance(second)
@@ -400,5 +481,138 @@ struct Oklab {
             ? clamped * 12.92
             : 1.055 * pow(clamped, 1 / 2.4) - 0.055
         return min(max(encoded, 0), 1)
+    }
+}
+
+/// The chrome's interaction and edge roles as ink over whatever is behind:
+/// the text color at an alpha. An overlay rather than a solid fill, because a
+/// chip or a hover sits on the panel, the terminal and raised cards alike. With
+/// a theme, each alpha is the one that lands on that theme's solid step over the
+/// panel; without one, the system's label color at fixed steps.
+struct ChromeInk {
+    /// A resting chip or a row under the pointer.
+    let hover: Color
+    /// A row or control being pressed.
+    let pressed: Color
+    /// The current item: a selected row, an active tab, the open page.
+    let selected: Color
+    /// A divider or a card's edge.
+    let stroke: Color
+    /// A control's edge that must read on its own.
+    let strongStroke: Color
+
+    static let system = ChromeInk(
+        hover: .primary.opacity(0.06), pressed: .primary.opacity(0.09), selected: .primary.opacity(0.12),
+        stroke: .primary.opacity(0.1), strongStroke: .primary.opacity(0.35))
+
+    init(hover: Color, pressed: Color, selected: Color, stroke: Color, strongStroke: Color) {
+        self.hover = hover
+        self.pressed = pressed
+        self.selected = selected
+        self.stroke = stroke
+        self.strongStroke = strongStroke
+    }
+
+    init(_ theme: ChromeTheme) {
+        let ground = theme.panelBackground
+        let groundLightness = Oklab(NSColor(ground))?.lightness ?? 0.5
+        let textLightness = Oklab(NSColor(theme.foreground))?.lightness ?? 0.5
+        // The text color where the step moves toward it; a theme whose fills
+        // step away from its text (Grass) overlays white or black instead.
+        func over(matching solid: Color) -> Color {
+            let stepLightness = Oklab(NSColor(solid))?.lightness ?? groundLightness
+            let towardText = (stepLightness - groundLightness) * (textLightness - groundLightness) >= 0
+            let ink = towardText ? theme.foreground : Color(nsColor: stepLightness > groundLightness ? .white : .black)
+            return ink.opacity(Self.alpha(of: ink, over: ground, reaching: solid))
+        }
+        hover = over(matching: theme.hoverFill)
+        pressed = over(matching: theme.pressedFill)
+        selected = over(matching: theme.selectedFill)
+        stroke = over(matching: theme.stroke)
+        strongStroke = over(matching: theme.strongStroke)
+    }
+
+    /// The alpha at which `ink` over `ground` has the Oklab lightness of
+    /// `target`, found by halving: alpha blending is monotonic in lightness.
+    static func alpha(of ink: Color, over ground: Color, reaching target: Color) -> Double {
+        guard let inkColor = NSColor(ink).usingColorSpace(.sRGB),
+              let groundColor = NSColor(ground).usingColorSpace(.sRGB),
+              let goal = Oklab(NSColor(target))?.lightness,
+              let start = Oklab(groundColor)?.lightness,
+              let end = Oklab(inkColor)?.lightness, abs(end - start) > 0.001
+        else { return 0.1 }
+        func lightness(_ alpha: CGFloat) -> CGFloat {
+            let mixed = NSColor(
+                srgbRed: groundColor.redComponent + (inkColor.redComponent - groundColor.redComponent) * alpha,
+                green: groundColor.greenComponent + (inkColor.greenComponent - groundColor.greenComponent) * alpha,
+                blue: groundColor.blueComponent + (inkColor.blueComponent - groundColor.blueComponent) * alpha,
+                alpha: 1)
+            return Oklab(mixed)?.lightness ?? start
+        }
+        var low: CGFloat = 0, high: CGFloat = 1
+        let rising = end > start
+        for _ in 0..<20 {
+            let middle = (low + high) / 2
+            if (lightness(middle) < goal) == rising { low = middle } else { high = middle }
+        }
+        return Double((low + high) / 2)
+    }
+}
+
+private struct ChromeInkKey: EnvironmentKey {
+    static let defaultValue = ChromeInk.system
+}
+
+extension EnvironmentValues {
+    var chromeInk: ChromeInk {
+        get { self[ChromeInkKey.self] }
+        set { self[ChromeInkKey.self] = newValue }
+    }
+}
+
+/// Hands every view below a window's root the theme's ink roles, again when
+/// the theme or the appearance changes.
+private struct ChromeInkProvider: ViewModifier {
+    @ObservedObject var settings: AppSettings
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content.environment(\.chromeInk, settings.chromeTheme(for: colorScheme).map(ChromeInk.init) ?? .system)
+    }
+}
+
+extension View {
+    func chromeInk(_ settings: AppSettings) -> some View {
+        modifier(ChromeInkProvider(settings: settings))
+    }
+}
+
+/// A `ChromeInk` role as a fill or stroke style, resolved from the view's
+/// environment where it is drawn, so a site names the role and nothing else.
+struct InkStyle: ShapeStyle {
+    enum Role {
+        case hover, pressed, selected, stroke, strongStroke, clear
+    }
+
+    let role: Role
+
+    static let hover = InkStyle(role: .hover)
+    static let pressed = InkStyle(role: .pressed)
+    static let selected = InkStyle(role: .selected)
+    static let stroke = InkStyle(role: .stroke)
+    static let strongStroke = InkStyle(role: .strongStroke)
+    /// Nothing, for the resting side of a ternary.
+    static let clear = InkStyle(role: .clear)
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        let ink = environment.chromeInk
+        switch role {
+        case .hover: return ink.hover
+        case .pressed: return ink.pressed
+        case .selected: return ink.selected
+        case .stroke: return ink.stroke
+        case .strongStroke: return ink.strongStroke
+        case .clear: return .clear
+        }
     }
 }

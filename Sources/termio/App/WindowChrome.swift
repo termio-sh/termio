@@ -301,7 +301,7 @@ struct ChromeGlass: ViewModifier {
         } else if #available(macOS 26.0, *) {
             content.glassEffect(.regular.interactive(), in: .capsule)
         } else {
-            content.background(Capsule(style: .continuous).fill(Color.primary.opacity(0.1)))
+            content.background(Capsule(style: .continuous).fill(InkStyle.selected))
         }
     }
 }

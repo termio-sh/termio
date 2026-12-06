@@ -224,7 +224,7 @@ struct GitDiffView: View {
         .modifier(DetailHeaderTitlebarInset())
         .background(Color(nsColor: settings.terminalBackgroundColor))
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+            Rectangle().fill(InkStyle.stroke).frame(height: 1)
         }
     }
 

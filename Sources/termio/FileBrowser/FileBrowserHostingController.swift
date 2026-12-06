@@ -40,6 +40,7 @@ final class FileBrowserHostingController: NSHostingController<AnyView>, @preconc
             .environmentObject(store)
             .environmentObject(settings)
             .environmentObject(state)
+            .chromeInk(settings)
         ))
         // This controller is meant to *fill* the trailing split pane, not to size itself to its
         // content. `NSHostingController` defaults `sizingOptions` to `.preferredContentSize`, which
