@@ -119,10 +119,6 @@ final class TermioStore: ObservableObject {
                 // A mid-turn `.working` keeps its spinner; only the resting
                 // "your turn" states are answered by looking.
                 markSeen(id)
-                // Switching to a session counts as activity for its project, so the
-                // "Recent Activity" sort floats a project the moment you focus it —
-                // forced past the coalesce window since it's a deliberate user action.
-                if let pid = project(for: id)?.id { noteProjectActivity(pid, force: true) }
             }
             // The title bar's branch chip follows the selection onto whatever
             // machine its checkout lives on.
@@ -296,14 +292,6 @@ final class TermioStore: ObservableObject {
         var row: Session.ID
         var insert: RowInsertion
     }
-
-    /// When each project was last active — the moment one of its agents last reported
-    /// work, or the user last switched to one of its sessions. Drives the sidebar's
-    /// "Recent Activity" sort (see `orderedProjects`). In-memory and `@Published` so a
-    /// change re-sorts the list live; it deliberately does not persist (a fresh launch
-    /// falls back to the stored project order until activity resumes), which keeps the
-    /// high-frequency working-event updates off the disk-writing `projects` array.
-    @Published var liveActivity: [Project.ID: Date] = [:]
 
     /// The file currently open in the editor overlay, or `nil` when the terminal is showing.
     /// Transient UI state: clicking a text file in the inspector sets it, and the terminal
@@ -1019,11 +1007,6 @@ final class TermioStore: ObservableObject {
             attachActionablePayload(to: &event, for: id)
             SessionWatchHub.shared.broadcast(event)
         }
-        // A session *entering* `.working` is the "this project is active" signal that
-        // floats its project up the Recent-Activity sort. Bumping here, on the genuine
-        // transition, means one write per turn instead of one per hook/screen tick — the
-        // callers no longer poke activity themselves (they used to fire it every tick).
-        if status == .working, let pid = project(for: id)?.id { noteProjectActivity(pid) }
         // Settling on a "your turn" state is the one transition worth a desktop
         // notification. Firing from the choke point (no-op writes never reach here)
         // is what keeps one completion to one notification; the notifier applies
@@ -1068,32 +1051,6 @@ final class TermioStore: ObservableObject {
         let runtime = runtime(for: id)
         guard runtime.workingDirectory != path else { return }
         runtime.workingDirectory = path
-    }
-
-    /// Window within which repeated activity pokes for the same project coalesce into a
-    /// single `liveActivity` write. A working agent re-pokes its project several times a
-    /// second (every hook tool event, every screen tick); each poke used to write a
-    /// fresh `Date`, and because `liveActivity` is `@Published` that re-sorted and
-    /// rebuilt the entire sidebar at agent-tick frequency — a second churn source
-    /// alongside the status dictionaries. The "Recent Activity" order only needs coarse
-    /// freshness, so collapsing pokes to one write every few seconds ends the churn
-    /// while still floating a newly-active project up promptly.
-    private let activityCoalesceWindow: TimeInterval = 4
-
-    /// Floats a project up the "Recent Activity" sort (see `orderedProjects`).
-    ///
-    /// Background agent activity is coalesced — a project bumped within
-    /// `activityCoalesceWindow` is left alone, so a working agent that flaps
-    /// working→idle→working doesn't re-sort the sidebar every tick. Deliberate user
-    /// actions (focusing a session, attaching from the phone) pass `force: true` to
-    /// bypass the window: selecting a session must float it *now*, even if a background
-    /// tick bumped the same project a moment ago — otherwise a just-selected project can
-    /// sit below a more-recently-active one, contradicting "float the moment you focus it".
-    func noteProjectActivity(_ pid: Project.ID, force: Bool = false) {
-        let now = Date()
-        if !force, let last = liveActivity[pid],
-           now.timeIntervalSince(last) < activityCoalesceWindow { return }
-        liveActivity[pid] = now
     }
 
     /// User preferences (appearance, agent commands, worktree behaviour). Held so

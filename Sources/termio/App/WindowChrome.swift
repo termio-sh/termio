@@ -349,9 +349,8 @@ struct ChromeMenuButton: View {
 }
 
 /// The sidebar's own controls, in the titlebar strip above its list: the navigator toggle beside
-/// the traffic lights, the workspace name, then sort and `+` at the trailing edge.
+/// the traffic lights, the workspace name, then `+` at the trailing edge.
 struct SidebarControlRow: View {
-    @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var geometry: NavigatorGeometry
     @EnvironmentObject var window: WindowContext
 
@@ -361,8 +360,6 @@ struct SidebarControlRow: View {
             WorkspaceSwitcherToolbarView()
                 .padding(.leading, 6)
             Spacer(minLength: 4)
-            ChromeMenuButton(icon: .filter, help: localized("Choose how projects are ordered"),
-                             makeMenu: { ProjectSortMenu.make(settings: settings) })
             ChromeMenuButton(icon: .add, help: localized("New terminal or project"),
                              makeMenu: makeNewSessionMenu)
         }
@@ -851,31 +848,3 @@ final class SidebarSlideController: NSViewController {
     }
 }
 
-/// The sort pull-down: one entry per `ProjectSortOrder`, the active one checked.
-@MainActor
-enum ProjectSortMenu {
-    static func make(settings: AppSettings) -> NSMenu {
-        let menu = NSMenu()
-        for order in ProjectSortOrder.allCases {
-            let item = NSMenuItem(title: order.displayName, action: #selector(Target.choose(_:)), keyEquivalent: "")
-            item.target = Target.shared
-            item.representedObject = order.rawValue
-            item.state = order == settings.projectSortOrder ? .on : .off
-            menu.addItem(item)
-        }
-        Target.shared.settings = settings
-        return menu
-    }
-
-    @MainActor
-    private final class Target: NSObject {
-        static let shared = Target()
-        weak var settings: AppSettings?
-
-        @objc func choose(_ sender: NSMenuItem) {
-            guard let raw = sender.representedObject as? String,
-                  let order = ProjectSortOrder(rawValue: raw) else { return }
-            settings?.projectSortOrder = order
-        }
-    }
-}
