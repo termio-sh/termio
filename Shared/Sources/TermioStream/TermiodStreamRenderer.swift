@@ -1075,9 +1075,11 @@ public final class TermiodGlyphAtlas {
     private func rasterizeBlockElement(_ codepoint: UInt32) -> Slot? {
         let width = metrics.width
         let height = metrics.height
-        let halfX = width / 2
-        let halfY = height / 2
         func eighths(_ length: Int, _ count: Int) -> Int { (length * count + 4) / 8 }
+        // The midlines come from the eighths, so `▌` and `▄` (four eighths)
+        // share their edge with the halves and quadrants at odd cell sizes.
+        let halfX = eighths(width, 4)
+        let halfY = height - eighths(height, 4)
         // Rectangles as (x0, y0, x1, y1), and the coverage they are filled at.
         var rectangles: [(Int, Int, Int, Int)] = []
         var alpha: UInt8 = 255
