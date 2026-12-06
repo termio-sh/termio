@@ -1076,8 +1076,8 @@ public final class TermiodGlyphAtlas {
         let width = metrics.width
         let height = metrics.height
         func eighths(_ length: Int, _ count: Int) -> Int { (length * count + 4) / 8 }
-        // The midlines come from the eighths, so `▌` and `▄` (four eighths)
-        // share their edge with the halves and quadrants at odd cell sizes.
+        // Every edge comes from the eighths, so complements (`▌`/`▐`, `▔`/`▇`)
+        // share one edge with each other and the quadrants at any cell size.
         let halfX = eighths(width, 4)
         let halfY = height - eighths(height, 4)
         // Rectangles as (x0, y0, x1, y1), and the coverage they are filled at.
@@ -1094,8 +1094,8 @@ public final class TermiodGlyphAtlas {
         case 0x2591...0x2593:
             rectangles = [(0, 0, width, height)]
             alpha = UInt8(64 * Int(codepoint - 0x2590))
-        case 0x2594: rectangles = [(0, 0, width, eighths(height, 1))]
-        case 0x2595: rectangles = [(width - eighths(width, 1), 0, width, height)]
+        case 0x2594: rectangles = [(0, 0, width, height - eighths(height, 7))]
+        case 0x2595: rectangles = [(eighths(width, 7), 0, width, height)]
         case 0x2596: rectangles = [lowerLeft]
         case 0x2597: rectangles = [lowerRight]
         case 0x2598: rectangles = [upperLeft]
