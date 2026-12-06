@@ -71,8 +71,9 @@ extension TermioStore {
     }
 
     /// Fills the session's card with its panel, and inside a split zooms the card too, so the
-    /// panel takes the window's pane area. The terminal stays mounted at its size underneath, so
-    /// maximizing never resizes the shell.
+    /// panel takes the window's pane area. The terminal stays mounted underneath at the size it
+    /// had beside the panel (`PaneCard.panelLayout`); only the zoom, a real geometry change,
+    /// resizes it. The terminal gives up the keyboard, which it cannot take back while covered.
     func togglePanelMaximized(for id: Session.ID) {
         if maximizedPanel == id {
             restorePanel()
@@ -85,14 +86,19 @@ extension TermioStore {
             toggleSelectedPaneZoom()
             panelZoomedSplit = true
         }
+        if let window = NSApp.keyWindow, window.firstResponder is NSView {
+            window.makeFirstResponder(nil)
+        }
     }
 
     func restorePanel() {
         guard maximizedPanel != nil else { return }
         maximizedPanel = nil
+        // Unzoomed directly: the zoom flag outlives a selection that moved to a session with
+        // no split, where `toggleSelectedPaneZoom` does nothing.
         if panelZoomedSplit {
             panelZoomedSplit = false
-            if isPaneZoomed { toggleSelectedPaneZoom() }
+            isPaneZoomed = false
         }
     }
 }
@@ -126,19 +132,29 @@ struct PanelAvailabilityProbe: ViewModifier {
 
     func body(content: Content) -> some View {
         let root = store.checkout(forSession: sessionID)?.localRoot
-        content.task(id: "\(settings.githubIntegrationEnabled)|\(root ?? "")") {
-            if let root {
-                let isRepository = await GitService.isWorkTree(at: root)
-                let hasGitHubRemote = await !GitService.gitHubRemotes(in: root).isEmpty
-                store.rootFacts[root] = TermioStore.RootFacts(isRepository: isRepository,
-                                                              hasGitHubRemote: hasGitHubRemote)
+        content
+            .task(id: "\(settings.githubIntegrationEnabled)|\(root ?? "")") {
+                if let root {
+                    let isRepository = await GitService.isWorkTree(at: root)
+                    let hasGitHubRemote = await !GitService.gitHubRemotes(in: root).isEmpty
+                    store.rootFacts[root] = TermioStore.RootFacts(isRepository: isRepository,
+                                                                  hasGitHubRemote: hasGitHubRemote)
+                }
+                landOnAvailablePane()
             }
-            // The pane someone was on can vanish out from under them (setting turned off,
-            // the root moved to a non-GitHub project or out of git) — land on Files.
-            guard store.selectedSessionID == sessionID else { return }
-            let available = InspectorPane.available(for: sessionID, store: store).map(\.tab)
-            if !available.contains(store.inspectorTab) { store.inspectorTab = .files }
-        }
+            // Selecting the card restores its saved pane, which may have gone away while
+            // another card had focus; the cached facts answer without probing again.
+            .onChange(of: store.selectedSessionID == sessionID) { _, selected in
+                if selected { landOnAvailablePane() }
+            }
+    }
+
+    /// The pane someone was on can vanish out from under them (setting turned off, the root
+    /// moved to a non-GitHub project or out of git) — land on Files.
+    private func landOnAvailablePane() {
+        guard store.selectedSessionID == sessionID else { return }
+        let available = InspectorPane.available(for: sessionID, store: store).map(\.tab)
+        if !available.contains(store.inspectorTab) { store.inspectorTab = .files }
     }
 }
 

@@ -192,7 +192,8 @@ struct TerminalPane: View {
                 let card = zoomed && isSelected ? bounds : (paneFrames[id] ?? bounds)
                 let panel = PaneCard.panelLayout(in: card, isOpen: store.openPanels.contains(id),
                                                  width: panelWidth(for: id),
-                                                 covers: slidePanels.covering.contains(id) || store.maximizedPanel == id,
+                                                 covers: slidePanels.covering.contains(id),
+                                                 maximized: store.maximizedPanel == id,
                                                  heldWidth: slidePanels.widths[id])
                 let rect = panel.terminal
                 let context = store.surface(for: item.session)
@@ -408,7 +409,8 @@ struct TerminalPane: View {
         let card = zoomed ? bounds : (paneFrames[id] ?? bounds)
         let slidePanels = panelsThroughSlide(bounds: bounds, zoomed: zoomed)
         let layout = PaneCard.panelLayout(in: card, isOpen: true, width: panelWidth(for: id),
-                                          covers: slidePanels.covering.contains(id) || store.maximizedPanel == id,
+                                          covers: slidePanels.covering.contains(id),
+                                                 maximized: store.maximizedPanel == id,
                                           heldWidth: slidePanels.widths[id])
         let notched = cardNotch(card, in: bounds) != nil
         return layout.frame.map { ($0, layout.covers, notched) }
@@ -595,6 +597,8 @@ struct TerminalPane: View {
         return store.selectedSessionID == id
             && store.visiblePaneIDs.contains(id)
             && !detailShown
+            // A maximized panel covers the terminal: keys typed there must not reach it.
+            && store.maximizedPanel != id
             && store.paletteMode == nil
     }
 
@@ -1799,8 +1803,11 @@ enum PaneCard {
     /// `covers`: the person laid the panel over the terminal (the header's hide-terminal button).
     /// Passing `covers` lays the panel over the terminal even where it would fit beside it, and
     /// `heldWidth` keeps the panel at that width whatever the card can spare.
+    ///
+    /// `maximized`: the panel lies over the whole body, while the terminal under it keeps the
+    /// rect it had beside the panel, so maximizing never resizes the shell.
     static func panelLayout(in card: CGRect, isOpen: Bool, width: CGFloat, covers: Bool = false,
-                            heldWidth: CGFloat? = nil)
+                            maximized: Bool = false, heldWidth: CGFloat? = nil)
         -> (terminal: CGRect, frame: CGRect?, covers: Bool) {
         let body = terminalRect(in: card)
         guard isOpen else { return (body, nil, false) }
@@ -1810,6 +1817,7 @@ enum PaneCard {
         let fitted = heldWidth ?? min(width, widestPanel(in: card))
         let terminal = CGRect(x: body.minX, y: body.minY,
                               width: max(0, body.width - fitted - panelDivider), height: body.height)
+        if maximized { return (terminal, body, true) }
         let panel = CGRect(x: body.maxX - fitted, y: body.minY, width: fitted, height: body.height)
         return (terminal, panel, false)
     }
