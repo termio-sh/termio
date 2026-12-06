@@ -505,116 +505,16 @@ final class CardsSplitViewController: NSSplitViewController {
     }
 }
 
-/// The window's split view. Its one divider is the gap between the sidebar and the cards — as
-/// wide as every other gap — and draws the same grip every divider does (`SashGrip`): a line
-/// along it while the pointer is on it or dragging it, and nothing at rest.
+/// The window's split view. Its one divider is the gap between the sidebar and the cards, as
+/// wide as every other gap, and draws nothing: not at rest, not on hover, not while dragging.
 final class SeamlessSplitView: NSSplitView {
-    private var isHovering = false { didSet { if isHovering != oldValue { needsDisplay = true } } }
-    private var isDragging = false { didSet { if isDragging != oldValue { needsDisplay = true } } }
-    private var hoverArea: NSTrackingArea?
-    private var hoverReveal: DispatchWorkItem?
-
-    /// The divider and the gap beside it that also grabs it (see `CardsSplitViewController`).
-    private var dividerArea: NSRect? {
-        guard arrangedSubviews.count > 1, !arrangedSubviews[0].isHidden else { return nil }
-        return NSRect(x: arrangedSubviews[0].frame.maxX - WindowChrome.inset, y: 0,
-                      width: dividerThickness + 2 * WindowChrome.inset, height: bounds.height)
-    }
-
     override var dividerThickness: CGFloat { WindowChrome.inset }
 
-    override func drawDivider(in rect: NSRect) {
-        guard isDragging || (isHovering && pointerIsOnDivider) else { return }
-        NSColor.labelColor.withAlphaComponent(SashGrip.lineAlpha).setFill()
-        NSBezierPath(roundedRect: NSRect(x: rect.midX - SashGrip.lineWidth / 2, y: rect.minY,
-                                         width: SashGrip.lineWidth, height: rect.height),
-                     xRadius: 1, yRadius: 1).fill()
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let hoverArea { removeTrackingArea(hoverArea) }
-        hoverArea = nil
-        guard let divider = dividerArea else { return endHover() }
-        let area = NSTrackingArea(rect: divider, options: [.mouseEnteredAndExited, .activeInKeyWindow],
-                                  owner: self)
-        addTrackingArea(area)
-        hoverArea = area
-        // A rebuilt area sends no exit for a pointer it never saw leave — a relayout while the
-        // line was up (a click on a card moves focus and relays out) left it lit for good.
-        if let window, !divider.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) {
-            endHover()
-        }
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        hoverReveal?.cancel()
-        // Checked again when the delay ends: AppKit can report an entry the pointer never made
-        // (a rebuilt tracking area as the app activates — a `sessions focus` switch did it), and
-        // no exit ever follows one, so the line stayed up with the pointer nowhere near it.
-        let reveal = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.isHovering = self.pointerIsOnDivider
-        }
-        hoverReveal = reveal
-        DispatchQueue.main.asyncAfter(deadline: .now() + SashGrip.hoverDelay, execute: reveal)
-    }
-
-    override func mouseExited(with event: NSEvent) { endHover() }
-
-    private var pointerIsOnDivider: Bool {
-        guard let window, let divider = dividerArea else { return false }
-        return divider.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
-    }
-
-    private func endHover() {
-        hoverReveal?.cancel()
-        hoverReveal = nil
-        isHovering = false
-    }
-
-    /// AppKit tracks the divider drag inside `mouseDown`, so the line stays up for its length.
-    /// Only a press on the divider is a drag: a click nothing inside claimed also bubbles up
-    /// here, and lighting the line for it flashed it on every such click.
-    override func mouseDown(with event: NSEvent) {
-        guard let divider = dividerArea, divider.contains(convert(event.locationInWindow, from: nil)) else {
-            super.mouseDown(with: event)
-            return
-        }
-        hoverReveal?.cancel()
-        isDragging = true
-        super.mouseDown(with: event)
-        isDragging = false
-        updateTrackingAreas()
-    }
+    override func drawDivider(in rect: NSRect) {}
 }
 
-/// The look every draggable divider shares, after VS Code's sash: nothing at rest, and once the
-/// pointer has rested on it (`hoverDelay`) or while dragging it, a line of bright ink along its
-/// length. Ink, not an accent hue —
-/// Termio marks state in ink. Drawing only: the caller owns the hit area, the cursor and the drag.
-struct SashGrip: View {
-    enum Axis { case vertical, horizontal }
-
-    static let lineWidth: CGFloat = 2
-    static let lineAlpha: CGFloat = 0.5
-    /// How long the pointer rests on a divider before its line shows — VS Code's sash delay.
-    /// A pointer passing over shows nothing; a drag shows the line at once.
-    static let hoverDelay: TimeInterval = 0.3
-
-    /// `.vertical`: the line runs top to bottom, between side-by-side panes.
-    let axis: Axis
-    let isActive: Bool
-
-    var body: some View {
-        Capsule()
-            .fill(Color.primary.opacity(Self.lineAlpha))
-            .frame(width: axis == .vertical ? Self.lineWidth : nil,
-                   height: axis == .vertical ? nil : Self.lineWidth)
-            .opacity(isActive ? 1 : 0)
-            .allowsHitTesting(false)
-    }
-}
+/// Which way a divider's line runs. `.vertical`: top to bottom, between side-by-side panes.
+enum SashAxis { case vertical, horizontal }
 
 /// A divider's hit area, cursor and drag, in AppKit. The resize cursor is a cursor rect, which
 /// nothing else in the window can overwrite while the pointer is inside it, and the drag re-sets
@@ -625,8 +525,7 @@ struct SashGrip: View {
 /// `onChange` gets the distance along the drag axis since mouse-down: rightward for a vertical
 /// divider, downward for a horizontal one.
 struct SashHandle: NSViewRepresentable {
-    let axis: SashGrip.Axis
-    var onHover: (Bool) -> Void = { _ in }
+    let axis: SashAxis
     var onBegin: () -> Void = {}
     let onChange: (CGFloat) -> Void
     var onEnd: () -> Void = {}
@@ -639,7 +538,6 @@ struct SashHandle: NSViewRepresentable {
             view.axis = axis
             view.window?.invalidateCursorRects(for: view)
         }
-        view.onHover = onHover
         view.onBegin = onBegin
         view.onChange = onChange
         view.onEnd = onEnd
@@ -647,15 +545,12 @@ struct SashHandle: NSViewRepresentable {
     }
 
     final class HandleView: NSView {
-        var axis: SashGrip.Axis = .vertical
-        var onHover: (Bool) -> Void = { _ in }
+        var axis: SashAxis = .vertical
         var onBegin: () -> Void = {}
         var onChange: (CGFloat) -> Void = { _ in }
         var onEnd: () -> Void = {}
         var onDoubleClick: (() -> Void)?
         private var dragStart: NSPoint?
-        private var hoverArea: NSTrackingArea?
-        private var hoverReveal: DispatchWorkItem?
 
         private var cursor: NSCursor { axis == .vertical ? .resizeLeftRight : .resizeUpDown }
 
@@ -665,43 +560,11 @@ struct SashHandle: NSViewRepresentable {
             addCursorRect(bounds, cursor: cursor)
         }
 
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            if let hoverArea { removeTrackingArea(hoverArea) }
-            let area = NSTrackingArea(rect: .zero,
-                                      options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-                                      owner: self)
-            addTrackingArea(area)
-            hoverArea = area
-        }
-
-        override func mouseEntered(with event: NSEvent) {
-            hoverReveal?.cancel()
-            // Only if the pointer is really here when the delay ends: an entry AppKit reports
-            // for a rebuilt tracking area is never followed by an exit.
-            let reveal = DispatchWorkItem { [weak self] in
-                guard let self, let window = self.window else { return }
-                if self.bounds.contains(self.convert(window.mouseLocationOutsideOfEventStream, from: nil)) {
-                    self.onHover(true)
-                }
-            }
-            hoverReveal = reveal
-            DispatchQueue.main.asyncAfter(deadline: .now() + SashGrip.hoverDelay, execute: reveal)
-        }
-
-        override func mouseExited(with event: NSEvent) {
-            hoverReveal?.cancel()
-            hoverReveal = nil
-            // Mid-drag the pointer leaves freely; the grip stays lit until the release.
-            if dragStart == nil { onHover(false) }
-        }
-
         override func mouseDown(with event: NSEvent) {
             if event.clickCount == 2, let onDoubleClick {
                 onDoubleClick()
                 return
             }
-            hoverReveal?.cancel()
             dragStart = event.locationInWindow
             cursor.set()
             onBegin()
@@ -719,7 +582,6 @@ struct SashHandle: NSViewRepresentable {
             guard dragStart != nil else { return }
             dragStart = nil
             onEnd()
-            if !bounds.contains(convert(event.locationInWindow, from: nil)) { onHover(false) }
         }
     }
 }
