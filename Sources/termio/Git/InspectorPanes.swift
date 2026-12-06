@@ -73,7 +73,8 @@ extension TermioStore {
     /// Fills the session's card with its panel, and inside a split zooms the card too, so the
     /// panel takes the window's pane area. The terminal stays mounted underneath at the size it
     /// had beside the panel (`PaneCard.panelLayout`); only the zoom, a real geometry change,
-    /// resizes it. The terminal gives up the keyboard, which it cannot take back while covered.
+    /// resizes it. The panel takes the keyboard, which the terminal cannot take back while
+    /// covered (`terminalMayTakeKeyboard`). Selecting another session, or unzooming, restores it.
     func togglePanelMaximized(for id: Session.ID) {
         if maximizedPanel == id {
             restorePanel()
@@ -86,16 +87,14 @@ extension TermioStore {
             toggleSelectedPaneZoom()
             panelZoomedSplit = true
         }
-        if let window = NSApp.keyWindow, window.firstResponder is NSView {
-            window.makeFirstResponder(nil)
-        }
+        InspectorPanelHost.shared.takeKeyboard()
     }
 
     func restorePanel() {
         guard maximizedPanel != nil else { return }
         maximizedPanel = nil
-        // Unzoomed directly: the zoom flag outlives a selection that moved to a session with
-        // no split, where `toggleSelectedPaneZoom` does nothing.
+        // Unzoomed directly rather than toggled: `toggleSelectedPaneZoom` acts on the selected
+        // session's split, which closing the panel from its menu need not be.
         if panelZoomedSplit {
             panelZoomedSplit = false
             isPaneZoomed = false

@@ -73,6 +73,8 @@ final class TermioStore: ObservableObject {
         // "needs attention" (or unseen "done") is, by definition, answered.
         didSet {
             guard oldValue != selectedSessionID else { return }
+            // A maximized panel is a focus mode on one session: leaving it puts the panel back.
+            if let maximized = maximizedPanel, maximized != selectedSessionID { restorePanel() }
             // Half of what a workspace switch costs is here: the switch moves the
             // selection, and everything below rides on that.
             let span = Trace.workspace.begin("selection change")
@@ -170,7 +172,10 @@ final class TermioStore: ObservableObject {
     /// tmux/iTerm2 style). Transient and not persisted; the zoom always targets
     /// the *selected* pane, so navigating focus while zoomed moves the full-size
     /// pane. `TerminalPane` honours it only while a split is on screen.
-    @Published var isPaneZoomed = false
+    @Published var isPaneZoomed = false {
+        // Unzooming a split its maximized panel zoomed puts the panel back too.
+        didSet { if !isPaneZoomed, panelZoomedSplit { restorePanel() } }
+    }
 
     /// The in-flight pane drag (issue #183): written by `PaneDragRearrange`
     /// as the pointer moves, read by `TerminalPane` to draw the drop-zone
