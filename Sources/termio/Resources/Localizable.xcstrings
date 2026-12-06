@@ -2019,16 +2019,6 @@
         }
       }
     },
-    "Choose how projects are ordered": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选取项目的排序方式"
-          }
-        }
-      }
-    },
     "Choose which repository’s issues to show": {
       "localizations": {
         "zh-Hans": {
@@ -5968,16 +5958,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近"
-          }
-        }
-      }
-    },
-    "Recent Activity": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最近活动"
           }
         }
       }

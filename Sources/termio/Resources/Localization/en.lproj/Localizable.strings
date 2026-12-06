@@ -326,8 +326,6 @@
 	<string>Choose an App</string>
 	<key>Choose another branch to compare with.</key>
 	<string>Choose another branch to compare with.</string>
-	<key>Choose how projects are ordered</key>
-	<string>Choose how projects are ordered</string>
 	<key>Choose which repository’s issues to show</key>
 	<string>Choose which repository’s issues to show</string>
 	<key>Choose…</key>
@@ -1262,8 +1260,6 @@
 	<string>Ready</string>
 	<key>Recent</key>
 	<string>Recent</string>
-	<key>Recent Activity</key>
-	<string>Recent Activity</string>
 	<key>Reconnect</key>
 	<string>Reconnect</string>
 	<key>Reconnect to sign in with a different account, or grant Termio access to the organization that owns this repository.</key>

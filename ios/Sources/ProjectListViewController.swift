@@ -38,12 +38,6 @@ final class ProjectListViewController: UIViewController {
     /// containers are excluded: they have their own tabs.
     private var projects: [MockProject] = []
 
-    /// Mirrors the Mac sidebar's sort pull-down. The roster arrives in the
-    /// Mac's recent-activity order, so "Recent Activity" means "as pushed";
-    /// "Name" re-sorts locally A→Z.
-    private var sortByName = UserDefaults.standard.string(forKey: "sessions.sortOrder") == "name"
-
-    private let filterButton = UIButton(type: .system)
     /// Opens the workspace rail: the title itself is the control, Slack's shape.
     /// Disabled whenever the rail is absent (one workspace, or none yet), so the
     /// common case keeps exactly the title bar it had.
@@ -188,46 +182,15 @@ final class ProjectListViewController: UIViewController {
         titleStack.alignment = .leading
         titleStack.spacing = 0
 
-        // The Mac sidebar's sort pull-down, translated to iMessage chrome:
-        // a glass circle riding the large title, menu as primary action.
-        filterButton.applyGlassSymbol("line.3.horizontal.decrease")
-        filterButton.accessibilityLabel = localized("Sort")
-        filterButton.showsMenuAsPrimaryAction = true
-        filterButton.menu = UIMenu(children: [
-            UIDeferredMenuElement.uncached { [weak self] completion in
-                completion(self?.sortMenuItems() ?? [])
-            },
-        ])
-
         let spacer = UIView()
-        let bar = UIStackView(arrangedSubviews: [titleStack, spacer, filterButton])
+        let bar = UIStackView(arrangedSubviews: [titleStack, spacer])
         bar.axis = .horizontal
         bar.alignment = .center
         bar.spacing = 8
-        NSLayoutConstraint.activate([
-            // Telegram's nav-bar glass buttons are 40pt circles.
-            filterButton.widthAnchor.constraint(equalToConstant: 40),
-            filterButton.heightAnchor.constraint(equalToConstant: 40),
-        ])
+        // Telegram's nav-bar glass buttons are 40pt circles; the bar keeps that height
+        // so the title sits where it always has.
+        bar.heightAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
         return bar
-    }
-
-    /// The same two orders as the Mac's sort menu, checkmarked like it too.
-    private func sortMenuItems() -> [UIMenuElement] {
-        [
-            UIAction(title: localized("Recent Activity"), state: sortByName ? .off : .on) { [weak self] _ in
-                self?.setSortByName(false)
-            },
-            UIAction(title: localized("Name"), state: sortByName ? .on : .off) { [weak self] _ in
-                self?.setSortByName(true)
-            },
-        ]
-    }
-
-    private func setSortByName(_ byName: Bool) {
-        sortByName = byName
-        UserDefaults.standard.set(byName ? "name" : "recentActivity", forKey: "sessions.sortOrder")
-        refilter()
     }
 
     private func presentSettings(deepLinkToDevices: Bool = false) {
@@ -283,7 +246,7 @@ final class ProjectListViewController: UIViewController {
     /// list — their attention sessions still surface in the strip here, the
     /// cross-cutting shortcut.
     ///
-    /// The roster's order is the Mac sidebar's order; "Name" re-sorts locally.
+    /// Projects list A→Z by name, the Mac sidebar's order.
     private func refilter() {
         // Read straight from the store, past the workspace scope. "Needs You" is
         // the cross-workspace question the phone is opened to answer, so it is
@@ -294,9 +257,7 @@ final class ProjectListViewController: UIViewController {
         projects = store.projects.filter {
             $0.kind != "chats" && $0.kind != "terminals" && scope.admits($0)
         }
-        if sortByName {
-            projects.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        }
+        projects.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         sections = (attention.isEmpty ? [] : [.needsYou]) + (projects.isEmpty ? [] : [.projects])
         updateTitle()
         tableView.reloadData()
