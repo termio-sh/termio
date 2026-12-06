@@ -2522,9 +2522,9 @@ public enum TermiodRoster {
 
     /// Terminals, then Chats, then folders — the desktop's own emission order,
     /// with a loose container appearing only when it holds something. Folders
-    /// sort by path because the daemon answers `list` by walking a hash map, and
-    /// a list that reshuffles between two identical pushes is worse than one
-    /// sorted oddly.
+    /// sort A→Z by name, like the desktop sidebar, with the path breaking ties:
+    /// the daemon answers `list` by walking a hash map, and a list that reshuffles
+    /// between two identical pushes is worse than any fixed order.
     public static func projects(
         from sessions: [Termiod.SessionInformation], homeDirectory: String
     ) -> [Project] {
@@ -2562,7 +2562,12 @@ public enum TermiodRoster {
                 sessions: ordered(chats)
             ))
         }
-        return containers + byRoot.keys.sorted().map { root in
+        let roots = byRoot.keys.sorted { a, b in
+            let order = URL(fileURLWithPath: a).lastPathComponent
+                .localizedCaseInsensitiveCompare(URL(fileURLWithPath: b).lastPathComponent)
+            return order == .orderedSame ? a < b : order == .orderedAscending
+        }
+        return containers + roots.map { root in
             Project(
                 id: projectID(forRoot: root),
                 path: root,
