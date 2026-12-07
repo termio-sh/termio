@@ -13,7 +13,8 @@ import SwiftUI
 /// inline error row that would push the list around.
 struct KeybindingsSettingsTab: View {
     @ObservedObject private var keys = KeybindingStore.shared
-    @State private var query = ""
+    /// Seeded when global Settings Search jumps directly to a command.
+    @Binding var query: String
     /// The command whose last recording was refused, plus why. `shake` increments
     /// per refusal so a repeated attempt re-triggers the recorder's shake even
     /// while the popover is already up.
@@ -34,6 +35,26 @@ struct KeybindingsSettingsTab: View {
 
     var body: some View {
         Form {
+            Section {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField(localized("Filter commands"), text: $query)
+                        .textFieldStyle(.plain)
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(localized("Clear filter"))
+                    }
+                }
+            }
             ForEach(matchingCategories, id: \.self) { category in
                 Section {
                     ForEach(commands(in: category)) { info in
@@ -50,7 +71,6 @@ struct KeybindingsSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .searchable(text: $query, placement: .toolbar, prompt: Text(localized("Search commands")))
     }
 
     // MARK: - Pieces
@@ -63,10 +83,9 @@ struct KeybindingsSettingsTab: View {
                 shake: rejection?.id == info.id ? (rejection?.shake ?? 0) : 0,
                 onCapture: { handle($0, for: info.id) }
             )
-            // A representable stretches to whatever width SwiftUI proposes, so
-            // the uniform footprint must be pinned here — the field's intrinsic
-            // size alone doesn't hold against a flexible row.
-            .frame(width: 130)
+            // Wide enough to fit "Record Shortcut" inside NSSearchField's inner
+            // cell insets without clipping on unbound rows.
+            .frame(width: 152)
             .popover(isPresented: rejectionShown(for: info.id), arrowEdge: .bottom) {
                 Text(rejection?.message ?? "")
                     .font(.settingsDetail)

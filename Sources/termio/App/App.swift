@@ -66,6 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// `MobileAccess.attachesDirectly`.
     private var deviceSpliceServer: DeviceSpliceServer?
     private var settingsWindow: NSWindow?
+    private var settingsController: SettingsController?
+    private var settingsTrafficLights: TrafficLights?
     private var settingsObserver: AnyCancellable?
     /// Starts/stops the companion server + tunnel as the Mobile Access toggle flips.
     private var mobileAccessObserver: AnyCancellable?
@@ -577,10 +579,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private static let settingsMinSize = NSSize(width: 720, height: 540)
     private static let settingsMaxSize = NSSize(width: 900, height: 750)
 
-    /// Opens (or refocuses) the preferences window on a specific tab. The content
-    /// view is rebuilt each call so the requested tab takes effect even when the
-    /// window is reused — harmless because every control binds straight to
-    /// `AppSettings`, so there is no transient UI state to preserve.
+    /// Opens (or refocuses) the preferences window on a specific tab. The window
+    /// and its SwiftUI tree are created once and reused across opens, so ⌘, lands
+    /// on the requested tab immediately without rebuilding the view graph.
     func openSettings(initialTab: SettingsTab) {
         if settingsWindow == nil {
             let window = NSWindow(
@@ -590,15 +591,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 defer: false
             )
             window.title = localized("Settings")
-            // System Settings–style chrome: a unified toolbar carries the sidebar
-            // separator and the detail pane's title/subtitle. The window is
-            // resizable so short panes don't force a fixed slab of empty space.
-            window.toolbarStyle = .unified
-            // No band or rule of its own: each surface runs up behind the title.
+            // No toolbar band: `TrafficLights` positions the window buttons inside
+            // the floating sidebar card, matching the main window's chrome.
             window.titlebarAppearsTransparent = true
             window.titlebarSeparatorStyle = .none
-            // The header draws the page's name itself, after the Back and Forward
-            // buttons. The window keeps its title for the Window menu and VoiceOver.
             window.titleVisibility = .hidden
             window.isReleasedWhenClosed = false
 
@@ -626,32 +622,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             if !restored { window.center() }
             window.backgroundColor = settings.terminalBackgroundColor
+
+            let controller = SettingsController(initialTab: initialTab)
+            window.contentView = NSHostingView(rootView: SettingsView(
+                settings: settings,
+                controller: controller,
+                store: store,
+                onSSHConnect: { [weak self] host in
+                    guard let self else { return }
+                    self.store.addSSHSession(host: host)
+                    self.revealSelection()
+                },
+                onSetUpKey: { [weak self] host, publicKey in
+                    guard let self else { return }
+                    self.store.addKeyInstallSession(host: host, publicKey: publicKey)
+                    self.revealSelection()
+                }
+            ).frame(minWidth: Self.settingsMinSize.width, maxWidth: Self.settingsMaxSize.width,
+                     minHeight: Self.settingsMinSize.height, maxHeight: Self.settingsMaxSize.height))
+            settingsTrafficLights = TrafficLights(window: window)
+            settingsController = controller
             settingsWindow = window
+        } else {
+            settingsController?.open(tab: initialTab)
         }
-        // The same bounds on the root: NSHostingView writes the SwiftUI tree's
-        // minimum and maximum into the window's content limits, replacing the
-        // ones set above.
-        settingsWindow?.contentView = NSHostingView(rootView: SettingsView(
-            settings: settings,
-            store: store,
-            initialTab: initialTab,
-            onSSHConnect: { [weak self] host in
-                guard let self else { return }
-                self.store.addSSHSession(host: host)
-                // The new session is selected in the store; surface the main
-                // window over Settings so the connection is immediately visible.
-                self.revealSelection()
-            },
-            onSetUpKey: { [weak self] host, publicKey in
-                guard let self else { return }
-                self.store.addKeyInstallSession(host: host, publicKey: publicKey)
-                // Same reason as above, and more so: this session opens on a
-                // password prompt waiting to be answered.
-                self.revealSelection()
-            }
-        ).frame(minWidth: Self.settingsMinSize.width, maxWidth: Self.settingsMaxSize.width,
-                 minHeight: Self.settingsMinSize.height, maxHeight: Self.settingsMaxSize.height))
         settingsWindow?.makeKeyAndOrderFront(nil)
+        settingsTrafficLights?.place()
         NSApp.activate(ignoringOtherApps: true)
     }
 

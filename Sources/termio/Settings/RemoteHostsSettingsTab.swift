@@ -124,6 +124,7 @@ struct RemoteHostsSettingsTab: View {
                 )
                 .id(route.key)
                 .navigationTitle(machine.name)
+                .settingsPageTitle(machine.name)
                 .navigationBarBackButtonHidden()
             } else {
                 // The alias left `~/.ssh/config` while its pane was open.

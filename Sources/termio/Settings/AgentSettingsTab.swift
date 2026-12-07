@@ -723,6 +723,7 @@ private struct AgentDetailPane: View {
         }
         .formStyle(.grouped)
         .navigationTitle(preset.displayName)
+        .settingsPageTitle(preset.displayName)
     }
 }
 

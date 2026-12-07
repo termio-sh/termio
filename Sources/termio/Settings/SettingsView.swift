@@ -1,211 +1,128 @@
+import AppKit
 import SwiftUI
+import TermioShared
 
-/// The preferences window, opened from the app menu (⌘,). The three sidebar
-/// groups are the scope model itself: how this app behaves, what you use wherever
-/// it runs, and the machines that run it. Controls bind straight to
-/// `AppSettings`, which persists on change, so there is no separate save step.
-///
-/// The layout follows macOS System Settings: a left sidebar of groups, and a
-/// detail pane whose header holds Back, Forward and the page's name above a
-/// grouped `Form`. Window chrome (bounded size, unified toolbar, saved frame) is
-/// set up in `AppDelegate.openSettings`.
-struct SettingsView: View {
-    @ObservedObject var settings: AppSettings
-    /// The Workspaces tab's subject. Actions elsewhere are injected as closures so
-    /// a pane can't reach past its own concern, but that tab *is* a live view of
-    /// the workspace list — a closure would have to hand over a copy that stops
-    /// tracking the moment one is added.
-    @ObservedObject var store: TermioStore
-    /// Opens an SSH terminal to a `~/.ssh/config` alias in the main window — a
-    /// host pane's Connect action, injected by the app delegate because
-    /// connecting is a main-window launch, not something this window does.
-    let onSSHConnect: (String) -> Void
-    /// Runs `ssh-copy-id` for an alias with the given public key, in the main
-    /// window — injected for the same reason as `onSSHConnect`, since it is also a
-    /// terminal launch rather than something this window can do.
-    let onSetUpKey: (String, String) -> Void
-    @State private var selection: SettingsTab
-    /// The detail column's push stack, which a tab drills into (Agents pushes one
-    /// agent's pane). Owned here so switching tabs can empty it: a pushed pane
-    /// whose `navigationDestination` left with its tab would otherwise sit on the
-    /// stack unresolvable.
-    @State private var path = NavigationPath()
-    /// A machine to open once the tab switch that `open(_:)` asked for has
-    /// landed. Held rather than pushed inline because the switch clears the
-    /// stack; see the `onChange` below.
-    @State private var pendingMachine: String?
-    /// Every page the window has shown, in order, for the Back and Forward
-    /// buttons in the header. A page is a tab plus whatever it pushed, so Back
-    /// from a host's pane lands on the host list, and Back again on the tab
-    /// before it. The pushed panes hide the stack's own back button: one Back,
-    /// in one place, on every page.
-    @State private var history: [SettingsPage]
-    @State private var historyIndex = 0
-    /// The stack a Back or Forward step is restoring. The tab switch reads it
-    /// in place of clearing the stack.
-    @State private var restoringPath: NavigationPath?
-    /// The window's title, which is the name of the page on top of the stack.
-    @State private var pageTitle = ""
+/// Drives navigation, search and history for the persistent Settings window so
+/// reopening ⌘, or deep-linking to a tab switches state in place without
+/// tearing down the hosting view.
+@MainActor
+final class SettingsController: ObservableObject {
+    @Published var selection: SettingsTab
+    @Published var path = NavigationPath()
+    @Published var searchQuery = ""
+    @Published var keyboardFilterQuery = ""
+    /// Whether this Mac's `termiod` daemon answered the last passive probe;
+    /// `nil` until the first probe completes.
+    @Published private(set) var serverRunning: Bool?
 
-    init(
-        settings: AppSettings,
-        store: TermioStore,
-        initialTab: SettingsTab = .general,
-        onSSHConnect: @escaping (String) -> Void,
-        onSetUpKey: @escaping (String, String) -> Void
-    ) {
-        self.settings = settings
-        self.store = store
-        self.onSSHConnect = onSSHConnect
-        self.onSetUpKey = onSetUpKey
-        _selection = State(initialValue: initialTab)
-        _history = State(initialValue: [SettingsPage(tab: initialTab, path: NavigationPath())])
+    private var pendingMachine: String?
+    private var history: [SettingsPage]
+    private var historyIndex = 0
+    private var restoringPath: NavigationPath?
+
+    var canGoBack: Bool { historyIndex > 0 }
+    var canGoForward: Bool { historyIndex < history.count - 1 }
+
+    init(initialTab: SettingsTab = .general) {
+        self.selection = initialTab
+        self.history = [SettingsPage(tab: initialTab, path: NavigationPath())]
+        UserDefaults.standard.set(initialTab.rawValue, forKey: SettingsTab.lastOpenKey)
     }
 
-    var body: some View {
-        NavigationSplitView {
-            List(selection: $selection) {
-                // Clears the traffic lights, now that the list runs behind them.
-                Color.clear
-                    .frame(height: settingsSidebarTopMargin)
-                    .selectionDisabled()
-                ForEach(Array(SettingsTab.groups.enumerated()), id: \.offset) { index, group in
-                    ForEach(Array(group.enumerated()), id: \.element) { position, tab in
-                        row(for: tab)
-                            // The gap System Settings leaves between groups, kept
-                            // inside the row: a sidebar list floors every row at
-                            // 32pt, so a blank row can only ever be that tall, and
-                            // `Section` — which does leave the right gap — squares
-                            // off the top corners of its first row's pill.
-                            .padding(.top, index > 0 && position == 0 ? 13 : 0)
-                            // Leading is left at zero and paid back in `row(for:)`
-                            // instead — see `settingsSidebarBaseIndent`. Trailing
-                            // behaves, so it is set here and only has to make up
-                            // the ~4pt the list already leaves on that side.
-                            .listRowInsets(EdgeInsets(
-                                top: 1, leading: 0,
-                                bottom: 1, trailing: settingsSidebarPillInset - 4))
-                            .tag(tab)
-                            // Strips the source list's own selection fill, which
-                            // would otherwise draw the full row height behind the
-                            // pill, and takes its leading indent with it. Mounted
-                            // in a row: that is where the walk-up reaches the
-                            // table (see `OutlineViewFixups`).
-                            .background(OutlineViewFixups(style: .fullWidth))
-                    }
-                }
-            }
-            .listStyle(.sidebar)
-            // The window wears the terminal theme, like the main window: this
-            // list on the theme's panel colour, the page on its background. A
-            // theme picked on the Appearance page repaints the window it was
-            // picked in.
-            .scrollContentBackground(.hidden)
-            .background(Color(nsColor: settings.panelBackgroundColor).ignoresSafeArea())
-            // One tone from the traffic lights to the bottom edge: the window is
-            // two surfaces, this list and the page. The list has to run up behind
-            // the title bar itself, because its split view is not the window's
-            // and the bar's own material otherwise shows as a band above the rows.
-            .ignoresSafeArea(.container, edges: .top)
-            .navigationSplitViewColumnWidth(min: 184, ideal: 204, max: 240)
-        } detail: {
-            NavigationStack(path: $path) {
-                detail
-                    // One line, no subtitle: the page's name is the only thing the
-                    // title bar has to say, and the second line truncated on half
-                    // the tabs at the default width. What a page is for is said by
-                    // its own section headers.
-                    .navigationTitle(selection.title)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .toolbarBackground(.hidden, for: .windowToolbar)
-            // Every page is a grouped form, and each would paint the system's
-            // grey over the theme. The cards keep their own fill, a step off
-            // whatever is behind them.
-            .scrollContentBackground(.hidden)
-            .background(Color(nsColor: settings.terminalBackgroundColor).ignoresSafeArea())
-            .background(WindowTitleReader(title: $pageTitle))
-        }
-        .navigationSplitViewStyle(.balanced)
-        .glassTileTheme(settings)
-        .toolbar {
-            // On the split view, not the stack: a toolbar set on the stack
-            // belongs to its root page, and a pushed pane would lose the buttons
-            // that leave it.
-            //
-            // One item, so the order is ours: the buttons, then the page's name,
-            // as System Settings has them. Two items came out in the other
-            // order. The item draws its own capsule under the buttons alone, so
-            // the system's shared one, which would also take in the name, is
-            // turned off.
-            if #available(macOS 26.0, *) {
-                ToolbarItem(placement: .navigation) { header }
-                    .sharedBackgroundVisibility(.hidden)
-            } else {
-                ToolbarItem(placement: .navigation) { header }
-            }
-        }
-        .onChange(of: path) { recordPage() }
-        .labeledContentStyle(.settingsCentered)
-        // Remember where the user is, so the next ⌘, reopens the same tab
-        // (see `AppDelegate.showSettings`). Written on every switch — cheap,
-        // and it must also capture the initial deep-linked tab a user stays on.
-        .onChange(of: selection, initial: true) { previous, tab in
-            UserDefaults.standard.set(tab.rawValue, forKey: SettingsTab.lastOpenKey)
-            // Only a real switch empties the stack: the `initial: true` fire is
-            // what writes a deep-linked tab to `lastOpenKey`, and it has no stack
-            // to clear.
-            guard previous != tab else { return }
-            if let restoring = restoringPath {
-                path = restoring
-                restoringPath = nil
-                return
-            }
+    /// Deep-links or reopens Settings onto `tab`, clearing any active search so
+    /// the requested page lands on screen immediately.
+    func open(tab: SettingsTab) {
+        searchQuery = ""
+        if selection != tab {
+            select(tab)
+        } else if !path.isEmpty {
             path = NavigationPath()
-            // …and the same clear is why a jump to a machine has to re-push
-            // afterwards rather than set both at once: the switch it just made
-            // would empty the stack under it.
-            if let pending = pendingMachine {
-                path = NavigationPath([DeviceRoute(key: pending)])
-                pendingMachine = nil
-            }
             recordPage()
         }
+        refreshServerStatus()
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 0) {
-                SettingsHistoryButton(
-                    title: localized("Back"), symbol: "chevron.left", isEnabled: historyIndex > 0
-                ) { show(historyIndex - 1) }
-                .keyboardShortcut("[", modifiers: .command)
-                SettingsHistoryButton(
-                    title: localized("Forward"), symbol: "chevron.right",
-                    isEnabled: historyIndex < history.count - 1
-                ) { show(historyIndex + 1) }
-                .keyboardShortcut("]", modifiers: .command)
+    /// Switches to `tab` from the sidebar or a search result.
+    func select(_ tab: SettingsTab) {
+        searchQuery = ""
+        guard selection != tab else {
+            if !path.isEmpty {
+                path = NavigationPath()
+                recordPage()
             }
-            .background(SelectionGlass(shape: Capsule(style: .continuous)))
-            .accessibilityElement(children: .contain)
-            Text(pageTitle.isEmpty ? selection.title : pageTitle)
-                .font(.system(size: 15, weight: .semibold))
-                .lineLimit(1)
+            return
+        }
+        selection = tab
+        UserDefaults.standard.set(tab.rawValue, forKey: SettingsTab.lastOpenKey)
+        if let restoring = restoringPath {
+            path = restoring
+            restoringPath = nil
+            return
+        }
+        path = NavigationPath()
+        if let pending = pendingMachine {
+            path = NavigationPath([DeviceRoute(key: pending)])
+            pendingMachine = nil
+        }
+        recordPage()
+    }
+
+    /// Jumps to the machine that owns a fact shown elsewhere — this Mac is the
+    /// Server tab; a remote host pushes its `DeviceRoute` under Remote Hosts.
+    func open(machine: KnownDevice) {
+        searchQuery = ""
+        if machine.isLocal {
+            pendingMachine = nil
+            select(.server)
+        } else {
+            pendingMachine = machine.settingsKey
+            if selection == .remoteHosts {
+                path = NavigationPath([DeviceRoute(key: machine.settingsKey)])
+                pendingMachine = nil
+                recordPage()
+            } else {
+                select(.remoteHosts)
+            }
         }
     }
 
-    /// Adds the page on screen to the history, dropping whatever lay forward of
-    /// it. A Back or Forward step lands on a page the history already holds at
-    /// `historyIndex`, so it records nothing.
-    private func recordPage() {
+    /// Jumps to a search match, pre-filling the Keyboard filter when the user
+    /// picked a specific shortcut command.
+    func open(searchItem: SettingsSearchItem) {
+        if let commandFilter = searchItem.keyboardFilter {
+            keyboardFilterQuery = commandFilter
+        }
+        select(searchItem.tab)
+    }
+
+    func goBack() {
+        show(historyIndex - 1)
+    }
+
+    func goForward() {
+        show(historyIndex + 1)
+    }
+
+    func recordPage() {
         let page = SettingsPage(tab: selection, path: path)
         guard history.indices.contains(historyIndex), history[historyIndex] != page else { return }
         history = Array(history.prefix(historyIndex + 1)) + [page]
         historyIndex += 1
     }
 
+    /// Passive off-main socket probe for the sidebar's Server status subtitle.
+    func refreshServerStatus() {
+        Task.detached(priority: .utility) {
+            let running = (try? Termiod.probeExistingLocalDevice()) != nil
+            await MainActor.run { [weak self] in
+                self?.serverRunning = running
+            }
+        }
+    }
+
     private func show(_ index: Int) {
         guard history.indices.contains(index) else { return }
+        searchQuery = ""
         let page = history[index]
         historyIndex = index
         if page.tab == selection {
@@ -213,73 +130,282 @@ struct SettingsView: View {
         } else {
             restoringPath = page.path
             selection = page.tab
+            UserDefaults.standard.set(page.tab.rawValue, forKey: SettingsTab.lastOpenKey)
         }
     }
+}
 
-    /// Jumps to the machine that owns a fact shown elsewhere — the Agents tab's
-    /// integration rows. This Mac is a tab of its own, so it needs no push; a
-    /// remote host is a row under Remote Hosts, so it needs one.
-    ///
-    /// The hop exists because the alternative is worse in both directions: a
-    /// machine pane rendered inside the Agents tab would leave the sidebar
-    /// pointing at Agents while showing a machine, and a row that only *names*
-    /// the machine (what the sentence here used to do) tells the user where to go
-    /// and then makes them walk.
-    private func open(_ machine: KnownDevice) {
-        if machine.isLocal {
-            pendingMachine = nil
-            selection = .server
-        } else {
-            pendingMachine = machine.settingsKey
-            selection = .remoteHosts
-        }
+/// The preferences window, opened from the app menu (⌘,).
+///
+/// Built on a custom floating-sidebar shell rather than `NavigationSplitView` +
+/// `NSOutlineView`: no sidebar collapse toggle, no outline-view indent hacks,
+/// zero `NSToolbar` animation jitter, and no root subscription to `TermioStore`
+/// (so main-window session churn never invalidates Settings).
+struct SettingsView: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var controller: SettingsController
+    /// Plain reference: only tabs that render live store state observe it.
+    let store: TermioStore
+    let onSSHConnect: (String) -> Void
+    let onSetUpKey: (String, String) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var searchFocused: Bool
+    @State private var pushedTitle = ""
+    @State private var selectedSearchIndex = 0
+
+    private var trimmedQuery: String {
+        controller.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// One sidebar row, painting its own selection pill because the source list's
-    /// fill covers the whole row — including the group gap the first row of a
-    /// group carries.
-    ///
-    /// The pill is plain ink, not the accent: Termio marks state with ink. Glass
-    /// is white, so on this light sidebar it had nothing to stand against.
-    /// The selected row keeps the full-strength label and takes a medium weight.
-    private func row(for tab: SettingsTab) -> some View {
-        let isSelected = selection == tab
-        let isServer = tab == .server
-        // An HStack rather than a Label: a Label centres its icon in a fixed
-        // column, so Server's larger tile grew out to the left past the others.
-        // Here every tile starts on one edge and the larger one pushes its text.
-        return HStack(spacing: 7) {
-            // On the same glass tile the main sidebar puts behind each session's
-            // mark, so the two sidebars read as one app. The tile is the shape that
-            // makes a column of icons scannable; the glyph inside stays ink.
-            //
-            // Server's tile is larger, the way the row that reports state leads a
-            // System Settings sidebar: it is the machine, and it sits above the
-            // preferences rather than among them.
-            HugeIconView(icon: tab.icon, size: isServer ? 16 : 12, color: .primary)
-                .frame(width: isServer ? 28 : 20, height: isServer ? 28 : 20)
-                .background(GlassTile(cornerRadius: isServer ? 8 : 6))
-            Text(tab.title)
-                .fontWeight(isSelected ? .medium : .regular)
+    private var isSearching: Bool { !trimmedQuery.isEmpty }
+
+    private var searchResults: [SettingsSearchItem] {
+        guard isSearching else { return [] }
+        return SettingsSearchCatalog.search(trimmedQuery)
+    }
+
+    private var headerTitle: String {
+        if isSearching { return localized("Search") }
+        if !controller.path.isEmpty, !pushedTitle.isEmpty { return pushedTitle }
+        return controller.selection.title
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            detailColumn
         }
-        .padding(.vertical, isServer ? 2 : 0)
-        .foregroundStyle(Color.primary)
-        .padding(.horizontal, settingsSidebarPillPadding)
-        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+        .ignoresSafeArea(.container, edges: .top)
+        .background(Color(nsColor: settings.terminalBackgroundColor).ignoresSafeArea())
+        .glassTileTheme(settings)
+        .labeledContentStyle(.settingsCentered)
+        .onChange(of: controller.path) { _, newPath in
+            if newPath.isEmpty { pushedTitle = "" }
+            controller.recordPage()
+        }
+        .onChange(of: controller.searchQuery) { _, _ in
+            selectedSearchIndex = 0
+        }
+        .task {
+            InstalledFontCatalog.shared.warmUp()
+            controller.refreshServerStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            controller.refreshServerStatus()
+        }
+        // ⌘F focuses the sidebar search field from any tab.
         .background {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(settingsSelectionInk))
+            Button("") { searchFocused = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .hidden()
+        }
+    }
+
+    // MARK: - Floating Sidebar
+
+    private var sidebar: some View {
+        let dark = colorScheme == .dark
+        let cardShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return VStack(spacing: 0) {
+            // Clears the traffic lights placed by `TrafficLights(window:)` while
+            // staying draggable like a native titlebar.
+            Color.clear
+                .frame(height: 34)
+                .background(WindowDragArea())
+
+            searchField
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(SettingsTab.groups.enumerated()), id: \.offset) { index, group in
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(group) { tab in
+                                SettingsSidebarRow(
+                                    tab: tab,
+                                    isSelected: !isSearching && controller.selection == tab,
+                                    serverRunning: tab == .server ? controller.serverRunning : nil
+                                ) {
+                                    controller.select(tab)
+                                }
+                            }
+                        }
+                        .padding(.top, index > 0 ? 12 : 0)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 10)
             }
         }
-        // Applied *after* the pill so the pill widens with the row rather than
-        // sliding out from under it, and last so nothing downstream re-insets it.
-        .padding(.leading, settingsSidebarPillInset - settingsSidebarBaseIndent)
+        .frame(width: 214)
+        .frame(maxHeight: .infinity)
+        .background(Color(nsColor: settings.panelBackgroundColor))
+        .clipShape(cardShape)
+        .overlay(
+            cardShape.strokeBorder(
+                LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(dark ? 0.14 : 0.75), location: 0),
+                        .init(color: .white.opacity(dark ? 0.05 : 0.25), location: 0.5),
+                        .init(color: .white.opacity(dark ? 0.08 : 0.45), location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom),
+                lineWidth: 0.75)
+        )
+        .overlay(
+            cardShape.strokeBorder(Color.black.opacity(dark ? 0.38 : 0.08), lineWidth: 0.5)
+        )
+        .padding(.leading, 8)
+        .padding(.vertical, 8)
+    }
+
+    private var searchField: some View {
+        let dark = colorScheme == .dark
+        let pill = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(searchFocused ? .primary : .secondary)
+            TextField(localized("Search Settings"), text: $controller.searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+                .focused($searchFocused)
+                .onSubmit {
+                    commitSelectedSearchResult()
+                }
+                .onKeyPress(.return) {
+                    commitSelectedSearchResult()
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    if !controller.searchQuery.isEmpty {
+                        controller.searchQuery = ""
+                    }
+                    searchFocused = false
+                    return .handled
+                }
+                .onKeyPress(.downArrow) {
+                    let count = searchResults.count
+                    guard count > 0 else { return .ignored }
+                    selectedSearchIndex = (selectedSearchIndex + 1) % count
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    let count = searchResults.count
+                    guard count > 0 else { return .ignored }
+                    selectedSearchIndex = (selectedSearchIndex - 1 + count) % count
+                    return .handled
+                }
+            if !controller.searchQuery.isEmpty {
+                Button {
+                    controller.searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(localized("Clear search"))
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+        .background(
+            pill.fill(Color.primary.opacity(searchFocused ? (dark ? 0.09 : 0.07) : (dark ? 0.055 : 0.045)))
+        )
+        .overlay(
+            pill.strokeBorder(
+                Color.primary.opacity(searchFocused ? (dark ? 0.24 : 0.20) : (dark ? 0.09 : 0.08)),
+                lineWidth: 0.5)
+        )
+    }
+
+    // MARK: - Detail Column
+
+    private var detailColumn: some View {
+        let dark = colorScheme == .dark
+        return VStack(spacing: 0) {
+            headerBar
+            Rectangle()
+                .fill(Color.primary.opacity(dark ? 0.07 : 0.06))
+                .frame(height: 0.5)
+
+            if isSearching {
+                SettingsSearchResultsView(
+                    query: trimmedQuery,
+                    results: searchResults,
+                    selectedIndex: $selectedSearchIndex
+                ) { item in
+                    controller.open(searchItem: item)
+                    searchFocused = false
+                }
+            } else {
+                NavigationStack(path: $controller.path) {
+                    detail
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .scrollContentBackground(.hidden)
+                .onPreferenceChange(SettingsPageTitleKey.self) { title in
+                    pushedTitle = title
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 0) {
+                SettingsHistoryButton(
+                    title: localized("Back"), symbol: "chevron.left", isEnabled: controller.canGoBack
+                ) { controller.goBack() }
+                .keyboardShortcut("[", modifiers: .command)
+
+                Rectangle()
+                    .fill(Color.primary.opacity(0.10))
+                    .frame(width: 0.5, height: 14)
+
+                SettingsHistoryButton(
+                    title: localized("Forward"), symbol: "chevron.right", isEnabled: controller.canGoForward
+                ) { controller.goForward() }
+                .keyboardShortcut("]", modifiers: .command)
+            }
+            .background(SelectionGlass(shape: Capsule(style: .continuous)))
+            .clipShape(Capsule(style: .continuous))
+            .accessibilityElement(children: .contain)
+
+            Text(headerTitle)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
+
+            if isSearching {
+                let count = searchResults.count
+                Text(count == 1 ? localized("1 result") : localized("\(count) results"))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 48)
+        .background(WindowDragArea())
+    }
+
+    private func commitSelectedSearchResult() {
+        let results = searchResults
+        guard results.indices.contains(selectedSearchIndex) else { return }
+        controller.open(searchItem: results[selectedSearchIndex])
+        searchFocused = false
     }
 
     @ViewBuilder
     private var detail: some View {
-        switch selection {
+        switch controller.selection {
         case .general: GeneralSettingsTab(settings: settings)
         case .appearance: AppearanceSettingsTab(settings: settings)
         case .terminal: TerminalSettingsTab(settings: settings)
@@ -290,63 +416,435 @@ struct SettingsView: View {
                 settings: settings, store: store,
                 onConnect: onSSHConnect, onSetUpKey: onSetUpKey
             )
-        case .keyboard: KeybindingsSettingsTab()
+        case .keyboard: KeybindingsSettingsTab(query: $controller.keyboardFilterQuery)
         case .agents:
-            AgentSettingsTab(settings: settings, store: store, onOpenMachine: open)
+            AgentSettingsTab(settings: settings, store: store, onOpenMachine: controller.open(machine:))
         case .community: CommunitySettingsTab()
         }
     }
 }
 
-/// Back or Forward in the header. A disabled one stays in place and dims, so the
-/// pair never changes width under the title.
+// MARK: - Sidebar Row
+
+private struct SettingsSidebarRow: View {
+    let tab: SettingsTab
+    let isSelected: Bool
+    let serverRunning: Bool?
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isServer: Bool { tab == .server }
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        let pill = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: isServer ? 9 : 8) {
+                HugeIconView(icon: tab.icon, size: isServer ? 15 : 12, color: .primary)
+                    .frame(width: isServer ? 28 : 20, height: isServer ? 28 : 20)
+                    .background(GlassTile(cornerRadius: isServer ? 8 : 6))
+
+                if isServer {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(tab.title)
+                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        serverStatusLine
+                    }
+                } else {
+                    Text(tab.title)
+                        .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                        .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.88))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, isServer ? 6 : 5)
+            .frame(maxWidth: .infinity, minHeight: isServer ? 40 : 30, alignment: .leading)
+            .background {
+                if isSelected {
+                    pill.fill(Color.primary.opacity(dark ? 0.11 : 0.085))
+                        .overlay(
+                            pill.strokeBorder(
+                                Color.white.opacity(dark ? 0.09 : 0.55),
+                                lineWidth: 0.5)
+                        )
+                } else if isHovering {
+                    pill.fill(Color.primary.opacity(dark ? 0.055 : 0.045))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressButtonStyle(pressedScale: 0.985))
+        .onHover { isHovering = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var serverStatusLine: some View {
+        HStack(spacing: 4) {
+            if let running = serverRunning {
+                Circle()
+                    .fill(running ? Color.green : Color.secondary.opacity(0.5))
+                    .frame(width: 5.5, height: 5.5)
+                Text(running ? localized("Running") : localized("Stopped"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else {
+                Text(localized("This Mac"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+// MARK: - History Button
+
+/// Back or Forward in the header capsule: compact (`30×28`) with instant hover
+/// tint and subtle press feedback, disabled in place so the title never shifts.
 private struct SettingsHistoryButton: View {
     let title: String
     let symbol: String
     let isEnabled: Bool
     let action: () -> Void
 
+    @State private var isHovering = false
+
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(isEnabled ? .primary : .tertiary)
-                .frame(width: 36, height: 36)
+                .frame(width: 30, height: 28)
+                .background(isHovering && isEnabled ? Color.primary.opacity(0.06) : .clear)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactilePressButtonStyle(pressedScale: 0.94))
         .disabled(!isEnabled)
+        .onHover { isHovering = $0 }
         .help(title)
         .accessibilityLabel(title)
     }
 }
 
-/// Reads the window's title into the header. Every page, pushed or not, already
-/// names itself with `navigationTitle`, and the window's title follows the page
-/// on top of the stack, so the header shows that one name instead of keeping a
-/// second copy that each pane would have to feed.
-private struct WindowTitleReader: NSViewRepresentable {
-    @Binding var title: String
+// MARK: - Settings Search
 
-    func makeNSView(context: Context) -> TitleView {
-        let view = TitleView()
-        view.onChange = { title = $0 }
-        return view
-    }
+struct SettingsSearchItem: Identifiable, Hashable {
+    let id: String
+    let tab: SettingsTab
+    let title: String
+    let detail: String
+    let keywords: String
+    /// Non-nil for Keyboard command matches so clicking prefills the filter.
+    var keyboardFilter: String? = nil
+}
 
-    func updateNSView(_ view: TitleView, context: Context) {}
+enum SettingsSearchCatalog {
+    /// Static index of every preference surface plus live keyboard commands.
+    static func search(_ query: String) -> [SettingsSearchItem] {
+        let tokens = query
+            .lowercased()
+            .split(whereSeparator: { $0.isWhitespace })
+            .map(String.init)
+        guard !tokens.isEmpty else { return [] }
 
-    final class TitleView: NSView {
-        var onChange: ((String) -> Void)?
-        private var observation: NSKeyValueObservation?
+        let allItems = staticItems + keyboardItems
+        var scored: [(score: Int, item: SettingsSearchItem)] = []
+        scored.reserveCapacity(16)
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            observation = window?.observe(\.title, options: [.initial, .new]) { [weak self] window, _ in
-                let title = window.title
-                DispatchQueue.main.async { self?.onChange?(title) }
+        for item in allItems {
+            let score = matchScore(item: item, tokens: tokens, rawQuery: query.lowercased())
+            if score > 0 {
+                scored.append((score, item))
             }
         }
+
+        return scored
+            .sorted { lhs, rhs in
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                return lhs.item.title.localizedCaseInsensitiveCompare(rhs.item.title) == .orderedAscending
+            }
+            .prefix(24)
+            .map(\.item)
+    }
+
+    private static func matchScore(item: SettingsSearchItem, tokens: [String], rawQuery: String) -> Int {
+        let title = item.title.lowercased()
+        let detail = item.detail.lowercased()
+        let tabTitle = item.tab.title.lowercased()
+        let keywords = item.keywords.lowercased()
+        let haystack = "\(title) \(detail) \(tabTitle) \(keywords)"
+
+        for token in tokens where !haystack.contains(token) {
+            return 0
+        }
+
+        if title == rawQuery { return 1000 }
+        if title.hasPrefix(rawQuery) { return 700 }
+        if title.contains(rawQuery) { return 500 }
+        if tabTitle.hasPrefix(rawQuery) { return 350 }
+        if keywords.contains(rawQuery) { return 250 }
+        return 120
+    }
+
+    private static var keyboardItems: [SettingsSearchItem] {
+        KeyCommandCatalog.all.map { command in
+            SettingsSearchItem(
+                id: "key.\(command.id.rawValue)",
+                tab: .keyboard,
+                title: command.title,
+                detail: localized("Keyboard shortcut · \(command.category)"),
+                keywords: "shortcut keybinding hotkey key \(command.category)",
+                keyboardFilter: command.title
+            )
+        }
+    }
+
+    private static let staticItems: [SettingsSearchItem] = [
+        // Server
+        SettingsSearchItem(
+            id: "server.daemon", tab: .server,
+            title: localized("Local server & daemon"),
+            detail: localized("This Mac’s termiod daemon, CLI, and iPhone pairing."),
+            keywords: "termiod daemon server running status cli path setup"
+        ),
+        SettingsSearchItem(
+            id: "server.pair", tab: .server,
+            title: localized("Pair iPhone"),
+            detail: localized("Connect the iOS companion over local network or Tailscale."),
+            keywords: "ios phone mobile qr code companion tunnel tailscale port"
+        ),
+        // General
+        SettingsSearchItem(
+            id: "general.language", tab: .general,
+            title: localized("App language"),
+            detail: localized("Choose the display language for Termio."),
+            keywords: "locale translation chinese english zh"
+        ),
+        SettingsSearchItem(
+            id: "general.github", tab: .general,
+            title: localized("GitHub integration"),
+            detail: localized("Show the Issues pane in the inspector for GitHub repos."),
+            keywords: "issues pull requests pr remote"
+        ),
+        SettingsSearchItem(
+            id: "general.privacy", tab: .general,
+            title: localized("Usage statistics"),
+            detail: localized("Opt in or out of anonymous daily install counts."),
+            keywords: "privacy analytics telemetry"
+        ),
+        // Appearance
+        SettingsSearchItem(
+            id: "appearance.mode", tab: .appearance,
+            title: localized("Appearance mode"),
+            detail: localized("Follow System, or pin Termio to Light or Dark mode."),
+            keywords: "light dark system night mode theme color scheme"
+        ),
+        SettingsSearchItem(
+            id: "appearance.themes", tab: .appearance,
+            title: localized("Light & Dark themes"),
+            detail: localized("Pick built-in or custom Ghostty color themes."),
+            keywords: "palette colors ghostty custom themes folder"
+        ),
+        SettingsSearchItem(
+            id: "appearance.tabs", tab: .appearance,
+            title: localized("Tab layout"),
+            detail: localized("Switch between vertical sidebar list and horizontal tabs."),
+            keywords: "vertical horizontal tabs layout strip"
+        ),
+        SettingsSearchItem(
+            id: "appearance.sidebarFont", tab: .appearance,
+            title: localized("Sidebar font & spacing"),
+            detail: localized("Adjust interface font family, text size, and row density."),
+            keywords: "interface font size row padding compact roomy density"
+        ),
+        SettingsSearchItem(
+            id: "appearance.dimIgnored", tab: .appearance,
+            title: localized("Dim ignored files"),
+            detail: localized("Show Git-ignored files and folders in a muted color."),
+            keywords: "file tree gitignore muted"
+        ),
+        // Terminal
+        SettingsSearchItem(
+            id: "terminal.font", tab: .terminal,
+            title: localized("Terminal font"),
+            detail: localized("Monospace font family, size, line height, and glyph thickening."),
+            keywords: "monospace typography font size line height thicken glyphs ghostty"
+        ),
+        SettingsSearchItem(
+            id: "terminal.cursor", tab: .terminal,
+            title: localized("Cursor style & blink"),
+            detail: localized("Choose Block, Bar, or Underline and toggle cursor blinking."),
+            keywords: "cursor block bar underline blink"
+        ),
+        SettingsSearchItem(
+            id: "terminal.window", tab: .terminal,
+            title: localized("Padding, opacity & blur"),
+            detail: localized("Adjust terminal padding and translucent background blur."),
+            keywords: "transparency translucent background opacity blur padding"
+        ),
+        SettingsSearchItem(
+            id: "terminal.behavior", tab: .terminal,
+            title: localized("Scrollback & copy on select"),
+            detail: localized("Configure scrollback memory limit and auto-copy selection."),
+            keywords: "history buffer megabytes clipboard copy on select"
+        ),
+        // Workspaces
+        SettingsSearchItem(
+            id: "workspaces.list", tab: .workspaces,
+            title: localized("Workspaces"),
+            detail: localized("Create, rename, or remove workspaces across your machines."),
+            keywords: "workspace scope projects sidebar organize"
+        ),
+        // Agents & Notifications
+        SettingsSearchItem(
+            id: "agents.default", tab: .agents,
+            title: localized("Default chat agent"),
+            detail: localized("Choose which coding agent New Chat (⌘N) starts."),
+            keywords: "claude codex new chat default agent"
+        ),
+        SettingsSearchItem(
+            id: "agents.hooks", tab: .agents,
+            title: localized("Live agent status"),
+            detail: localized("Install hooks to show sidebar spinners and menu-bar pulses."),
+            keywords: "hooks status spinner working waiting done claude"
+        ),
+        SettingsSearchItem(
+            id: "agents.sessionControl", tab: .agents,
+            title: localized("Tab control"),
+            detail: localized("Let agents inspect and drive sibling tabs via the termio tab command."),
+            keywords: "skill cli sibling tabs sessions coordination control"
+        ),
+        SettingsSearchItem(
+            id: "agents.notifications", tab: .agents,
+            title: localized("Task completion notifications"),
+            detail: localized("macOS alerts and sound when an agent finishes or needs input."),
+            keywords: "notification alert banner sound chime permission system settings"
+        ),
+        SettingsSearchItem(
+            id: "agents.roster", tab: .agents,
+            title: localized("Agents roster & permissions"),
+            detail: localized("Enable, reorder, add custom agents, or skip permission prompts."),
+            keywords: "claude codex gemini custom manifest bypass skip permissions arguments path"
+        ),
+        // Remote Hosts
+        SettingsSearchItem(
+            id: "remote.hosts", tab: .remoteHosts,
+            title: localized("Remote hosts & SSH"),
+            detail: localized("Manage SSH hosts from ~/.ssh/config and public keys."),
+            keywords: "ssh config vps server remote public key copy"
+        ),
+        // Community
+        SettingsSearchItem(
+            id: "community.links", tab: .community,
+            title: localized("Community & feedback"),
+            detail: localized("Join Discord, open GitHub, or scan the WeChat group QR."),
+            keywords: "discord github wechat support bug report about"
+        ),
+    ]
+}
+
+private struct SettingsSearchResultsView: View {
+    let query: String
+    let results: [SettingsSearchItem]
+    @Binding var selectedIndex: Int
+    let onSelect: (SettingsSearchItem) -> Void
+
+    @State private var hoveredID: String?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if results.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 24, weight: .light))
+                    .foregroundStyle(.tertiary)
+                Text(localized("No matching settings"))
+                    .font(.system(size: 14, weight: .medium))
+                Text(localized("Try searching for theme, font, notification, ssh, or a shortcut."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
+                        resultRow(item, isHighlighted: index == selectedIndex || hoveredID == item.id)
+                            .onHover { hovering in
+                                if hovering {
+                                    hoveredID = item.id
+                                    selectedIndex = index
+                                } else if hoveredID == item.id {
+                                    hoveredID = nil
+                                }
+                            }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+            }
+        }
+    }
+
+    private func resultRow(_ item: SettingsSearchItem, isHighlighted: Bool) -> some View {
+        let dark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button { onSelect(item) } label: {
+            HStack(spacing: 11) {
+                HugeIconView(icon: item.tab.icon, size: 12, color: .primary)
+                    .frame(width: 24, height: 24)
+                    .background(GlassTile(cornerRadius: 6))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(item.detail)
+                        .font(.settingsDetail)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 4) {
+                    Text(item.tab.title)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(Color.primary.opacity(dark ? 0.06 : 0.05))
+                )
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(
+                shape.fill(isHighlighted ? Color.primary.opacity(dark ? 0.09 : 0.07) : Color.primary.opacity(dark ? 0.03 : 0.025))
+            )
+            .overlay(
+                shape.strokeBorder(
+                    Color.primary.opacity(isHighlighted ? (dark ? 0.14 : 0.10) : (dark ? 0.06 : 0.05)),
+                    lineWidth: 0.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressButtonStyle(pressedScale: 0.99))
     }
 }
 
@@ -355,29 +853,3 @@ private struct SettingsPage: Equatable {
     let tab: SettingsTab
     let path: NavigationPath
 }
-
-/// Where a sidebar row lands. `pillInset + pillPadding` is the icon's leading
-/// edge, aimed at the close button's — a sidebar whose items hang to the right of
-/// the traffic lights reads as a column that was nudged and never lined back up,
-/// and it is the first thing the eye checks, since the two are the only things on
-/// that edge.
-///
-/// `baseIndent` is what the sidebar list indents every row by before any inset of
-/// ours, and it is the reason the first three attempts at this moved nothing:
-/// it is not reachable from `listRowInsets`, from `contentMargins` at either
-/// placement, or from the table's style — each was tried and measured, and the
-/// pill stayed at 26.7pt. So it is paid back rather than removed, with a negative
-/// leading padding on the row.
-///
-/// The number is measured off a screenshot, not guessed: the window's left edge
-/// comes from fitting its rounded corner, the scale from the sidebar's own 184pt
-/// minimum width, and the indent is then pill-left minus the inset that produced
-/// it. Re-measure the same way if a macOS release moves it; a wrong value shows
-/// up immediately as rows that overhang the window or sit short of the lights.
-private let settingsSidebarBaseIndent: CGFloat = 18.7
-private let settingsSidebarPillInset: CGFloat = 10
-private let settingsSidebarPillPadding: CGFloat = 6
-
-/// Clears the traffic lights and the sidebar button.
-private let settingsSidebarTopMargin: CGFloat = 40
-private let settingsSelectionInk: Double = 0.1

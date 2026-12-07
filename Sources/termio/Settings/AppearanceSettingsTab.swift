@@ -59,7 +59,7 @@ struct AppearanceSettingsTab: View {
                 FontFamilyField(
                     title: localized("Sidebar font"),
                     prompt: localized("System"),
-                    families: InstalledFonts.all,
+                    kind: .all,
                     previewSize: settings.interfaceFontSize,
                     monospacedDefault: false,
                     showsSample: false,
