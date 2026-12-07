@@ -109,36 +109,6 @@ final class RemoteProjectTests: XCTestCase {
                        "a device key that isn’t recorded yet falls back to the alias")
     }
 
-    /// A state file written before the hierarchy recorded the machine on each
-    /// checkout. Those keys are still read, because they are the only thing that
-    /// says a workspace's checkouts span two machines — and they are not written
-    /// back, so the load after the upgrade reads a tree that inherits instead.
-    func testOlderStateFilesStillCarryTheirCheckoutsMachine() throws {
-        let older = """
-        {"id":"\(UUID().uuidString)","name":"api","path":"/srv/api","branch":"—",
-         "sessions":[],"deviceAlias":"vps-lan","deviceID":"device-a"}
-        """
-        let legacy = try JSONDecoder().decode(Project.self, from: Data(older.utf8))
-        XCTAssertEqual(legacy.legacyDevice?.alias, "vps-lan")
-        XCTAssertEqual(legacy.legacyDevice?.deviceID, "device-a")
-
-        let rewritten = try JSONSerialization.jsonObject(
-            with: try JSONEncoder().encode(legacy)) as? [String: Any]
-        XCTAssertNil(rewritten?["deviceAlias"], "the machine is the workspace's to record")
-        XCTAssertNil(rewritten?["deviceID"])
-    }
-
-    /// A project written before either key existed decodes to one that inherits,
-    /// which is what every project this build writes does.
-    func testAProjectThatNamesNoMachineInheritsOne() throws {
-        let older = """
-        {"id":"\(UUID().uuidString)","name":"api","path":"/Users/me/api",
-         "branch":"main","sessions":[]}
-        """
-        let legacy = try JSONDecoder().decode(Project.self, from: Data(older.utf8))
-        XCTAssertNil(legacy.legacyDevice)
-    }
-
     // MARK: - The path field's two rules
 
     /// What the field asks the machine for, and what it matches locally. The

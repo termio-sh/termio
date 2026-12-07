@@ -987,20 +987,6 @@ extension Termiod {
         }
     }
 
-    /// Connect, shake hands, hang up: the cheapest question you can ask a route,
-    /// and the only way to learn which device is behind it. Measured at 0.2 ms
-    /// locally, so it is affordable to ask before trusting a stale mapping.
-    @discardableResult
-    static func probeDevice(route: TermiodRoute) throws -> TermiodDevice {
-        let transport = try Transport.open(route)
-        defer { transport.close() }
-        do {
-            return try performHello(transport, role: "control").device
-        } catch let error as TermiodClientError {
-            throw transport.explained(error)
-        }
-    }
-
     /// Asks an already-running local daemon who it is, without the normal
     /// connect path's autostart side effect.
     @discardableResult
@@ -1799,16 +1785,7 @@ final class TermiodSessionLink: @unchecked Sendable {
     private var connectionLostDelivered = false
     private var startRefusedDelivered = false
 
-    /// The last instant something was written toward the session's stdin. Its own
-    /// lock, not the work queue, so the status tap can read it from the reader
-    /// thread without a hop.
     private let inputLock = NSLock()
-    private var lastInputAtLocked = Date.distantPast
-    var lastInputAt: Date {
-        inputLock.lock()
-        defer { inputLock.unlock() }
-        return lastInputAtLocked
-    }
 
     /// The device's description of this session while it is **running**, from the
     /// last roster push — a cache of a push, so no fresher than the daemon's
@@ -2446,13 +2423,6 @@ final class TermiodSessionLink: @unchecked Sendable {
 
     func send(_ data: Data) {
         guard !data.isEmpty else { return }
-        // Stamped here rather than on the work queue: this is the choke point every
-        // input path crosses (Mac keystrokes, the phone bridge, `sessions send`),
-        // and the status tap reads it to tell input echo apart from agent-driven
-        // output.
-        inputLock.lock()
-        lastInputAtLocked = Date()
-        inputLock.unlock()
         workQueue.async { [self] in
             guard !closed else { return }
             guard attached else {
@@ -2495,11 +2465,6 @@ final class TermiodSessionLink: @unchecked Sendable {
 
     private func sendInputEvent(_ event: Termiod.InputEvent) {
         let typing = event.claimsWriter
-        if typing {
-            inputLock.lock()
-            lastInputAtLocked = Date()
-            inputLock.unlock()
-        }
         workQueue.async { [self] in
             // Kept for every attach, even between them: a pane that already
             // has focus says so once, and a program that asks after a

@@ -171,8 +171,7 @@ final class TunnelManager: ObservableObject {
     /// long the child was *live*, and a wall clock answers a different
     /// question. A Mac that slept a minute after launch would report the nap as
     /// uptime, mark a three-second flap durable, and reopen the storm below;
-    /// an NTP correction would do the same. `LinkLiveness` picks this clock for
-    /// the same reason.
+    /// an NTP correction would do the same.
     private var processStartedAt: TimeInterval?
 
     /// How long a run must last to count as healthy rather than a flap.

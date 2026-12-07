@@ -62,7 +62,7 @@ enum GitService {
     /// then shows the inter-hunk gaps as fixed, non-expandable bands).
     static func diffRows(
         for change: GitChange, in repoRoot: String, commit: String? = nil, range: String? = nil
-    ) async -> [DiffRow] {
+    ) async -> [DiffLine] {
         await offMain {
             let full = loadDiffText(change, repoRoot, commit: commit, range: range, context: 999_999)
             // ~20k lines of average code ≈ 1.5 MB. Beyond that, re-fetch at git's
@@ -1031,22 +1031,6 @@ enum GitService {
         if path.hasSuffix(".git") { path = String(path.dropLast(4)) }
         guard !host.isEmpty, !path.isEmpty else { return nil }
         return ParsedRemote(host: host, path: path, sshTarget: sshTarget)
-    }
-
-    // MARK: Stall detection
-
-    /// A cheap identity of a working tree for the stall detector (sessions-cli-v2
-    /// §4.7 probe 2): the HEAD commit plus a digest of the porcelain status, so
-    /// both a new commit and any tree change move it. The digest is process-local
-    /// (`hashValue` is seeded per launch), which is all the detector compares
-    /// across. Synchronous and blocking — callers must run it off the main thread
-    /// (the BranchModel main-thread-git freeze). A non-repo directory fingerprints
-    /// as a stable empty value, which still compares correctly across a window.
-    static func stallFingerprint(in repoRoot: String) -> String {
-        let head = run(["rev-parse", "HEAD"], in: repoRoot)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let status = run(["status", "--porcelain"], in: repoRoot) ?? ""
-        return "\(head)#\(status.hashValue)"
     }
 
     // MARK: Process

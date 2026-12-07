@@ -2056,27 +2056,12 @@ pub async fn write_event_unflushed<W: AsyncWriteExt + Unpin>(
     write_frame_unflushed(w, KIND_EVENT, &payload).await
 }
 
-pub async fn write_event<W: AsyncWriteExt + Unpin>(w: &mut W, event: &Event) -> Result<()> {
-    write_event_unflushed(w, event).await?;
-    w.flush().await?;
-    Ok(())
-}
-
 pub async fn write_snapshot_unflushed<W: AsyncWriteExt + Unpin>(
     w: &mut W,
     snapshot: &Snapshot,
 ) -> Result<()> {
     let payload = encode_snapshot_payload(snapshot)?;
     write_frame_unflushed(w, KIND_SNAPSHOT, &payload).await
-}
-
-pub async fn write_snapshot<W: AsyncWriteExt + Unpin>(
-    w: &mut W,
-    snapshot: &Snapshot,
-) -> Result<()> {
-    write_snapshot_unflushed(w, snapshot).await?;
-    w.flush().await?;
-    Ok(())
 }
 
 pub async fn write_history_payload_unflushed<W: AsyncWriteExt + Unpin>(
@@ -2092,26 +2077,11 @@ pub async fn write_history_payload_unflushed<W: AsyncWriteExt + Unpin>(
     write_frame_unflushed(w, KIND_HISTORY, payload).await
 }
 
-pub async fn write_history_payload<W: AsyncWriteExt + Unpin>(
-    w: &mut W,
-    payload: &[u8],
-) -> Result<()> {
-    write_history_payload_unflushed(w, payload).await?;
-    w.flush().await?;
-    Ok(())
-}
-
 pub async fn write_grid_payload_unflushed<W: AsyncWriteExt + Unpin>(
     w: &mut W,
     payload: &[u8],
 ) -> Result<()> {
     write_frame_unflushed(w, KIND_GRID, payload).await
-}
-
-pub async fn write_grid_payload<W: AsyncWriteExt + Unpin>(w: &mut W, payload: &[u8]) -> Result<()> {
-    write_grid_payload_unflushed(w, payload).await?;
-    w.flush().await?;
-    Ok(())
 }
 
 pub async fn write_file_payload_unflushed<W: AsyncWriteExt + Unpin>(
@@ -2125,12 +2095,6 @@ pub async fn write_file_payload_unflushed<W: AsyncWriteExt + Unpin>(
         );
     }
     write_frame_unflushed(w, KIND_FILE, payload).await
-}
-
-pub async fn write_file_payload<W: AsyncWriteExt + Unpin>(w: &mut W, payload: &[u8]) -> Result<()> {
-    write_file_payload_unflushed(w, payload).await?;
-    w.flush().await?;
-    Ok(())
 }
 
 /// File-chunk payload: re:u64be, offset:u64be, last:u8, then the bytes.

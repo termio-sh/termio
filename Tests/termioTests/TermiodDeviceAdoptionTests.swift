@@ -300,20 +300,4 @@ final class TermiodDeviceAdoptionTests: XCTestCase {
         XCTAssertEqual(decoded.deviceAlias, "vps")
         XCTAssertEqual(decoded.looseSessions[0].deviceID, "h_aaaa")
     }
-
-    /// A state file written before devices existed still loads, with the device
-    /// simply unknown — that is the normal starting state, not a corrupt one.
-    func testStateFilesWrittenBeforeDevicesStillDecode() throws {
-        let json = Data("""
-        {"id":"\(UUID().uuidString)","name":"vps","path":"~","branch":"—","kind":"host",
-         "sshHost":"vps","remoteCheckouts":{"vps":"/home/me/termio"},"sessions":[]}
-        """.utf8)
-
-        let decoded = try JSONDecoder().decode(
-            WorkspaceMigration.LegacyProject.self, from: json)
-
-        XCTAssertNil(decoded.deviceID)
-        XCTAssertEqual(decoded.sshHost, "vps")
-        XCTAssertEqual(decoded.remoteCheckouts, ["vps": "/home/me/termio"])
-    }
 }

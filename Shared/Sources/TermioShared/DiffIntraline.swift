@@ -9,7 +9,7 @@ import Foundation
 /// first and last change and the reader learns nothing. Diffing the words finds both
 /// edits and leaves `(a, ` alone.
 ///
-/// Offsets are `Character` counts, matching `DiffRow.text`.
+/// Offsets are `Character` counts, matching `DiffLine.text`.
 public enum DiffIntraline {
     /// Longer lines are left plain rather than diffed — the pathological cases here are
     /// minified bundles and embedded data, where every span would be noise anyway.

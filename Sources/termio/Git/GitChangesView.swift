@@ -665,7 +665,6 @@ struct GitDetailRoute {
 
     var diff: GitDiffRequest? { tile.map(\.diff) ?? store.openDiff }
     var file: URL? { tile.map(\.file) ?? store.openFileURL }
-    var isTile: Bool { tile != nil }
 
     func show(_ request: GitDiffRequest?) {
         if let tile { tile.setDiff(request) } else { store.openDiff = request }

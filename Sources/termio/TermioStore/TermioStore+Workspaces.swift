@@ -189,7 +189,7 @@ extension TermioStore {
     var hasMultipleWorkspaces: Bool { workspaces.count > 1 }
 
     /// This Mac's workspace, where everything that runs here is filed.
-    /// `WorkspaceMigration.reconcile` guarantees there is one.
+    /// `TermioStore.reconcileWorkspaces` guarantees there is one.
     var workspaceForThisMac: Workspace {
         workspaces.first { $0.device.isThisMac } ?? workspaces.first ?? Workspace(name: Workspace.defaultName)
     }
@@ -205,7 +205,7 @@ extension TermioStore {
     // MARK: - The machine a project is on
 
     /// The workspace a project is filed under, or `nil` for a project whose owner
-    /// is gone. `WorkspaceMigration.reconcile` files every orphan under a real
+    /// is gone. `TermioStore.reconcileWorkspaces` files every orphan under a real
     /// workspace on load, so this answers for everything in the tree.
     func workspace(owning project: Project) -> Workspace? {
         workspaces.first { $0.id == project.workspaceID }
@@ -342,5 +342,54 @@ extension TermioStore {
         let workspace = Workspace(name: alias, deviceAlias: alias, deviceID: deviceID)
         workspaces.append(workspace)
         return workspace.id
+    }
+
+    /// Guarantees every loaded tree has This Mac, files orphan projects under it,
+    /// keeps one workspace per `(device, deviceID)`, and moves plain-SSH loose
+    /// shells onto This Mac. Idempotent.
+    nonisolated static func reconcileWorkspaces(
+        _ workspaces: [Workspace], projects: [Project]
+    ) -> (workspaces: [Workspace], projects: [Project]) {
+        var result: [Workspace] = []
+        var renamed: [Workspace.ID: Workspace.ID] = [:]
+        for workspace in workspaces {
+            let keeper = result.firstIndex { kept in
+                kept.device == workspace.device
+                    && (kept.deviceID == nil || workspace.deviceID == nil || kept.deviceID == workspace.deviceID)
+            }
+            guard let keeper else {
+                result.append(workspace)
+                continue
+            }
+            result[keeper].looseSessions.append(contentsOf: workspace.looseSessions)
+            if result[keeper].deviceID == nil { result[keeper].deviceID = workspace.deviceID }
+            renamed[workspace.id] = result[keeper].id
+        }
+        if !result.contains(where: { $0.device.isThisMac }) {
+            result.insert(Workspace(name: Workspace.defaultName), at: 0)
+        }
+        func isPlainSSH(_ session: Session) -> Bool {
+            session.sshHost != nil && session.termiodRemoteHost == nil
+        }
+        if let local = result.firstIndex(where: { $0.device.isThisMac }) {
+            for index in result.indices where !result[index].device.isThisMac {
+                let shells = result[index].looseSessions.filter(isPlainSSH)
+                guard !shells.isEmpty else { continue }
+                result[index].looseSessions.removeAll(where: isPlainSSH)
+                result[local].looseSessions.append(contentsOf: shells)
+            }
+        }
+        let fallbackID = (result.first { $0.device.isThisMac } ?? result[0]).id
+        let known = Set(result.map(\.id))
+        let reconciledProjects = projects.map { project -> Project in
+            var project = project
+            if let owner = renamed[project.workspaceID] {
+                project.workspaceID = owner
+            } else if !known.contains(project.workspaceID) {
+                project.workspaceID = fallbackID
+            }
+            return project
+        }
+        return (result, reconciledProjects)
     }
 }

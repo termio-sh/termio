@@ -32,7 +32,6 @@ final class DeviceBranchModel: ObservableObject {
     /// the checkout is in a detached HEAD). Absent while the device has not
     /// answered — or answered "not a repo" — so callers hide the chip.
     @Published private(set) var branches: [Key: String] = [:]
-    @Published private(set) var detachedCheckouts: Set<Key> = []
 
     /// One armed `head:` subscription. The subscription object *is* the
     /// interest — releasing the last reference retires the watch on the device
@@ -58,11 +57,6 @@ final class DeviceBranchModel: ObservableObject {
         Self.key(for: checkout).flatMap { branches[$0] }
     }
 
-    func isDetached(_ checkout: Checkout) -> Bool {
-        guard let key = Self.key(for: checkout) else { return false }
-        return detachedCheckouts.contains(key)
-    }
-
     /// Reconciles the watched set: arms any newly wanted checkout and drops any
     /// that has gone, forgetting its label. Idempotent, so the store can call it
     /// on every selection change. Checkouts on this Mac are ignored — they are
@@ -76,7 +70,6 @@ final class DeviceBranchModel: ObservableObject {
         for key in watches.keys where wanted[key] == nil {
             watches[key] = nil
             if branches[key] != nil { branches[key] = nil }
-            detachedCheckouts.remove(key)
         }
         for (key, route) in wanted {
             if let existing = watches[key] {
@@ -153,14 +146,6 @@ final class DeviceBranchModel: ObservableObject {
         guard batch.seq > watch.lastSeq else { return }
         watch.lastSeq = batch.seq
         let label = batch.branch ?? batch.head
-        let detached = batch.branch == nil && batch.head != nil
-        if detached != detachedCheckouts.contains(key) {
-            if detached {
-                detachedCheckouts.insert(key)
-            } else {
-                detachedCheckouts.remove(key)
-            }
-        }
         if branches[key] != label { branches[key] = label }
     }
 

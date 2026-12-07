@@ -21,11 +21,8 @@ struct RecentProject: Identifiable, Hashable, Codable {
 /// nobody ever named a device for.
 ///
 /// Derived, never stored: `deviceAlias` remains the persisted field and `nil` on
-/// disk still decodes to this Mac, so no state file changes shape. A snapshot
-/// that fails to decode is swallowed into a fresh first-run tree (`StateFile`),
-/// which would replace the user's whole sidebar — the invariant is therefore
-/// established at load time by `WorkspaceMigration.reconcile`, never by a stricter
-/// decoder.
+/// disk decodes to this Mac. `TermioStore.reconcileWorkspaces` ensures This Mac
+/// always exists and keeps one workspace per machine on load.
 ///
 /// Distinct from `KnownDevice`, which pairs the alias with the `host_id` a
 /// handshake revealed. This is the filing key: what the workspace *claims*, known
@@ -58,7 +55,7 @@ enum WorkspaceDevice: Hashable {
 /// One machine's part of the sidebar: its loose sessions, and the projects filed
 /// under it. The sidebar draws every workspace at once, one section each, so a
 /// workspace is the machine's section, not a scope the user switches between.
-/// `WorkspaceMigration.reconcile` keeps exactly one per machine.
+/// `TermioStore.reconcileWorkspaces` keeps exactly one per machine.
 ///
 /// A workspace owns its loose sessions outright: a loose session owns its *own*
 /// mutable path (the live cwd), while a project's path is its identity and it
@@ -90,10 +87,8 @@ struct Workspace: Identifiable, Hashable, Codable {
     /// two names for the same machine.
     var deviceID: String?
 
-    /// The machine this workspace belongs to. Every workspace has one, and
-    /// `WorkspaceMigration.reconcile` guarantees it agrees with the projects filed
-    /// under it — so a caller asks the workspace which machine it is on instead of
-    /// re-deriving that from whichever field is nearest.
+    /// The machine this workspace belongs to. Projects inherit their machine from
+    /// the workspace that owns them, so callers ask the workspace directly.
     var device: WorkspaceDevice { WorkspaceDevice(alias: deviceAlias) }
 
 
@@ -171,12 +166,6 @@ extension Workspace {
     /// workspace most people will ever have, so it is named for what it holds
     /// rather than for the feature.
     static let defaultName = "Tabs"
-
-    /// The owner a project decodes to when the state file predates workspaces —
-    /// "nobody has said yet". `WorkspaceMigration` replaces every one of these; a
-    /// project still carrying it after that is filed under the first workspace
-    /// rather than disappearing.
-    static let unfiledID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 }
 
 /// A project is a working directory (typically a git repo) that groups one or
@@ -224,44 +213,18 @@ struct Project: Identifiable, Hashable, Codable {
     /// lost and seeded again issues new ids, and a row holding one from the
     /// old seed is matched again by path instead of being taken for removed.
     var hostSeed: String?
-
-    /// The machine a state file written **before** the hierarchy recorded on the
-    /// checkout itself, and `nil` on every project this build writes.
-    ///
-    /// A checkout inherits its machine from the workspace that owns it — a
-    /// workspace belongs to exactly one — so the app asks the store
-    /// (`TermioStore.device(of:)`) and this field is not part of that answer.
-    /// It survives for `WorkspaceMigration`, the one place the two shapes meet:
-    /// a workspace whose checkouts turn out to span machines can only be
-    /// recognised from what the old file recorded per checkout.
-    ///
-    /// Decoded, never encoded. Writing it back would make every later load read
-    /// the tree as the old shape again, and a project that records no machine
-    /// would go on meaning "this Mac" instead of "whichever machine my workspace
-    /// is on" — which is a remote checkout torn off its workspace on next launch.
-    var legacyDevice: KnownDevice?
 }
 
 extension Project {
     private enum CodingKeys: String, CodingKey {
         case id, workspaceID, name, path, branch, sessions, pinned, remoteCheckouts
         case hostProjectID, hostSeed
-        case deviceAlias, deviceID
     }
 
-    /// Missing collection and flag keys take their pre-feature defaults so older
-    /// state files remain readable. Kept in an extension so the synthesized
-    /// memberwise initializer survives for call sites that build projects directly;
-    /// encoding stays synthesized.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
-        // A project written before workspaces existed carries no owner. It is
-        // given one by `WorkspaceMigration`, which runs over the whole snapshot
-        // and knows which workspace every project lands in; the sentinel here is
-        // simply the value that migration overwrites.
-        workspaceID = try container.decodeIfPresent(UUID.self, forKey: .workspaceID)
-            ?? Workspace.unfiledID
+        workspaceID = try container.decode(UUID.self, forKey: .workspaceID)
         name = try container.decode(String.self, forKey: .name)
         path = try container.decode(String.self, forKey: .path)
         branch = try container.decode(String.self, forKey: .branch)
@@ -271,30 +234,6 @@ extension Project {
             try container.decodeIfPresent([String: String].self, forKey: .remoteCheckouts) ?? [:]
         hostProjectID = try container.decodeIfPresent(String.self, forKey: .hostProjectID)
         hostSeed = try container.decodeIfPresent(String.self, forKey: .hostSeed)
-        // Kept in the decoder after the live fields went: a file written before
-        // the hierarchy is the only thing that still says which machine each
-        // checkout is on, and dropping the keys here would lose the split that
-        // `WorkspaceMigration` needs them for.
-        let recordedAlias = try container.decodeIfPresent(String.self, forKey: .deviceAlias)
-        let recordedDeviceID = try container.decodeIfPresent(String.self, forKey: .deviceID)
-        legacyDevice = recordedAlias.map { KnownDevice(alias: $0, deviceID: recordedDeviceID) }
-    }
-
-    /// Written out by hand so `legacyDevice` does not round-trip — see the field.
-    /// Every other property is listed here, so a new one has to be added to this
-    /// and to `CodingKeys` to be persisted.
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(id, forKey: .id)
-        try container.encode(workspaceID, forKey: .workspaceID)
-        try container.encode(name, forKey: .name)
-        try container.encode(path, forKey: .path)
-        try container.encode(branch, forKey: .branch)
-        try container.encode(sessions, forKey: .sessions)
-        try container.encode(pinned, forKey: .pinned)
-        try container.encode(remoteCheckouts, forKey: .remoteCheckouts)
-        try container.encodeIfPresent(hostProjectID, forKey: .hostProjectID)
-        try container.encodeIfPresent(hostSeed, forKey: .hostSeed)
     }
 
     /// The recorded checkout for one machine, addressed by device where the app

@@ -597,7 +597,6 @@ struct InkStyle: ShapeStyle {
     let role: Role
 
     static let hover = InkStyle(role: .hover)
-    static let pressed = InkStyle(role: .pressed)
     static let selected = InkStyle(role: .selected)
     static let stroke = InkStyle(role: .stroke)
     static let strongStroke = InkStyle(role: .strongStroke)

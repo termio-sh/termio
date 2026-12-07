@@ -41,7 +41,6 @@ src/
     site-nav.tsx        # sticky nav
     site-footer.tsx     # grouped footer links
     hero-gradient.tsx   # animated WebGL mesh-gradient hero backdrop
-    termio-window.tsx   # CSS/JSX mock of the app (hero visual)
     reveal.tsx          # IntersectionObserver scroll-entrance wrapper
     sections/           # hero, social-proof, features, faq, cta-band
     ui/                 # shadcn components (button, card, accordion, badge, separator)

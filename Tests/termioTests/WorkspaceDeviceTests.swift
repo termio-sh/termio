@@ -57,18 +57,16 @@ final class WorkspaceDeviceTests: XCTestCase {
         XCTAssertNotEqual(store.workspaceForThisMac.id, ukvps.id)
     }
 
-    /// Two workspaces on one box — a user's named one that adopted the box, and
-    /// the box's own — fold into the first. Its projects stay, and a session the
-    /// `termiod` CLI or the phone starts over there lands in the same section.
+    /// Two workspaces on one box fold into the first. Its projects stay, and a
+    /// session the CLI or the phone starts over there lands in the same section.
     func testTwoWorkspacesOnOneBoxBecomeOne() {
-        let named = Workspace(name: "Work")
+        let named = Workspace(name: "Work", deviceAlias: "ukvps")
         let fallback = Workspace(name: "ukvps", deviceAlias: "ukvps")
-        var checkout = Project(
+        let checkout = Project(
             workspaceID: named.id, name: "api", path: "/srv/api", branch: "—", sessions: [])
-        checkout.legacyDevice = KnownDevice(alias: "ukvps", deviceID: nil)
 
-        let (workspaces, projects) = WorkspaceMigration.reconcile(
-            workspaces: [named, fallback], projects: [checkout])
+        let (workspaces, projects) = TermioStore.reconcileWorkspaces(
+            [named, fallback], projects: [checkout])
         XCTAssertEqual(workspaces.filter { $0.deviceAlias == "ukvps" }.map(\.id), [named.id])
         XCTAssertEqual(projects.first?.workspaceID, named.id)
 
@@ -94,83 +92,24 @@ final class WorkspaceDeviceTests: XCTestCase {
         XCTAssertEqual(store.workspaces[0].looseSessions.first?.title, "oracal")
         XCTAssertTrue(store.workspaces[1].looseSessions.isEmpty)
     }
-}
 
-/// The two failures an adversarial review found in the first cut of the device
-/// pass. Both are launch-2 or loose-session shaped, which is why the original
-/// tests missed them.
-final class WorkspaceDeviceRegressionTests: XCTestCase {
-    private func checkout(_ name: String, in workspace: Workspace, on alias: String?) -> Project {
-        var project = Project(
-            workspaceID: workspace.id, name: name, path: "/srv/\(name)",
-            branch: "—", sessions: [])
-        project.legacyDevice = alias.map { KnownDevice(alias: $0, deviceID: nil) }
-        return project
-    }
-
-    /// A user names a workspace after the box its checkouts live on. Launch 1
-    /// stamps the alias; launch 2 must change nothing.
-    func testAUserWorkspaceNamedAfterItsMachineSurvivesASecondLaunch() {
-        let named = Workspace(name: "ukvps")
-        let first = WorkspaceMigration.reconcile(
-            workspaces: [named], projects: [checkout("api", in: named, on: "ukvps")])
-        XCTAssertEqual(first.workspaces.first { $0.id == named.id }?.deviceAlias, "ukvps",
-                       "launch 1 stamps the device")
-
-        let second = WorkspaceMigration.reconcile(
-            workspaces: first.workspaces, projects: first.projects)
-        XCTAssertEqual(second.workspaces, first.workspaces, "and launch 2 must change nothing at all")
-    }
-
-    /// A workspace holding local shells and one remote checkout used to adopt the
-    /// remote box, because only projects were consulted — leaving a one-workspace
-    /// tree with nowhere on this Mac for local work to go.
-    func testLocalLooseShellsKeepAWorkspaceOffARemoteBox() {
-        let scope = Workspace(name: "Sessions", looseSessions: [Session(title: "Terminal 1")])
-        let (workspaces, _) = WorkspaceMigration.reconcile(
-            workspaces: [scope], projects: [checkout("api", in: scope, on: "ukvps")])
-
-        XCTAssertNotNil(
-            workspaces.first { $0.device.isThisMac },
-            "a local shell is a claim on this Mac, so somewhere must still be local")
-        let kept = workspaces.first { $0.id == scope.id }
-        XCTAssertEqual(kept?.device, .thisMac, "the shells' own workspace stays local")
-        XCTAssertEqual(kept?.looseSessions.count, 1, "and keeps them")
-    }
-
-    /// The same, for a loose shell that runs on a box: it claims that box, so a
-    /// workspace holding only those does not end up on this Mac by default.
-    func testARemoteLooseShellClaimsItsMachine() {
-        var shell = Session(title: "Terminal 1")
-        shell.termiodRemoteHost = "ukvps"
-        let scope = Workspace(name: "Sessions", looseSessions: [shell])
-
-        let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [scope], projects: [])
-        XCTAssertEqual(workspaces.first { $0.id == scope.id }?.device, .ssh(alias: "ukvps"))
-    }
-
-    /// A plain `ssh` shell claims neither end. It is a local PTY holding a
-    /// connection open, filed wherever the user opened it, so counting it for the
-    /// far box handed the user's own scope to that machine on the next launch.
     func testAPlainSSHShellLeavesItsWorkspaceWhereItIs() {
         var shell = Session(title: "oracal")
         shell.sshHost = "oracal"
         let scope = Workspace(name: "Sessions", looseSessions: [shell])
 
-        let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [scope], projects: [])
+        let (workspaces, _) = TermioStore.reconcileWorkspaces([scope], projects: [])
         XCTAssertEqual(workspaces.count, 1, "and no half splits off for the box")
         XCTAssertEqual(workspaces[0].device, .thisMac, "the scope the user named stays theirs")
         XCTAssertEqual(workspaces[0].looseSessions.count, 1)
     }
 
-    /// And the mirror: one filed under a box's own workspace must not split a
-    /// phantom local half off it either.
     func testAPlainSSHShellLeavesAMachinesWorkspaceWhereItIs() {
         var shell = Session(title: "SSH Shell")
         shell.sshHost = "ukvps"
         let scope = Workspace(name: "ukvps", looseSessions: [shell], deviceAlias: "ukvps")
 
-        let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [scope], projects: [])
+        let (workspaces, _) = TermioStore.reconcileWorkspaces([scope], projects: [])
         XCTAssertEqual(workspaces.filter { $0.id == scope.id }.map(\.device), [.ssh(alias: "ukvps")])
         XCTAssertEqual(workspaces.filter { !$0.device.isThisMac }.count, 1, "no half splits off")
     }

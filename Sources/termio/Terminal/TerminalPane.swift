@@ -928,7 +928,6 @@ private struct InactiveWindowPane: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var geometry: NavigatorGeometry
     @EnvironmentObject var window: WindowContext
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { geo in

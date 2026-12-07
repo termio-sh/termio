@@ -132,17 +132,6 @@ enum DeviceSessionsState {
         if case .ready(let sessions) = self { return sessions }
         return nil
     }
-
-    /// Whether the device has yet to say anything this app can act on. Both
-    /// halves produce an empty roster, and an empty roster is exactly what a
-    /// working machine with nothing running also produces — so a caller drawing
-    /// that list has to ask this to tell "nothing there" from "nobody home".
-    var isUnanswered: Bool {
-        switch self {
-        case .loading, .failed: true
-        case .ready, .unavailable: false
-        }
-    }
 }
 
 extension TermioStore {
@@ -155,31 +144,6 @@ extension TermioStore {
             deviceID: TermiodDeviceRegistry.shared.deviceID(
                 for: TermiodRoute(sshAlias: currentDeviceAlias))
         )
-    }
-
-    /// Enters a device: the app stops showing the machine it was on and starts
-    /// showing this one.
-    ///
-    /// Three things move together, and they have to, or the window says one thing
-    /// while the panes show another:
-    ///
-    /// 1. the context (`currentDeviceAlias`), which the sidebar and the window
-    ///    chrome read;
-    /// 2. the selection — a session on the machine you just left is not part of
-    ///    this world, and leaving it on screen is precisely the "thought I was
-    ///    local, was actually remote" accident;
-    /// 3. the roster, re-asked of the device now in front of you.
-    func switchToDevice(_ device: KnownDevice) {
-        guard currentDeviceAlias != device.alias else {
-            // Same device, but the user asked — treat it as "refresh this one".
-            refreshDeviceSessions()
-            return
-        }
-        currentDeviceAlias = device.alias
-        // Persistence only. The live truth is the published property above; the
-        // defaults entry exists so the next launch starts where this one ended.
-        settings.currentDeviceAlias = device.alias
-        refreshDeviceSessions()
     }
 
     /// Follows a session onto its machine. Called from the selection's `didSet`,
@@ -220,12 +184,6 @@ extension TermioStore {
     /// sessions whose process died while the app was closed.
     func sessions(authoredFor device: KnownDevice) -> [Session] {
         allSessions.filter { isAuthored($0, for: device) }
-    }
-
-    /// Whether a session belongs to the device the app is on. Panels use this to
-    /// scope their own containers; nothing may use it to build a session list.
-    func isOnCurrentDevice(_ session: Session) -> Bool {
-        isAuthored(session, for: currentDevice)
     }
 
     func isAuthored(_ session: Session, for device: KnownDevice) -> Bool {

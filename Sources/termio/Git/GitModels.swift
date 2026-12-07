@@ -189,8 +189,3 @@ struct GitDiffRequest: Hashable, Sendable {
 
     var name: String { change.name }
 }
-
-/// One rendered line of a unified diff. The parse, the fold, and the intraline word diff
-/// all live in `TermioShared` so the Mac and the phone read a diff the same way; this is
-/// the desktop's name for the shared type.
-typealias DiffRow = DiffLine

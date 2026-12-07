@@ -37,66 +37,6 @@ enum PhoneServing {
 /// Which phone links are still answering, by the only signal that crosses
 /// the whole path: the pong to the server's own ping.
 ///
-/// A phone that leaves coverage or sleeps mid-session never sends a FIN, so its
-/// socket stays on the books for minutes — and that is not a harmless ghost,
-/// because the bridge on it still owns the PTY's winsize, leaving the Mac's own
-/// window sized to a phone that is gone. Nothing underneath reports this in
-/// time: TCP keepalive only proves the *next hop* answers, which over a tunnel
-/// is a daemon on this very machine.
-///
-/// A pure value with an injected clock, because this arithmetic is the whole
-/// decision to tear down a live session's bridge and deserves to be tested
-/// without a socket.
-struct LinkLiveness {
-    /// Two and a half missed pings. Under this a phone on a slow cellular hop
-    /// gets reaped mid-session; far over it, a dead phone keeps the winsize.
-    static let silenceLimit: TimeInterval = 50
-    /// A sweep this far behind the previous one means nobody was *reading*
-    /// pongs for the gap: the receive handlers hop through the main queue, so a
-    /// block there leaves proof of life sitting in a backlog rather than
-    /// missing. The silence is ours, not the phones'.
-    ///
-    /// Measured sweep-to-sweep, which makes `silentLinks` a per-tick call by
-    /// contract — sweep it on a cadence slower than this and every round looks
-    /// like a stall, so nothing is ever reaped.
-    static let stallGrace: TimeInterval = 5
-
-    private var lastHeard: [ObjectIdentifier: TimeInterval] = [:]
-    private var sweptAt: TimeInterval?
-
-    /// Any frame is proof of life, and a pong counts: an attached phone that is
-    /// only reading sends nothing else for minutes at a stretch.
-    mutating func heard(_ id: ObjectIdentifier, at now: TimeInterval) {
-        lastHeard[id] = now
-    }
-
-    mutating func forget(_ id: ObjectIdentifier) {
-        lastHeard[id] = nil
-    }
-
-    mutating func forgetAll() {
-        lastHeard.removeAll()
-        sweptAt = nil
-    }
-
-    /// The links that have answered nothing for `silenceLimit`, and how long
-    /// each has been silent. Uses a monotonic clock (`systemUptime`), so a
-    /// clock change can never reap a healthy phone.
-    mutating func silentLinks(at now: TimeInterval) -> [(id: ObjectIdentifier, silence: TimeInterval)] {
-        defer { sweptAt = now }
-        // A late sweep — the main runloop was blocked — means the pongs went
-        // unheard rather than unanswered. Forgive the gap and restart every
-        // clock, or one beachball reaps every phone at once.
-        if let sweptAt, now - sweptAt > Self.stallGrace {
-            for id in lastHeard.keys { lastHeard[id] = now }
-            return []
-        }
-        return lastHeard.compactMap { id, heard in
-            now - heard > Self.silenceLimit ? (id, now - heard) : nil
-        }
-    }
-}
-
 /// The far end of a splice: the daemon socket to copy onto, and the secret that
 /// pairs with it.
 ///
@@ -385,9 +325,8 @@ private final class Splice: @unchecked Sendable {
     /// shells emit nothing for minutes and every NAT in between forgets the
     /// mapping.
     private static let pingInterval: DispatchTimeInterval = .seconds(30)
-    /// Two and a half missed pings, matching `LinkLiveness.silenceLimit`. A
-    /// phone that leaves coverage never sends a FIN, and the attachment it left
-    /// behind still holds the session's write token.
+    /// Two and a half missed pings. A phone that leaves coverage never sends a
+    /// FIN, and the attachment it left behind still holds the session's write token.
     private static let silenceLimit: TimeInterval = 50
     private static let chunk = 64 * 1024
     /// Bounded pipelining window on daemon → phone output so WAN/tunnel links

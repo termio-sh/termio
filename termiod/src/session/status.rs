@@ -1738,9 +1738,8 @@ pub fn measure_stall_evidence(
 }
 
 /// Probe 2's evidence: what the repo looked like, cheap enough to run every
-/// probe interval. `HEAD` plus a hash of the porcelain status — the same pair
-/// `GitService.stallFingerprint` compared, so a commit, a checkout, or a single
-/// edited file all move it.
+/// probe interval. `HEAD` plus a hash of the porcelain status, so a commit, a
+/// checkout, or a single edited file all move it.
 fn stall_fingerprint(directory: &str) -> String {
     let head = git_output(directory, &["rev-parse", "HEAD"]).unwrap_or_default();
     let status = git_output(directory, &["status", "--porcelain"]).unwrap_or_default();

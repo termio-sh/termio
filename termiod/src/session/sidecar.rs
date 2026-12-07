@@ -56,6 +56,7 @@ impl SidecarQueue {
 
     /// Whether every byte charged to the queue has been credited back. A
     /// healthy session ends here; anything else means the budget ratchets shut.
+    #[cfg(test)]
     pub(crate) fn is_drained(&self) -> bool {
         self.outstanding.load(Ordering::Relaxed) == 0
     }

@@ -1,6 +1,5 @@
 //! The daemon: a session table plus a Unix-socket accept loop. Connections
-//! speak Session Protocol v0.1, with a transparent legacy-v0 first-message
-//! fallback.
+//! speak Session Protocol v0.1 (`Hello` required as the first frame).
 
 use crate::paths;
 use crate::protocol::{
@@ -833,9 +832,6 @@ pub async fn serve(
         }
         Err(error) => return Err(error),
     }
-    // Before anything reads identity, token, bind or graveyard: a box upgraded
-    // from a build that kept them beside the socket still has them there.
-    paths::adopt_runtime_state();
 
     let mut listener = match &inherited {
         Some((blob, _)) => adopt_listener(blob.listener_fd)?,
@@ -1393,7 +1389,6 @@ async fn hand_over(
 #[derive(Clone)]
 struct Connection {
     client_id: ClientId,
-    negotiated: bool,
     capabilities: HashSet<String>,
 }
 
@@ -1403,7 +1398,6 @@ struct AttachedStream {
     supports_scrollback: bool,
     supports_grid_diff: bool,
     supports_events: bool,
-    negotiated: bool,
     session_id: String,
     done: oneshot::Sender<()>,
 }
@@ -1480,10 +1474,9 @@ async fn write_one_client_event<W: AsyncWrite + Unpin>(
             result?;
         }
         ClientEvent::Grid(payload) => backlog.release(&payload),
-        ClientEvent::Control(control) if stream.negotiated => {
+        ClientEvent::Control(control) => {
             write_control_unflushed(wr, &control).await?;
         }
-        ClientEvent::Control(_) => {}
         // Part of the stream itself, not the event plane: dropping one
         // leaves the client's VT at the wrong size.
         ClientEvent::Event(event @ Event::VtResize { .. }) => {
@@ -1647,7 +1640,7 @@ where
         }
     };
 
-    let (connection, pending) = match first {
+    let connection = match first {
         Frame::Control(Control::Hello {
             proto,
             min_proto,
@@ -1728,30 +1721,18 @@ where
                 },
             )
             .await?;
-            (
-                Connection {
-                    client_id,
-                    negotiated: true,
-                    capabilities: negotiated_caps.into_iter().collect(),
-                },
-                None,
-            )
-        }
-        Frame::Control(control) => (
             Connection {
                 client_id,
-                negotiated: false,
-                capabilities: HashSet::new(),
-            },
-            Some(control),
-        ),
+                capabilities: negotiated_caps.into_iter().collect(),
+            }
+        }
         _ => {
             write_control(
                 &mut wr,
                 &error(
                     None,
                     ErrorCode::ProtoError,
-                    "expected a control frame first",
+                    "expected hello first",
                     false,
                 ),
             )
@@ -1769,7 +1750,6 @@ where
         rd,
         out.clone(),
         connection,
-        pending,
         manager,
         backlog.clone(),
     )
@@ -1840,7 +1820,6 @@ async fn run_connection<R: AsyncRead + Unpin>(
     mut rd: BufReader<R>,
     out: mpsc::UnboundedSender<Outbound>,
     connection: Connection,
-    mut pending: Option<Control>,
     manager: Manager,
     backlog: Arc<ClientBacklog>,
 ) -> Result<()> {
@@ -1852,6 +1831,7 @@ async fn run_connection<R: AsyncRead + Unpin>(
     // client sees.
     let (resource_tx, mut resource_rx) = mpsc::unbounded_channel::<Event>();
     let searches: SearchMap = Arc::new(Mutex::new(HashMap::new()));
+    let mut pending: Option<Control> = None;
 
     loop {
         if let Some(control) = pending.take() {
@@ -3609,7 +3589,6 @@ async fn run_attach<R: AsyncRead + Unpin>(
     let supports_scrollback = supports_snapshot && connection.capabilities.contains("scrollback");
     let supports_grid_diff = supports_snapshot && connection.capabilities.contains("grid_diff");
     let answers_negotiated = connection.capabilities.contains("vt_answers");
-    let negotiated = connection.negotiated;
     let session_id = handle.id.to_string();
     let (stream_done_tx, mut stream_done_rx) = oneshot::channel();
     let _ = out.send(Outbound::AttachStream(AttachedStream {
@@ -3618,7 +3597,6 @@ async fn run_attach<R: AsyncRead + Unpin>(
         supports_scrollback,
         supports_grid_diff,
         supports_events,
-        negotiated,
         session_id,
         done: stream_done_tx,
     }));

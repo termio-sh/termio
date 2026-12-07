@@ -38,8 +38,8 @@ final class WorkspaceProjectFilingTests: XCTestCase {
         let api = project("api", in: work)
         let web = project("web", in: side)
 
-        let (workspaces, projects) = WorkspaceMigration.reconcile(
-            workspaces: [work, side], projects: [api, web])
+        let (workspaces, projects) = TermioStore.reconcileWorkspaces(
+            [work, side], projects: [api, web])
 
         XCTAssertEqual(workspaces.map(\.id), [work.id])
         XCTAssertEqual(workspaces.first?.looseSessions.map(\.title), ["Terminal 1", "Terminal 2"])
@@ -51,7 +51,7 @@ final class WorkspaceProjectFilingTests: XCTestCase {
     func testThisMacAlwaysHasAWorkspace() {
         let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps")
 
-        let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [ukvps], projects: [])
+        let (workspaces, _) = TermioStore.reconcileWorkspaces([ukvps], projects: [])
 
         XCTAssertEqual(workspaces.map(\.device), [.thisMac, .ssh(alias: "ukvps")])
     }
@@ -62,7 +62,7 @@ final class WorkspaceProjectFilingTests: XCTestCase {
         let before = Workspace(name: "vps", deviceAlias: "vps", deviceID: "h_aaaa")
         let after = Workspace(name: "vps", deviceAlias: "vps", deviceID: "h_bbbb")
 
-        let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [before, after], projects: [])
+        let (workspaces, _) = TermioStore.reconcileWorkspaces([before, after], projects: [])
 
         XCTAssertEqual(Set(workspaces.compactMap(\.deviceID)), ["h_aaaa", "h_bbbb"])
     }
@@ -76,7 +76,7 @@ final class WorkspaceProjectFilingTests: XCTestCase {
         durable.termiodRemoteHost = "vps"
         let box = Workspace(name: "vps", looseSessions: [shell, durable], deviceAlias: "vps")
 
-        let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [box], projects: [])
+        let (workspaces, _) = TermioStore.reconcileWorkspaces([box], projects: [])
 
         XCTAssertEqual(workspaces.first { $0.device.isThisMac }?.looseSessions.map(\.id), [shell.id])
         XCTAssertEqual(workspaces.first { $0.id == box.id }?.looseSessions.map(\.id), [durable.id])
@@ -89,7 +89,7 @@ final class WorkspaceProjectFilingTests: XCTestCase {
         let orphan = Project(workspaceID: UUID(), name: "termio", path: "/code/termio",
                              branch: "main", sessions: [])
 
-        let (workspaces, projects) = WorkspaceMigration.reconcile(workspaces: [box], projects: [orphan])
+        let (workspaces, projects) = TermioStore.reconcileWorkspaces([box], projects: [orphan])
 
         let home = workspaces.first { $0.device.isThisMac }
         XCTAssertNotNil(home)
@@ -135,39 +135,12 @@ final class WorkspaceProjectFilingTests: XCTestCase {
         let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps")
         let api = project("api", in: ukvps)
 
-        let (workspaces, projects) = WorkspaceMigration.reconcile(
-            workspaces: [ukvps], projects: [api])
+        let (workspaces, projects) = TermioStore.reconcileWorkspaces(
+            [ukvps], projects: [api])
 
         XCTAssertEqual(workspaces.filter { $0.deviceAlias == "ukvps" }.count, 1,
                        "nothing to split: the checkout claims nothing")
         XCTAssertEqual(workspaces.first { $0.id == ukvps.id }?.device, .ssh(alias: "ukvps"))
         XCTAssertEqual(projects.first?.workspaceID, ukvps.id)
-    }
-
-    /// The launch after the upgrade. The first `reconcile` reads the machine each
-    /// checkout recorded and files the tree by it; the save that follows drops
-    /// those keys, because the workspace is where the machine lives now. The
-    /// second launch must then leave the same tree alone — the round trip is what
-    /// makes this a different input from the first pass.
-    func testTheLaunchAfterAnUpgradeChangesNothing() throws {
-        let scope = Workspace(name: "Work", looseSessions: [Session(title: "Terminal 1")])
-        var remote = project("api", in: scope)
-        remote.legacyDevice = KnownDevice(alias: "ukvps", deviceID: "h_aaaa")
-
-        let upgraded = WorkspaceMigration.reconcile(
-            workspaces: [scope], projects: [project("termio", in: scope), remote])
-        XCTAssertEqual(upgraded.workspaces.count, 2, "the mixed workspace splits on the upgrade")
-
-        // What the state file holds afterwards: `legacyDevice` is decoded, never
-        // written, so the next launch decodes projects that name no machine.
-        let saved = try JSONDecoder().decode(
-            [Project].self, from: try JSONEncoder().encode(upgraded.projects))
-        XCTAssertTrue(saved.allSatisfy { $0.legacyDevice == nil })
-
-        let relaunched = WorkspaceMigration.reconcile(
-            workspaces: upgraded.workspaces, projects: saved)
-
-        XCTAssertEqual(relaunched.workspaces, upgraded.workspaces)
-        XCTAssertEqual(relaunched.projects.map(\.workspaceID), saved.map(\.workspaceID))
     }
 }

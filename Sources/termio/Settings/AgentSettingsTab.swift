@@ -396,10 +396,6 @@ struct IntegrationGap: Identifiable {
         guard let state else { return localized("Not set up yet") }
         return state.reachable ? localized("Not installed") : localized("Can’t check")
     }
-
-    /// Only a machine that answered earns the warning tint. "We could not ask" is
-    /// a fact about the machine, not a defect to flag.
-    var isFault: Bool { state?.reachable ?? false }
 }
 
 /// A gap row: the machine, what is missing, and a chevron saying the fix is one

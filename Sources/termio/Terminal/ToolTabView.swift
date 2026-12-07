@@ -26,8 +26,6 @@ struct ToolTabView: View {
         change(&detail)
         store.toolDetails[session.id] = detail
     }
-    /// Lifted out of the Changes list, which reports its count through a binding.
-    @State private var changeCount = 0
     @AppStorage("toolTabListWidth") private var listWidth: Double = 280
     @State private var dragAnchor: Double?
 
@@ -96,7 +94,7 @@ struct ToolTabView: View {
         if let checkout, let root = checkout.root {
             let device = checkout.isOnAnotherDevice ? checkout.device.route : nil
             let id = session.id
-            GitChangesView(repoRoot: root, device: device, changeCount: $changeCount,
+            GitChangesView(repoRoot: root, device: device, changeCount: .constant(0),
                            isPaneVisible: { [weak store] in store?.isPaneOnScreen(id) ?? false })
                 .id(checkout.deviceIdentity + "\u{1f}" + root)
         } else {

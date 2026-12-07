@@ -493,8 +493,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    use super::*;
-
     #[test]
     fn escaping_matches_the_shell_clients_rules() {
         assert_eq!(json_escape(r#"a\b"c"#), r#"a\\b\"c"#);

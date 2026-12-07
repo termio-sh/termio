@@ -641,14 +641,14 @@ def main():
     )
     incompatible.close()
 
-    legacy = WireClient(hello=False)
-    legacy.send_control({"op": "list"})
-    kind, legacy_reply = legacy.recv_frame()
+    unnegotiated = WireClient(hello=False)
+    unnegotiated.send_control({"op": "list"})
+    kind, reply = unnegotiated.recv_frame()
     check(
-        "legacy: first non-hello v0 request still works",
-        kind == "C" and legacy_reply["op"] == "sessions",
+        "handshake: first non-hello request is refused with proto_error",
+        kind == "C" and reply["op"] == "error" and reply["code"] == "proto_error",
     )
-    legacy.close()
+    unnegotiated.close()
 
     sequenced = WireClient()
     sequenced.send_control({"op": "list", "seq": 41})

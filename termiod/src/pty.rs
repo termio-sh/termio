@@ -456,6 +456,7 @@ impl Pty {
     /// `TIOCSWINSZ` is answered by the terminal itself, so no process needs to
     /// sit on the slave side. The slave descriptor is closed; the winsize
     /// outlives it.
+    #[cfg(test)]
     pub(crate) fn childless_pty_for_resize_test() -> Result<Pty> {
         let mut master_raw: RawFd = -1;
         let mut slave_raw: RawFd = -1;

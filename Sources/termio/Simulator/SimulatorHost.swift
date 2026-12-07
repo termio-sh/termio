@@ -342,20 +342,6 @@ final class SimulatorHost: ObservableObject {
         }
     }
 
-    /// The pane's device if there is one, else the first booted device, attached.
-    /// What `termio sim` acts on when the caller names no device.
-    func currentOrFirstBooted() async throws -> SimulatorScreen {
-        if let screen { return screen }
-        await refreshDevices()
-        guard let booted = devices.first(where: \.isBooted) else {
-            throw SimulatorHostError.failed(localized(
-                "No simulator is booted. Boot one with `xcrun simctl boot <device>`, or pick one in the Simulator pane."))
-        }
-        let attached = try await attach(booted.udid)
-        screen = attached
-        return attached
-    }
-
     // MARK: Consent
 
     private static let consentKey = "simulator.agentConsent"

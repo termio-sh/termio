@@ -176,10 +176,6 @@ impl InstallRequest {
     pub(super) fn binary(&self) -> &str {
         &self.binary
     }
-
-    pub(super) fn is_local(&self) -> bool {
-        self.reporter.is_local()
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

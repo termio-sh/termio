@@ -98,7 +98,8 @@ Negotiated clients advertise a protocol range, channel role, and
 capabilities in `hello`. Protocol 1 currently offers `events` and
 `send_wait`. The reply supplies a stable random `host_id` (persisted as
 `host.id` beside the Unix socket) and a per-connection `client_id`.
-Incompatible ranges are refused; legacy v0 first operations remain accepted.
+Incompatible ranges are refused; non-`hello` first frames are refused with
+`proto_error`.
 
 Optional request `seq` is echoed by response `re`. The control channel stays
 open for multiplexed requests, roster/status subscriptions, and asynchronous

@@ -1234,8 +1234,7 @@ final class TermioStore: ObservableObject {
     ///
     /// It lives here and not in `AppSettings` because it is live state with
     /// consequences, not a preference — settings keeps a copy purely so the next
-    /// launch starts where this one ended. Written only through
-    /// `switchToDevice(_:)`, which moves the selection and the roster with it.
+    /// launch starts where this one ended.
     @Published var currentDeviceAlias: String?
 
     /// What the current device last said is running on it. `unavailable` until a
@@ -1434,7 +1433,7 @@ final class TermioStore: ObservableObject {
         // Also here, so a test process that hosts a store gets the app's policy.
         BrokenPipe.ignore()
         self.settings = settings
-        let reconciled = WorkspaceMigration.reconcile(workspaces: workspaces, projects: projects)
+        let reconciled = Self.reconcileWorkspaces(workspaces, projects: projects)
         // The machine the app opens on: the one the last run ended on, or this Mac
         // when that id no longer names anything or the machine has nothing to show
         // (nothing selected is no machine in particular, as in `selectedSessionID`).
@@ -1602,24 +1601,14 @@ final class TermioStore: ObservableObject {
     /// fresh in its project directory the first time it is opened again.
     static func restored(settings: AppSettings) -> TermioStore {
         guard let snapshot = StateFile().load(),
-              !(snapshot.workspaces ?? []).isEmpty || !snapshot.projects.isEmpty
+              let workspaces = snapshot.workspaces, !workspaces.isEmpty
         else {
             return TermioStore(workspaces: Workspace.firstRun(), settings: settings)
         }
 
-        // A file written before workspaces existed is upgraded here, once: every
-        // container it holds becomes a workspace or a project, and nothing it
-        // holds is dropped. A file that already has workspaces skips the upgrade.
-        let store: TermioStore
-        if let workspaces = snapshot.workspaces, !workspaces.isEmpty {
-            if let stored = snapshot.currentWorkspaceID { settings.currentWorkspaceID = stored }
-            store = TermioStore(
-                workspaces: workspaces, projects: snapshot.projects, settings: settings)
-        } else {
-            let migrated = WorkspaceMigration.migrate(snapshot.legacyProjects ?? [])
-            store = TermioStore(
-                workspaces: migrated.workspaces, projects: migrated.projects, settings: settings)
-        }
+        if let stored = snapshot.currentWorkspaceID { settings.currentWorkspaceID = stored }
+        let store = TermioStore(
+            workspaces: workspaces, projects: snapshot.projects, settings: settings)
         // Seed each session's saved inspector layout (tab + open file). The file is
         // validated for existence — a file deleted, or a worktree removed, while the app
         // was closed silently falls back to no detail rather than an error overlay.
@@ -1655,9 +1644,8 @@ final class TermioStore: ObservableObject {
         store.isRestoringInspector = false
         // Restore the split groups, keeping only those whose panes all still
         // resolve to live sessions (a stale group is dropped whole rather than
-        // patched — the user just re-splits). State files from before groups
-        // existed persisted a single `splitRoot` layout; it migrates as one group.
-        let savedGroups = snapshot.splitGroups ?? snapshot.splitRoot.map { [$0] } ?? []
+        // patched — the user just re-splits).
+        let savedGroups = snapshot.splitGroups ?? []
         store.splitGroups = savedGroups.filter { group in
             group.leafIDs.count >= 2 && group.leafIDs.allSatisfy { store.session($0) != nil }
         }
