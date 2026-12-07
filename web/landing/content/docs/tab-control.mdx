@@ -1,11 +1,11 @@
 ---
-title: Status hooks & session control
-description: The two opt-in switches behind the sidebar’s live statuses — hooks that let agents report what they’re doing, and the skill that teaches them to drive sibling sessions.
+title: Status hooks & tab control
+description: The two opt-in switches behind the sidebar’s live statuses — hooks that let agents report what they’re doing, and the skill that teaches them to drive sibling tabs.
 ---
 
 Two related, opt-in switches sit behind the live statuses you see in the sidebar:
-**status hooks** that let agents report what they’re doing, and the **session
-control** skill that teaches them to drive sibling sessions. Neither is required
+**status hooks** that let agents report what they’re doing, and the **tab
+control** skill that teaches them to drive sibling tabs. Neither is required
 to use Termio; both make a fleet of agents easier to run. The commands they
 expose are documented in [Command-line tool](/docs/cli).
 
@@ -27,19 +27,19 @@ agents. Open a machine under **Settings ▸ Remote Hosts** and press **Set Up** 
 an agent running on a VPS the same status dots as one running here. See
 [Devices](/docs/devices).
 
-## Session control
+## Tab control
 
-**Settings ▸ Agents ▸ Session control** turns on the `termio session`
+**Settings ▸ Agents ▸ Tab control** turns on the `termio tab`
 orchestration API below, and teaches your agents it exists by installing a
 `termio` **agent skill** into each agent’s skills folder (`~/.claude/skills`,
 `~/.codex/skills`). The skill loads on demand — an agent carries only its
-one-line description until a task actually involves driving sibling sessions —
+one-line description until a task actually involves driving sibling tabs —
 and Termio re-asserts it on every launch, so app updates propagate and
 hand-edits heal automatically. Toggling it off removes the skill again.
 
 <DocsImage
   src="/screenshots/docs/25-session-control-settings.png?v=20261017"
-  alt="Agent settings with Live agent status and Session control enabled"
+  alt="Agent settings with Live agent status and Tab control enabled"
   width={1964}
   height={1614}
 />
@@ -54,6 +54,6 @@ npx skills add termio-sh/termio --skill termio
 
 <Callout type="note">
   Both toggles only write files on your Mac — hook entries in agent configs and
-  the skill file. Nothing leaves your machine: status reports and session
+  the skill file. Nothing leaves your machine: status reports and tab
   commands travel over a local socket to the Termio app, and nowhere else.
 </Callout>

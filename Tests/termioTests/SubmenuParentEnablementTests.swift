@@ -76,7 +76,7 @@ final class SubmenuParentEnablementTests: XCTestCase {
     /// a window, so what is pinned here is the AppKit rule that makes its guard
     /// necessary, not the guard itself.
     func testClearingTheActionOnASecondRefreshDimsTheRow() {
-        let menu = NSMenu(title: "New Session")
+        let menu = NSMenu(title: "New Tab")
         let item = reshaped(clearingTarget: true)
         menu.addItem(item)
         menu.update()
@@ -94,7 +94,7 @@ final class SubmenuParentEnablementTests: XCTestCase {
     /// The fixed second pass: the refresh returns before touching either, and the
     /// row survives every subsequent open.
     func testLeavingAppKitsActionAloneKeepsTheRowLive() {
-        let menu = NSMenu(title: "New Session")
+        let menu = NSMenu(title: "New Tab")
         let item = reshaped(clearingTarget: true)
         menu.addItem(item)
         menu.update()

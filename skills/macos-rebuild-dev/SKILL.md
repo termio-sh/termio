@@ -92,7 +92,7 @@ When invoked, execute these steps sequentially:
    The deploy is idempotent — same version reports `current` and does
    nothing, so it costs nothing on Swift-only rebuilds — and an execve
    handoff keeps the pid and carries every live session. `TERMIOD_SOCK` must
-   be unset first: a shell inside a termio session carries it pointed at the
+   be unset first: a shell inside a Termio tab carries it pointed at the
    *release* daemon, and it overrides the channel.
    ```bash
    unset TERMIOD_SOCK

@@ -112,8 +112,11 @@ State and sessions:
   concern. `StateFile` owns the on-disk snapshot — only the session tree,
   selection, and inspector layout persist. Live state is never written; shells
   restart fresh.
-- Sessions are addressed by `termio://session/<uuid>` deep links. The `agent@id`
-  addressing scheme is dead.
+- A sidebar row is a **tab** in everything a person or agent sees (#887):
+  `termio tab …`, `TERMIO_TAB`, and links `termio:tab_<typeid>` (an opaque
+  URI; the id is `tab_` + the row UUID in TypeID base32). Internal type names
+  and termiod's protocol keep `session`. `termio://session/` and `agent@id`
+  are dead.
 - The `scripts/termio` CLI talks to the running app over a local control socket.
   `termio agent report` is the public hook contract agents call to report
   working / waiting / done.
@@ -206,8 +209,8 @@ must not get wrong even if you never open it.
   descriptions, issues, docs, or release notes.
 - UI copy follows Apple's conventions: one-sentence subtexts that say what a
   control does, not essays about mechanism.
-- Split panes use "Group with" / "Ungroup" / "Close Session". "Close Pane" and
-  "Unsplit" are dead vocabulary.
+- Split panes use "Group with" / "Ungroup" / "Close Tab". "Close Pane",
+  "Close Session" and "Unsplit" are dead vocabulary.
 - termio is **free**. Never describe it, in any copy, as paid or trial-limited.
 - GitHub issue and PR comments are one clean line, not essays.
 

@@ -26,15 +26,6 @@ private let sidebarLeadingTrim: CGFloat = 7.5
 
 /// Left column: projects, each a section containing its sessions. Hovering a
 /// project header reveals VSCode-style quick-add buttons (one per agent preset).
-/// One pinned worktree lifted into the sidebar's top working set, paired with its
-/// parent project for the origin breadcrumb. `id` is the worktree's so the mini-block
-/// keeps its identity across renders.
-private struct PinnedWorktreeEntry: Identifiable {
-    let project: Project
-    let worktree: Worktree
-    var id: Worktree.ID { worktree.id }
-}
-
 /// One pinned session lifted into the sidebar's top working set, paired with its parent
 /// project for the origin breadcrumb. A loose session has no project, so it carries none.
 private struct PinnedSessionEntry: Identifiable {
@@ -131,6 +122,7 @@ private struct SidebarSectionHeader: View {
 
 struct SidebarView: View {
     @EnvironmentObject var store: TermioStore
+    @EnvironmentObject private var window: WindowContext
     @EnvironmentObject var settings: AppSettings
     /// A row drag's state, on its own object so that a drag redraws the sidebar and only
     /// the sidebar (`TermioStore.sidebarDrag`).
@@ -142,7 +134,6 @@ struct SidebarView: View {
     // header and the session rows are siblings — only the parent can both toggle the
     // fold and omit the collapsed project's rows.
     @State private var collapsedProjects: Set<Project.ID> = []
-    @State private var collapsedWorktrees: Set<Worktree.ID> = []
     @State private var pinnedCollapsed = false
     @State private var projectsCollapsed = false
     @State private var terminalsCollapsed = false
@@ -170,30 +161,19 @@ struct SidebarView: View {
         // pinned rows carry no per-row badge. Both groups keep the user's chosen sort
         // (already applied by `orderedProjects`, which we only partition here — never reorder).
         //
-        // The sidebar shows one WORKSPACE, and `store.currentWorkspace` says which.
+        // The sidebar shows one WORKSPACE, and the window says which: each window
+        // keeps its own, and only the active window's is `store.currentWorkspace`.
         // A workspace spans machines: a project row's session that runs on a VPS
         // draws here, beside its siblings, wearing that machine's mark — the device
         // is a property of the row now, not a filter over the column.
-        let workspace = store.currentWorkspace
-        let ordered = store.orderedProjects
+        let workspace = store.workspace(shownIn: window.workspaceID)
+        let ordered = store.projects(inWorkspace: workspace.id)
         let pinnedProjects = ordered.filter(\.pinned)
         let others = ordered.filter { !$0.pinned }
-        // Pinned worktrees are gathered only from *unpinned* projects: a pinned project
-        // already renders the worktree inside its own block, so listing it again in the
-        // working set would double it.
-        let pinnedWorktrees: [PinnedWorktreeEntry] = others.flatMap { project in
-            project.worktrees.filter(\.pinned).map { PinnedWorktreeEntry(project: project, worktree: $0) }
-        }
-        let pinnedWorktreePaths = Set(pinnedWorktrees.map { $0.worktree.path })
-        // Pinned sessions, minus any already shown inside a pinned ancestor (their
-        // project — excluded above by iterating `others` — or a pinned worktree of it),
-        // so the working set never shows the same session twice.
+        // Pinned sessions, minus any already shown inside a pinned project (excluded by
+        // iterating `others`), so the working set never shows the same session twice.
         var pinnedSessions: [PinnedSessionEntry] = others.flatMap { project in
-            project.sessions.filter { session in
-                guard session.pinned else { return false }
-                if let wp = session.worktreePath, pinnedWorktreePaths.contains(wp) { return false }
-                return true
-            }.map { PinnedSessionEntry(project: project, session: $0) }
+            project.sessions.filter(\.pinned).map { PinnedSessionEntry(project: project, session: $0) }
         }
         pinnedSessions += (workspace.terminals + workspace.chats)
             .filter(\.pinned)
@@ -213,7 +193,7 @@ struct SidebarView: View {
         // and handed to the rows.
         let bandNamesTheMachine = workspace.isAutoCreated == true && !workspace.device.isThisMac
         let marksDevice = !bandNamesTheMachine
-        let hasPinned = !pinnedProjects.isEmpty || !pinnedWorktrees.isEmpty
+        let hasPinned = !pinnedProjects.isEmpty
             || !pinnedSessions.isEmpty || !waitingElsewhere.isEmpty
         let hasTerminals = !workspace.terminals.isEmpty
         let hasChats = !workspace.chats.isEmpty
@@ -226,8 +206,7 @@ struct SidebarView: View {
                     .listRowBackground(Color.clear)
             }
             // The top "Pinned" working set, under its own section header: pinned projects
-            // as full blocks, then pinned worktrees as mini-blocks (header + their
-            // sessions), then pinned sessions as shortcut rows — each nested entry tagged
+            // as full blocks, then pinned sessions as shortcut rows — each tagged
             // with its origin breadcrumb. Nested items stay in the tree below too; only
             // whole projects move up here. This curated working set sits at the very top —
             // above the ephemeral Terminals/Chats sections — because it's the items the user
@@ -248,13 +227,9 @@ struct SidebarView: View {
                                    breadcrumb: entry.workspaceName, marksDevice: marksDevice)
                     }
                     ForEach(pinnedProjects) { projectBlock($0, marksDevice: marksDevice) }
-                    ForEach(pinnedWorktrees) { entry in
-                        pinnedWorktreeBlock(project: entry.project, worktree: entry.worktree,
-                                            marksDevice: marksDevice)
-                    }
                     ForEach(pinnedSessions) { entry in
                         SessionRow(session: entry.session, chrome: chrome, leadingIndent: 16,
-                                   breadcrumb: entry.project.map { breadcrumb(for: entry.session, in: $0) },
+                                   breadcrumb: entry.project?.name,
                                    marksDevice: marksDevice)
                     }
                 }
@@ -370,8 +345,8 @@ struct SidebarView: View {
         }
     }
 
-    /// One project's rows: its header, then (unless folded) its primary-checkout
-    /// sessions and each worktree's nested header + sessions. Factored out of `body`
+    /// One project's rows: its header, then (unless folded) its
+    /// sessions. Factored out of `body`
     /// so the pinned and unpinned groups render identical project blocks.
     @ViewBuilder
     private func projectBlock(_ project: Project, marksDevice: Bool) -> some View {
@@ -382,75 +357,16 @@ struct SidebarView: View {
             chrome: chrome
         )
         if !collapsedProjects.contains(project.id) {
-            let primarySessions = store.sidebarOrder(primarySessions(for: project))
-            let primarySplitMarks = splitLinkMarks(for: primarySessions)
-            ForEach(primarySessions) { session in
-                SessionRow(session: session, chrome: chrome,
-                           splitLink: primarySplitMarks[session.id], marksDevice: marksDevice)
-            }
-            ForEach(project.worktrees) { worktree in
-                ProjectHeader(
-                    project: project,
-                    worktree: worktree,
-                    isCollapsed: collapsedWorktrees.contains(worktree.id),
-                    toggleCollapsed: { toggleWorktreeCollapsed(worktree.id) },
-                    chrome: chrome,
-                    leadingIndent: 16
-                )
-                if !collapsedWorktrees.contains(worktree.id) {
-                    let sessions = store.sidebarOrder(project.sessions.filter {
-                        $0.worktreePath == worktree.path && store.isOnCurrentDevice($0)
-                    })
-                    let splitMarks = splitLinkMarks(for: sessions)
-                    ForEach(sessions) { session in
-                        SessionRow(
-                            session: session,
-                            chrome: chrome,
-                            leadingIndent: 32,
-                            splitLink: splitMarks[session.id],
-                            marksDevice: marksDevice
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    /// A pinned worktree lifted into the top working set: its header (tagged with the
-    /// parent project's name) plus, unless folded, its own sessions. Sits at the base
-    /// indent since it's a top-level working-set entry, not nested under a project row.
-    @ViewBuilder
-    private func pinnedWorktreeBlock(project: Project, worktree: Worktree,
-                                     marksDevice: Bool) -> some View {
-        ProjectHeader(
-            project: project,
-            worktree: worktree,
-            isCollapsed: collapsedWorktrees.contains(worktree.id),
-            toggleCollapsed: { toggleWorktreeCollapsed(worktree.id) },
-            chrome: chrome,
-            leadingIndent: 0,
-            breadcrumb: project.name
-        )
-        if !collapsedWorktrees.contains(worktree.id) {
-            let sessions = store.sidebarOrder(project.sessions.filter { $0.worktreePath == worktree.path })
+            // Every session the project owns, whichever machine it runs on. A session
+            // opened from this row with "New Terminal ▸ <device>" belongs to the row
+            // that opened it; the device mark on the row is what says it is elsewhere.
+            let sessions = store.sidebarOrder(project.sessions)
             let splitMarks = splitLinkMarks(for: sessions)
             ForEach(sessions) { session in
-                SessionRow(session: session, chrome: chrome, leadingIndent: 16,
+                SessionRow(session: session, chrome: chrome,
                            splitLink: splitMarks[session.id], marksDevice: marksDevice)
             }
         }
-    }
-
-    /// The origin trail for a pinned session shortcut: the project name, or
-    /// "project/branch" when the session lives in one of the project's worktrees.
-    private func breadcrumb(for session: Session, in project: Project) -> String {
-        if let wp = session.worktreePath, wp != project.path,
-           let worktree = project.worktrees.first(where: { $0.path == wp }) {
-            let branch = store.branch(forFolder: worktree.path)
-                ?? (worktree.path as NSString).lastPathComponent
-            return "\(project.name)/\(branch)"
-        }
-        return project.name
     }
 
     private func toggleCollapsed(_ id: Project.ID) {
@@ -460,30 +376,6 @@ struct SidebarView: View {
             } else {
                 collapsedProjects.insert(id)
             }
-        }
-    }
-
-    private func toggleWorktreeCollapsed(_ id: Worktree.ID) {
-        withAnimation(.easeInOut(duration: 0.18)) {
-            if collapsedWorktrees.contains(id) {
-                collapsedWorktrees.remove(id)
-            } else {
-                collapsedWorktrees.insert(id)
-            }
-        }
-    }
-
-    /// With no stored worktree containers the existing flat session list is kept
-    /// verbatim. Once the folder layer exists, only sessions anchored to the primary
-    /// checkout remain shallow.
-    private func primarySessions(for project: Project) -> [Session] {
-        // Every session the project owns, whichever machine it runs on. A session
-        // opened from this row with "New Terminal ▸ <device>" belongs to the row
-        // that opened it; the device mark on the row is what says it is elsewhere.
-        let sessions = project.sessions
-        guard !project.worktrees.isEmpty else { return sessions }
-        return sessions.filter {
-            $0.worktreePath == nil || $0.worktreePath == project.path
         }
     }
 
@@ -589,50 +481,23 @@ private struct SplitLinkGlyph: View {
 }
 
 
-/// The shared folder-container header for a project or one of its worktrees. The
-/// target path changes, but its collapse gesture, quick-add cluster, hover treatment,
-/// and context-menu plumbing stay one component.
+/// A project's folder-container header: its collapse gesture, quick-add cluster,
+/// hover treatment, and context menu.
 private struct ProjectHeader: View {
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var settings: AppSettings
     let project: Project
-    var worktree: Worktree? = nil
     let isCollapsed: Bool
     let toggleCollapsed: () -> Void
     let chrome: ChromeTheme?
     var leadingIndent: CGFloat = 0
-    /// When shown as a pinned worktree mini-block in the top "Pinned" working set, the
-    /// muted origin trail (the parent project's name). `nil` in the normal tree spot.
-    var breadcrumb: String? = nil
     @State private var isHovering = false
     /// True while this header's right-click menu is open, so the row paints a light
     /// lift marking it as the menu's target.
     @State private var isMenuOpen = false
 
-    private var targetPath: String {
-        worktree?.path ?? project.path
-    }
-
-    private var headerLabel: String {
-        guard let worktree else { return project.name }
-        let fallback = (worktree.path as NSString).lastPathComponent
-        guard !store.isDetachedHead(forFolder: worktree.path) else { return fallback }
-        return store.branch(forFolder: worktree.path) ?? fallback
-    }
-
-    private var headerHelp: String {
-        guard let worktree,
-              store.isDetachedHead(forFolder: worktree.path),
-              let commit = store.branch(forFolder: worktree.path)
-        else { return targetPath }
-        return localized("Detached at \(commit)")
-    }
-
-    /// Every folder container — project or worktree — swaps closed/open folders as its
-    /// collapse cue; the Terminals section keeps its own terminal glyph. A worktree's
-    /// git-linkage is marked by a trailing branch glyph on the row (below), not a
-    /// distinct folder icon: a git node baked into the folder glyph was illegible at
-    /// sidebar size, and a plain folder keeps the two header kinds visually one family.
+    /// A project header swaps closed/open folders as its collapse cue; the Terminals
+    /// section keeps its own terminal glyph.
     private var headerIcon: HugeIcon {
         isCollapsed ? .folder : .folderOpen
     }
@@ -653,16 +518,7 @@ private struct ProjectHeader: View {
     /// `TermioStore.addSession` routes to the remote path itself, so this row's
     /// verbs read the same wherever the checkout lives.
     private func addSession(_ preset: AgentPreset) {
-        store.addSession(to: project.id, agent: preset, worktreePath: worktree?.path)
-    }
-
-    /// Whether this row has somewhere to start a session. A worktree git still
-    /// registers but whose checkout is gone has not: the path would reach the
-    /// daemon as a working directory that does not exist, and the session would
-    /// open somewhere nobody asked for. The row itself stays, because removing it
-    /// is what the user still needs to reach.
-    private var canStartSession: Bool {
-        worktree?.missing != true
+        store.addSession(to: project.id, agent: preset)
     }
 
     /// What the hover cluster and the agents submenu offer — the same presets
@@ -680,16 +536,13 @@ private struct ProjectHeader: View {
     }
 
     private var menuItems: [SidebarMenuItem] {
-        projectMenuItems(store: store, settings: settings, project: project, worktree: worktree)
+        projectMenuItems(store: store, settings: settings, project: project)
     }
 
     var body: some View {
         HStack(spacing: 6) {
             // Same 16-wide icon slot and spacing as SessionRow, so the container mark
-            // and child icons share a column. A project and a worktree are both folder
-            // containers, so they carry the same folder glyph (closed/open on collapse);
-            // a worktree's git-linkage is marked by the trailing branch glyph, not a
-            // different folder. Terminals keeps its own terminal glyph.
+            // and child icons share a column. Terminals keeps its own terminal glyph.
             HugeIconView(
                 // Match the session row's icon size: with `HugeIconShape` normalizing
                 // every mark to one ink width, an equal `size` makes the folder header
@@ -703,36 +556,15 @@ private struct ProjectHeader: View {
             // A folder container header, at the standard text color and the same size
             // and regular weight as its child session rows (both track the interface
             // font, so they scale together). The container reads as the parent of its
-            // rows through the folder glyph and indent, not by weight or size. Both
-            // header kinds show their name verbatim, no uppercasing — load-bearing for
-            // worktrees, whose label is a live *branch name*: git refs are case-sensitive,
-            // lowercase by convention, and copy-pasteable into `git checkout`, so
-            // uppercasing would display a name the user can't type.
-            Text(headerLabel)
+            // rows through the folder glyph and indent, not by weight or size. The name
+            // shows verbatim, no uppercasing.
+            Text(project.name)
                 .font(settings.interfaceFont)
                 .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary))
-                .help(headerHelp)
-            // The origin trail on a pinned worktree's mini-block in the top working set,
-            // so the lifted worktree still says which project it belongs to. Muted.
-            if let breadcrumb {
-                Text("· \(breadcrumb)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .layoutPriority(-1)
-            }
+                .help(project.path)
             Spacer(minLength: 4)
-            // A worktree's git-linkage marker, pinned to the row's right edge — its
-            // folder glyph now matches a plain project's, so this branch symbol is what
-            // marks the row as a git worktree (and echoes that its label is a live branch
-            // name). A project's pinned state carries no per-row badge: sitting under the
-            // "Pinned" group label is the cue. Muted, so it reads as quiet metadata; on
-            // hover it falls under the quick-add cluster (masked out with the label tail).
-            if worktree != nil {
-                HugeIconView(icon: .gitBranch, size: 10, color: .secondary)
-                    .help(localized("Git worktree"))
-            }
+            // A project's pinned state carries no per-row badge: sitting under the
+            // "Pinned" group label is the cue.
             // The machine the checkout lives on, when that is not this Mac — the
             // same mark a session row carries, because it says the same thing
             // about the same machine. A local project carries nothing: being on
@@ -768,7 +600,7 @@ private struct ProjectHeader: View {
         // lifecycle actions live in the right-click menu rather than inline.
         .overlay(alignment: .trailing) {
             HStack(spacing: 3) {
-                ForEach(canStartSession ? headerPresets : []) { preset in
+                ForEach(headerPresets) { preset in
                     AgentQuickAddButton(preset: preset, chrome: chrome) {
                         addSession(preset)
                     }
@@ -840,31 +672,30 @@ func chatsMenuItems(store: TermioStore, workspace: Workspace.ID) -> [SidebarMenu
     ]
 }
 
-/// The right-click menu of a project, or of one of its worktrees: New Terminal, a
+/// The right-click menu of a project: New Terminal, a
 /// "New Agent Session ▸" submenu with one row per enabled agent (the same row shape
 /// as File ▸ New Chat), then the project's own actions. Mirrors the header's hover
 /// controls so both routes stay in sync. The Terminals section is not a folder
 /// project — agents don't belong in `$HOME` (they get a real project or the scoped
-/// scratch workspace), and worktree / Finder actions are about a project's
+/// scratch workspace), and Finder actions are about a project's
 /// directory — so its menu is `terminalsMenuItems`.
 @MainActor
-func projectMenuItems(store: TermioStore, settings: AppSettings, project: Project,
-                      worktree: Worktree? = nil) -> [SidebarMenuItem] {
+func projectMenuItems(store: TermioStore, settings: AppSettings, project: Project) -> [SidebarMenuItem] {
     // `TermioStore.addSession` routes a project on another machine to the remote
     // path itself, so the verbs read the same wherever the checkout lives.
     let addSession: (AgentPreset) -> Void = { preset in
-        store.addSession(to: project.id, agent: preset, worktreePath: worktree?.path)
+        store.addSession(to: project.id, agent: preset)
     }
     // A project on another machine has one place its sessions can run, so the
     // verb names it outright instead of offering a device submenu whose rows
     // would all be wrong but one. Every verb that reads this Mac's disk is absent
-    // rather than disabled — New Worktree, Clone to (the folder to clone from
+    // rather than disabled — Clone to (the folder to clone from
     // isn't here), Reveal in Finder — because there is nothing on this Mac for
     // them to act on. Filing and removal are bookkeeping about the row, so they stay.
     if store.isOnAnotherDevice(project) {
         var items: [SidebarMenuItem] = [
             .action(localized("New Terminal")) { addSession(.terminal) },
-            .submenu(localized("New Agent Session"), enabledAgentPresets(settings)
+            .submenu(localized("New Agent Tab"), enabledAgentPresets(settings)
                 .filter { $0 != .terminal }
                 .map { preset in .agent(preset) { addSession(preset) } }),
             .separator,
@@ -883,47 +714,14 @@ func projectMenuItems(store: TermioStore, settings: AppSettings, project: Projec
         items.append(.action(localized("Remove Project")) { store.removeProject(project.id) })
         return items
     }
-    // A worktree git still registers but whose checkout is gone has nowhere to
-    // start a session: the path would reach the daemon as a working directory
-    // that does not exist. Removing it is what the user still needs to reach.
-    var items: [SidebarMenuItem] = worktree?.missing != true
-        ? [
-            newTerminalMenuItem(store: store, project: project) { addSession(.terminal) },
-            .submenu(localized("New Agent Session"), enabledAgentPresets(settings)
-                .filter { $0 != .terminal }
-                .map { preset in .agent(preset) { addSession(preset) } }),
-        ]
-        : []
-    if let worktree {
-        // A separator only ever divides, so nothing adds one while the list is
-        // still empty: a row with no session verbs would otherwise open its
-        // menu on a rule with nothing above it.
-        func divide() {
-            if !items.isEmpty { items.append(.separator) }
-        }
-        if let cloneTo = cloneToDeviceMenuItem(
-            store: store, folder: worktree.path, project: project.id) {
-            divide()
-            items.append(cloneTo)
-        }
-        divide()
-        items.append(.action(worktree.pinned ? localized("Unpin") : localized("Pin")) {
-            store.toggleWorktreePinned(worktree.id)
-        })
-        items.append(.action(localized("Reveal in Finder")) {
-            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: worktree.path)
-        })
-        items.append(.separator)
-        items.append(.action(localized("Remove Worktree")) {
-            store.removeWorktree(worktree.id, from: project.id)
-        })
-        return items
-    }
-    // Create a fresh detached checkout nested under this project; the new
-    // container's own quick-add controls fill it with sessions on demand.
-    // Only for git repositories (a worktree needs one; "—" marks a non-repo folder).
+    var items: [SidebarMenuItem] = [
+        newTerminalMenuItem(store: store, project: project) { addSession(.terminal) },
+        .submenu(localized("New Agent Tab"), enabledAgentPresets(settings)
+            .filter { $0 != .terminal }
+            .map { preset in .agent(preset) { addSession(preset) } }),
+    ]
+    // Only for git repositories ("—" marks a non-repo folder).
     if project.branch != "—" {
-        items.append(.action(localized("New Worktree")) { store.addWorktree(from: project.id) })
         if let cloneTo = cloneToDeviceMenuItem(
             store: store, folder: project.path, project: project.id) {
             items.append(cloneTo)
@@ -955,7 +753,7 @@ func sessionMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem]
         },
         .separator,
         .action(localized("Rename…")) { store.renameSession(session.id) },
-        .action(localized("Copy Session Link")) {
+        .action(localized("Copy Tab Link")) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(store.sessionLink(for: session), forType: .string)
         },
@@ -972,11 +770,13 @@ func sessionMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem]
             }
         }))
     }
+    items.append(.separator)
+    items.append(contentsOf: panelMenuItems(store: store, session: session))
     items.append(contentsOf: [
         .separator,
         .action(session.pinned ? localized("Unpin") : localized("Pin")) { store.toggleSessionPinned(session.id) },
         .separator,
-        .action(localized("Close Session")) { store.requestCloseSession(session.id) },
+        .action(localized("Close Tab")) { store.requestCloseSession(session.id) },
     ])
     return items
 }
@@ -997,6 +797,12 @@ func sidebarMenu(_ items: [SidebarMenuItem]) -> NSMenu {
             menu.addItem(menuItem)
         case let .action(title, handler):
             menu.addItem(ClosureMenuItem(title: title, handler: handler))
+        case let .checked(title, isOn, handler):
+            let menuItem = ClosureMenuItem(title: title, handler: handler)
+            menuItem.state = isOn ? .on : .off
+            menu.addItem(menuItem)
+        case let .section(title):
+            menu.addItem(.sectionHeader(title: title))
         case let .agent(preset, handler):
             let menuItem = ClosureMenuItem(title: preset.displayName, handler: handler)
             menuItem.image = agentMenuImage(for: preset)
@@ -1018,6 +824,10 @@ func sidebarMenu(_ items: [SidebarMenuItem]) -> NSMenu {
 /// submenu of further entries, or a separator.
 enum SidebarMenuItem {
     case action(String, @MainActor () -> Void)
+    /// An action with a checkmark beside it while `isOn`.
+    case checked(String, isOn: Bool, @MainActor () -> Void)
+    /// A greyed heading that names the rows below it.
+    case section(String)
     case agent(AgentPreset, @MainActor () -> Void)
     indirect case submenu(String, [SidebarMenuItem])
     /// A greyed-out, non-actionable row — used to explain an empty submenu inline
@@ -1094,6 +904,13 @@ struct SidebarRowContextMenu: NSViewRepresentable {
 
         @objc private func showMenu(_ recognizer: NSClickGestureRecognizer) {
             guard let hostView else { return }
+            // A right-click does not make its window key, and the menu's commands act on
+            // the active window's workspace and selection. Make this window key first,
+            // which makes it active, so they act where the menu opened.
+            if let window = hostView.window, !window.isKeyWindow {
+                window.makeKeyAndOrderFront(nil)
+                MainWindowController.all.first { $0.window === window }?.activate()
+            }
             let menu = sidebarMenu(items())
             menu.delegate = self
             menu.popUp(positioning: nil, at: recognizer.location(in: hostView), in: hostView)
@@ -1141,7 +958,7 @@ private struct AgentQuickAddButton: View {
         }
         .buttonStyle(PressShrinkStyle())
         .onHover { isHovering = $0 }
-        .help(localized("New \(preset.displayName) session"))
+        .help(localized("New \(preset.displayName) tab"))
     }
 }
 
@@ -1185,8 +1002,7 @@ private struct SessionRow: View {
     @EnvironmentObject private var sidebarDrag: SidebarDragState
     let session: Session
     let chrome: ChromeTheme?
-    /// Leading inset for the row's content. Sessions sit at 16 under a project, or a
-    /// step deeper (32) when nested under a worktree folder node.
+    /// Leading inset for the row's content. Sessions sit at 16 under a project.
     var leadingIndent: CGFloat = 16
     /// This row's segment of the split-group bracket, or `nil` when the session
     /// isn't part of an adjacent run of on-screen panes (see `splitLinkMarks`).
@@ -1269,33 +1085,15 @@ private struct SessionRow: View {
         // status, and reading it three times is three lookups for one fact.
         let status = store.status(for: session.id)
         return HStack(spacing: 6) {
-            // While the agent is working, the leading mark becomes a small rotating
-            // nine-dot grid — the row's own "thinking" spinner — and reverts to the
-            // brand mark when the turn ends. No ambient tint on the brand mark: it
-            // must keep its own vendor color (the same full-strength logo the
-            // settings page shows), and the plain terminal symbol carries its own
-            // muted grey from AgentIconView.
+            // The leading mark is always the row's identity: the vendor's brand mark in
+            // its own color, or the server glyph for an SSH terminal. The working
+            // spinner rides the trailing edge instead, so the mark never swaps out.
             Group {
-                if session.isSSH, status != .working {
+                if session.isSSH {
                     // An SSH terminal is a machine, so it carries the same server
                     // glyph as its host row in Settings ▸ Devices (a globe reads as
-                    // "web", not "that box") — except while a detected remote
-                    // agent is working, when it falls through to the spinner below.
-                    // Size 15 like the folder and agent marks sharing this
-                    // 16-wide column — HugeIconShape normalizes ink width, so
-                    // equal size is what makes the glyphs read as one family.
+                    // "web", not "that box").
                     HugeIconView(icon: .serverStack, size: 12, color: .secondary)
-                } else if status == .working {
-                    // The spinner carries no status color — its motion already
-                    // says "working", so color stays reserved for the states
-                    // that need the user (the green done / orange attention
-                    // dots, whose only channel is color), and per-agent brand
-                    // tints read as noise. It draws in the same primary ink as
-                    // the sidebar's folder and terminal glyphs; the comet's own
-                    // opacity ramp provides all the fade, so the head reads at
-                    // full icon strength instead of a double-discounted grey.
-                    WorkingIndicator(tint: .sidebarWorkingInk)
-                        .frame(width: 12, height: 12)
                 } else {
                     AgentIconView(agent: store.effectiveAgent(for: session), size: 12)
                 }
@@ -1303,12 +1101,6 @@ private struct SessionRow: View {
             .frame(width: 20, height: 20)
             // The same glass tile the horizontal tab strip draws behind each session's mark.
             .background(GlassTile())
-            // The resting "your turn" status now rides the leading mark itself — a green dot when
-            // the agent just finished, orange when it's blocked on you — so all of a row's status
-            // (spinner = working, corner dot = your turn, nothing = idle) reads from one place on the
-            // left instead of at the row's end. An overlay, so the dot never shifts the row's layout,
-            // and it sits on the tile's corner so the vendor color stays intact.
-            .overlay { StatusDot(status: status) }
             .help(store.statusDescription(for: session.id))
             VStack(alignment: .leading, spacing: 0) {
                 Text(store.displayTitle(for: session))
@@ -1345,7 +1137,7 @@ private struct SessionRow: View {
             // On hover the close button in the trailing overlay takes room, and the
             // title truncates before it instead of running under it, as a Safari tab's does.
             Spacer(minLength: 4)
-            if isHovering {
+            if isHovering || status.showsTrailingMark {
                 Color.clear.frame(width: Self.closeButtonReserve)
             }
             // The machine the row runs on, when that is not this Mac. Almost
@@ -1361,14 +1153,28 @@ private struct SessionRow: View {
                     name: device.name)
             }
         }
-        // VSCode-style trailing edge: the close button appears here on hover only, with room
-        // reserved in the flow only while it shows. Status no longer trails the title — it moved to the leading mark's ring (above)
-        // — so at rest the trailing edge is empty and the title spans the full row. Reordering is a
-        // drag of the whole row (no separate handle), and creating a worktree is a folder-level
-        // action (the project header's "New worktree" button), so the cluster carries only the close.
+        // VSCode-style trailing edge: the status mark rests here, and the close button takes its
+        // place on hover. Room is reserved in the flow only while one of them shows. Reordering
+        // is a drag of the whole row (no separate handle), so the cluster carries no handle.
         .overlay(alignment: .trailing) {
             ZStack(alignment: .trailing) {
-                SessionRowCloseButton(help: localized("Close session"), chrome: chrome) {
+                // The status mark holds the close button's slot and gives it up on hover.
+                // No status color: its motion already says "working", and color
+                // stays reserved for the done / attention dots.
+                if status == .working {
+                    WorkingIndicator(tint: .sidebarWorkingInk)
+                        .frame(width: 12, height: 12)
+                        .frame(width: 22, height: 22)
+                        .opacity(isHovering ? 0 : 1)
+                        .allowsHitTesting(false)
+                        .help(store.statusDescription(for: session.id))
+                } else if status.showsTrailingMark {
+                    StatusDot(status: status, isBadge: false)
+                        .frame(width: 22, height: 22)
+                        .opacity(isHovering ? 0 : 1)
+                        .help(store.statusDescription(for: session.id))
+                }
+                SessionRowCloseButton(help: localized("Close tab"), chrome: chrome) {
                     store.requestCloseSession(session.id)
                 }
                 .opacity(isHovering ? 1 : 0)
@@ -1379,8 +1185,7 @@ private struct SessionRow: View {
             .padding(.trailing, -Self.closeButtonOutset)
         }
         .padding(.vertical, settings.interfaceRowPadding)
-        // Indent the session content under its project header (or its worktree
-        // folder node) so the rows read as a child group rather than a flat sibling
+        // Indent the session content under its project header so the rows read as a child group rather than a flat sibling
         // list. The selection highlight (listRowBackground) stays full-width — the
         // standard macOS source-list look where children inset but the lift spans
         // the row.
@@ -1394,8 +1199,7 @@ private struct SessionRow: View {
             if contentHeight != height { contentHeight = height }
         }
         // Keep the bracket in the final 16-point gutter immediately before the child
-        // icon. At worktree depth this avoids laying its spine over the branch node's
-        // own column while preserving the existing primary-session geometry. It reaches
+        // icon. It reaches
         // past the content through the list's own row inset to the row's edge, so one
         // row's segment meets the next instead of breaking between them.
         .overlay(alignment: .leading) {
@@ -1530,7 +1334,7 @@ private struct EndedSessionRow: View {
         .onHover { isHovering = $0 }
         .simultaneousGesture(TapGesture().onEnded { store.selectedSessionID = session.id })
         .background(SidebarRowContextMenu(items: {
-            [.action(localized("Close Session")) { store.requestCloseSession(session.id) }]
+            [.action(localized("Close Tab")) { store.requestCloseSession(session.id) }]
         }))
         .listRowBackground(
             SidebarRowHighlight(isSelected: (isSelected && !isLiftedOut) || isDropTarget,
@@ -1640,21 +1444,23 @@ struct SidebarRowHighlight: View {
     }
 }
 
-/// The resting "your turn" status, drawn as a badge dot on the leading mark's top-trailing corner:
-/// green when the agent just finished, orange when it's blocked on you. Working is the leading
-/// spinner and idle is nothing, so only those two states show the dot. An overlay sized to the
-/// mark's frame, so it never shifts the row; the dark rim cuts it out of the tile underneath.
+/// The resting "your turn" status: green when the agent just finished, orange when it's
+/// blocked on you. Working is the spinner and idle is nothing, so only those two states show
+/// the dot. As a badge it sits on a mark's top-trailing corner, an overlay that never shifts
+/// the layout, with a dark rim that cuts it out of the tile underneath. Otherwise it is a plain
+/// dot centered in its frame, as at a sidebar row's end.
 struct StatusDot: View {
     let status: SessionStatus
+    var isBadge = true
 
     var body: some View {
         Circle()
             .fill(color)
             .frame(width: 7, height: 7)
             .padding(1.5)
-            .background(Circle().fill(Color(nsColor: .windowBackgroundColor)))
-            .offset(x: 3, y: -3)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).opacity(isBadge ? 1 : 0))
+            .offset(x: isBadge ? 3 : 0, y: isBadge ? -3 : 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isBadge ? .topTrailing : .center)
             .opacity(status == .done || status == .needsAttention ? 1 : 0)
             .allowsHitTesting(false)
     }
@@ -1662,6 +1468,11 @@ struct StatusDot: View {
     private var color: Color {
         status == .needsAttention ? .orange : .green
     }
+}
+
+extension SessionStatus {
+    /// A sidebar row ends in a mark for these: the spinner, or the done / attention dot.
+    var showsTrailingMark: Bool { self == .working || self == .done || self == .needsAttention }
 }
 
 extension Color {

@@ -107,28 +107,17 @@ pub fn json_escape(input: &str) -> String {
     kept.replace('\n', "\\n")
 }
 
-/// Whether a token addresses a session rather than prompt text: a
-/// `termio://` deep link, or a bare id (full UUID or an 8+ char hex
-/// prefix). Deliberately permissive — an unknown address fails loudly as
-/// `not_found` on the server, whereas an unrecognized one would silently
-/// become the first words of a prompt to a freshly spawned agent.
+/// Whether a token addresses a tab rather than prompt text: a tab link of
+/// any channel (`termio:tab_…`), a tab id or a prefix of one, or a hex
+/// termiod id or a prefix of 8 or more characters. Deliberately permissive —
+/// an unknown address fails loudly as `not_found` on the server, whereas an
+/// unrecognized one would silently become the first words of a prompt to a
+/// freshly spawned agent.
 pub fn is_address(token: &str) -> bool {
-    if let Some(scheme_end) = token.find("://") {
-        let scheme = &token[..scheme_end];
-        let rest = &token[scheme_end + 3..];
-        return scheme.starts_with("termio")
-            && scheme[6..].chars().all(|c| c.is_ascii_lowercase() || c == '-')
-            && !rest.is_empty()
-            && !rest.contains(' ');
+    if crate::tab::is_link_shaped(token) || crate::tab::prefix_of(token).is_some() {
+        return true;
     }
-    let bytes = token.as_bytes();
-    if bytes.len() < 8 || bytes.len() > 36 {
-        return false;
-    }
-    bytes[..8].iter().all(|byte| byte.is_ascii_hexdigit())
-        && bytes[8..]
-            .iter()
-            .all(|byte| byte.is_ascii_hexdigit() || *byte == b'-')
+    (8..=32).contains(&token.len()) && token.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// The one-line JSON control request shared by the one-shot and streaming
@@ -136,7 +125,9 @@ pub fn is_address(token: &str) -> bool {
 /// (`"key":value`) appended verbatim, for the rare per-verb field that
 /// doesn't earn a slot in every request.
 pub fn build_request(op: &str, format: &str, target: &str, agent: &str, text: &str, extra: &str) -> String {
-    let caller_session = std::env::var("TERMIO_SESSION").unwrap_or_default();
+    // The wire field keeps its name; its value is the caller's tab id,
+    // `TERMIO_TAB`, passed as it is for the app to decode.
+    let caller_session = std::env::var("TERMIO_TAB").unwrap_or_default();
     // $PWD the way a shell provides it: the inherited logical path when it
     // still names the current directory (sh validates this at startup), the
     // physical path otherwise.
@@ -163,7 +154,7 @@ pub fn build_request(op: &str, format: &str, target: &str, agent: &str, text: &s
     request
 }
 
-/// The shell client's pre-flight: `sessions` and `notify` refuse before
+/// The shell client's pre-flight: `tab` and `notify` refuse before
 /// building a request when there is no control socket at all.
 pub fn require_socket(channel: &Channel) -> PathBuf {
     let socket = socket_path(channel);
@@ -515,31 +506,34 @@ mod tests {
     }
 
     #[test]
-    fn addresses_are_links_or_hex_ids() {
-        assert!(is_address("termio://session/8de0b387-485a-4016-8990-cbcbfff03199"));
-        assert!(is_address("termio-dev://session/x"));
-        assert!(is_address("8de0b387"));
-        assert!(is_address("8de0b387-485a-4016-8990-cbcbfff03199"));
+    fn addresses_are_tab_links_tab_ids_or_hex_ids() {
+        assert!(is_address("termio:tab_01h2xcejqtf2nbrexx3vqjhp41"));
+        assert!(is_address("termio-dev:tab_x"));
+        assert!(is_address("tab_01h2xcejqtf2nbrexx3vqjhp41"));
+        assert!(is_address("tab_01h2xcej"));
+        assert!(is_address("a1b2c3d4e5"));
         assert!(is_address("DEADBEEF"));
         assert!(!is_address("fix the build"));
+        assert!(!is_address("tab_01h2xce"));
         assert!(!is_address("deadbee"));
-        assert!(!is_address("termio://has space"));
+        assert!(!is_address("termio:tab_ has space"));
         assert!(!is_address("https://example.com"));
-        assert!(!is_address("8de0b387-485a-4016-8990-cbcbfff03199-and-more-tail"));
+        assert!(!is_address("termio://session/8de0b387-485a-4016-8990-cbcbfff03199"));
+        assert!(!is_address("8de0b387-485a-4016-8990-cbcbfff03199"));
     }
 
     #[test]
     fn requests_carry_the_shell_clients_field_order() {
-        std::env::remove_var("TERMIO_SESSION");
+        std::env::remove_var("TERMIO_TAB");
         // A PWD that does not name the actual cwd is distrusted, sh-style,
         // so the physical directory is what lands in caller_cwd.
         std::env::set_var("PWD", "/tmp/not-the-cwd");
         let physical = std::env::current_dir().unwrap().display().to_string();
-        let request = build_request("send", "json", "8de0b387", "", "hi", "\"enter\":false");
+        let request = build_request("send", "json", "tab_01h2xcej", "", "hi", "\"enter\":false");
         assert_eq!(
             request,
             format!(
-                "{{\"op\":\"send\",\"format\":\"json\",\"caller_session\":\"\",\"caller_cwd\":\"{}\",\"target\":\"8de0b387\",\"agent\":\"\",\"text\":\"hi\",\"enter\":false}}",
+                "{{\"op\":\"send\",\"format\":\"json\",\"caller_session\":\"\",\"caller_cwd\":\"{}\",\"target\":\"tab_01h2xcej\",\"agent\":\"\",\"text\":\"hi\",\"enter\":false}}",
                 json_escape(&physical)
             )
         );

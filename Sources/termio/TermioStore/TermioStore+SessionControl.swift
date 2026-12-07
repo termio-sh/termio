@@ -5,15 +5,15 @@ import GhosttyTerminal
 import os
 import TermioStream
 
-/// Handles `termio session …` requests from `SessionControlListener`. Every
+/// Handles `termio tab …` requests from `SessionControlListener`. Every
 /// operation is scoped to the caller's own project (resolved from the caller's
-/// `TERMIO_SESSION` or, failing that, its working directory) so an agent can only
+/// `TERMIO_TAB` or, failing that, its working directory) so an agent can only
 /// see and drive its siblings, never sessions in unrelated projects — unpeel's
 /// "project-scoped by default" rule.
 ///
 /// Sessions are addressed by their id: canonically a deep link
-/// (`termio://session/<uuid>`, see docs/design/20260801-session-deep-link.md), or a bare
-/// id/prefix. The address names the pane, never its mutable contents, so any
+/// (`termio:tab_…`), or a bare `tab_…`
+/// id or prefix. The address names the pane, never its mutable contents, so any
 /// copied address survives the session promoting or demoting. `send` with *no*
 /// target starts a fresh agent session — targeting an existing sibling is
 /// always an explicit act.
@@ -35,7 +35,7 @@ extension TermioStore {
         }
         guard settings.sessionControlEnabled else {
             return controlError(request, "disabled",
-                "Session control is off. Enable it in Termio ▸ Settings ▸ Agents.")
+                "Tab control is off. Enable it in Termio ▸ Settings ▸ Agents.")
         }
         // The simulator is the app's, not a project's: one device, shown in one
         // pane, whichever session asks. So `sim` needs session control on and
@@ -43,7 +43,7 @@ extension TermioStore {
         if request.op == "sim" { return await simulator(request) }
         guard let scope = callerScope(session: request.callerSession, cwd: request.callerCwd) else {
             return controlError(request, "no_scope",
-                "Couldn’t tell which project you’re in. Run this from inside a Termio session.")
+                "Couldn’t tell which project you’re in. Run this from inside a Termio tab.")
         }
 
         switch request.op {
@@ -73,7 +73,7 @@ extension TermioStore {
         // The calling session, when there is one, makes the banner clickable back to
         // the agent that posted it. A plain-shell caller simply posts an unlinked one.
         let caller = request.callerSession
-            .flatMap { UUID(uuidString: $0) }
+            .flatMap(TabID.decode)
             .flatMap { session($0) }
         let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedTitle = (title?.isEmpty == false)
@@ -93,11 +93,11 @@ extension TermioStore {
     func resolveWatchScope(_ request: ControlRequest) -> (UUID?, Data?, [SessionWatchEvent]) {
         guard settings.sessionControlEnabled else {
             return (nil, controlError(request, "disabled",
-                "Session control is off. Enable it in Termio ▸ Settings ▸ Agents."), [])
+                "Tab control is off. Enable it in Termio ▸ Settings ▸ Agents."), [])
         }
         guard let scope = callerScope(session: request.callerSession, cwd: request.callerCwd) else {
             return (nil, controlError(request, "no_scope",
-                "Couldn’t tell which project you’re in. Run this from inside a Termio session."), [])
+                "Couldn’t tell which project you’re in. Run this from inside a Termio tab."), [])
         }
         guard request.snapshot != false else { return (scope.id, nil, []) }
         let snapshot = scope.sessions.map { session -> SessionWatchEvent in
@@ -132,42 +132,44 @@ extension TermioStore {
         }
     }
 
-    /// The canonical deep link for a session (docs/design/20260801-session-deep-link.md):
-    /// full UUID so a link written down anywhere stays unambiguous, channel
-    /// scheme so dev and release never claim each other's links.
+    /// The canonical deep link for a tab: an opaque URI in this channel's scheme
+    /// (`termio:tab_…`), so dev and release never claim each other's links. The
+    /// full TypeID keeps a link written down anywhere unambiguous.
     func sessionLink(for session: Session) -> String {
-        "\(AppChannel.urlScheme)://session/\(session.id.uuidString.lowercased())"
+        Self.tabLink(for: session.id)
+    }
+
+    nonisolated static func tabLink(for id: Session.ID) -> String {
+        "\(AppChannel.urlScheme):\(TabID.encode(id))"
+    }
+
+    /// The TypeID half of a link in *this channel's* scheme, with any `?…` query
+    /// stripped (`?host=` is reserved and ignored). Nil for a bare token and for
+    /// another channel's scheme, whose ids address a different app's tabs.
+    nonisolated static func addressedTabID(in link: String) -> String? {
+        let scheme = AppChannel.urlScheme.lowercased() + ":"
+        let lowered = link.lowercased()
+        guard lowered.hasPrefix(scheme) else { return nil }
+        let rest = lowered.dropFirst(scheme.count).prefix { $0 != "?" }
+        guard rest.hasPrefix(TabID.prefix) else { return nil }
+        return String(rest)
     }
 
     /// The inverse of `sessionLink`: the session id a canonical link names, or
-    /// `nil` for anything else. Exact full-UUID match only (no prefix search) —
+    /// `nil` for anything else. Exact full-id match only (no prefix search) —
     /// this is the machine-to-machine reading, used where a link arrives as an
     /// identifier rather than as something a human typed.
     nonisolated static func sessionID(fromLink link: String) -> UUID? {
-        let prefix = "\(AppChannel.urlScheme)://session/"
-        guard link.hasPrefix(prefix) else { return nil }
-        return UUID(uuidString: String(link.dropFirst(prefix.count)))
+        addressedTabID(in: link).flatMap(TabID.decode)
     }
 
-    /// Opens a session deep link. The local form (`termio://session/<id>`)
-    /// focuses that session; an endpoint form belongs to the termio server attach
-    /// client and is ignored until that lands.
+    /// Opens a tab deep link (`termio:tab_…`) by focusing that tab. An opaque
+    /// URL has no host, so the id is read off the whole string rather than
+    /// `url.host` / `url.path`.
     func openSessionLink(_ url: URL) {
-        guard let host = url.host?.lowercased() else { return }
-        let parts = url.pathComponents.filter { $0 != "/" }
-        let idToken: String
-        if host == "session", let id = parts.first {
-            idToken = id.lowercased()
-        } else {
-            if parts.first == "session" {
-                Log.app.info("session link for endpoint \(host, privacy: .public) ignored — remote attach not wired yet")
-            }
-            return
-        }
-        let matches = allSessions.filter {
-            $0.id.uuidString.lowercased().hasPrefix(idToken)
-        }
-        guard matches.count == 1, let session = matches.first else { return }
+        guard let id = Self.sessionID(fromLink: url.absoluteString),
+              let session = allSessions.first(where: { $0.id == id })
+        else { return }
         revealSession(session.id)
     }
 
@@ -175,7 +177,7 @@ extension TermioStore {
         let entries = scope.sessions.map { session -> [String: Any] in
             var entry: [String: Any] = [
                 "link": sessionLink(for: session),
-                "id": Self.shortID(session.id),
+                "id": TabID.encode(session.id),
                 "title": displayTitle(for: session),
                 // The *effective* agent, so a plain terminal running a hand-started
                 // `claude` reports as Claude to a sibling — the same upgrade the
@@ -203,7 +205,7 @@ extension TermioStore {
         // anywhere), while agent and status are display state and must never
         // ride inside the address. The last column is unpadded so long titles
         // never push a ragged right edge into every row.
-        let header = "\(scope.name) — \(scope.sessions.count) session(s)"
+        let header = "\(scope.name) — \(scope.sessions.count) tab(s)"
         var text = header
         if !scope.sessions.isEmpty {
             let titles = ["LINK", "AGENT", "STATUS", "TITLE"]
@@ -261,14 +263,14 @@ extension TermioStore {
             // that hasn't drawn yet. Keys address a session that already exists.
             guard keys.isEmpty else {
                 return controlError(request, "no_target",
-                    "--key needs a session to press it in — run `termio session list`.")
+                    "--key needs a tab to press it in — run `termio tab list`.")
             }
             // A bare `send` addresses nobody: it starts a fresh agent session for
             // the prompt. `answer` has no such reading — a menu choice without its
             // session is a mistake, never a spawn.
             guard request.op == "send" else {
                 return controlError(request, "no_target",
-                    "answer needs a session address — run `termio session list`.")
+                    "answer needs a tab address — run `termio tab list`.")
             }
             return await spawnAndSend(request, in: scope, payload: payload)
         }
@@ -280,7 +282,7 @@ extension TermioStore {
             return controlError(request, "not_found", targetNotFoundMessage(request.target))
         case .ambiguous:
             return controlError(request, "ambiguous",
-                "'\(request.target ?? "")' matches more than one session; use a longer id.")
+                "'\(request.target ?? "")' matches more than one tab; use a longer id.")
         }
     }
 
@@ -293,7 +295,7 @@ extension TermioStore {
         // spawning from inside termio, or nil for a spawn from an outside shell.
         // Drives both defaults below — the new agent's kind and where its pane lands.
         let caller = request.callerSession
-            .flatMap(UUID.init(uuidString:))
+            .flatMap(TabID.decode)
             .flatMap { id in scope.sessions.first { $0.id == id } }
 
         let preset: AgentDefinition
@@ -342,7 +344,7 @@ extension TermioStore {
             takeFocus: caller == nil || caller?.id == selectedSessionID,
             direction: direction, ratio: request.ratio)
         guard let freshID, let fresh = session(freshID) else {
-            return controlError(request, "start_failed", "Couldn’t start the session.")
+            return controlError(request, "start_failed", "Couldn’t start the tab.")
         }
         let state = surface(for: fresh)
         // The envelope is agent guidance — typed into a shell it would *execute*
@@ -380,7 +382,7 @@ extension TermioStore {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if await !self.performDelivery(delivered, to: fresh, state: state) {
                 FileHandle.standardError.write(Data(
-                    "termio: session control could not deliver the queued prompt to \(link)\n".utf8))
+                    "termio: tab control could not deliver the queued prompt to \(link)\n".utf8))
                 return
             }
             // Writing the bytes is not the same as the agent receiving them: a
@@ -392,14 +394,14 @@ extension TermioStore {
                 FileHandle.standardError.write(Data((
                     "termio: the prompt for \(link) was written but the screen did not change — "
                     + "the agent is probably still on a startup prompt and swallowed it. "
-                    + "Check the pane, then resend with `termio session send`.\n").utf8))
+                    + "Check the pane, then resend with `termio tab send`.\n").utf8))
             }
         }
         return spawnQueuedReply(request, fresh)
     }
 
     /// The provenance envelope prepended to a spawned session's prompt when the
-    /// spawner is itself a termio session (design doc §4.6) — without it the new
+    /// spawner is itself a termio tab (design doc §4.6) — without it the new
     /// agent has no idea who spawned it and can only stop as `needs-you` and hope.
     /// It opens exactly one back-channel: a mid-task question, or a one-line
     /// completion ping, via `sessions send` to the caller. The hard limits ride in
@@ -408,15 +410,15 @@ extension TermioStore {
     /// transcript-as-truth (the supervisor's `watch`/transcript path remains the
     /// reliable backstop). A plain-shell caller resolves no session → no envelope.
     private func callerEnvelope(for request: ControlRequest) -> String? {
-        guard let callerID = request.callerSession, let uuid = UUID(uuidString: callerID),
+        guard let callerID = request.callerSession, let uuid = TabID.decode(callerID),
               let caller = session(uuid) else { return nil }
         let callerLink = sessionLink(for: caller)
         return """
-        [termio] You were spawned by the sibling agent session \(callerLink). \
+        [termio] You were spawned by the sibling agent tab \(callerLink). \
         If you hit a question only they can answer, ask it mid-task with: \
-        termio session send \(callerLink) "QUESTION: <your question>" — and when \
+        termio tab send \(callerLink) "QUESTION: <your question>" — and when \
         you finish you may send at most one line: \
-        termio session send \(callerLink) "DONE: <one line>". \
+        termio tab send \(callerLink) "DONE: <one line>". \
         Use this channel for nothing else: no conversation, no status updates, and \
         never delegate tasks back to them. They read your actual results from your \
         transcript, so put everything that matters in your normal replies. \
@@ -835,7 +837,7 @@ extension TermioStore {
             return controlError(request, "not_found", targetNotFoundMessage(request.target))
         case .ambiguous:
             return controlError(request, "ambiguous",
-                "'\(request.target ?? "")' matches more than one session; use a longer id.")
+                "'\(request.target ?? "")' matches more than one tab; use a longer id.")
         }
     }
 
@@ -961,10 +963,10 @@ extension TermioStore {
         let text: String
         if effectiveAgent(for: session).isShell {
             text = "started \(link) — command queued; use this address for follow-ups"
-                + "\n  (read its output with `termio session read \(link)`)"
+                + "\n  (read its output with `termio tab read \(link)`)"
         } else {
             text = "started \(link) — prompt queued; use this address for follow-ups"
-                + "\n  (transcript path appears in `termio session list --json` once the agent reports it)"
+                + "\n  (transcript path appears in `termio tab list --json` once the agent reports it)"
         }
         return control(request, ok: true, text: text, json: json)
     }
@@ -1033,7 +1035,7 @@ extension TermioStore {
             return controlError(request, "not_found", targetNotFoundMessage(request.target))
         case .ambiguous:
             return controlError(request, "ambiguous",
-                "'\(request.target ?? "")' matches more than one session; use a longer id.")
+                "'\(request.target ?? "")' matches more than one tab; use a longer id.")
         }
     }
 
@@ -1049,15 +1051,15 @@ extension TermioStore {
             return controlError(request, "not_found", targetNotFoundMessage(request.target))
         case .ambiguous:
             return controlError(request, "ambiguous",
-                "'\(request.target ?? "")' matches more than one session; use a longer id.")
+                "'\(request.target ?? "")' matches more than one tab; use a longer id.")
         }
     }
 
-    /// Resolves the calling agent to its project: by the `TERMIO_SESSION` the PTY
+    /// Resolves the calling agent to its project: by the `TERMIO_TAB` the PTY
     /// carries (exact), else by a working directory that sits inside a project's
-    /// directory or one of its session worktrees (the fallback for a plain shell).
+    /// directory (the fallback for a plain shell).
     private func callerScope(session id: String?, cwd: String?) -> ControlScope? {
-        if let id, let uuid = UUID(uuidString: id), let home = locate(uuid) {
+        if let id, let uuid = TabID.decode(id), let home = locate(uuid) {
             return scope(at: home)
         }
         guard let cwd else { return nil }
@@ -1065,12 +1067,6 @@ extension TermioStore {
         func contains(_ directory: String) -> Bool {
             let base = URL(fileURLWithPath: directory).standardizedFileURL.path
             return target == base || target.hasPrefix(base + "/")
-        }
-        // A session worktree is the most specific match, so prefer it.
-        for (index, project) in projects.enumerated() {
-            for session in project.sessions where session.worktreePath.map(contains) == true {
-                return scope(at: .project(project: index, session: 0))
-            }
         }
         if let index = projects.firstIndex(where: { contains($0.path) }) {
             return scope(at: .project(project: index, session: 0))
@@ -1102,7 +1098,7 @@ extension TermioStore {
         }
     }
 
-    /// What one `termio session` call can see: the caller's own roster.
+    /// What one `termio tab` call can see: the caller's own roster.
     ///
     /// A caller inside a project sees that project's sessions; a caller in a loose
     /// shell or chat sees the other rows in its workspace's same section. Both are
@@ -1125,38 +1121,39 @@ extension TermioStore {
         case ambiguous
     }
 
-    /// Matches a target token within the caller's project. A deep link
-    /// (`termio://…/session/<id>`) reduces to its id (full UUID or prefix);
-    /// a bare token keeps the plain forms — full id, id prefix, or display
-    /// title (case-insensitive). Ambiguity is reported rather than guessed.
+    /// Matches a target token within the caller's project, in this order: a
+    /// link in this channel's scheme (`termio:tab_…`), a TypeID (`tab_…`, full or
+    /// a prefix of 8+ characters after `tab_`, matched on the encoded form), then
+    /// the plain forms that are not row ids — the daemon session's id or name, or
+    /// the displayed title (case-insensitive). Ambiguity is reported rather than
+    /// guessed.
     private func resolveTarget(_ token: String?, in scope: ControlScope) -> TargetResolution {
         guard let token = token?.trimmingCharacters(in: .whitespaces).lowercased(), !token.isEmpty else {
             return .notFound
         }
-        if let idPart = Self.addressedID(in: token) {
-            guard !idPart.isEmpty, idPart.allSatisfy({ $0.isHexDigit || $0 == "-" }) else {
-                return .notFound
-            }
-            let matches = scope.sessions.filter {
-                $0.id.uuidString.lowercased().hasPrefix(idPart)
-            }
-            switch matches.count {
-            case 0: return .notFound
-            case 1: return .found(matches[0])
-            default: return .ambiguous
-            }
+        let tabToken = Self.addressedTabID(in: token) ?? (token.hasPrefix(TabID.prefix) ? token : nil)
+        if let tabToken {
+            let suffix = tabToken.dropFirst(TabID.prefix.count)
+            guard suffix.count >= 8, suffix.count <= TabID.suffixLength else { return .notFound }
+            let matches = scope.sessions.filter { TabID.encode($0.id).hasPrefix(tabToken) }
+            return Self.resolution(matches)
         }
         // Match the *displayed* title only, never the stored one: `list` shows the
         // display title (terminals are re-indexed live), so that's what an agent
-        // references. The stored title is an internal worktree-slug seed and can
+        // references. The stored title is an internal seed and can
         // collide with another session's display title — matching it would make an
-        // unambiguous name read as ambiguous.
+        // unambiguous name read as ambiguous. A bare UUID matches only as the
+        // daemon name an app-created session carries, never as a prefix.
         let matches = scope.sessions.filter { session in
-            let id = session.id.uuidString.lowercased()
-            return id == token
-                || id.hasPrefix(token)
+            let daemonName = (session.termiodSessionName ?? session.id.uuidString).lowercased()
+            return daemonName == token
+                || session.termiodDaemonID?.lowercased() == token
                 || displayTitle(for: session).lowercased() == token
         }
+        return Self.resolution(matches)
+    }
+
+    private static func resolution(_ matches: [Session]) -> TargetResolution {
         switch matches.count {
         case 0: return .notFound
         case 1: return .found(matches[0])
@@ -1164,35 +1161,21 @@ extension TermioStore {
         }
     }
 
-    /// The id half of a link in *this channel's* scheme (any endpoint authority):
-    /// the path segment after `session/`. Nil for a bare token — and for another
-    /// channel's scheme, whose ids address a different app's sessions entirely.
-    /// Accepting those would let a `termio-dev://` link prefix-match a release
-    /// session; `targetNotFoundMessage` names the mismatch instead.
-    private static func addressedID(in token: String) -> String? {
-        guard let separator = token.range(of: "://"),
-              token[token.startIndex..<separator.lowerBound] == AppChannel.urlScheme.lowercased()
-        else { return nil }
-        let rest = token[separator.upperBound...]
-        guard let marker = rest.range(of: "session/") else { return nil }
-        return String(rest[marker.upperBound...].prefix { $0 != "?" && $0 != "/" })
-    }
-
     private func targetNotFoundMessage(_ token: String?) -> String {
         let raw = token ?? ""
         // A well-formed link in the *other* channel's scheme is not a bad address,
         // it's an address for the other app — so say that, rather than sending the
         // caller off to re-check an id that was right all along.
-        if let separator = raw.range(of: "://") {
+        if let separator = raw.range(of: ":\(TabID.prefix)", options: .caseInsensitive) {
             let scheme = raw[raw.startIndex..<separator.lowerBound].lowercased()
             if scheme.hasPrefix("termio"), scheme != AppChannel.urlScheme {
                 return """
                     '\(raw)' addresses the \(scheme) channel; this app owns \
-                    \(AppChannel.urlScheme):// links. Use that channel's CLI instead.
+                    \(AppChannel.urlScheme): links. Use that channel's CLI instead.
                     """
             }
         }
-        return "No session '\(raw)' in this project. Run `termio session list` to see the links."
+        return "No tab '\(raw)' in this project. Run `termio tab list` to see the links."
     }
 
     func control(_ request: ControlRequest, ok: Bool, text: String, json: [String: Any]) -> Data {
@@ -1211,10 +1194,6 @@ extension TermioStore {
 
     func controlError(_ request: ControlRequest, _ code: String, _ message: String) -> Data {
         control(request, ok: false, text: "error: \(message)", json: ["error": code, "message": message])
-    }
-
-    private static func shortID(_ id: Session.ID) -> String {
-        String(id.uuidString.prefix(8)).lowercased()
     }
 
     static func statusToken(_ status: SessionStatus) -> String {

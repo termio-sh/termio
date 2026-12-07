@@ -162,7 +162,7 @@ final class TrafficLights {
 }
 
 /// One size for every clickable glyph in the window's top row and the cards' headers: the same
-/// icon family (Hugeicons), the same glyph size, the same hit area and hover chip. Mixed sizes
+/// icon family (SF Symbols), the same glyph size, the same hit area and hover chip. Mixed sizes
 /// read as mixed importance, and two families side by side never share an optical weight.
 enum ChromeGlyph {
     /// Sized against the traffic lights beside the first of them: a Hugeicons glyph draws
@@ -174,21 +174,9 @@ enum ChromeGlyph {
     static let prominentSize: CGFloat = 20
     static let prominentFrame = CGSize(width: 32, height: 28)
 
-    /// The point size that makes `icon` look `size`. Equal point sizes are not equal glyphs: a
-    /// diagonal that runs corner to corner (✕, the zoom arrows), a funnel, a plus, or a pencil and an eye fill
-    /// their box, where the outlined panels and boxes keep a margin inside it, so at one point
-    /// size those read visibly bigger. Each is scaled to the outlined glyphs' apparent size.
+    /// SF Symbols are optically balanced against each other, so every glyph takes the same size.
     static func size(for icon: HugeIcon, base: CGFloat = size) -> CGFloat {
-        switch icon {
-        case .close: base * 0.8
-        case .filter, .add: base * 0.85
-        case .expand, .collapse: base * 0.87
-        case .edit, .view, .bookOpen, .network: base * 0.9
-        // A chevron is twice as tall as it is wide, so the shape fits it by height and it fills
-        // the whole box where its neighbours stop at three quarters. Scaled to the ✕'s height.
-        case .chevronLeft, .chevronRight: base * 0.6
-        default: base
-        }
+        base
     }
 
     /// The stroke an icon drawn at `base` carries. Passed with every optically scaled glyph: the
@@ -349,9 +337,8 @@ struct ChromeMenuButton: View {
 }
 
 /// The sidebar's own controls, in the titlebar strip above its list: the navigator toggle beside
-/// the traffic lights, the workspace name, then sort and `+` at the trailing edge.
+/// the traffic lights, the workspace name, then `+` at the trailing edge.
 struct SidebarControlRow: View {
-    @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var geometry: NavigatorGeometry
     @EnvironmentObject var window: WindowContext
 
@@ -361,8 +348,6 @@ struct SidebarControlRow: View {
             WorkspaceSwitcherToolbarView()
                 .padding(.leading, 6)
             Spacer(minLength: 4)
-            ChromeMenuButton(icon: .filter, help: localized("Choose how projects are ordered"),
-                             makeMenu: { ProjectSortMenu.make(settings: settings) })
             ChromeMenuButton(icon: .add, help: localized("New terminal or project"),
                              makeMenu: makeNewSessionMenu)
         }
@@ -520,116 +505,16 @@ final class CardsSplitViewController: NSSplitViewController {
     }
 }
 
-/// The window's split view. Its one divider is the gap between the sidebar and the cards — as
-/// wide as every other gap — and draws the same grip every divider does (`SashGrip`): a line
-/// along it while the pointer is on it or dragging it, and nothing at rest.
+/// The window's split view. Its one divider is the gap between the sidebar and the cards, as
+/// wide as every other gap, and draws nothing: not at rest, not on hover, not while dragging.
 final class SeamlessSplitView: NSSplitView {
-    private var isHovering = false { didSet { if isHovering != oldValue { needsDisplay = true } } }
-    private var isDragging = false { didSet { if isDragging != oldValue { needsDisplay = true } } }
-    private var hoverArea: NSTrackingArea?
-    private var hoverReveal: DispatchWorkItem?
-
-    /// The divider and the gap beside it that also grabs it (see `CardsSplitViewController`).
-    private var dividerArea: NSRect? {
-        guard arrangedSubviews.count > 1, !arrangedSubviews[0].isHidden else { return nil }
-        return NSRect(x: arrangedSubviews[0].frame.maxX - WindowChrome.inset, y: 0,
-                      width: dividerThickness + 2 * WindowChrome.inset, height: bounds.height)
-    }
-
     override var dividerThickness: CGFloat { WindowChrome.inset }
 
-    override func drawDivider(in rect: NSRect) {
-        guard isDragging || (isHovering && pointerIsOnDivider) else { return }
-        NSColor.labelColor.withAlphaComponent(SashGrip.lineAlpha).setFill()
-        NSBezierPath(roundedRect: NSRect(x: rect.midX - SashGrip.lineWidth / 2, y: rect.minY,
-                                         width: SashGrip.lineWidth, height: rect.height),
-                     xRadius: 1, yRadius: 1).fill()
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let hoverArea { removeTrackingArea(hoverArea) }
-        hoverArea = nil
-        guard let divider = dividerArea else { return endHover() }
-        let area = NSTrackingArea(rect: divider, options: [.mouseEnteredAndExited, .activeInKeyWindow],
-                                  owner: self)
-        addTrackingArea(area)
-        hoverArea = area
-        // A rebuilt area sends no exit for a pointer it never saw leave — a relayout while the
-        // line was up (a click on a card moves focus and relays out) left it lit for good.
-        if let window, !divider.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) {
-            endHover()
-        }
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        hoverReveal?.cancel()
-        // Checked again when the delay ends: AppKit can report an entry the pointer never made
-        // (a rebuilt tracking area as the app activates — a `sessions focus` switch did it), and
-        // no exit ever follows one, so the line stayed up with the pointer nowhere near it.
-        let reveal = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.isHovering = self.pointerIsOnDivider
-        }
-        hoverReveal = reveal
-        DispatchQueue.main.asyncAfter(deadline: .now() + SashGrip.hoverDelay, execute: reveal)
-    }
-
-    override func mouseExited(with event: NSEvent) { endHover() }
-
-    private var pointerIsOnDivider: Bool {
-        guard let window, let divider = dividerArea else { return false }
-        return divider.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
-    }
-
-    private func endHover() {
-        hoverReveal?.cancel()
-        hoverReveal = nil
-        isHovering = false
-    }
-
-    /// AppKit tracks the divider drag inside `mouseDown`, so the line stays up for its length.
-    /// Only a press on the divider is a drag: a click nothing inside claimed also bubbles up
-    /// here, and lighting the line for it flashed it on every such click.
-    override func mouseDown(with event: NSEvent) {
-        guard let divider = dividerArea, divider.contains(convert(event.locationInWindow, from: nil)) else {
-            super.mouseDown(with: event)
-            return
-        }
-        hoverReveal?.cancel()
-        isDragging = true
-        super.mouseDown(with: event)
-        isDragging = false
-        updateTrackingAreas()
-    }
+    override func drawDivider(in rect: NSRect) {}
 }
 
-/// The look every draggable divider shares, after VS Code's sash: nothing at rest, and once the
-/// pointer has rested on it (`hoverDelay`) or while dragging it, a line of bright ink along its
-/// length. Ink, not an accent hue —
-/// Termio marks state in ink. Drawing only: the caller owns the hit area, the cursor and the drag.
-struct SashGrip: View {
-    enum Axis { case vertical, horizontal }
-
-    static let lineWidth: CGFloat = 2
-    static let lineAlpha: CGFloat = 0.5
-    /// How long the pointer rests on a divider before its line shows — VS Code's sash delay.
-    /// A pointer passing over shows nothing; a drag shows the line at once.
-    static let hoverDelay: TimeInterval = 0.3
-
-    /// `.vertical`: the line runs top to bottom, between side-by-side panes.
-    let axis: Axis
-    let isActive: Bool
-
-    var body: some View {
-        Capsule()
-            .fill(Color.primary.opacity(Self.lineAlpha))
-            .frame(width: axis == .vertical ? Self.lineWidth : nil,
-                   height: axis == .vertical ? nil : Self.lineWidth)
-            .opacity(isActive ? 1 : 0)
-            .allowsHitTesting(false)
-    }
-}
+/// Which way a divider's line runs. `.vertical`: top to bottom, between side-by-side panes.
+enum SashAxis { case vertical, horizontal }
 
 /// A divider's hit area, cursor and drag, in AppKit. The resize cursor is a cursor rect, which
 /// nothing else in the window can overwrite while the pointer is inside it, and the drag re-sets
@@ -640,8 +525,7 @@ struct SashGrip: View {
 /// `onChange` gets the distance along the drag axis since mouse-down: rightward for a vertical
 /// divider, downward for a horizontal one.
 struct SashHandle: NSViewRepresentable {
-    let axis: SashGrip.Axis
-    var onHover: (Bool) -> Void = { _ in }
+    let axis: SashAxis
     var onBegin: () -> Void = {}
     let onChange: (CGFloat) -> Void
     var onEnd: () -> Void = {}
@@ -654,7 +538,6 @@ struct SashHandle: NSViewRepresentable {
             view.axis = axis
             view.window?.invalidateCursorRects(for: view)
         }
-        view.onHover = onHover
         view.onBegin = onBegin
         view.onChange = onChange
         view.onEnd = onEnd
@@ -662,15 +545,12 @@ struct SashHandle: NSViewRepresentable {
     }
 
     final class HandleView: NSView {
-        var axis: SashGrip.Axis = .vertical
-        var onHover: (Bool) -> Void = { _ in }
+        var axis: SashAxis = .vertical
         var onBegin: () -> Void = {}
         var onChange: (CGFloat) -> Void = { _ in }
         var onEnd: () -> Void = {}
         var onDoubleClick: (() -> Void)?
         private var dragStart: NSPoint?
-        private var hoverArea: NSTrackingArea?
-        private var hoverReveal: DispatchWorkItem?
 
         private var cursor: NSCursor { axis == .vertical ? .resizeLeftRight : .resizeUpDown }
 
@@ -680,43 +560,11 @@ struct SashHandle: NSViewRepresentable {
             addCursorRect(bounds, cursor: cursor)
         }
 
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            if let hoverArea { removeTrackingArea(hoverArea) }
-            let area = NSTrackingArea(rect: .zero,
-                                      options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-                                      owner: self)
-            addTrackingArea(area)
-            hoverArea = area
-        }
-
-        override func mouseEntered(with event: NSEvent) {
-            hoverReveal?.cancel()
-            // Only if the pointer is really here when the delay ends: an entry AppKit reports
-            // for a rebuilt tracking area is never followed by an exit.
-            let reveal = DispatchWorkItem { [weak self] in
-                guard let self, let window = self.window else { return }
-                if self.bounds.contains(self.convert(window.mouseLocationOutsideOfEventStream, from: nil)) {
-                    self.onHover(true)
-                }
-            }
-            hoverReveal = reveal
-            DispatchQueue.main.asyncAfter(deadline: .now() + SashGrip.hoverDelay, execute: reveal)
-        }
-
-        override func mouseExited(with event: NSEvent) {
-            hoverReveal?.cancel()
-            hoverReveal = nil
-            // Mid-drag the pointer leaves freely; the grip stays lit until the release.
-            if dragStart == nil { onHover(false) }
-        }
-
         override func mouseDown(with event: NSEvent) {
             if event.clickCount == 2, let onDoubleClick {
                 onDoubleClick()
                 return
             }
-            hoverReveal?.cancel()
             dragStart = event.locationInWindow
             cursor.set()
             onBegin()
@@ -734,7 +582,6 @@ struct SashHandle: NSViewRepresentable {
             guard dragStart != nil else { return }
             dragStart = nil
             onEnd()
-            if !bounds.contains(convert(event.locationInWindow, from: nil)) { onHover(false) }
         }
     }
 }
@@ -747,24 +594,33 @@ struct WindowDragArea: NSViewRepresentable {
     /// Whether the pointer is over the area, from a tracking area. SwiftUI's `onHover` never
     /// fires over a pane card's header, so the header asks this view instead.
     var onHover: ((Bool) -> Void)?
+    /// The right-click menu, built when it pops. A pane card's header opens its session's.
+    var menu: (@MainActor () -> NSMenu)?
 
     func makeNSView(context: Context) -> NSView {
         let view = DragView()
         view.onHover = onHover
+        view.menuBuilder = menu
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
         (nsView as? DragView)?.onHover = onHover
+        (nsView as? DragView)?.menuBuilder = menu
     }
 
     private final class DragView: NSView {
         var onHover: ((Bool) -> Void)? {
             didSet { if (oldValue == nil) != (onHover == nil) { updateTrackingAreas() } }
         }
+        var menuBuilder: (@MainActor () -> NSMenu)?
         private var hoverArea: NSTrackingArea?
 
         override var mouseDownCanMoveWindow: Bool { true }
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            menuBuilder?()
+        }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -851,31 +707,3 @@ final class SidebarSlideController: NSViewController {
     }
 }
 
-/// The sort pull-down: one entry per `ProjectSortOrder`, the active one checked.
-@MainActor
-enum ProjectSortMenu {
-    static func make(settings: AppSettings) -> NSMenu {
-        let menu = NSMenu()
-        for order in ProjectSortOrder.allCases {
-            let item = NSMenuItem(title: order.displayName, action: #selector(Target.choose(_:)), keyEquivalent: "")
-            item.target = Target.shared
-            item.representedObject = order.rawValue
-            item.state = order == settings.projectSortOrder ? .on : .off
-            menu.addItem(item)
-        }
-        Target.shared.settings = settings
-        return menu
-    }
-
-    @MainActor
-    private final class Target: NSObject {
-        static let shared = Target()
-        weak var settings: AppSettings?
-
-        @objc func choose(_ sender: NSMenuItem) {
-            guard let raw = sender.representedObject as? String,
-                  let order = ProjectSortOrder(rawValue: raw) else { return }
-            settings?.projectSortOrder = order
-        }
-    }
-}

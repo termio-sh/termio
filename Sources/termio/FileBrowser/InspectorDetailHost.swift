@@ -18,7 +18,6 @@ struct InspectorRoot: View {
     /// (Mail's message-list / VS Code's explorer proportions), not so wide it starves the detail.
     /// Persisted, so the drag-to-resize width survives relaunch, and shared across inspector panes.
     @AppStorage("inspectorListColumnWidth") private var listColumnWidth: Double = 240
-    @State private var columnDividerHovered = false
     /// The list column's width when the divider drag began; nil when no drag is in flight.
     @State private var columnDragAnchor: Double?
 
@@ -99,26 +98,23 @@ struct InspectorRoot: View {
         }
     }
 
-    /// The draggable seam between the list and the detail. A hairline `Divider` under a wider,
-    /// invisible grab strip: the pointer flips to the resize cursor on hover, the drag retunes the
-    /// column width (clamped so neither side starves), and a double-click snaps back to the default.
+    /// The draggable seam between the list and the detail: no line, only an invisible grab strip.
+    /// The pointer flips to the resize cursor on hover, the drag retunes the column width (clamped
+    /// so neither side starves), and a double-click snaps back to the default.
     private func columnDivider(maxAllowed: CGFloat) -> some View {
-        Divider()
+        Color.clear
+            .frame(width: 1)
             .overlay {
-                SashGrip(axis: .vertical, isActive: columnDividerHovered || columnDragAnchor != nil)
-                    .overlay {
-                        SashHandle(
-                            axis: .vertical,
-                            onHover: { columnDividerHovered = $0 },
-                            onBegin: { columnDragAnchor = listColumnWidth },
-                            onChange: { delta in
-                                guard let start = columnDragAnchor else { return }
-                                listColumnWidth = Double(max(Self.minListWidth,
-                                                             min(CGFloat(start) + delta, maxAllowed)))
-                            },
-                            onEnd: { columnDragAnchor = nil },
-                            onDoubleClick: { listColumnWidth = Double(Self.defaultListWidth) })
-                    }
+                SashHandle(
+                    axis: .vertical,
+                    onBegin: { columnDragAnchor = listColumnWidth },
+                    onChange: { delta in
+                        guard let start = columnDragAnchor else { return }
+                        listColumnWidth = Double(max(Self.minListWidth,
+                                                     min(CGFloat(start) + delta, maxAllowed)))
+                    },
+                    onEnd: { columnDragAnchor = nil },
+                    onDoubleClick: { listColumnWidth = Double(Self.defaultListWidth) })
                     .frame(width: 10)
             }
     }
@@ -296,9 +292,8 @@ struct DetailListColumnToggle: View {
     }
 }
 
-/// The detail's own window controls, drawn at the trailing edge of each detail's header. Both
-/// act on the content area, so they live
-/// *in* it rather than in the window toolbar — which also sidesteps the flaky
+/// The detail's own close, drawn at the trailing edge of each detail's header. It acts on the
+/// content area, so it lives *in* it rather than in the window toolbar — which also sidesteps the flaky
 /// `NSTrackingSeparatorToolbarItem` layout the toolbar-hosted versions destabilized. Hugeicons
 /// glyphs, matching the inspector's other pane-header buttons.
 struct InspectorDetailChromeButtons: View {
@@ -306,11 +301,8 @@ struct InspectorDetailChromeButtons: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            DetailChromeButton(
-                icon: store.inspectorMaximized ? .collapse : .expand,
-                help: store.inspectorMaximized ? "Restore detail to the inspector"
-                                               : "Maximize detail to fill the window"
-            ) { store.inspectorMaximized.toggle() }
+            // No maximize of its own: the panel header's maximize fills the card with the panel,
+            // detail included, and a second one a row below read as the same button twice.
             // The X is optically heavy (two full-width diagonals), so it's drawn a touch smaller to
             // sit even with the others.
             DetailChromeButton(icon: .close, help: "Close (Esc)") {

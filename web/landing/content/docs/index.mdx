@@ -13,22 +13,22 @@ hardware you own: this Mac, or a box you can `ssh` to.
 - **A real terminal per agent.** Claude Code, Codex, Amp, Droid, Cursor, Copilot,
   Antigravity, Crush, Cline and the rest each run in a genuine PTY — not a
   re-rendered chat log. What you’d see in iTerm is exactly what you see here.
-- **A sidebar of sessions.** Every agent and shell is one click away. Statuses
+- **A sidebar of tabs.** Every agent and shell is one click away. Statuses
   update live, so you can see which agent is working, which is idle, and which
   needs your attention.
 - **Split panes.** Put an agent, a dev server, and a shell in the same window,
   arranged the way you think.
 - **Any machine you own.** A workspace can live on a VPS or the Mac mini across
   the room. Termio copies one binary there over SSH and sets up the agents; the
-  sessions run on that box and keep running whether or not you’re attached.
+  tabs run on that box and keep running whether or not you’re attached.
 - **A built-in inspector.** Browse the working directory, edit files with syntax
   highlighting, read the git diff, and search across the project — all without
   leaving the window.
-- **An orchestration API.** The `termio session` CLI lets one agent — or your
+- **An orchestration API.** The `termio tab` CLI lets one agent — or your
   scripts — spawn siblings, answer their prompts, and supervise the fleet over
   a local socket, with pinned JSON shapes and honest exit codes.
 - **Your phone as a remote.** Pair the iPhone app once and check in on a running
-  session from anywhere, over your own network or a tunnel you control.
+  tab from anywhere, over your own network or a tunnel you control.
 
 ## Local-first, always
 
@@ -46,17 +46,17 @@ Termio is **free to use** — no account, no license keys, no payment backend.
 Most people arrive here for one of three reasons. Start where you actually are:
 
 <Cards>
-  <Card href="/docs/first-session" title="I just want to run an agent">
+  <Card href="/docs/first-tab" title="I just want to run an agent">
     Install, open a project, start Claude Code or Codex in a real terminal, and
     split the window. Ten minutes, no concepts required.
   </Card>
   <Card href="/docs/agents" title="I'm already running several at once">
-    The part that pays off: live status per session, worktrees to keep two
-    agents out of each other's files, and the sidebar as a fleet dashboard.
+    The part that pays off: live status per tab, splits to watch two
+    agents side by side, and the sidebar as a fleet dashboard.
   </Card>
   <Card href="/docs/devices" title="My code lives on another box">
     A VPS, a Mac mini, a devbox. Termio copies one binary there over your own
-    SSH config and the sessions run on that machine, attached or not.
+    SSH config and the tabs run on that machine, attached or not.
   </Card>
 </Cards>
 
@@ -79,7 +79,7 @@ so an agent can answer from the docs rather than improvising.
   <Card href="/docs/installation" title="Installation">
     Download the Mac app and get it updating itself. No account required.
   </Card>
-  <Card href="/docs/first-session" title="Your first session">
+  <Card href="/docs/first-tab" title="Your first tab">
     Open a project, launch an agent in a real terminal, and split the window.
   </Card>
   <Card href="/docs/agents" title="Running multiple agents">
@@ -91,8 +91,8 @@ so an agent can answer from the docs rather than improvising.
   <Card href="/docs/persistence" title="What survives">
     Close, quit, update, reboot — exactly what happens to a running agent.
   </Card>
-  <Card href="/docs/session-control" title="Orchestration & the CLI">
-    Let agents spawn, drive, and supervise each other with `termio session`.
+  <Card href="/docs/tab-control" title="Orchestration & the CLI">
+    Let agents spawn, drive, and supervise each other with `termio tab`.
   </Card>
   <Card href="/docs/iphone" title="The iOS app">
     Pair your phone and check in on a running agent from anywhere.

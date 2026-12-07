@@ -99,6 +99,13 @@ impl Channel {
         }
     }
 
+    /// The channel `TERMIO_CHANNEL` names, the variable `resolve` pins and
+    /// `paths` derives the socket from. Code that has no `Channel` in hand
+    /// asks this, so it agrees with the socket it talks to.
+    pub fn pinned() -> Channel {
+        Channel::named(&std::env::var("TERMIO_CHANNEL").unwrap_or_default())
+    }
+
     /// The deep-link scheme this channel's app claims (`termio` /
     /// `termio-dev`), mirroring `AppChannel.urlScheme`.
     pub fn url_scheme(&self) -> String {
@@ -118,6 +125,14 @@ fn program_name() -> String {
         .and_then(|path| path.file_name())
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "termio".to_string())
+}
+
+/// Whether `channel` came from the stamp on the session this runs in, not
+/// from the name the binary was called by. A stamp outlives the app that
+/// wrote it: a session a probe build started keeps the probe's channel after
+/// that build is gone.
+pub fn named_by_session(channel: &Channel) -> bool {
+    program_name() == "termio" && channel.name != "release"
 }
 
 fn explicit_socket() -> bool {

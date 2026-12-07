@@ -15,6 +15,10 @@ struct ChromeTheme {
     /// The sidebar fill: a subtle step off the terminal background so the seam
     /// between the columns reads without a hard divider.
     let panelBackground: Color
+    /// A surface that stands up off the panel: the icon tiles in both sidebars.
+    /// Lighter than the background in a dark theme and in a light one, so a tile
+    /// reads as raised on either.
+    let raisedBackground: Color
     /// Primary chrome text (session titles).
     let foreground: Color
     /// Muted chrome text (project labels, icons).
@@ -40,17 +44,31 @@ struct ChromeTheme {
         let dark = definition.isDark
         self.background = background
         self.foreground = foreground
-        // Lift the sidebar a touch off the terminal background — lighter in a dark
-        // theme, darker in a light one, like VSCode's activity bar.
-        self.panelBackground = background.blended(
-            with: dark ? .white : .black,
-            amount: dark ? 0.06 : 0.04
-        )
-        // One alpha for both brightnesses is too thin over a light panel: at 0.6
-        // Catppuccin Latte's project labels measure 2.69 against `panelBackground`
-        // and Rose Pine Dawn's 2.62, under the 3.0 floor muted chrome text needs.
-        // Dark themes already clear it, so only the light side is lifted.
-        self.secondaryForeground = foreground.opacity(dark ? 0.6 : 0.75)
+        // Every surface is a step in Oklab lightness, not a mix with white or
+        // black in sRGB. The sRGB mix was measured across the built-in themes: a
+        // dark panel landed anywhere from 0.030 to 0.170 lighter than its
+        // terminal, so Vesper's sidebar stood far off its background and Nord's
+        // barely left it. A fixed lightness step is the same seam on every theme.
+        //
+        // Large surfaces also give up a quarter of the background's colour. A
+        // theme's background is tuned for a pane of text; spread over a whole
+        // sidebar, a warm or saturated one (Coffee Theme, Ocean) shouts.
+        let panel = Self.surface(background, lightness: dark ? 0.035 : -0.035, chroma: 0.75)
+        self.panelBackground = panel
+        // Lighter than the panel in a dark theme and in a light one, so a tile
+        // reads as raised on either: 0.05 above a dark panel, and up to 0.06
+        // above a light background, less where that is already near white.
+        self.raisedBackground = Self.surface(
+            background,
+            lightness: dark ? 0.085 : min(0.06, (1 - Self.lightness(background)) * 0.6),
+            chroma: 0.6)
+        // A solid ink at a set contrast, not the foreground at an alpha. At
+        // 0.6 and 0.75 alpha the muted text measured from 2.36 to 9.9 against
+        // the panel, and 28 of the 69 built-in themes fell under 4.5. Walking
+        // the foreground toward the panel until 4.5 gives every theme the same
+        // step between its two text levels. A theme whose own foreground cannot
+        // reach 4.5 on the panel keeps the foreground.
+        self.secondaryForeground = Self.ink(from: foreground, toward: panel, contrast: 4.5)
         // The active row reads as accent-tinted (VSCode's active list item) and the
         // same color inks document links, so a theme whose ANSI blue is deep enough to
         // vanish on its own background (Melange Light 2.80, Cobalt2 2.64) must use
@@ -65,6 +83,38 @@ struct ChromeTheme {
             ?? definition.selectionBackground.flatMap(Color.init(hex:))
             ?? foreground
         self.isDark = dark
+    }
+
+    /// `color` moved by `lightness` in Oklab, keeping `chroma` of its colourfulness.
+    static func surface(_ color: Color, lightness delta: CGFloat, chroma: CGFloat) -> Color {
+        guard let lab = Oklab(NSColor(color)) else { return color }
+        return Color(nsColor: Oklab(
+            lightness: max(0, min(1, lab.lightness + delta)),
+            a: lab.a * chroma,
+            b: lab.b * chroma
+        ).color)
+    }
+
+    private static func lightness(_ color: Color) -> CGFloat {
+        Oklab(NSColor(color))?.lightness ?? 0.5
+    }
+
+    /// The dimmest colour between `ink` and `ground`, mixed in Oklab, that still
+    /// holds `contrast` against `ground`.
+    static func ink(from ink: Color, toward ground: Color, contrast: Double) -> Color {
+        guard let from = Oklab(NSColor(ink)), let to = Oklab(NSColor(ground)) else { return ink }
+        var best = ink
+        for step in 1...100 {
+            let t = CGFloat(step) / 100
+            let candidate = Color(nsColor: Oklab(
+                lightness: from.lightness + (to.lightness - from.lightness) * t,
+                a: from.a + (to.a - from.a) * t,
+                b: from.b + (to.b - from.b) * t
+            ).color)
+            guard contrastRatio(candidate, ground) >= contrast else { break }
+            best = candidate
+        }
+        return best
     }
 
     /// WCAG contrast ratio between two opaque colors (1…21). Colors that can't be
@@ -236,21 +286,6 @@ extension AppSettings {
         )
     }
 
-    /// The diff's add/delete tints, resolved against the same theme `gutterInk` reads so
-    /// the washes and the numbers drawn on them can never disagree about which slot is
-    /// showing. `terminalBackgroundColor` is dynamic and would resolve against whatever
-    /// `NSAppearance.current` happened to be during the Oklab mix — the theme's own
-    /// background is the already-resolved counterpart.
-    func diffPalette(for colorScheme: ColorScheme) -> DiffPalette {
-        let theme = chromeTheme(for: colorScheme)
-        let dark = theme?.isDark ?? (colorScheme == .dark)
-        let background = theme.map { NSColor($0.background) }
-            ?? (dark
-                ? NSColor(srgbRed: 0x21 / 255.0, green: 0x21 / 255.0, blue: 0x21 / 255.0, alpha: 1)
-                : .white)
-        return DiffPalette(background: background, isDark: dark)
-    }
-
     /// The window's ground — the sidebar, the gaps between the cards, the window's edges — as a
     /// dynamic color: the theme's `panelBackground`, a step off its terminal background, so the
     /// cards read as surfaces on it. Without a theme, the same step off the default background.
@@ -311,5 +346,59 @@ extension Color {
             green: base.greenComponent + (target.greenComponent - base.greenComponent) * t,
             blue: base.blueComponent + (target.blueComponent - base.blueComponent) * t
         )
+    }
+}
+
+/// Björn Ottosson's Oklab, enough of it to interpolate two opaque colors. The
+/// chrome theme's surfaces mix in it.
+struct Oklab {
+    let lightness: CGFloat
+    let a: CGFloat
+    let b: CGFloat
+
+    init(lightness: CGFloat, a: CGFloat, b: CGFloat) {
+        self.lightness = lightness
+        self.a = a
+        self.b = b
+    }
+
+    init?(_ color: NSColor) {
+        guard let srgb = color.usingColorSpace(.sRGB) else { return nil }
+        let r = Self.linear(srgb.redComponent)
+        let g = Self.linear(srgb.greenComponent)
+        let b = Self.linear(srgb.blueComponent)
+
+        let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+
+        lightness = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+        self.a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+        self.b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    }
+
+    var color: NSColor {
+        let l = pow(lightness + 0.3963377774 * a + 0.2158037573 * b, 3)
+        let m = pow(lightness - 0.1055613458 * a - 0.0638541728 * b, 3)
+        let s = pow(lightness - 0.0894841775 * a - 1.2914855480 * b, 3)
+
+        let r = Self.encode(+4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s)
+        let g = Self.encode(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s)
+        let blue = Self.encode(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        return NSColor(srgbRed: r, green: g, blue: blue, alpha: 1)
+    }
+
+    private static func linear(_ component: CGFloat) -> CGFloat {
+        component <= 0.04045 ? component / 12.92 : pow((component + 0.055) / 1.055, 2.4)
+    }
+
+    /// Out-of-gamut mixes are clamped rather than gamut-mapped: the inputs here are a
+    /// theme color and a short step away from it, which never strays far.
+    private static func encode(_ component: CGFloat) -> CGFloat {
+        let clamped = min(max(component, 0), 1)
+        let encoded = clamped <= 0.0031308
+            ? clamped * 12.92
+            : 1.055 * pow(clamped, 1 / 2.4) - 0.055
+        return min(max(encoded, 0), 1)
     }
 }

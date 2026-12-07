@@ -1,9 +1,9 @@
 ---
-title: Your first session
+title: Your first tab
 description: Open a project, launch an agent in a real terminal, and split the window so a dev server and a shell sit alongside it.
 ---
 
-A *session* in Termio is a real terminal running one thing — an agent, a dev
+A *tab* in Termio is a real terminal running one thing — an agent, a dev
 server, or a plain shell. Here’s the path from a fresh launch to a working setup.
 
 ## Open a project
@@ -18,18 +18,18 @@ that workspace is on. With one machine there is nothing to choose; see
 
 ## Launch an agent
 
-With a project selected, start a new session and pick an agent — Claude Code,
+With a project selected, start a new tab and pick an agent — Claude Code,
 Codex, Antigravity, or any other CLI you have installed. Termio opens it in a real
 terminal at the project root. You type into it exactly as you would in any
 terminal; the agent’s TUI renders natively.
 
-The sidebar shows the session’s live status — **working**, **idle**, **done**, or
+The sidebar shows the tab’s live status — **working**, **idle**, **done**, or
 **needs you**. [Concepts](/docs/concepts#status) explains all four; the one to
 watch for is **needs you**, which means the agent is blocked on a prompt or a
 permission and can’t continue without you.
 
 <Callout type="tip">
-  Kick off a long run in one session, switch to another, and let the sidebar tell
+  Kick off a long run in one tab, switch to another, and let the sidebar tell
   you the moment the first agent needs you back.
 </Callout>
 
@@ -43,7 +43,7 @@ permission and can’t continue without you.
 ## Split the window
 
 Most real work wants more than one pane. Split the current pane to the right with
-`⌘D` or downward with `⇧⌘D`, then drop another session into the new pane — an
+`⌘D` or downward with `⇧⌘D`, then drop another tab into the new pane — an
 agent in one, your dev server in another, a shell in a third. Panes tile as a
 tree, so you can nest splits into any layout.
 
@@ -59,23 +59,23 @@ swap the two panes.
 />
 
 Move focus between panes with `⌥⌘` + an arrow key, and temporarily zoom the
-focused pane to fill the window with `⇧⌘↩`. `⌘W` **closes** the focused session,
+focused pane to fill the window with `⇧⌘↩`. `⌘W` **closes** the focused tab,
 the way it closes a browser tab, and its pane collapses with it. Every shortcut is
 rebindable — see [Keyboard shortcuts](/docs/keyboard).
 
-## A note on session lifetime
+## A note on tab lifetime
 
-Sessions are live processes, not saved transcripts — and the process doesn’t
-belong to the window. Every session runs inside `termiod`, the session host on
+Tabs are live processes, not saved transcripts — and the process doesn’t
+belong to the window. Every tab runs inside `termiod`, the session host on
 the machine that owns it, and Termio attaches to it. Close the window and the
 agent keeps working; reopening from the Dock finds it where you left it.
 
 Long runs survive a relaunch, too. The daemon keeps the process; the app
-reattaches to the session it left rather than starting a new one — same process,
+reattaches to the tab it left rather than starting a new one — same process,
 same output.
 
 <Callout type="note">
-  Ending a session is a deliberate act: `⌘W` closes the focused one. Everything
+  Ending a tab is a deliberate act: `⌘W` closes the focused one. Everything
   else — closing the window, quitting Termio, losing an SSH connection,
   relaunching the app — detaches rather than kills. [What
   survives](/docs/persistence) lays out every case, including the ones that do
@@ -88,13 +88,10 @@ same output.
   <Card href="/docs/agents" title="Running multiple agents">
     Read live status across a fleet and switch without losing your place.
   </Card>
-  <Card href="/docs/worktrees" title="Git worktrees">
-    Give each line of parallel agent work its own isolated checkout.
-  </Card>
   <Card href="/docs/inspector" title="The inspector">
     Browse files, read the diff, and search the project beside the terminal.
   </Card>
   <Card href="/docs/iphone" title="The iOS app">
-    Check in on a running session from your phone.
+    Check in on a running tab from your phone.
   </Card>
 </Cards>

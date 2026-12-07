@@ -10,14 +10,14 @@ or a tunnel you configure. There’s no relay of ours in between.
 ## Pairing
 
 1. On your Mac, open the machine your iPhone should connect to. Each one serves
-   its own sessions. For this Mac, that’s **Settings ▸ Server ▸ iPhone**: turn
+   its own tabs. For this Mac, that’s **Settings ▸ Server ▸ iPhone**: turn
    on **Allow Paired Devices** and press **Show QR Code…**. For another machine,
    open it under **Settings ▸ Remote Hosts** and press **Publish** if it isn’t
    reachable yet.
 2. Scan the QR code from the iOS app: tap the machine pill ▸ **Scan QR Code**.
    The camera reads the code on-device; nothing is stored or transmitted.
 
-Once paired, the phone reaches that machine’s sessions whenever it can dial the
+Once paired, the phone reaches that machine’s tabs whenever it can dial the
 address it was paired against. **Rotate Token…** signs out every paired iPhone
 and requires a fresh scan — that’s the revoke.
 
@@ -34,12 +34,12 @@ the middle.
 
 ## What you can do from the phone
 
-- **See your projects and sessions**, with the same live statuses as on the Mac.
+- **See your projects and tabs**, with the same live statuses as on the Mac.
   Home is one workspace at a time — swipe from the left edge for the workspace
   rail, the way Slack switches — and each section names the machine its
   workspace is on. The “Needs You” strip stays outside that scope on purpose, so
   an agent blocked in another workspace still reaches you.
-- **Type straight into a session.** The phone drives the real terminal — you’re
+- **Type straight into a tab.** The phone drives the real terminal — you’re
   typing into the agent exactly as on the desktop, with a key-bar for scrollback
   and jump keys, and hold-to-talk voice dictation if you enable it.
 - **Preview files** read-only over the same connection.
@@ -47,7 +47,7 @@ the middle.
 <DocsMediaGrid>
   <DocsImage
     src="/screenshots/docs/20-iphone-sessions.png"
-    alt="Termio on iPhone showing several projects, agent sessions, and their live status indicators"
+    alt="Termio on iPhone showing several projects, agent tabs, and their live status indicators"
     width={1206}
     height={2622}
     variant="phone"
@@ -81,6 +81,6 @@ why Custom is there.
 
 <Callout type="warning">
   A Mac that’s asleep can’t answer the phone, and nothing in the app can wake it
-  from outside. If you want a session you can always reach, run it on a machine
+  from outside. If you want a tab you can always reach, run it on a machine
   that stays up — a VPS, or the Mac mini on the desk — and pair against that.
 </Callout>

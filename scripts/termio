@@ -1,13 +1,12 @@
 #!/bin/sh
 # termio — drive the running termio app from the command line.
 #
-# `sessions` talks to the running app over its local control socket, scoped to the
-# project the calling shell is in (via $TERMIO_SESSION, or the current directory).
-# Sessions are addressed by id: a `termio://session/<uuid>` deep link (the `link`
-# field of `sessions list --json`, or Copy Session Link in the app), or a bare
-# id/prefix.
+# `tab` talks to the running app over its local control socket, scoped to the
+# project the calling shell is in (via $TERMIO_TAB, or the current directory).
+# Tabs are addressed by id: a `termio:tab_<id>` link (the `link` field of
+# `tab list --json`, or Copy Tab Link in the app), or a `tab_<id>` id or prefix.
 # `agent report` is the public hook contract: an agent's own status hook calls it to
-# tell termio the session is working / waiting / done, replacing the raw `printf | nc`
+# tell termio the tab is working / waiting / done, replacing the raw `printf | nc`
 # termio used to bake into every hook file. `termio open` routes a folder to the app
 # via LaunchServices.
 set -eu
@@ -41,15 +40,15 @@ usage:
   termio open [DIR]                          open DIR (default: cwd) as a project
   termio [DIR]                               shorthand for `termio open DIR`
 
-  termio session list                        sessions in this project + status
-  termio session watch [--state <s,…>]       stream status transitions until Ctrl-C (default: done,needs-you)
-  termio session spawn "<prompt>"            start a NEW agent session on the prompt
-  termio session run "<command>"             start a NEW terminal session running a shell command
-  termio session send <session> "<text>"         type a prompt (or menu answer) into a session
-  termio session read <session> [--lines N]      print a session's current screen
-  termio session close <session> [...]       close sessions and end their programs
-  termio session focus <session>             select the session in the app
-  termio session create|attach ...           a session on termiod (needs the Rust client)
+  termio tab list                            tabs in this project + status
+  termio tab watch [--state <s,…>]           stream status transitions until Ctrl-C (default: done,needs-you)
+  termio tab spawn "<prompt>"                start a NEW agent tab on the prompt
+  termio tab run "<command>"                 start a NEW terminal tab running a shell command
+  termio tab send <tab> "<text>"             type a prompt (or menu answer) into a tab
+  termio tab read <tab> [--lines N]          print a tab's current screen
+  termio tab close <tab> [...]               close tabs and end their programs
+  termio tab focus <tab>                     select the tab in the app
+  termio tab create|attach ...               a terminal on termiod (needs the Rust client)
 
   termio notify [--title T] "<message>"      post a macOS notification (e.g. "I'm done")
 
@@ -63,14 +62,14 @@ usage:
   termio agent report <state>                report this agent's activity (hook contract)
 
 options:
-  --json           machine-readable output (any `session` command)
+  --json           machine-readable output (any `tab` command)
   --agent <id>     agent for `spawn` (e.g. claudeCode, codex, grok, pi; default: caller's kind)
   --direction <d>  for `spawn`/`run`: where the new pane lands relative to yours — right or down
   --ratio <0..1>   for `spawn`/`run`: the new pane's share of the split (e.g. 0.25);
                    a stated ratio holds against later spawns
   --wait           for `spawn`/`run`/`send`: block until the turn settles; the reply carries
                    the final status and the transcript line range to read
-                   (exit 0 settled, 1 error — including a stalled/vanished session, 3 timed out)
+                   (exit 0 settled, 1 error — including a stalled/vanished tab, 3 timed out)
   --timeout <ms>   cap for --wait (default 300000, clamped 1000–600000); implies --wait
   --no-enter       for `send`: deliver the text as-is, with no Return after it —
                    the way to answer a gate that wants a bare keypress
@@ -80,35 +79,35 @@ options:
   --lines <n>      for `read`: keep only the last n screen rows
   --state <s,…>    for `watch`: comma-separated states to report (working, idle, done,
                    needs-you, stalled; default done,needs-you)
-  --no-snapshot    for `watch`: skip the initial per-session status snapshot
+  --no-snapshot    for `watch`: skip the initial per-tab status snapshot
   --help, --version
 
-`termio session <verb> --help` prints focused help for one verb.
-<session> = a termio://session/<uuid> link or a bare id/prefix — printed by
-`termio session list` / a `spawn` reply.
-`sessions` is the old name of `session`. `answer` is a deprecated, agent-only
-alias of `send`; `send` with no target aliases `spawn`.
+`termio tab <verb> --help` prints focused help for one verb.
+<tab> = a termio:tab_<id> link, a tab_<id> id, or a tab id prefix of 8+
+characters after tab_ (e.g. tab_01h2xcej) — printed by `termio tab list` / a
+`spawn` reply. `answer` is a deprecated, agent-only alias of `send`; `send`
+with no target aliases `spawn`.
 Every one-shot command times out after ${TERMIO_CLI_TIMEOUT:-15}s (TERMIO_CLI_TIMEOUT overrides).
 EOF
 }
 
-# Focused help for one `sessions` verb, printed before the socket is touched —
+# Focused help for one `tab` verb, printed before the socket is touched —
 # `--help` must work with the app closed.
 verb_usage() {
     case "$1" in
         list) cat <<'EOF'
-usage: termio session list [--json]
+usage: termio tab list [--json]
 
-List the sessions in this project with their live status (working / idle /
-done / needs-you). `--json` adds each session's transcript path once its
-agent has reported one.
+List the tabs in this project with their live status (working / idle /
+done / needs-you). `--json` adds each tab's transcript path once its agent
+has reported one.
 EOF
             ;;
         watch) cat <<'EOF'
-usage: termio session watch [--state <s,…>] [--no-snapshot] [--json]
+usage: termio tab watch [--state <s,…>] [--no-snapshot] [--json]
 
-Block and stream one line per session status transition until interrupted.
-On attach it first prints a snapshot line per session with its current
+Block and stream one line per tab status transition until interrupted.
+On attach it first prints a snapshot line per tab with its current
 status (tagged "snapshot":true in --json); --no-snapshot skips that.
 --state takes a comma-separated filter (working, idle, done, needs-you,
 stalled); the default reports the two states a supervisor acts on: done,
@@ -116,7 +115,7 @@ needs-you.
 In --json mode the app writes {"heartbeat":true} after 30s of silence so a
 dead stream is distinguishable from a quiet one.
 
-`stalled` is a watch-plane signal, not a real status: the session is still
+`stalled` is a watch-plane signal, not a real status: the tab is still
 working, but for 20+ minutes has made no repo change and next-to-no
 transcript growth — the unattended-runaway pattern. Sustained output (a
 long build streaming logs) suppresses it. The event carries the reasoning
@@ -129,11 +128,11 @@ closes from the app side (termio quit or died).
 EOF
             ;;
         spawn) cat <<'EOF'
-usage: termio session spawn "<prompt>" [--agent <id>] [--direction right|down]
+usage: termio tab spawn "<prompt>" [--agent <id>] [--direction right|down]
                                         [--ratio <0..1>] [--wait [--timeout <ms>]] [--json]
 
-Start a NEW agent session on the prompt. Replies immediately with the new
-session's termio://session link; the prompt is
+Start a NEW agent tab on the prompt. Replies immediately with the new tab's
+termio:tab_<id> link; the prompt is
 typed in once the agent finishes booting. --agent picks the agent (e.g. claudeCode, codex, grok,
 pi); the default is the calling agent's own kind.
 
@@ -145,31 +144,31 @@ ratio share their run evenly.
 Readiness is judged from the screen, so an agent sitting on a startup gate —
 a trust prompt, a usage notice, a first-run dialog — looks ready while it is
 actually waiting for a keypress, and swallows the prompt as its answer. The
-reply cannot know this; it has already been sent. When it happens the session
-is flagged in `session ls` (`prompt_undelivered` in --json), so check there
+reply cannot know this; it has already been sent. When it happens the tab
+is flagged in `tab ls` (`prompt_undelivered` in --json), so check there
 before waiting on a reply that will never come, then resend with
-`sessions send`.
+`tab send`.
 
 --wait holds the reply until the spawned agent's first turn settles (or
 --timeout ms elapse; default 300000, clamped 1000–600000). The reply then
 carries the final status, the transcript path, and the cursor..cursor_end
-line range holding the response. A session that stops to ask you something
+line range holding the response. A tab that stops to ask you something
 returns immediately as needs-you, with the on-screen question in `prompt`.
 
 A prompt that shows no effect within 5s fails fast as prompt_stalled (the
-input was eaten) rather than burning the timeout; a session that closes or
+input was eaten) rather than burning the timeout; a tab that closes or
 whose agent exits mid-wait fails as session_closed / agent_gone.
 
 exit codes: 0 settled, 1 error (including stalled/vanished), 3 timed out.
 EOF
             ;;
         run) cat <<'EOF'
-usage: termio session run "<command>" [--direction right|down] [--ratio <0..1>]
+usage: termio tab run "<command>" [--direction right|down] [--ratio <0..1>]
                                        [--wait [--timeout <ms>]] [--json]
 
-Start a NEW plain terminal session and type the shell command into it — a
+Start a NEW plain terminal tab and type the shell command into it — a
 dev server, a test run, a build — visible in a split pane, no LLM involved.
-Replies immediately with the session's address; drive it further with
+Replies immediately with the tab's address; drive it further with
 `send`, read its output with `read` (a plain command has no
 transcript; its screen is the result), close it with `close`.
 
@@ -184,28 +183,28 @@ exit codes: 0 settled, 1 error (including stalled/vanished), 3 timed out.
 EOF
             ;;
         read) cat <<'EOF'
-usage: termio session read <session> [--lines N] [--json]
+usage: termio tab read <tab> [--lines N] [--json]
 
-Print the session's current screen (its viewport, right-trimmed, trailing
+Print the tab's current screen (its viewport, right-trimmed, trailing
 blank rows dropped) without focusing it. The result channel for `run`
-sessions, and a quick peek at any agent's live TUI. --lines keeps only
+tabs, and a quick peek at any agent's live TUI. --lines keeps only
 the last N rows. Scrollback is not included.
 EOF
             ;;
         send|answer) cat <<'EOF'
-usage: termio session send <session> "<text>" [--key <name>]... [--no-enter]
+usage: termio tab send <tab> "<text>" [--key <name>]... [--no-enter]
                             [--wait [--timeout <ms>]] [--json]
 
-Type text into an existing session and submit it with a real Return
+Type text into an existing tab and submit it with a real Return
 keypress — a prompt to drive it, or a menu choice ("1", "yes") to answer a
-permission prompt. Addresses come from `termio session list` or a `spawn`
-reply — a termio://session link or bare id, copied verbatim.
+permission prompt. Addresses come from `termio tab list` or a `spawn`
+reply — a termio:tab_<id> link or tab id, copied verbatim.
 
 The text reaches the terminal verbatim, so --no-enter (no Return after it)
 delivers a bare keypress: the lone `t` a trust gate waits for.
 
 --key presses a NAMED key, repeatable and in order, after the text:
-`send <session> --key escape` to back out of a menu, `--key up --key enter`
+`send <tab> --key escape` to back out of a menu, `--key up --key enter`
 to rerun the last entry. Use it instead of writing escape bytes yourself —
 a key's bytes depend on the mode the program negotiated (Up is ESC[A in
 normal mode, ESC O A in application mode), so only the terminal's own key
@@ -224,11 +223,11 @@ rather than silently dropped. A meta chord is ESC then the key:
 --wait holds the reply until the turn the text kicked off settles (or
 --timeout ms elapse; default 300000, clamped 1000–600000). The reply then
 carries the final status, the transcript path, and the cursor..cursor_end
-line range holding the response. A session that stops to ask you something
+line range holding the response. A tab that stops to ask you something
 returns immediately as needs-you, with the on-screen question in `prompt`.
 
 A prompt that shows no effect within 5s fails fast as prompt_stalled (the
-input was eaten) rather than burning the timeout; a session that closes or
+input was eaten) rather than burning the timeout; a tab that closes or
 whose agent exits mid-wait fails as session_closed / agent_gone.
 
 exit codes: 0 settled, 1 error (including stalled/vanished), 3 timed out.
@@ -237,16 +236,16 @@ exit codes: 0 settled, 1 error (including stalled/vanished), 3 timed out.
 EOF
             ;;
         close) cat <<'EOF'
-usage: termio session close <session> [...] [--json]
+usage: termio tab close <tab> [...] [--json]
 
-Close one or more session tabs. Each target gets its own attempt and reply
+Close one or more tabs. Each target gets its own attempt and reply
 line; any failure fails the whole command.
 EOF
             ;;
         focus) cat <<'EOF'
-usage: termio session focus <session> [--json]
+usage: termio tab focus <tab> [--json]
 
-Select the session in the app and bring termio to the front.
+Select the tab in the app and bring termio to the front.
 EOF
             ;;
         *) usage ;;
@@ -354,14 +353,15 @@ json_escape() {
         | awk 'BEGIN { ORS = "" } { if (NR > 1) printf "\\n"; printf "%s", $0 }'
 }
 
-# Whether a token addresses a session rather than prompt text: a termio://
-# deep link, or a bare id (full UUID or an 8+ char hex prefix). Deliberately
+# Whether a token addresses a tab rather than prompt text: a tab link of any
+# channel (`termio:tab_…`), a tab id or a prefix of 8+ characters after
+# `tab_`, or a hex termiod id or prefix of 8+ characters. Deliberately
 # permissive: an unknown address fails loudly as `not_found` on the server,
 # whereas an unrecognized one would silently become the first words of a
-# prompt to a freshly spawned agent.
+# prompt to a freshly spawned agent. Mirrors `app_socket::is_address`.
 is_address() {
     printf '%s' "$1" | grep -qE \
-        '^(termio[a-z-]*://[^ ]+|[0-9a-fA-F]{8}[0-9a-fA-F-]{0,28})$'
+        '^([Tt][Ee][Rr][Mm][Ii][Oo][a-z-]*:[Tt][Aa][Bb]_[^[:space:]]*|[Tt][Aa][Bb]_[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{7,25}|[0-9a-fA-F]{8,32})$'
 }
 
 # The one-line JSON control request shared by the one-shot and streaming paths.
@@ -372,7 +372,7 @@ build_request() {
     if [ $# -ge 6 ] && [ -n "$6" ]; then extra=",$6"; fi
     printf '{"op":"%s","format":"%s","caller_session":"%s","caller_cwd":"%s","target":"%s","agent":"%s","text":"%s"%s}' \
         "$1" "$2" \
-        "$(json_escape "${TERMIO_SESSION:-}")" \
+        "$(json_escape "${TERMIO_TAB:-}")" \
         "$(json_escape "$PWD")" \
         "$(json_escape "$3")" \
         "$(json_escape "$4")" \
@@ -454,10 +454,10 @@ sessions() {
     case "$op" in
         list|watch|spawn|run|send|answer|read|close|focus) ;;
         # Verbs that act on termiod directly live in the Rust client only.
-        create|attach|kill) exec_client session "$op" "$@" ;;
+        create|attach|kill) exec_client tab "$op" "$@" ;;
         -h|--help|help) usage; exit 0 ;;
         *)
-            echo "termio: unknown sessions command '$op'" >&2
+            echo "termio: unknown tab command '$op'" >&2
             usage >&2
             exit 1
             ;;
@@ -550,7 +550,7 @@ sessions() {
                 elif [ "$seen_positional" -eq 0 ] && { [ "$op" = answer ] || [ "$op" = focus ] || [ "$op" = read ]; }; then
                     targets="$1"
                 elif [ "$seen_positional" -eq 0 ] && [ "$op" = send ] && is_address "$1"; then
-                    # A leading address targets an existing session. Without one, `send`
+                    # A leading address targets an existing tab. Without one, `send`
                     # is a back-compat alias for `spawn` (see dispatch below); the strict
                     # is_address's shape check keeps a prompt that merely opens
                     # with a word from being mistaken for an address.
@@ -567,19 +567,19 @@ sessions() {
     case "$op" in
         answer|focus|read)
             if [ -z "$targets" ]; then
-                echo "termio: $op needs a session link or id (see \`termio session list\`)" >&2
+                echo "termio: $op needs a tab link or id (see \`termio tab list\`)" >&2
                 exit 1
             fi
             ;;
         close)
             if [ -z "$targets" ]; then
-                echo "termio: close needs at least one session link or id" >&2
+                echo "termio: close needs at least one tab link or id" >&2
                 exit 1
             fi
             ;;
         spawn)
             if [ -z "$text" ]; then
-                echo "termio: spawn needs a prompt (e.g. \`termio session spawn \"fix the build\" --agent codex\`)" >&2
+                echo "termio: spawn needs a prompt (e.g. \`termio tab spawn \"fix the build\" --agent codex\`)" >&2
                 exit 1
             fi
             # One job, one entry point: spawn creates agents, run creates terminals.
@@ -588,14 +588,14 @@ sessions() {
             # enforced here, where the user's intent is still visible.
             case "$agent" in
                 [Tt]erminal|[Ss]hell)
-                    echo "termio: spawn starts agents — for a plain terminal running a command, use \`termio session run \"<command>\"\`" >&2
+                    echo "termio: spawn starts agents — for a plain terminal running a command, use \`termio tab run \"<command>\"\`" >&2
                     exit 1
                     ;;
             esac
             ;;
         run)
             if [ -z "$text" ]; then
-                echo "termio: run needs a command (e.g. \`termio session run \"pnpm dev\"\`)" >&2
+                echo "termio: run needs a command (e.g. \`termio tab run \"pnpm dev\"\`)" >&2
                 exit 1
             fi
             ;;
@@ -633,7 +633,7 @@ sessions() {
     # to be submitted or the fresh agent just sits on a filled composer.
     if [ "$no_enter" -eq 1 ]; then
         case "$op" in
-            send|answer) [ -n "$targets" ] || { echo "termio: --no-enter needs a session to send to" >&2; exit 1; } ;;
+            send|answer) [ -n "$targets" ] || { echo "termio: --no-enter needs a tab to send to" >&2; exit 1; } ;;
             *) echo "termio: --no-enter applies to send only" >&2; exit 1 ;;
         esac
         extra_json="${extra_json:+$extra_json,}\"enter\":false"
@@ -643,7 +643,7 @@ sessions() {
     # pressed against a TUI that is already drawn, and a booting agent has none.
     if [ -n "$keys_json" ]; then
         case "$op" in
-            send|answer) [ -n "$targets" ] || { echo "termio: --key needs a session to press it in" >&2; exit 1; } ;;
+            send|answer) [ -n "$targets" ] || { echo "termio: --key needs a tab to press it in" >&2; exit 1; } ;;
             *) echo "termio: --key applies to send only" >&2; exit 1 ;;
         esac
         extra_json="${extra_json:+$extra_json,}\"keys\":[$keys_json]"
@@ -797,7 +797,7 @@ agent() {
 # waiting for the automatic task-completion banner, which only fires while termio
 # is backgrounded. The message is required; --title overrides the default (the
 # calling agent's name). Routed through the running app over the control socket so
-# the banner wears termio's identity and a click focuses the calling session.
+# the banner wears termio's identity and a click focuses the calling tab.
 notify() {
     format=text
     title=""
@@ -816,7 +816,7 @@ Post a macOS notification from the running app. The agent uses this to ping you
 directly — "build finished", "need a decision" — regardless of whether termio is
 frontmost (unlike the automatic completion banner). --title overrides the default
 (the calling agent's name); the banner's subtitle is the project, and clicking it
-focuses the session that posted it.
+focuses the tab that posted it.
 EOF
                 exit 0 ;;
             *) body="${body:+$body }$1" ;;
@@ -965,7 +965,7 @@ case "${1:-}" in
     pair|server|stdio|-H|-H*|--host|--host=*)
         exec_client "$@"
         ;;
-    session|sessions)
+    tab)
         shift
         sessions "$@"
         exit 0

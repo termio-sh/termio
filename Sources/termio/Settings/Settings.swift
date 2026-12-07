@@ -58,26 +58,6 @@ enum TabLayout: String, CaseIterable, Identifiable {
     }
 }
 
-/// How the sidebar orders its projects. Raw values persist. Pinned projects always
-/// sort ahead of the rest (see `TermioStore.orderedProjects`); this decides the order
-/// within each group.
-enum ProjectSortOrder: String, CaseIterable, Identifiable {
-    /// Most recently active project first — a project rises whenever one of its
-    /// agents reports work (or the user switches to one of its sessions).
-    case recentActivity
-    /// Stable A→Z by project name.
-    case name
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .recentActivity: return localized("Recent Activity")
-        case .name: return localized("Name")
-        }
-    }
-}
-
 /// App-wide, persisted preferences. Plain values only — the translation into
 /// libghostty configuration lives in `TermioStore`, so this type stays free of
 /// terminal-core types and is trivial to read, test, and persist.
@@ -114,7 +94,7 @@ final class AppSettings: ObservableObject {
         Key.sessionControlEnabled, Key.githubIntegrationEnabled,
         Key.notifyTaskCompletion, Key.notificationSound,
         Key.analyticsEnabled,
-        Key.projectSortOrder, Key.tabLayout, Key.defaultChatAgent, Key.dimIgnoredFiles,
+        Key.tabLayout, Key.defaultChatAgent, Key.dimIgnoredFiles,
         Key.diffSplitView,
     ]
 
@@ -167,7 +147,6 @@ final class AppSettings: ObservableObject {
         static let analyticsEnabled = "privacy.analyticsEnabled"
         static let dimIgnoredFiles = "files.dimIgnoredFiles"
         static let diffSplitView = "diff.splitView"
-        static let projectSortOrder = "sidebar.projectSortOrder"
         static let tabLayout = "sidebar.tabLayout"
         static let recentProjects = "welcome.recentProjects"
         static let lastChatAgent = "chats.lastAgent"
@@ -228,15 +207,9 @@ final class AppSettings: ObservableObject {
         didSet { store.set(appearanceMode.rawValue, forKey: Key.appearanceMode) }
     }
 
-    /// How the sidebar orders projects (pinned always first; see `ProjectSortOrder`).
-    /// Driven by the sort menu in the sidebar's toolbar.
     /// Where a group's sessions are listed (see `TabLayout`).
     @Published var tabLayout: TabLayout {
         didSet { store.set(tabLayout.rawValue, forKey: Key.tabLayout) }
-    }
-
-    @Published var projectSortOrder: ProjectSortOrder {
-        didSet { store.set(projectSortOrder.rawValue, forKey: Key.projectSortOrder) }
     }
 
     /// Folders the user has opened, most-recent first, so the welcome page's
@@ -457,7 +430,7 @@ final class AppSettings: ObservableObject {
         didSet { store.set(agentHooksEnabled, forKey: Key.agentHooksEnabled) }
     }
 
-    /// When on, termio runs a local control socket the `termio session` CLI talks
+    /// When on, termio runs a local control socket the `termio tab` CLI talks
     /// to, letting one agent see and drive its sibling sessions in the same project
     /// (list / send a prompt / answer a menu / start / stop). Opt-in, since it lets
     /// an agent act on other sessions and writes a small awareness note into the
@@ -607,7 +580,6 @@ final class AppSettings: ObservableObject {
             // On by default: the pane is read-only and only appears for projects
             // with a GitHub remote, so there is nothing to opt into until then.
             Key.githubIntegrationEnabled: true,
-            Key.projectSortOrder: "name",
             Key.tabLayout: "vertical",
             // Notifications ship on (macOS's own permission prompt is the real
             // gate); the sound stays opt-in so a finishing agent is never noisy
@@ -665,7 +637,6 @@ final class AppSettings: ObservableObject {
         notifyOnTaskCompletion = store.bool(Key.notifyTaskCompletion)
         notificationSoundEnabled = store.bool(Key.notificationSound)
         analyticsEnabled = store.bool(Key.analyticsEnabled)
-        projectSortOrder = store.string(Key.projectSortOrder).flatMap(ProjectSortOrder.init) ?? .name
         tabLayout = store.string(Key.tabLayout).flatMap(TabLayout.init) ?? .vertical
         recentProjects = defaults.data(forKey: Key.recentProjects)
             .flatMap { try? JSONDecoder().decode([RecentProject].self, from: $0) } ?? []

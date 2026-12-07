@@ -50,7 +50,7 @@ credentials of its own.
 ## Why a password isn’t enough
 
 A host that takes a password will let you open a plain terminal and nothing else.
-The connections that carry sessions, the file tree, search, and the git panes all run non-interactively
+The connections that carry tabs, the file tree, search, and the git panes all run non-interactively
 (`BatchMode=yes`), which means they can never answer a prompt. A password works
 exactly where a human is sitting there to type it, and fails everywhere else.
 
@@ -114,8 +114,8 @@ axis. Opening it gives you:
   hand-editing one, or when a status dot stops moving.
 
   The skill a box gets is not the one this Mac gets. Agents here learn
-  `termio session`, scoped to their own project; agents on a machine learn
-  `termio session ls --all`, `read`, `send`, `create` and `close`, scoped to that
+  `termio tab`, scoped to their own project; agents on a machine learn
+  `termio tab ls --all`, `read`, `send`, `create` and `close`, scoped to that
   whole machine — because those are the commands that work there.
 
 *Can’t check* is a third answer on purpose, and it’s never a defect in the agent:
@@ -124,10 +124,10 @@ installed” would send you to reinstall a CLI that’s already there; reporting
 as “installed” would promise a launch that can’t happen.
 
 <Callout type="note">
-  Both switches themselves — **Live agent status** and **Session control** — live
+  Both switches themselves — **Live agent status** and **Tab control** — live
   on **Settings ▸ Agents**, because wanting the feature is a preference. Where it
   gets installed is a machine operation, which is why it happens here, per
-  machine. See [Status hooks & session control](/docs/session-control).
+  machine. See [Status hooks & tab control](/docs/tab-control).
 </Callout>
 
 ## Keeping a host current
@@ -138,7 +138,7 @@ it puts the old binary back if the new one doesn’t answer. The machine’s pag
 shows the version it’s actually running.
 
 An update that would interrupt work in progress doesn’t take it. The line reads
-**Update ready**, names the session holding it up, and offers **Update Anyway**
+**Update ready**, names the tab holding it up, and offers **Update Anyway**
 beside it. Left alone, the new build takes over the next time the daemon stops on
 its own. Your idle terminals never hold an update back; a command still running
 or an agent mid-task does.
@@ -158,11 +158,11 @@ Work from the outside in — `ssh` first, then the daemon, then Termio:
 
 ```bash
 ssh mybox true                # does SSH itself work?
-termio -H mybox session ls --all      # is the server answering there?
+termio -H mybox tab ls --all      # is the server answering there?
 termio -H mybox server deploy    # reinstall and verify it
 ```
 
-A dropped connection detaches you; it doesn’t kill anything. The sessions are on
+A dropped connection detaches you; it doesn’t kill anything. The tabs are on
 that box, in its daemon, and reattaching restores the screen — see [What
 survives](/docs/persistence). If they really did go away after a reboot, the box
 is missing a service: `termio server service install`.
@@ -178,7 +178,7 @@ and their checks are in [Troubleshooting](/docs/troubleshooting).
   <Card href="/docs/server" title="The Termio server">
     `termiod` itself — installing it, keeping it alive, looking at it.
   </Card>
-  <Card href="/docs/session-control" title="Status hooks & session control">
+  <Card href="/docs/tab-control" title="Status hooks & tab control">
     The two switches whose files land on every machine you set up.
   </Card>
 </Cards>

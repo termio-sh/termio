@@ -87,8 +87,8 @@ struct AgentSettingsTab: View {
                 .toggleStyle(.switch)
                 Toggle(isOn: $settings.sessionControlEnabled) {
                     SettingsLabel(
-                        title: localized("Session control"),
-                        subtext: localized("Lets an agent see and drive its sibling sessions in this project via the `termio session` command.")
+                        title: localized("Tab control"),
+                        subtext: localized("Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.")
                     )
                 }
                 .toggleStyle(.switch)
@@ -201,7 +201,7 @@ struct AgentSettingsTab: View {
         }
         .formStyle(.grouped)
         .navigationDestination(for: AgentRoute.self) { route in
-            detail(for: route.id)
+            detail(for: route.id).navigationBarBackButtonHidden()
         }
         .task(id: integrationKey) { await refreshIntegrationGap() }
         // Custom agents are edited in their manifest, in another app. Re-reading
@@ -544,7 +544,7 @@ private struct AgentListRow: View {
             // A missing CLI can't be launched, so it can't be switched on — only
             // off (an already-on agent stays revocable while the badge shows).
             .disabled(availableHere == false && !settings.isAgentEnabled(preset))
-            .help(localized("Offers \(preset.displayName) in the new-session menus."))
+            .help(localized("Offers \(preset.displayName) in the new-tab menus."))
             .accessibilityLabel(localized("Enable \(preset.displayName)"))
         }
         // Re-probed when any machine's command changes, or when the roster does.
@@ -636,7 +636,7 @@ private struct AgentDetailPane: View {
                 } label: {
                     SettingsLabel(
                         title: localized("Arguments"),
-                        subtext: localized("Passed to \(preset.displayName) every time a session starts.")
+                        subtext: localized("Passed to \(preset.displayName) every time it starts in a tab.")
                     )
                 }
                 LabeledContent {
@@ -693,7 +693,7 @@ private struct AgentDetailPane: View {
                 } label: {
                     SettingsLabel(
                         title: localized("Remove from List"),
-                        subtext: localized("Takes \(preset.displayName) out of the new-session menu. Its settings are kept.")
+                        subtext: localized("Takes \(preset.displayName) out of the new-tab menu. Its settings are kept.")
                     )
                 }
                 if let onDelete {
@@ -710,7 +710,7 @@ private struct AgentDetailPane: View {
                                     dismiss()
                                 }
                             } message: {
-                                Text(localized("Removes this custom agent and its configuration file. Existing sessions keep running."))
+                                Text(localized("Removes this custom agent and its configuration file. Existing tabs keep running."))
                             }
                     } label: {
                         SettingsLabel(

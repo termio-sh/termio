@@ -201,6 +201,13 @@ extension TermioStore {
             ?? Workspace(name: Workspace.defaultName)
     }
 
+    /// The workspace a window's sidebar draws. Each window keeps its own
+    /// (`WindowContext.workspaceID`); only the active window's is `currentWorkspace`.
+    /// A window whose workspace was deleted draws the current one.
+    func workspace(shownIn id: Workspace.ID) -> Workspace {
+        workspaces.first { $0.id == id } ?? currentWorkspace
+    }
+
     /// Whether the switcher has anything to switch between. With one workspace it
     /// stays out of sight: a control that always reads the same thing is a label
     /// for a decision nobody took.
@@ -358,6 +365,7 @@ extension TermioStore {
         settings.currentWorkspaceID = id
         workspaceArrival &+= 1
         let arrival = workspaceArrival
+        workspaceAwaitingSelection = id
         // Everything below is about the *session* the new scope lands on — its
         // terminal becoming the visible surface, its saved inspector layout
         // reopening a file, its machine being asked for a roster. None of it
@@ -376,6 +384,7 @@ extension TermioStore {
             MainActor.assumeIsolated {
                 Trace.workspace.end(column)
                 guard let self, self.workspaceArrival == arrival else { return }
+                self.workspaceAwaitingSelection = nil
                 self.finishArriving(in: id)
             }
         }
@@ -428,32 +437,36 @@ extension TermioStore {
         settings.currentWorkspaceID = workspace.id
     }
 
+    /// Makes `id` the current workspace because the window that shows it became
+    /// active. The selection is the window's to hand over, so nothing here moves it.
+    func adoptWorkspace(_ id: Workspace.ID) {
+        // A switch still settling belongs to the window being left. Its selection
+        // must not land in this one; that window settles its own (see
+        // `MainWindowController.activate`).
+        workspaceArrival &+= 1
+        workspaceAwaitingSelection = nil
+        guard currentWorkspaceID != id, workspaces.contains(where: { $0.id == id }) else { return }
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            currentWorkspaceID = id
+        }
+        settings.currentWorkspaceID = id
+    }
+
     /// Every session filed under one workspace, in sidebar order.
     func sessions(inWorkspace id: Workspace.ID) -> [Session] {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return [] }
         return workspace.looseSessions + projects(inWorkspace: id).flatMap(\.sessions)
     }
 
-    /// The workspace's projects in sidebar display order: pinned first, then the
-    /// rest, each group ordered by the user's chosen sort. A computed view over
-    /// `projects` — the stored array keeps its own insertion order, so ordering
-    /// is a presentation concern that never mutates (or persists) the tree.
+    /// The workspace's projects in sidebar display order: pinned first, then A→Z by
+    /// name. A computed view over `projects` — the stored array keeps its own insertion
+    /// order, so ordering is a presentation concern that never mutates (or persists) the tree.
     func projects(inWorkspace id: Workspace.ID) -> [Project] {
-        let order = settings.projectSortOrder
-        return projects.filter { $0.workspaceID == id }.sorted { a, b in
-            // Pinned projects always float to the top, whichever sort is active.
+        projects.filter { $0.workspaceID == id }.sorted { a, b in
             if a.pinned != b.pinned { return a.pinned }
-            switch order {
-            case .name:
-                return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-            case .recentActivity:
-                let da = liveActivity[a.id] ?? .distantPast
-                let db = liveActivity[b.id] ?? .distantPast
-                // Newer activity first; equal timestamps keep the array's stable order
-                // (Swift's sort is stable), so untouched projects hold their positions.
-                if da != db { return da > db }
-                return false
-            }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
     }
 
@@ -571,10 +584,10 @@ extension TermioStore {
         let message: String
         if let alias = device.alias {
             title = localized("New Workspace on \(alias)")
-            message = localized("Name the workspace. It starts empty; sessions and projects you open on \(alias) from now on are filed under it.")
+            message = localized("Name the workspace. It starts empty; tabs and projects you open on \(alias) from now on are filed under it.")
         } else {
             title = localized("New Workspace")
-            message = localized("Name the workspace. It starts empty; sessions and projects you open on this Mac from now on are filed under it.")
+            message = localized("Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.")
         }
         guard let name = promptForWorkspaceName(
             title: title,
@@ -586,7 +599,7 @@ extension TermioStore {
     }
 
     /// What the new-workspace field opens with: "Workspace", bumped past the names
-    /// already taken, the way `uniqueWorktreeDirName` bumps a worktree folder.
+    /// already taken.
     ///
     /// The default is what makes the panel work at all. `promptForWorkspaceName`
     /// treats an empty field as a cancel, so opening empty meant Return created
@@ -631,8 +644,8 @@ extension TermioStore {
         alert.alertStyle = .warning
         alert.messageText = localized("Remove “\(workspace.name)”?")
         alert.informativeText = count == 0
-            ? localized("The workspace is empty. Projects and sessions you open later go to another workspace.")
-            : localized("Closing it stops \(count) session(s). The folders on disk are left alone.")
+            ? localized("The workspace is empty. Projects and tabs you open later go to another workspace.")
+            : localized("Closing it stops \(count) tab(s). The folders on disk are left alone.")
         // Cancel first so it owns both Return and Escape; the destructive button
         // takes a deliberate click.
         alert.addButton(withTitle: localized("Cancel"))
@@ -642,8 +655,8 @@ extension TermioStore {
         removeWorkspace(id)
     }
 
-    /// A one-field name prompt, the same `NSAlert` shape the worktree and rename
-    /// prompts use. Returns the trimmed entry, or `nil` if cancelled or emptied.
+    /// A one-field name prompt, the same `NSAlert` shape the rename
+    /// prompt uses. Returns the trimmed entry, or `nil` if cancelled or emptied.
     private func promptForWorkspaceName(
         title: String, message: String, confirm: String, defaultName: String
     ) -> String? {

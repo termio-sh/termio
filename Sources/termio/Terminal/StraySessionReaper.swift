@@ -15,7 +15,7 @@ enum StraySessionReaper {
     /// The owner used to be this app. It is now `termiod`, which changes
     /// which crash this defends against but not the shape of the leak or
     /// the way to find it: a session still carries the env this app stamps
-    /// into it (`TERMIO_SESSION` plus `TERM_PROGRAM=termio` — the session id
+    /// into it (`TERMIO_TAB` plus `TERM_PROGRAM=termio` — the tab id
     /// alone leaks into unrelated processes when an editor is launched from
     /// a pane, but such descendants overwrite TERM_PROGRAM), and an orphan
     /// still shows `ppid == 1`. A live daemon's sessions have that daemon as
@@ -38,7 +38,7 @@ enum StraySessionReaper {
             ps.waitUntilExit()
             guard let text = String(data: data, encoding: .utf8) else { return }
             for line in text.split(separator: "\n") {
-                guard line.contains("TERMIO_SESSION="),
+                guard line.contains("TERMIO_TAB="),
                       line.contains("TERM_PROGRAM=termio") else { continue }
                 let fields = line.split(separator: " ", omittingEmptySubsequences: true)
                 // fields: pid, ppid, tty, command… — `ppid == 1` alone can't

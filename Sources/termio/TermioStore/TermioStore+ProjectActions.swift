@@ -3,8 +3,7 @@ import Foundation
 import TermioShared
 
 extension TermioStore {
-    /// Adds a session to a project, optionally running in one of its linked
-    /// worktree folders while remaining in the project's flat session roster.
+    /// Adds a session to a project.
     ///
     /// Returns `nil` for a project on another machine: the session is opened
     /// *there* through the async remote path (readiness handshake first), so
@@ -16,7 +15,6 @@ extension TermioStore {
     func addSession(
         to projectID: Project.ID,
         agent: AgentPreset = .terminal,
-        worktreePath: String? = nil,
         spawnDirectory: String? = nil,
         takeFocus: Bool = true
     ) -> Session.ID? {
@@ -31,7 +29,6 @@ extension TermioStore {
             ? "Terminal \(terminalCount + 1)"
             : agent.displayName
         var session = Session(title: title, agent: agent)
-        session.worktreePath = worktreePath
         session.spawnDirectory = spawnDirectory
         // Newest first: the session just asked for lands under the header that made it, not
         // below every older one.
@@ -50,16 +47,14 @@ extension TermioStore {
     }
 
     /// Whether `moved` may be drag-reordered next to `target`: both must sit in the
-    /// same roster — one project, or one workspace's Terminals or Chats — and the
-    /// same worktree bucket. Drives which rows light their background as a legal
+    /// same roster — one project, or one workspace's Terminals or Chats. Drives which rows light their background as a legal
     /// drop target while a session is in flight, so a cross-section hover stays inert.
     func canReorder(_ moved: Session.ID, relativeTo target: Session.ID) -> Bool {
         guard moved != target,
               let movedSlot = locate(moved), let targetSlot = locate(target),
               movedSlot.sharesRoster(with: targetSlot)
         else { return false }
-        return sessionBucketKey(self[movedSlot], at: movedSlot)
-            == sessionBucketKey(self[targetSlot], at: targetSlot)
+        return true
     }
 
     /// Moves `moved` to the `side` of `target` within their shared roster, committed
@@ -86,560 +81,6 @@ extension TermioStore {
         // rows only join or leave a group through "Group with" / "Ungroup", so the
         // run closes back up around the dropped row (see `gatherSplitRuns`).
         gatherSplitRuns()
-    }
-
-    /// The sidebar bucket a session sits in: `nil` for the primary checkout (a `nil`
-    /// or project-root `worktreePath`) and for every loose session, else the worktree
-    /// path. Reorder works only within one bucket, matching how the sidebar nests.
-    private func sessionBucketKey(_ session: Session, at slot: SessionSlot) -> String? {
-        guard case .project(let index, _) = slot else { return nil }
-        if session.worktreePath == nil || session.worktreePath == projects[index].path { return nil }
-        return session.worktreePath
-    }
-
-    /// Creates a fresh detached checkout and records its folder under the parent
-    /// project. No session is forced into it: the nested header remains available so
-    /// the user can add terminals or agents when ready.
-    func addWorktree(from projectID: Project.ID) {
-        guard let index = projects.firstIndex(where: { $0.id == projectID }) else { return }
-        let project = projects[index]
-
-        let repoName = (project.path as NSString).lastPathComponent
-        let worktreeRoot = AppChannel.homeConfigDirectory
-            .appendingPathComponent("worktrees", isDirectory: true)
-
-        // Let the user name the worktree, defaulting to the next free `<repo>-worktree-N`.
-        // Bailing out of the prompt leaves the tree untouched.
-        let suggestion = uniqueWorktreeDirName(from: "\(repoName)-worktree", root: worktreeRoot)
-        guard let entered = promptForWorktreeName(defaultName: suggestion) else { return }
-
-        // A hand-typed name can be non-filesystem-safe or collide with an existing
-        // worktree; sanitize it and bump a counter so the path is always fresh.
-        let dirName = uniqueWorktreeDirName(from: entered, root: worktreeRoot)
-        let worktreePath = worktreeRoot.appendingPathComponent(dirName, isDirectory: true).path
-
-        do {
-            try FileManager.default.createDirectory(at: worktreeRoot, withIntermediateDirectories: true)
-        } catch {
-            presentWorktreeFailure(message: localized("Couldn’t create the worktrees folder: \(error.localizedDescription)"))
-            return
-        }
-        // Create the worktree on a fresh branch named after it, not detached. A
-        // detached HEAD has no name, so every git-aware surface improvises a different
-        // label for the same checkout — the sidebar node shows the folder name while
-        // the inspector chip and the shell's own prompt show the commit SHA. A named
-        // branch makes all three agree (and the shell prompt is only reachable this
-        // way — zsh reads HEAD itself). The dir name is already collision-free on disk;
-        // the branch needs its own guard, since a branch can exist with no worktree.
-        let branchName = uniqueBranchName(base: dirName, in: project.path)
-        guard runGit(["worktree", "add", "-b", branchName, worktreePath, "HEAD"], in: project.path) != nil else {
-            presentWorktreeFailure(message: localized("git couldn’t create a worktree for “\(project.name)”. Is it a git repository with at least one commit?"))
-            return
-        }
-
-        copyWorktreeIncludes(from: project.path, to: worktreePath)
-        projects[index].worktrees.append(Worktree(path: worktreePath))
-    }
-
-    /// A branch name free in `repo`, starting from `base` and bumping a `-2`, `-3`, …
-    /// suffix until `git` reports no such ref. `base` is already filesystem-safe
-    /// (hyphenated by `uniqueWorktreeDirName`), which is also valid for a branch name.
-    /// `show-ref --verify --quiet` exits 0 when the ref exists, so a non-nil result
-    /// means "taken".
-    private func uniqueBranchName(base: String, in repo: String) -> String {
-        var candidate = base
-        var counter = 2
-        while runGit(["show-ref", "--verify", "--quiet", "refs/heads/\(candidate)"], in: repo) != nil {
-            candidate = "\(base)-\(counter)"
-            counter += 1
-        }
-        return candidate
-    }
-
-    /// What `removeWorktree` is allowed to do to a worktree, decided by
-    /// `removalDecision` before anything is touched. The cases carry the branch to
-    /// tidy afterward, read from the parent repo rather than from a checkout that
-    /// may no longer be able to answer.
-    private enum WorktreeRemoval {
-        /// git can still inspect the checkout, and it came back clean: git removes
-        /// the folder and the registration itself.
-        case removeCheckout(branch: String?, registration: String)
-        /// Nothing on disk is left to protect. `registration` is what git still
-        /// holds, or `nil` when git holds nothing and the sidebar row is all
-        /// there is to remove.
-        case letGo(branch: String?, registration: StaleRegistration?)
-        /// Leave everything as it is, and say why.
-        case refuse(title: String, message: String)
-    }
-
-    /// A registration git still holds for a checkout that is no longer there.
-    ///
-    /// The two travel together because the clearing exists only to serve the
-    /// deregistration: git refuses to let go of a worktree whose path still
-    /// exists, so an empty folder has to go first. Kept apart, the clearing ran
-    /// on its own and deleted a directory git did not track — and refused the
-    /// whole removal when `rmdir` failed, stranding the sidebar row this action
-    /// exists to clear.
-    private struct StaleRegistration {
-        /// git's own spelling of the path, which is what git must be handed.
-        let path: String
-        /// An empty directory is at the path, so clearing it is authorized if
-        /// git refuses to deregister the worktree while it is there. The
-        /// authorization is the point: nothing may delete a folder the decision
-        /// did not find empty.
-        let mayClearFolder: Bool
-    }
-
-    /// Removes a clean linked checkout, then drops its container and matching flat
-    /// sessions from the parent project. Dirty work always stays on disk and in the
-    /// sidebar so an accidental cleanup cannot discard agent changes.
-    func removeWorktree(_ worktreeID: Worktree.ID, from projectID: Project.ID) {
-        guard let projectIndex = projects.firstIndex(where: { $0.id == projectID }),
-              let worktree = projects[projectIndex].worktrees.first(where: { $0.id == worktreeID })
-        else { return }
-
-        let repository = projects[projectIndex].path
-        let displayName = (worktree.path as NSString).lastPathComponent
-
-        let branch: String?
-        switch removalDecision(for: worktree.path, in: repository, named: displayName) {
-        case let .refuse(title, message):
-            presentWorktreeFailure(title: title, message: message)
-            return
-
-        case let .removeCheckout(checkedOutBranch, registration):
-            guard runGit(["worktree", "remove", registration], in: repository) != nil else {
-                presentWorktreeFailure(
-                    title: localized("Couldn’t remove worktree"),
-                    message: localized("git couldn’t remove “\(displayName)”.")
-                )
-                return
-            }
-            branch = checkedOutBranch
-
-        case let .letGo(registeredBranch, registration):
-            // Nothing happens on disk or in git without a registration to drop:
-            // with none, the sidebar row is the whole of what is being removed.
-            if let registration {
-                // Filesystem work goes to the path the evidence was gathered at;
-                // git is addressed by the spelling git itself printed. The two
-                // can differ through a symlinked ancestor, and git refuses an
-                // argument it cannot realpath — "is not a working tree" for a
-                // removal that succeeds when handed its own spelling.
-                //
-                // git's own *targeted* remove does the deregistering: it takes
-                // this worktree and nothing else. `git worktree prune` is never
-                // run here — it is repo-wide, so it would take every other
-                // worktree whose folder is missing with it, including ones
-                // holding work this action was never pointed at.
-                switch deregister(registration, at: worktree.path, in: repository) {
-                case .done:
-                    break
-                case .gitRefused:
-                    presentWorktreeFailure(
-                        title: localized("Couldn’t remove worktree"),
-                        message: localized("git still lists “\(displayName)”, so it was not removed.")
-                    )
-                    return
-                // Named for what actually refused. Reported as git's doing, this
-                // pointed at the one thing that had not gone wrong.
-                case .folderRefused:
-                    presentWorktreeFailure(
-                        title: localized("Couldn’t remove worktree"),
-                        message: localized("termio couldn’t remove the empty folder at “\(displayName)”, so the worktree was not removed.")
-                    )
-                    return
-                }
-            }
-            branch = registeredBranch
-        }
-
-        // Past the gate: everything below drops state, and only a decision above
-        // reaches it.
-
-        // Best-effort tidy of the auto-created branch. `-d` (not `-D`) refuses to drop a
-        // branch with unmerged commits, so real work is never lost — the branch simply
-        // stays. Any failure is silent.
-        if let branch {
-            runGit(["branch", "-d", branch], in: repository)
-        }
-        // Matched the way the record was matched. An exact string agrees only
-        // after a reconcile has moved every session onto the row's spelling, and
-        // one that never ran — git erroring on the project, or a session started
-        // since the last pass — would leave those sessions behind, naming a row
-        // that no longer exists: out of the sidebar, still in the saved roster.
-        let key = canonicalWorktreePath(worktree.path)
-        let sessionIDs = projects[projectIndex].sessions
-            .filter { $0.worktreePath.map(canonicalWorktreePath) == key }
-            .map(\.id)
-        for sessionID in sessionIDs { closeSession(sessionID) }
-        if let updatedProjectIndex = projects.firstIndex(where: { $0.id == projectID }) {
-            projects[updatedProjectIndex].worktrees.removeAll { $0.id == worktreeID }
-        }
-    }
-
-    /// What a removal is permitted to do — the one gate every path through
-    /// `removeWorktree` passes.
-    ///
-    /// Three rounds of review found the same bug three times: a guard added to
-    /// whichever arm was reported, and the path beside it left open. So the
-    /// authorization is a value now, produced here and nowhere else. Nothing
-    /// below this function deregisters a worktree, closes a session or drops a
-    /// row except by holding one, which is what makes "every exit is checked"
-    /// something the type system carries rather than something each arm has to
-    /// remember.
-    ///
-    /// Two rules decide every case. A read that fails refuses — an answer nobody
-    /// got is not an answer that the checkout is empty. And no path proceeds on a
-    /// checkout that might still hold work: git's own dirty check settles that
-    /// where git can still inspect the folder, and where it cannot, the disk is
-    /// the only witness left ([`WorktreeService.folderEvidence`]).
-    ///
-    /// Reads only; it touches nothing.
-    private func removalDecision(
-        for path: String,
-        in repository: String,
-        named displayName: String
-    ) -> WorktreeRemoval {
-        // One `git worktree list --porcelain` read answers what git knows: whether
-        // it still tracks this checkout, whether it judges the checkout gone
-        // (`prunable`), whether it is holding on to it (`locked`), and which branch
-        // to tidy afterward — the checkout cannot be asked once its folder is
-        // damaged, and a detached HEAD carries no branch line, so no sentinel
-        // string is needed.
-        guard let registrations = WorktreeService.records(in: repository) else {
-            // A repository whose own folder is gone answers this way and always
-            // will — deleted, or on a share that is not mounted. Refusing on it
-            // would make every row under that project permanently unremovable,
-            // which is the dead end this action exists to undo. A repository
-            // that *is* there and still could not answer is a git failure that
-            // may pass, so that one refuses.
-            guard WorktreeService.folderEvidence(at: repository) == .gone else {
-                return .refuse(
-                    title: localized("Couldn’t inspect worktree"),
-                    message: localized("git couldn’t read this project’s worktrees, so “\(displayName)” was not removed.")
-                )
-            }
-            return decisionWithoutRegistration(for: path, named: displayName)
-        }
-        // Resolved once, not once per registration: every call walks ancestors
-        // with `fileExists` and `destinationOfSymbolicLink`, on the main actor
-        // while the click waits, and a repo with many worktrees on a slow mount
-        // paid that twice over for each of them.
-        let wanted = canonicalWorktreePath(path)
-        // Exactly, then ignoring case. The filesystem under these paths is
-        // case-insensitive by default and so is git's own `fspathcmp` on macOS, so
-        // a row spelled `Repo-wt` against git's `repo-wt` matched no record — and
-        // the removal then refused with "git no longer tracks it", which was the
-        // opposite of the truth and a dead end of exactly the kind this action
-        // exists to clear. The exact match is tried first so a genuinely
-        // case-sensitive volume, where those are two different checkouts, still
-        // gets the one it named.
-        //
-        // Lazily, because resolving a path stats it and follows its links: doing
-        // that to every registration up front meant one worktree on a hung mount
-        // blocked the click that removed an unrelated, healthy one.
-        guard let record = registrations.lazy
-            .first(where: { canonicalWorktreePath($0.path) == wanted })
-            ?? registrations.lazy.first(where: {
-                canonicalWorktreePath($0.path).compare(wanted, options: .caseInsensitive)
-                    == .orderedSame
-            })
-        else {
-            return decisionWithoutRegistration(for: path, named: displayName)
-        }
-
-        // Locked first, because it is not a shape of brokenness: git marks a
-        // locked worktree `locked` and never `prunable`, even with its folder
-        // deleted, which is how a checkout on removable media survives being
-        // unplugged. Asked after `prunable`, this could never fire.
-        if record.locked {
-            return .refuse(
-                title: localized("Worktree is locked"),
-                message: localized("Unlock “\(displayName)” (git worktree unlock) before removing it.")
-            )
-        }
-
-        // A checkout git can still inspect answers for itself, and its answer is
-        // the only thing that authorizes deleting files.
-        if !record.prunable {
-            guard let status = runGit(["status", "--porcelain"], in: path) else {
-                return .refuse(
-                    title: localized("Couldn’t inspect worktree"),
-                    message: localized("git couldn’t check “\(displayName)” for changes, so it was not removed.")
-                )
-            }
-            guard status.isEmpty else {
-                return .refuse(
-                    title: localized("Worktree has changes"),
-                    message: localized("Commit or discard the changes in “\(displayName)” before removing it.")
-                )
-            }
-            return .removeCheckout(branch: record.branch, registration: record.path)
-        }
-
-        // What is left is a `prunable` record: git still holds a registration
-        // but has lost its way to the checkout, so it can no longer be asked
-        // about the folder and the disk is the only witness. Only here does the
-        // removal have both something to drop in git and something it might
-        // disturb on disk, which is what these refusals protect.
-        switch WorktreeService.folderEvidence(at: path) {
-        case .gone:
-            return .letGo(
-                branch: record.branch,
-                registration: StaleRegistration(path: record.path, mayClearFolder: false)
-            )
-        case .emptyFolder:
-            return .letGo(
-                branch: record.branch,
-                registration: StaleRegistration(path: record.path, mayClearFolder: true)
-            )
-        case .occupied:
-            // git refuses to deregister a worktree whose path exists without a
-            // `.git` in it — `--force` included — and what is sitting there is
-            // not this action's to delete. Naming the remedy is the whole
-            // difference between this and the dead end the PR set out to fix.
-            return .refuse(
-                title: localized("Couldn’t remove worktree"),
-                message: localized("Something other than a folder is at “\(displayName)”. Move or delete it, then remove the worktree.")
-            )
-        case .mayHoldWork:
-            // "Can no longer inspect", not "no longer tracks": git does still
-            // name this worktree — it is `prunable`, not absent — and a user who
-            // checked would find the opposite of what the alert said.
-            return .refuse(
-                title: localized("Couldn’t inspect worktree"),
-                message: localized("git can no longer inspect “\(displayName)”, and its folder still holds files. Delete the folder to remove the worktree.")
-            )
-        case .unreadable:
-            return .refuse(
-                title: localized("Couldn’t inspect worktree"),
-                message: localized("termio couldn’t read “\(displayName)”, so it was not removed.")
-            )
-        }
-    }
-
-    /// What a removal may do when git holds no registration for the path —
-    /// because it never had one, because the user pruned it, or because the
-    /// parent repository itself is gone.
-    ///
-    /// There is nothing to deregister and no branch of git's recording to tidy,
-    /// but the row is not free to drop on that alone: dropping it closes every
-    /// session in the worktree, and a reconcile re-adds any row a live session
-    /// still points at (`applyDiscoveredWorktrees`), so a removal that spared
-    /// the sessions would undo itself. Refusing is the only way not to destroy
-    /// them, so the disk decides, and only what is provably empty lets go.
-    private func decisionWithoutRegistration(
-        for path: String, named displayName: String
-    ) -> WorktreeRemoval {
-        switch WorktreeService.folderEvidence(at: path) {
-        case .gone, .emptyFolder:
-            // Nothing to protect, and nothing for git to let go of: the sidebar
-            // row is the whole of what is being removed. The folder is left
-            // alone — with no registration, nothing needs the path cleared.
-            return .letGo(branch: nil, registration: nil)
-        case .occupied:
-            // Refused for the same reason the registered arm refuses it, and it
-            // is not only about git: `.occupied` is a symlink as well as a plain
-            // file, and a link is exactly the shape that still holds a checkout
-            // — one pointing at work on another volume. Nothing here follows it
-            // to find out, so nothing here may close the sessions in it either.
-            return .refuse(
-                title: localized("Couldn’t remove worktree"),
-                message: localized("Something other than a folder is at “\(displayName)”. Move or delete it, then remove the worktree.")
-            )
-        case .mayHoldWork:
-            return .refuse(
-                title: localized("Couldn’t inspect worktree"),
-                message: localized("git no longer tracks “\(displayName)”, and its folder still holds files. Delete the folder to remove the worktree.")
-            )
-        case .unreadable:
-            return .refuse(
-                title: localized("Couldn’t inspect worktree"),
-                message: localized("termio couldn’t read “\(displayName)”, so it was not removed.")
-            )
-        }
-    }
-
-    /// Drop git's registration for a checkout that is no longer there, and
-    /// answer whether it is gone.
-    ///
-    /// The empty folder is cleared only when git has *refused* over it, and is
-    /// put back, with the permissions it had, when git then refuses anyway — so a
-    /// removal that reports nothing happened leaves the path as it found it. The
-    /// one thing not put back is the `.DS_Store`: it is Finder's own, which is
-    /// why clearing it was allowed at all, and Finder writes it again. Deleting first and
-    /// reporting afterwards is the shape that kept coming back: git refuses while
-    /// the path exists, so the clearing is needed, but doing it up front meant
-    /// any later refusal — a concurrent git holding `.git/worktrees`, a
-    /// read-only repo — told the user nothing had happened while their folder was
-    /// already deleted. The order here cannot say that: either the path is gone
-    /// and the registration with it, or both are as they were.
-    private func deregister(
-        _ registration: StaleRegistration, at path: String, in repository: String
-    ) -> DeregisterOutcome {
-        if runGit(["worktree", "remove", registration.path], in: repository) != nil { return .done }
-        // A remove that refuses while the path still exists touches nothing, so
-        // there is nothing to undo before trying the one thing that can help.
-        guard registration.mayClearFolder else { return .gitRefused }
-        // Kept so the folder can go back the way it was found, if it has to.
-        let mode = try? FileManager.default.attributesOfItem(atPath: path)[.posixPermissions]
-        guard clearEmptyFolder(at: path) else { return .folderRefused }
-        if runGit(["worktree", "remove", registration.path], in: repository) != nil { return .done }
-        try? FileManager.default.createDirectory(
-            atPath: path, withIntermediateDirectories: false,
-            attributes: mode.map { [.posixPermissions: $0] })
-        return .gitRefused
-    }
-
-    /// What came of trying to drop git's registration — named so the refusal the
-    /// user reads is the one that actually happened.
-    private enum DeregisterOutcome {
-        case done
-        case gitRefused
-        case folderRefused
-    }
-
-    /// Remove the empty folder a checkout left behind, so git's targeted remove
-    /// applies to it.
-    ///
-    /// Only ever an empty directory — `rmdir` refuses a directory holding
-    /// anything, and the `.DS_Store` unlinked first is the one entry
-    /// `folderEvidence` discounted. Nothing recursive, so a folder that gained a
-    /// file between the decision and here survives, and the removal that follows
-    /// fails loudly instead of taking it.
-    ///
-    /// Reached only for `.emptyFolder`, which is what makes the `.DS_Store`
-    /// unlink safe: `unlink` follows symlinks, so on a path that is itself a
-    /// symlink this would reach into a directory the decision never inspected.
-    /// `folderEvidence` classifies that path `.occupied` instead, and this is
-    /// not called for it.
-    /// Answers whether the path is clear afterwards, so a folder that would not
-    /// go is reported as itself rather than as git refusing the worktree.
-    private func clearEmptyFolder(at path: String) -> Bool {
-        // `errno` is captured inside the closure: reading it after
-        // `withCString` returns reads it after that call's own cleanup, which is
-        // not guaranteed to leave it alone, and a folder that was already gone
-        // would then be reported as a folder that refused to go.
-        func remove(_ target: String, _ operation: (UnsafePointer<CChar>) -> Int32) -> Int32 {
-            target.withCString { pointer in operation(pointer) == 0 ? 0 : errno }
-        }
-        // `rmdir` first, and `.DS_Store` only once it is provably the one thing
-        // in the way. Unlinking on `ENOTEMPTY` alone was not that: a file that
-        // appeared beside it since the decision left the folder correctly
-        // refused, with the user's Finder state for it deleted anyway — a side
-        // effect of an operation that reports it did nothing.
-        var failure = remove(path, rmdir)
-        if failure == ENOTEMPTY, holdsOnlyFinderState(at: path) {
-            _ = remove((path as NSString).appendingPathComponent(".DS_Store"), unlink)
-            failure = remove(path, rmdir)
-        }
-        // Already gone is the state this wanted; anything else is a real refusal.
-        return failure == 0 || failure == ENOENT
-    }
-
-    /// Whether `.DS_Store` is the only thing left in a folder — the one entry
-    /// that is Finder's rather than the user's, and so the only one this may
-    /// clear to let a `rmdir` through. A folder it cannot read holds something
-    /// as far as this is concerned.
-    private func holdsOnlyFinderState(at path: String) -> Bool {
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: path) else {
-            return false
-        }
-        return entries == [".DS_Store"]
-    }
-
-    /// See `WorktreeService.canonicalPath`: git's spelling of a path and the one
-    /// a sidebar row carries have to be compared in one form, including after
-    /// the folder is gone.
-    private func canonicalWorktreePath(_ path: String) -> String {
-        WorktreeService.canonicalPath(path)
-    }
-
-    /// Copies the git-ignored files a repo lists in `.worktreeinclude` into a freshly
-    /// created worktree — the same manifest (gitignore-style globs) Codex and Claude
-    /// Code read, so a repo already set up for them works here unchanged. A fresh
-    /// worktree only has tracked files, so without this its `.env`/secrets are missing
-    /// and the agent's dev server won't boot. Only files that are *both* ignored and
-    /// match a pattern are copied (git resolves that for us); a missing manifest is a
-    /// no-op. Copy failures are logged, not fatal — a partial env beats no worktree.
-    private func copyWorktreeIncludes(from repoPath: String, to worktreePath: String) {
-        let manifest = (repoPath as NSString).appendingPathComponent(".worktreeinclude")
-        guard FileManager.default.fileExists(atPath: manifest) else { return }
-        guard let listing = runGit(
-            ["ls-files", "--others", "--ignored", "--exclude-from=\(manifest)"],
-            in: repoPath
-        ), !listing.isEmpty else { return }
-        for relative in listing.split(separator: "\n").map(String.init) {
-            let source = (repoPath as NSString).appendingPathComponent(relative)
-            let destination = (worktreePath as NSString).appendingPathComponent(relative)
-            guard !FileManager.default.fileExists(atPath: destination) else { continue }
-            do {
-                try FileManager.default.createDirectory(
-                    at: URL(fileURLWithPath: destination).deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                try FileManager.default.copyItem(atPath: source, toPath: destination)
-            } catch {
-                FileHandle.standardError.write(Data("termio: .worktreeinclude copy failed for \(relative): \(error)\n".utf8))
-            }
-        }
-    }
-
-    /// A modal name prompt for a new worktree — one text field in an `NSAlert`,
-    /// pre-filled with `defaultName` and pre-selected so the user can accept it with a
-    /// single Return or type over it. Returns the trimmed entry, or `nil` if cancelled
-    /// or emptied. Mirrors the file-browser rename prompt so both feel the same.
-    private func promptForWorktreeName(defaultName: String) -> String? {
-        let alert = NSAlert()
-        alert.messageText = localized("New Worktree")
-        alert.informativeText = localized("Name the worktree. A new branch of this name is created from HEAD and nested under this project.")
-        alert.addButton(withTitle: localized("Create"))
-        alert.addButton(withTitle: localized("Cancel"))
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = defaultName
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        field.selectText(nil)
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? nil : name
-    }
-
-    /// Turns a proposed worktree name into a folder name that is safe on disk and free
-    /// of any existing worktree directory. Path separators and whitespace collapse to
-    /// hyphens (so "my feature/x" → "my-feature-x"); if that name is already taken under
-    /// `root`, a `-2`, `-3`, … suffix is appended until the path is unused. Doubles as
-    /// the default-name generator (pass the bare `<repo>-worktree` base).
-    private func uniqueWorktreeDirName(from proposed: String, root: URL) -> String {
-        let base = proposed
-            .components(separatedBy: CharacterSet(charactersIn: "/\\").union(.whitespacesAndNewlines))
-            .filter { !$0.isEmpty }
-            .joined(separator: "-")
-        let safeBase = base.isEmpty ? "worktree" : base
-
-        var candidate = safeBase
-        var counter = 2
-        while FileManager.default.fileExists(
-            atPath: root.appendingPathComponent(candidate, isDirectory: true).path
-        ) {
-            candidate = "\(safeBase)-\(counter)"
-            counter += 1
-        }
-        return candidate
-    }
-
-    /// Reports a worktree lifecycle failure instead of leaving an operation's
-    /// partial or refused outcome silent.
-    private func presentWorktreeFailure(
-        title: String = localized("Couldn’t create worktree session"),
-        message: String
-    ) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.alertStyle = .warning
-        alert.runModal()
     }
 
     /// Opens a fresh scratch terminal — a plain login shell in the user's home
@@ -699,7 +140,7 @@ extension TermioStore {
 
     /// Opens a terminal where the user already is — New Terminal (⌘T). The shell
     /// starts in the focused session's working directory and the row lands beside it:
-    /// in the same project and worktree bucket for a real project, in the Terminals
+    /// in the same project for a real project, in the Terminals
     /// section for a loose shell or a scratch chat (a shell has no business in the
     /// Chats funnel).
     ///
@@ -727,10 +168,8 @@ extension TermioStore {
         }
         let directory = reported
             ?? session.spawnDirectory
-            ?? session.worktreePath
             ?? projects[index].path
-        addSession(to: projects[index].id, agent: .terminal,
-                   worktreePath: session.worktreePath, spawnDirectory: directory)
+        addSession(to: projects[index].id, agent: .terminal, spawnDirectory: directory)
     }
 
     /// The agent a bare **New Chat** launches, resolved in priority order:
@@ -766,8 +205,7 @@ extension TermioStore {
     /// expected and harmless. An **agent**, though, must never be handed `$HOME` as
     /// its working directory: an autonomous agent there can read and write the user's
     /// whole home (`~/.ssh`, `~/Documents`, …). So agents get a dedicated, scoped
-    /// scratch directory at `~/.termio/chats/` (created on first use, sibling to
-    /// the existing `~/.termio/worktrees/`), a clean folder that's safe to let an
+    /// scratch directory at `~/.termio/chats/` (created on first use), a clean folder that's safe to let an
     /// agent loose in.
     ///
     /// The row lands in the current workspace's own collection — Terminals for a
@@ -975,18 +413,6 @@ extension TermioStore {
     /// stays in its normal tree spot; the pin adds a shortcut up top.
     func toggleSessionPinned(_ id: Session.ID) {
         updateSession(id) { $0.pinned.toggle() }
-    }
-
-    /// Pins or unpins a worktree into the sidebar's top "Pinned" working set (as a
-    /// mini-block of its own sessions). The worktree stays nested under its project
-    /// too; the pin adds the top shortcut. Persists via `projects`' `didSet`.
-    func toggleWorktreePinned(_ id: Worktree.ID) {
-        for pi in projects.indices {
-            if let wi = projects[pi].worktrees.firstIndex(where: { $0.id == id }) {
-                projects[pi].worktrees[wi].pinned.toggle()
-                return
-            }
-        }
     }
 
     /// Opens a project on the machine the current workspace belongs to.
@@ -1221,8 +647,7 @@ extension TermioStore {
             name: name,
             path: path,
             // No local git to ask, and the daemon reports no branch yet. The em
-            // dash is the same "not a repo we can read" mark a plain folder gets,
-            // and it is what keeps the worktree verbs off this row.
+            // dash is the same "not a repo we can read" mark a plain folder gets.
             branch: "—",
             sessions: []
         )
@@ -1243,7 +668,7 @@ extension TermioStore {
 
     /// Removes a project from the sidebar: tears down every session's live surface
     /// (and its PTY) and drops the project from the tree. Only the sidebar entry is
-    /// removed — the folder on disk, and any git worktrees the sessions created, are
+    /// removed — the folder on disk is
     /// deliberately left untouched, the same hands-off stance `closeSession` takes
     /// (they may hold uncommitted agent work, so deletion is the user's call).
     ///
@@ -1334,7 +759,7 @@ extension TermioStore {
             let alert = NSAlert()
             alert.messageText = localized("Remove “\(project.name)”?")
             alert.informativeText = localized(
-                "Other sessions are running in this project. Removing it ends them too.")
+                "Other tabs are running in this project. Removing it ends them too.")
             alert.addButton(withTitle: localized("Remove"))
             alert.addButton(withTitle: localized("Cancel"))
             // Asked before the project's own sessions are read: the dialog runs
@@ -1447,7 +872,7 @@ extension TermioStore {
     }
 
     /// Renames a session via a one-field prompt (the same `NSAlert` shape the
-    /// worktree and file-browser prompts use), pre-filled with the current label
+    /// file-browser prompts use), pre-filled with the current label
     /// and pre-selected so a new name can just be typed over it. The entry becomes
     /// the stored `title`, which `displayTitle(for:)` treats as user-chosen and
     /// shows verbatim from then on; renaming an agent session back to its agent's
@@ -1456,7 +881,7 @@ extension TermioStore {
         guard let session = session(id) else { return }
 
         let alert = NSAlert()
-        alert.messageText = localized("Rename Session")
+        alert.messageText = localized("Rename Tab")
         alert.addButton(withTitle: localized("Rename"))
         alert.addButton(withTitle: localized("Cancel"))
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
@@ -1480,11 +905,11 @@ extension TermioStore {
         updateSession(id) { $0.givenTitle = composed ? nil : name }
     }
 
-    /// The user-facing "Close Session": the same teardown as `closeSession`, but it
+    /// The user-facing "Close Tab": the same teardown as `closeSession`, but it
     /// asks first in the one case that loses something with no other record — a plain
     /// shell with a command running in front of it. Only the interactive entry points
     /// (the sidebar row, the terminal's context menu) route through here — a session
-    /// whose process already exited, the `termio session close` CLI, and the phone's
+    /// whose process already exited, the `termio tab close` CLI, and the phone's
     /// stop button all closed deliberately and call `closeSession` directly.
     func requestCloseSession(_ id: Session.ID) {
         guard let session = session(id) else { return }
@@ -1496,7 +921,7 @@ extension TermioStore {
         alert.alertStyle = .warning
         alert.messageText = "Close “\(displayTitle(for: session))”?"
         alert.informativeText = reason
-        alert.addButton(withTitle: "Close Session")
+        alert.addButton(withTitle: "Close Tab")
         alert.addButton(withTitle: "Cancel")
         Self.applyConfirmationKeys(to: alert)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -1557,13 +982,11 @@ extension TermioStore {
         guard session.agent.isShell else { return nil }
         let running = termiodLinks[session.id]?.latestInformation?.foregroundJob
         guard running == true else { return nil }
-        return "A command is still running in this session. Closing it stops the command."
+        return "A command is still running in this tab. Closing it stops the command."
     }
 
     /// Closes a session: drops its cached surface (which tears down the PTY) and
     /// moves the selection to a neighbouring session if the closed one was active.
-    /// Any git worktree created for the session is deliberately left on disk — it
-    /// may hold uncommitted agent work, so cleanup is the user's call, not ours.
     func closeSession(_ id: Session.ID) {
         guard let slot = locate(id) else { return }
         // The daemon name and route are read off the session **before** the tree
@@ -1697,15 +1120,8 @@ extension TermioStore {
         }
     }
 
-    /// Runs `git -C <directory> <arguments…>` synchronously, returning trimmed
-    /// stdout on success or `nil` on a launch failure or non-zero exit. Callers
-    /// treat `nil` as "couldn’t do it" and fall back rather than trapping.
-    @discardableResult
-    private func runGit(_ arguments: [String], in directory: String) -> String? {
-        Self.gitOutput(arguments, in: directory)
-    }
-
-    /// The blocking body behind `runGit`, isolation-free so background work (the
+    /// Runs `git -C <directory> <arguments…>` and returns trimmed stdout, or `nil`
+    /// on a launch failure or non-zero exit. Isolation-free so background work (the
     /// branch-label resolve) can call it without hopping through the main actor.
     private nonisolated static func gitOutput(_ arguments: [String], in directory: String) -> String? {
         let process = Process()

@@ -185,7 +185,7 @@ final class TermiodBackend: DeviceClient {
             channel.send(kind: .control, payload: try Termiod.killPayload(
                 target: id, seq: nextSeq()))
         } catch {
-            report(error, doing: localized("Couldn't close that session."))
+            report(error, doing: localized("Couldn't close that tab."))
         }
     }
 
@@ -251,7 +251,7 @@ final class TermiodBackend: DeviceClient {
             } catch {
                 deadline.cancel()
                 Self.retire(starter)
-                report(error, doing: localized("Couldn't start that session."))
+                report(error, doing: localized("Couldn't start that tab."))
             }
         }
         starter.onControl = { [weak self] reply in
@@ -376,7 +376,7 @@ final class TermiodBackend: DeviceClient {
         // reaps when that session dies. Without a session there is nowhere for
         // it to go that anything would clean up.
         guard sessionID != nil else {
-            onError?(localized("Attaching a file needs an open session on this device."))
+            onError?(localized("Attaching a file needs an open tab on this device."))
             return
         }
         enqueue(Transfer(destination: .scratch(name: name), data: data))
@@ -446,7 +446,7 @@ final class TermiodBackend: DeviceClient {
             }
             channel.send(kind: .control, payload: try Termiod.listPayload(seq: nextSeq()))
         } catch {
-            report(error, doing: localized("Couldn't read this device's sessions."))
+            report(error, doing: localized("Couldn't read this device's tabs."))
         }
     }
 

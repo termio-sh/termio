@@ -1069,8 +1069,73 @@ public final class TermiodGlyphAtlas {
         )
     }
 
+    /// Block elements drawn as whole-pixel rectangles, the way Ghostty's sprite
+    /// font draws them. A font's `█` scaled to the cell lands on fractional
+    /// edges, and the anti-aliased rows of two stacked blocks leave a seam.
+    private func rasterizeBlockElement(_ codepoint: UInt32) -> Slot? {
+        let width = metrics.width
+        let height = metrics.height
+        func eighths(_ length: Int, _ count: Int) -> Int { (length * count + 4) / 8 }
+        // Every edge comes from the eighths, so complements (`▌`/`▐`, `▔`/`▇`)
+        // share one edge with each other and the quadrants at any cell size.
+        let halfX = eighths(width, 4)
+        let halfY = height - eighths(height, 4)
+        // Rectangles as (x0, y0, x1, y1), and the coverage they are filled at.
+        var rectangles: [(Int, Int, Int, Int)] = []
+        var alpha: UInt8 = 255
+        let upperLeft = (0, 0, halfX, halfY), upperRight = (halfX, 0, width, halfY)
+        let lowerLeft = (0, halfY, halfX, height), lowerRight = (halfX, halfY, width, height)
+        switch codepoint {
+        case 0x2580: rectangles = [(0, 0, width, halfY)]
+        case 0x2581...0x2587: rectangles = [(0, height - eighths(height, Int(codepoint - 0x2580)), width, height)]
+        case 0x2588: rectangles = [(0, 0, width, height)]
+        case 0x2589...0x258F: rectangles = [(0, 0, eighths(width, Int(0x2590 - codepoint)), height)]
+        case 0x2590: rectangles = [(halfX, 0, width, height)]
+        case 0x2591...0x2593:
+            rectangles = [(0, 0, width, height)]
+            alpha = UInt8(64 * Int(codepoint - 0x2590))
+        case 0x2594: rectangles = [(0, 0, width, height - eighths(height, 7))]
+        case 0x2595: rectangles = [(eighths(width, 7), 0, width, height)]
+        case 0x2596: rectangles = [lowerLeft]
+        case 0x2597: rectangles = [lowerRight]
+        case 0x2598: rectangles = [upperLeft]
+        case 0x2599: rectangles = [upperLeft, lowerLeft, lowerRight]
+        case 0x259A: rectangles = [upperLeft, lowerRight]
+        case 0x259B: rectangles = [upperLeft, upperRight, lowerLeft]
+        case 0x259C: rectangles = [upperLeft, upperRight, lowerRight]
+        case 0x259D: rectangles = [upperRight]
+        case 0x259E: rectangles = [upperRight, lowerLeft]
+        case 0x259F: rectangles = [upperRight, lowerLeft, lowerRight]
+        default: return nil
+        }
+        guard let origin = allocate(width: width, height: height) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for (x0, y0, x1, y1) in rectangles {
+            for y in stride(from: max(0, y0), to: min(height, y1), by: 1) {
+                for x in stride(from: max(0, x0), to: min(width, x1), by: 1) {
+                    let index = (y * width + x) * 4
+                    pixels[index] = alpha
+                    pixels[index + 1] = alpha
+                    pixels[index + 2] = alpha
+                    pixels[index + 3] = alpha
+                }
+            }
+        }
+        texture.replace(
+            region: MTLRegionMake2D(origin.x, origin.y, width, height),
+            mipmapLevel: 0, withBytes: pixels, bytesPerRow: width * 4
+        )
+        return Slot(
+            origin: SIMD2(UInt16(origin.x), UInt16(origin.y)),
+            size: SIMD2(UInt16(width), UInt16(height)), offset: SIMD2(0, 0), colored: false
+        )
+    }
+
     private func rasterize(_ key: Key, cells: Int) -> Slot? {
         if let glyph = key.glyph { return rasterize(glyph: glyph, key: key) }
+        if key.graphemes.count == 1, let codepoint = key.graphemes.first, (0x2580...0x259F).contains(codepoint) {
+            return rasterizeBlockElement(codepoint)
+        }
         if Self.fillsCell(key.graphemes) { return rasterizeFillingCell(key) }
         var text = String.UnicodeScalarView()
         for codepoint in key.graphemes {

@@ -1,12 +1,15 @@
 ---
 title: Git worktree creation & lifecycle (Codex-aligned)
-status: approved
+status: archived
 type: design
 created: 2026-07-06
-updated: 2026-07-16
+updated: 2026-12-06
 related:
   - 20260628-worktree-information-architecture.md
 ---
+
+> **Archived 2026-12-06.** Termio no longer manages git worktrees. A worktree is a
+> folder: open it as its own project.
 
 # Git worktree creation & lifecycle (Codex-aligned)
 

@@ -1076,18 +1076,11 @@ impl Session {
         });
     }
 
-    /// Where probe 2 fingerprints: the workstream's worktree when it has one,
-    /// else the child's live cwd, else the session's own directory. Resolved
+    /// Where probe 2 fingerprints: the child's live cwd, else the
+    /// workstream's project, else the session's own directory. Resolved
     /// once per window and then reused, so an agent `cd`-ing between repos
     /// cannot masquerade as repo progress.
     fn stall_probe_directory(&self) -> Option<String> {
-        if let Some(worktree) = self
-            .workstream
-            .as_ref()
-            .and_then(|workstream| workstream.worktree.clone())
-        {
-            return Some(worktree);
-        }
         if let Some(cwd) = self.foreground.current().cwd.clone() {
             return Some(cwd);
         }
@@ -2105,7 +2098,7 @@ fn release_buffered(backlog: &ClientBacklog, data: VecDeque<Metered>) {
 /// to guess:
 ///
 /// - **which session it is.** `Pty::spawn` sets `TERMIOD_SESSION=1`, which says
-///   *that* you are inside a termiod session and never *which* one. `TERMIO_SESSION`
+///   *that* you are inside a termiod session and never *which* one. `TERMIO_TAB`
 ///   is not reused for the identity: it is on `LAUNCHER_ENV_KEYS` precisely so a
 ///   stale value cannot leak into a later session, and giving it a second meaning
 ///   here would fight that.
@@ -6970,7 +6963,6 @@ mod tests {
             Some(crate::protocol::WorkstreamSpec {
                 agent_id: "claude".to_string(),
                 project: "/Users/someone/code/termio".to_string(),
-                worktree: None,
             }),
             on_exit,
             events,

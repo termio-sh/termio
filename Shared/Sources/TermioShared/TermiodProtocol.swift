@@ -387,12 +387,10 @@ public enum Termiod {
     public struct WorkstreamSpecification: Encodable, Sendable {
         public let agentId: String
         public let project: String
-        public let worktree: String?
 
-        public init(agentId: String, project: String, worktree: String? = nil) {
+        public init(agentId: String, project: String) {
             self.agentId = agentId
             self.project = project
-            self.worktree = worktree
         }
     }
 
@@ -2538,14 +2536,14 @@ public enum TermiodRoster {
 
     /// Terminals, then Chats, then folders — the desktop's own emission order,
     /// with a loose container appearing only when it holds something. Folders
-    /// sort by path because the daemon answers `list` by walking a hash map, and
-    /// a list that reshuffles between two identical pushes is worse than one
-    /// sorted oddly.
+    /// sort A→Z by name, like the desktop sidebar, with the path breaking ties:
+    /// the daemon answers `list` by walking a hash map, and a list that reshuffles
+    /// between two identical pushes is worse than any fixed order.
     ///
     /// `view` adds the projects the host has registered, so one with nothing
     /// running still has a row to start a session from. With a view, folders
     /// follow its order, which is the order the user arranged; a folder only a
-    /// session names comes after them, by path.
+    /// session names comes after them, A→Z by name.
     public static func projects(
         from sessions: [Termiod.SessionInformation], homeDirectory: String,
         view: Termiod.HostView? = nil
@@ -2605,7 +2603,11 @@ public enum TermiodRoster {
             labels[project.path] = project.label
             registered.append(project.path)
         }
-        let unregistered = byRoot.keys.filter { labels[$0] == nil }.sorted()
+        let unregistered = byRoot.keys.filter { labels[$0] == nil }.sorted { a, b in
+            let order = URL(fileURLWithPath: a).lastPathComponent
+                .localizedCaseInsensitiveCompare(URL(fileURLWithPath: b).lastPathComponent)
+            return order == .orderedSame ? a < b : order == .orderedAscending
+        }
         return containers + (registered + unregistered).map { root in
             let label = labels[root] ?? ""
             return Project(

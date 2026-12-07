@@ -1,23 +1,23 @@
 ---
 title: Termio server
-description: 一台机器上跑着什么，才让会话比应用活得久——termiod 怎么装、怎么保活、怎么原地升级，以及出问题时怎么查。
+description: 一台机器上跑着什么，才让标签页比应用活得久——termiod 怎么装、怎么保活、怎么原地升级，以及出问题时怎么查。
 x-i18n:
   source_path: server.mdx
-  source_hash: 385e5cbbba6fedbef27049fb3f7d30f068c44bd8b2344898c05f62d7b4588279
-  generated_at: 2026-11-16
+  source_hash: fc04ec59327efc7b0c728c432865f80e8b929f1dcc39ac95020760d416de4af6
+  generated_at: 2026-12-06
 ---
 
-每个会话都跑在 `termiod` —— Termio server —— 里，跑在拥有它的那台机器上，本机的会话也
-一样。Mac 应用、iOS 应用和命令行都只是*观察者*：它们连上一个会话，再断开。会话不属于
+每个标签页都跑在 `termiod` —— Termio server —— 里，跑在拥有它的那台机器上，本机的标签页也
+一样。Mac 应用、iOS 应用和命令行都只是*观察者*：它们连上一个标签页，再断开。标签页不属于
 你当时正在看的那个窗口。
 
 这正是退出 Termio 不会杀掉你的 Agent 的原因。
 
 ## 它是什么
 
-`termiod` 是会话的宿主，不是窗口管理器。它持有 PTY、保存回滚缓冲，并在有观察者连上来时
+`termiod` 是 Termio server，不是窗口管理器。它持有 PTY、保存回滚缓冲，并在有观察者连上来时
 给它一份快照。本机的观察者通过 Unix socket 找到它；远程则由应用开一条 SSH 管道，连到对
-面那台机器上同一个二进制。一套协议，两种走法——这就是 VPS 上的会话用起来和本机一样的
+面那台机器上同一个二进制。一套协议，两种走法——这就是 VPS 上的标签页用起来和本机一样的
 原因。
 
 窗格、拆分和布局是应用的事，永远不是 server 的事。
@@ -41,7 +41,7 @@ curl -fsSL https://www.termio.sh/install | sh
 一个二维码。在 Mac 上把链接粘贴到**设置 ▸ 远程主机 ▸ ＋ ▸ 与设备配对…**，或者用 iPhone 应用
 扫码。之后就不再经过 SSH。
 
-再跑一次就是原地升级，会话在升级过程中继续运行。选项写在 `sh -s --` 后面：
+再跑一次就是原地升级，标签页在升级过程中继续运行。选项写在 `sh -s --` 后面：
 
 | 选项 | 作用 |
 | --- | --- |
@@ -65,7 +65,7 @@ termio -H mybox server deploy  # 同样的事，走你自己的 SSH 配置
 [设备](/docs/devices)。
 
 `-H`（`--host`）对每一条 `termio` 命令都有效，不只是 `deploy`：
-`termio -H mybox server status`、`termio -H mybox session attach api`。
+`termio -H mybox server status`、`termio -H mybox tab attach api`。
 
 ## 让它一直活着
 
@@ -100,7 +100,7 @@ termio pair --qr            # 连上之后，打印配对链接和二维码
 | `termio server tailscale off` | 离开 tailnet，直到再次 `on`。设备保持登录。 |
 | `termio server tailscale logout` | 让设备退出 Tailscale 登录，并关闭内置 Tailscale。 |
 
-## 升级而不丢会话
+## 升级而不丢标签页
 
 在 Linux 机器上，一条命令就能升到最新版本：
 
@@ -114,7 +114,7 @@ termio update --check    # 只打印两边的版本，什么都不改
 `systemd` 和 Tailscale 保持原样。`--version 0.63.0` 改装那个版本。在 Mac 上，Termio
 跟着应用一起更新。
 
-新版本会**原地**替换正在运行的那个：进程保留自己的 pid 和 PTY，会话完全察觉不到。
+新版本会**原地**替换正在运行的那个：进程保留自己的 pid 和 PTY，标签页完全察觉不到。
 要交接给你自己放好的版本：
 
 ```bash
@@ -131,7 +131,7 @@ termio server handoff
 | 命令 | 它告诉你什么 |
 | --- | --- |
 | `termio server status` | 这台机器上有什么：二进制、它的版本，以及 socket 上是否真的有守护进程在应答。 |
-| `termio session ls --all` | 宿主正持有的会话——加 `--host <box>` 可以问另一台机器。 |
+| `termio tab ls --all` | 宿主正持有的终端——加 `--host <box>` 可以问另一台机器。 |
 | `termio server logs` | 没有观察者连着的时候，server 记下了什么。`-f` 跟随输出，`--path` 打印文件路径，方便附进 bug 报告。 |
 
 <Callout type="note">
@@ -146,4 +146,4 @@ termio server stop
 ```
 
 当还有命令在跑、或还有观察者连着时，它会拒绝，所以一次手滑的 `stop` 不会连带毁掉 Agent
-的工作。会话在它的进程结束时结束，或者在你关掉它时结束。
+的工作。标签页在它的进程结束时结束，或者在你关掉它时结束。

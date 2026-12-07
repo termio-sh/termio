@@ -40,14 +40,14 @@ struct WorkspaceSettingsTab: View {
             } footer: {
                 // One sentence, saying what the thing is. What removing one costs is
                 // the confirmation alert's job, and it already says it.
-                Text(localized("A workspace scopes the sidebar to the projects and sessions filed under it, on the machine it belongs to."))
+                Text(localized("A workspace scopes the sidebar to the projects and tabs filed under it, on the machine it belongs to."))
                     .font(.settingsDetail)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .navigationDestination(for: WorkspaceRoute.self) { route in
-            WorkspacePane(store: store, id: route.id)
+            WorkspacePane(store: store, id: route.id).navigationBarBackButtonHidden()
         }
     }
 
@@ -120,7 +120,7 @@ private struct WorkspaceSettingsRow: View {
     private var subtitle: String {
         let device = workspace.device.displayName
         guard sessionCount > 0 else { return device }
-        return localized("\(device) · \(sessionCount) session(s)")
+        return localized("\(device) · \(sessionCount) tab(s)")
     }
 
     var body: some View {
@@ -208,7 +208,7 @@ private struct WorkspacePane: View {
                     } label: {
                         SettingsLabel(
                             title: localized("Remove Workspace"),
-                            subtext: localized("Closes every session in it. The folders on disk are left alone.")
+                            subtext: localized("Closes every tab in it. The folders on disk are left alone.")
                         )
                     }
                 }

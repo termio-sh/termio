@@ -273,7 +273,7 @@ extension TerminalListViewController: UITableViewDataSource, UITableViewDelegate
         store.openSession(groups[indexPath.section].sessions[indexPath.row])
     }
 
-    /// Trailing swipe: the Mac session menu's "Close Session".
+    /// Trailing swipe: the Mac session menu's "Close Tab".
     func tableView(
         _ tableView: UITableView,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath

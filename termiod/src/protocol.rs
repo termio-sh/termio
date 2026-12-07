@@ -60,6 +60,10 @@ pub const HOST_CAPABILITIES: &[&str] = &[
     // `attach` creates. A client draws its tree from the view only on a host
     // that offers this: before it, a session the client opened had no pane.
     "view_import",
+    // Arrangement in the view: `pane_split`, `pane_move`, `pane_focus`,
+    // `pane_zoom` and `group_arrange`. A client draws its splits from the view
+    // only on a host that offers this.
+    "arrange",
     // The host's VT answers the program's terminal queries, from the writer's
     // `answers`, so a client that negotiated it answers none itself. Needs
     // `events`: the answers arrive as one, and `vt_stale` hands answering
@@ -549,8 +553,6 @@ pub enum ErrorCode {
 pub struct WorkstreamSpec {
     pub agent_id: String,
     pub project: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub worktree: Option<String>,
 }
 
 /// How to spawn a session's process.
@@ -1144,6 +1146,57 @@ pub enum Control {
         seq: Option<u64>,
     },
 
+    /// Start a session in a new pane beside `pane`, in its group. Capability
+    /// `arrange`. Replies `created` with the session and its pane.
+    PaneSplit {
+        pane: String,
+        direction: crate::view::Direction,
+        /// The new pane goes first: left of, or above, `pane`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        before: bool,
+        /// The new pane's share of the split. Absent: half, left for a client
+        /// to even out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ratio: Option<f64>,
+        spec: CreateSpec,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seq: Option<u64>,
+    },
+    /// Move a pane beside another, in any group, or into a group of its own.
+    /// Capability `arrange`.
+    PaneMove {
+        pane: String,
+        #[serde(flatten)]
+        target: crate::view::MoveTarget,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seq: Option<u64>,
+    },
+    /// Focus a pane in its group. Zoom ends when focus moves to another pane.
+    /// Capability `arrange`.
+    PaneFocus {
+        pane: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seq: Option<u64>,
+    },
+    /// Zoom a pane over its group, or end the group's zoom. Capability `arrange`.
+    PaneZoom {
+        pane: String,
+        on: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seq: Option<u64>,
+    },
+    /// Replace a group's arrangement: the same panes, a new tree. How a client
+    /// moves a divider, swaps two panes or evens out a group. Capability `arrange`.
+    GroupArrange {
+        group: String,
+        root: crate::view::Node,
+        focused: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        zoomed: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seq: Option<u64>,
+    },
+
     // Daemon → client responses.
     Ok {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1479,7 +1532,12 @@ impl Control {
             | Control::PaneClose { seq, .. }
             | Control::ViewImport { seq, .. }
             | Control::ProjectSet { seq, .. }
-            | Control::GroupNew { seq, .. } => *seq,
+            | Control::GroupNew { seq, .. }
+            | Control::PaneSplit { seq, .. }
+            | Control::PaneMove { seq, .. }
+            | Control::PaneFocus { seq, .. }
+            | Control::PaneZoom { seq, .. }
+            | Control::GroupArrange { seq, .. } => *seq,
             _ => None,
         }
     }
@@ -1830,7 +1888,7 @@ pub enum InputAction {
     Motion,
 }
 
-/// A row in `termio session ls --all`.
+/// A row in `termio tab ls --all`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionInfo {
     pub id: String,

@@ -183,54 +183,13 @@ extension Workspace {
     /// What the one workspace every user starts with is called. It is the only
     /// workspace most people will ever have, so it is named for what it holds
     /// rather than for the feature.
-    static let defaultName = "Sessions"
+    static let defaultName = "Tabs"
 
     /// The owner a project decodes to when the state file predates workspaces —
     /// "nobody has said yet". `WorkspaceMigration` replaces every one of these; a
     /// project still carrying it after that is filed under the first workspace
     /// rather than disappearing.
     static let unfiledID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-}
-
-/// A linked git checkout owned by a project. Sessions remain flat on the parent
-/// project and point at this folder through `Session.worktreePath`.
-struct Worktree: Identifiable, Hashable, Codable {
-    var id = UUID()
-    var path: String
-    var createdAt = Date()
-    /// Whether the user has pinned this worktree into the sidebar's top "Pinned"
-    /// working set. Persisted; survives git reconciliation because
-    /// `applyDiscoveredWorktrees` reuses the existing entry by path rather than
-    /// rebuilding it, so the flag rides along. A freshly discovered worktree is unpinned.
-    var pinned = false
-    /// Whether git still holds a registration for this worktree but the checkout
-    /// itself is not usable — its folder deleted out from under git, most often.
-    ///
-    /// The row is kept in that state on purpose: it is the only way to reach the
-    /// removal that lets the registration go and tidies the branch. But there is
-    /// nothing to work *in*, so nothing offers to start a session there — a
-    /// folder that is not there would be handed to the daemon as a working
-    /// directory, and the session would open somewhere nobody asked for.
-    ///
-    /// Derived from git on every reconcile rather than persisted: it describes
-    /// the checkout right now, and a folder that came back between launches must
-    /// not read as missing until the first pass says so.
-    var missing = false
-}
-
-extension Worktree {
-    private enum CodingKeys: String, CodingKey { case id, path, createdAt, pinned }
-
-    /// Custom decoding so state files written before `pinned` existed still load (it
-    /// defaults to unpinned). In an extension so the synthesized memberwise init used
-    /// at call sites (`Worktree(path:)`) survives; encoding stays synthesized.
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(UUID.self, forKey: .id)
-        path = try c.decode(String.self, forKey: .path)
-        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
-        pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
-    }
 }
 
 /// A project is a working directory (typically a git repo) that groups one or
@@ -245,9 +204,6 @@ struct Project: Identifiable, Hashable, Codable {
     /// Current git branch, shown in each session's top bar (display only for now).
     var branch: String
     var sessions: [Session]
-    /// Linked checkout folders shown as nested session containers. Their sessions
-    /// stay in `sessions` so the control plane keeps one flat project roster.
-    var worktrees: [Worktree] = []
 
     /// Whether the user has pinned this project to the top of the sidebar. Pinned
     /// projects always sort ahead of the rest, regardless of the chosen sort order
@@ -301,7 +257,7 @@ struct Project: Identifiable, Hashable, Codable {
 
 extension Project {
     private enum CodingKeys: String, CodingKey {
-        case id, workspaceID, name, path, branch, sessions, worktrees, pinned, remoteCheckouts
+        case id, workspaceID, name, path, branch, sessions, pinned, remoteCheckouts
         case hostProjectID, hostSeed
         case deviceAlias, deviceID
     }
@@ -323,7 +279,6 @@ extension Project {
         path = try container.decode(String.self, forKey: .path)
         branch = try container.decode(String.self, forKey: .branch)
         sessions = try container.decode(SavedSessions.self, forKey: .sessions).sessions
-        worktrees = try container.decodeIfPresent([Worktree].self, forKey: .worktrees) ?? []
         pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         remoteCheckouts =
             try container.decodeIfPresent([String: String].self, forKey: .remoteCheckouts) ?? [:]
@@ -349,7 +304,6 @@ extension Project {
         try container.encode(path, forKey: .path)
         try container.encode(branch, forKey: .branch)
         try container.encode(sessions, forKey: .sessions)
-        try container.encode(worktrees, forKey: .worktrees)
         try container.encode(pinned, forKey: .pinned)
         try container.encode(remoteCheckouts, forKey: .remoteCheckouts)
         try container.encodeIfPresent(hostProjectID, forKey: .hostProjectID)
@@ -386,10 +340,10 @@ enum AgentIcon: Hashable {
     case huge(HugeIcon)
 }
 
-/// The Hugeicons glyph set now lives in `TermioShared` (single source shared
-/// with iOS); these aliases keep the app's unqualified references compiling.
+/// The icon names live in `TermioShared` (shared with iOS). The Mac draws each one
+/// as its SF Symbol through `SymbolIconView`.
 typealias HugeIcon = TermioShared.HugeIcon
-typealias HugeIconView = TermioShared.HugeIconView
+typealias HugeIconView = SymbolIconView
 
 /// GitHub's Octicons for issue/PR state, shared with iOS from `TermioShared`.
 typealias StateOcticon = TermioShared.StateOcticon
@@ -514,12 +468,6 @@ struct Session: Identifiable, Hashable, Codable {
     /// Which agent (or plain shell) this session runs.
     var agent: AgentPreset
     var createdAt: Date
-
-    /// Absolute path of a git worktree this session runs in, or `nil` (the common
-    /// case) to run directly in the project's directory. The parent project's
-    /// `worktrees` array owns the folder node; this path is the flat join key that
-    /// keeps session lookup and the control plane unchanged.
-    var worktreePath: String?
 
     /// The stable id termio hands the agent so a relaunch resumes *this exact*
     /// conversation rather than starting a new one. Assigned on first launch for
@@ -674,10 +622,16 @@ struct Session: Identifiable, Hashable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, agent, createdAt, worktreePath, resumeID, launched, launchedAt,
+        case id, title, agent, createdAt, resumeID, launched, launchedAt,
              liveTitle, promptTitle, lastWorkingDirectory, spawnDirectory, sshHost, pinned,
              termiodRemoteHost, termiodRemoteCwd, deviceID, termiodSessionName,
              termiodDaemonID, givenTitle
+    }
+
+    /// Keys a state file may still carry from a removed feature, read once on decode.
+    private enum LegacyCodingKeys: String, CodingKey {
+        /// The git worktree a session ran in, from when Termio managed worktrees.
+        case worktreePath
     }
 
     /// The name to recover from a state file written before `givenTitle` existed,
@@ -712,7 +666,6 @@ struct Session: Identifiable, Hashable, Codable {
         title = try container.decode(String.self, forKey: .title)
         agent = try container.decode(AgentPreset.self, forKey: .agent)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
-        worktreePath = try container.decodeIfPresent(String.self, forKey: .worktreePath)
         resumeID = try container.decodeIfPresent(String.self, forKey: .resumeID)
         launched = try container.decodeIfPresent(Bool.self, forKey: .launched) ?? false
         pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
@@ -720,7 +673,11 @@ struct Session: Identifiable, Hashable, Codable {
         liveTitle = try container.decodeIfPresent(String.self, forKey: .liveTitle)
         promptTitle = try container.decodeIfPresent(String.self, forKey: .promptTitle)
         lastWorkingDirectory = try container.decodeIfPresent(String.self, forKey: .lastWorkingDirectory)
+        // A session that ran in a worktree keeps starting there: the folder becomes
+        // its spawn directory, and the session sits flat under its project.
         spawnDirectory = try container.decodeIfPresent(String.self, forKey: .spawnDirectory)
+            ?? decoder.container(keyedBy: LegacyCodingKeys.self)
+                .decodeIfPresent(String.self, forKey: .worktreePath)
         sshHost = try container.decodeIfPresent(String.self, forKey: .sshHost)
         termiodRemoteHost = try container.decodeIfPresent(String.self, forKey: .termiodRemoteHost)
         termiodRemoteCwd = try container.decodeIfPresent(String.self, forKey: .termiodRemoteCwd)

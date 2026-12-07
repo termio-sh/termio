@@ -58,7 +58,7 @@ struct KnownDevice: Identifiable, Hashable {
 struct Checkout: Hashable {
     /// The machine the root lives on. `KnownDevice.thisMac` for a local session.
     let device: KnownDevice
-    /// The checkout root on that device — the project or worktree directory
+    /// The checkout root on that device — the project directory
     /// locally, the recorded checkout or spawn directory on another device.
     /// `nil` when the device is known but the root is not (a terminal opened on a
     /// box outside any recorded checkout). A pane with a device but no root says

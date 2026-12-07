@@ -91,12 +91,12 @@
         }
       }
     },
-    "Attaching a file needs an open session on this device.": {
+    "Attaching a file needs an open tab on this device.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "附加文件需要该设备上有一个打开的会话。"
+            "value": "附加文件需要该设备上有一个打开的标签页。"
           }
         }
       }
@@ -201,12 +201,12 @@
         }
       }
     },
-    "Chats are agent sessions that aren't tied to a project. Start one with ＋, or on your Mac.": {
+    "Chats are agent tabs that aren't tied to a project. Start one with ＋, or on your Mac.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "聊天是不隶属于任何项目的 Agent 会话。点按 ＋ 新建，或在 Mac 上开始。"
+            "value": "聊天是不隶属于任何项目的 Agent 标签页。点按 ＋ 新建，或在 Mac 上开始。"
           }
         }
       }
@@ -221,12 +221,12 @@
         }
       }
     },
-    "Close Session": {
+    "Close Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭会话"
+            "value": "关闭标签页"
           }
         }
       }
@@ -301,12 +301,12 @@
         }
       }
     },
-    "Couldn't close that session.": {
+    "Couldn't close that tab.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法关闭该会话。"
+            "value": "无法关闭该标签页。"
           }
         }
       }
@@ -351,12 +351,12 @@
         }
       }
     },
-    "Couldn't read this device's sessions.": {
+    "Couldn't read this device's tabs.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法读取该设备上的会话。"
+            "value": "无法读取该设备上的标签页。"
           }
         }
       }
@@ -391,12 +391,12 @@
         }
       }
     },
-    "Couldn't start that session.": {
+    "Couldn't start that tab.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法启动该会话。"
+            "value": "无法启动该标签页。"
           }
         }
       }
@@ -501,12 +501,12 @@
         }
       }
     },
-    "Couldn't start session": {
+    "Couldn't start tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法启动会话"
+            "value": "无法启动标签页"
           }
         }
       }
@@ -771,12 +771,12 @@
         }
       }
     },
-    "New session in %@": {
+    "New tab in %@": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 %@ 中新建会话"
+            "value": "在 %@ 中新建标签页"
           }
         }
       }
@@ -831,12 +831,12 @@
         }
       }
     },
-    "No sessions": {
+    "No tabs": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有会话"
+            "value": "没有标签页"
           }
         }
       }
@@ -1041,12 +1041,12 @@
         }
       }
     },
-    "One device is connected at a time — tap another to switch to it. Switching closes the terminals open on this phone; the sessions keep running on the Mac.": {
+    "One device is connected at a time — tap another to switch to it. Switching closes the terminals open on this phone; the tabs keep running on the Mac.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "同一时间只连接一台设备，点按另一台即可切换。切换会关闭这台 iPhone 上打开的终端，会话仍在 Mac 上继续运行。"
+            "value": "同一时间只连接一台设备，点按另一台即可切换。切换会关闭这台 iPhone 上打开的终端，标签页仍在 Mac 上继续运行。"
           }
         }
       }
@@ -1261,22 +1261,12 @@
         }
       }
     },
-    "Sort": {
+    "Start a tab on your Mac and it'll show up here.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "排序"
-          }
-        }
-      }
-    },
-    "Start a session on your Mac and it'll show up here.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Mac 上开始一个会话，它就会显示在这里。"
+            "value": "在 Mac 上开始一个标签页，它就会显示在这里。"
           }
         }
       }
@@ -1391,12 +1381,12 @@
         }
       }
     },
-    "Termio couldn't attach to that session.": {
+    "Termio couldn't attach to that tab.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Termio 无法接入该会话。"
+            "value": "Termio 无法接入该标签页。"
           }
         }
       }

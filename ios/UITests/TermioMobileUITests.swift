@@ -43,20 +43,6 @@ final class TermioMobileUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["landing-hero"].exists)
     }
 
-    func testSidebarSortMenuReordersProjects() {
-        let app = launch("list")
-        let sort = app.buttons["Sort"]
-        XCTAssertTrue(sort.waitForExistence(timeout: 8))
-        sort.tap()
-        // The Mac sidebar's two orders, mirrored.
-        XCTAssertTrue(app.buttons["Name"].waitForExistence(timeout: 3))
-        app.buttons["Name"].tap()
-        XCTAssertTrue(app.staticTexts["termio"].waitForExistence(timeout: 3))
-        // Restore the default so this test doesn't leak state.
-        sort.tap()
-        app.buttons["Recent Activity"].tap()
-    }
-
     func testHomeTabSelectionSwitchesDestinations() {
         let app = launch("list")
         let projects = app.buttons["home.tab.projects"]

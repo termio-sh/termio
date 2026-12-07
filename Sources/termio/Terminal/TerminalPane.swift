@@ -193,6 +193,7 @@ struct TerminalPane: View {
                 let panel = PaneCard.panelLayout(in: card, isOpen: store.openPanels.contains(id),
                                                  width: panelWidth(for: id),
                                                  covers: slidePanels.covering.contains(id),
+                                                 maximized: store.maximizedPanel == id,
                                                  heldWidth: slidePanels.widths[id])
                 let rect = panel.terminal
                 let context = store.surface(for: item.session)
@@ -258,6 +259,9 @@ struct TerminalPane: View {
                     ManagedTerminalSurface(
                         context: context,
                         isSelected: isSelected,
+                        // Its focus binding takes first responder directly, so a covered terminal
+                        // would pull the keyboard back on a remount.
+                        mayTakeFocus: store.maximizedPanel != id,
                         isVisible: isVisible,
                         onFocused: { selectFocusedSurface(id) },
                         onVisibility: {
@@ -285,10 +289,6 @@ struct TerminalPane: View {
                         .clipShape(PaneCard.panelClip(covers: panel.covers, notched: notch != nil))
                         .position(x: frame.midX, y: frame.midY)
                         .onTapGesture { store.selectedSessionID = id }
-                    let edge = PaneCard.panelEdgeFrame(frame, covers: panel.covers)
-                    PanelEdge(covers: panel.covers, notched: notch != nil)
-                        .frame(width: edge.width, height: edge.height)
-                        .position(x: edge.midX, y: edge.midY)
                 }
                 if let frame = panel.frame, isVisible, !panel.covers {
                     // Above the live panel, which comes later in this stack: the grip lights
@@ -321,12 +321,6 @@ struct TerminalPane: View {
                 .onChange(of: live) { _, frame in
                     if let frame { lastLivePanelFrame = frame }
                 }
-            if let livePanel {
-                let edge = PaneCard.panelEdgeFrame(livePanel.frame, covers: livePanel.covers)
-                PanelEdge(covers: livePanel.covers, notched: livePanel.notched)
-                    .frame(width: edge.width, height: edge.height)
-                    .position(x: edge.midX, y: edge.midY)
-            }
             if let layout, !zoomed {
                 ForEach(layout.dividers) { divider in
                     SplitDividerHandle(
@@ -419,6 +413,7 @@ struct TerminalPane: View {
         let slidePanels = panelsThroughSlide(bounds: bounds, zoomed: zoomed)
         let layout = PaneCard.panelLayout(in: card, isOpen: true, width: panelWidth(for: id),
                                           covers: slidePanels.covering.contains(id),
+                                                 maximized: store.maximizedPanel == id,
                                           heldWidth: slidePanels.widths[id])
         let notched = cardNotch(card, in: bounds) != nil
         return layout.frame.map { ($0, layout.covers, notched) }
@@ -605,6 +600,8 @@ struct TerminalPane: View {
         return store.selectedSessionID == id
             && store.visiblePaneIDs.contains(id)
             && !detailShown
+            // A maximized panel covers the terminal: keys typed there must not reach it.
+            && store.maximizedPanel != id
             && store.paletteMode == nil
     }
 
@@ -656,7 +653,7 @@ struct TerminalPane: View {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
                 alert.messageText = localized("Couldn’t add the dropped item")
-                alert.informativeText = localized("This session has no running terminal.")
+                alert.informativeText = localized("This tab has no running terminal.")
                 alert.runModal()
             }
         }
@@ -1037,6 +1034,9 @@ private struct StreamLinkReport: View {
 private struct ManagedTerminalSurface: View {
     let context: TerminalViewState
     let isSelected: Bool
+    /// False while a maximized panel covers the terminal. Kept apart from `isSelected`: the
+    /// session stays selected, and its focus is only withheld, never taken back on restore.
+    let mayTakeFocus: Bool
     let isVisible: Bool
     let onFocused: () -> Void
     /// The same fact `setSurfaceVisible` acts on, told to the daemon: a pane
@@ -1055,18 +1055,21 @@ private struct ManagedTerminalSurface: View {
                 // reconciliation. Re-check first responder on the following runloop,
                 // after any transient detach/resign has settled.
                 TerminalFocusRepairProbe {
-                    guard isSelected, isVisible else { return }
+                    guard isSelected, mayTakeFocus, isVisible else { return }
                     requestFocus(.surfaceUpdated)
                 }
             }
             .onAppear {
-                guard isSelected else { return }
+                guard isSelected, mayTakeFocus else { return }
                 surfaceFocus = true
                 requestFocus(.surfaceMounted)
             }
             .onChange(of: isSelected, initial: true) { _, selected in
-                surfaceFocus = selected
-                if selected { requestFocus(.selectionChanged) }
+                surfaceFocus = selected && mayTakeFocus
+                if selected, mayTakeFocus { requestFocus(.selectionChanged) }
+            }
+            .onChange(of: mayTakeFocus) { _, may in
+                if !may { surfaceFocus = false }
             }
             .onChange(of: surfaceFocus) { _, focused in
                 if focused { onFocused() }
@@ -1510,7 +1513,7 @@ private struct GroupDropDelegate: DropDelegate {
     }
 
     /// A session drag is refused by every pane it cannot join — its own pane, another
-    /// project, another worktree — so the pointer shows the no-drop cursor rather than
+    /// project — so the pointer shows the no-drop cursor rather than
     /// accepting a release that would do nothing. Anything that is not one of our rows
     /// is a payload for the prompt, and always lands.
     func validateDrop(info: DropInfo) -> Bool {
@@ -1712,40 +1715,34 @@ private struct SplitDividerHandle: View {
     let onRatioChange: (Double) -> Void
     let onDragEnded: () -> Void
     @State private var anchorRatio: Double?
-    @State private var isHovering = false
 
     /// Whether the divider line runs vertically (panes side by side).
     private var verticalLine: Bool { spec.direction == .horizontal }
     private static let hitThickness: CGFloat = 9
 
     var body: some View {
-        SashGrip(axis: verticalLine ? .vertical : .horizontal,
-                 isActive: isHovering || anchorRatio != nil)
-            .overlay {
-                SashHandle(
-                    axis: verticalLine ? .vertical : .horizontal,
-                    onHover: { isHovering = $0 },
-                    onBegin: {
-                        anchorRatio = spec.ratio
-                        // AppKit never sees this as a split-view drag, so without this the
-                        // panes it resizes declare on the 400ms animation debounce and the
-                        // session only reflows after release.
-                        GeometryDragTracker.shared.beginDrag()
-                    },
-                    onChange: { delta in
-                        guard let start = anchorRatio, spec.span > 0 else { return }
-                        onRatioChange(start + Double(delta / spec.span))
-                    },
-                    onEnd: {
-                        guard anchorRatio != nil else { return }
-                        anchorRatio = nil
-                        GeometryDragTracker.shared.endDrag()
-                        // The release's own layout pass is still ahead of us; flush after it
-                        // so the settling size goes out at once instead of waiting out the
-                        // stream's window.
-                        DispatchQueue.main.async { onDragEnded() }
-                    })
-            }
+        SashHandle(
+            axis: verticalLine ? .vertical : .horizontal,
+            onBegin: {
+                anchorRatio = spec.ratio
+                // AppKit never sees this as a split-view drag, so without this the
+                // panes it resizes declare on the 400ms animation debounce and the
+                // session only reflows after release.
+                GeometryDragTracker.shared.beginDrag()
+            },
+            onChange: { delta in
+                guard let start = anchorRatio, spec.span > 0 else { return }
+                onRatioChange(start + Double(delta / spec.span))
+            },
+            onEnd: {
+                guard anchorRatio != nil else { return }
+                anchorRatio = nil
+                GeometryDragTracker.shared.endDrag()
+                // The release's own layout pass is still ahead of us; flush after it
+                // so the settling size goes out at once instead of waiting out the
+                // stream's window.
+                DispatchQueue.main.async { onDragEnded() }
+            })
             .frame(width: verticalLine ? Self.hitThickness : spec.frame.width,
                    height: verticalLine ? spec.frame.height : Self.hitThickness)
             .position(x: spec.frame.midX, y: spec.frame.midY)
@@ -1815,8 +1812,11 @@ enum PaneCard {
     /// `covers`: the person laid the panel over the terminal (the header's hide-terminal button).
     /// Passing `covers` lays the panel over the terminal even where it would fit beside it, and
     /// `heldWidth` keeps the panel at that width whatever the card can spare.
+    ///
+    /// `maximized`: the panel lies over the whole body, while the terminal under it keeps the
+    /// rect it had beside the panel, so maximizing never resizes the shell.
     static func panelLayout(in card: CGRect, isOpen: Bool, width: CGFloat, covers: Bool = false,
-                            heldWidth: CGFloat? = nil)
+                            maximized: Bool = false, heldWidth: CGFloat? = nil)
         -> (terminal: CGRect, frame: CGRect?, covers: Bool) {
         let body = terminalRect(in: card)
         guard isOpen else { return (body, nil, false) }
@@ -1826,6 +1826,7 @@ enum PaneCard {
         let fitted = heldWidth ?? min(width, widestPanel(in: card))
         let terminal = CGRect(x: body.minX, y: body.minY,
                               width: max(0, body.width - fitted - panelDivider), height: body.height)
+        if maximized { return (terminal, body, true) }
         let panel = CGRect(x: body.maxX - fitted, y: body.minY, width: fitted, height: body.height)
         return (terminal, panel, false)
     }
@@ -1849,15 +1850,6 @@ enum PaneCard {
                                       bottomLeadingRadius: covers ? inner : 0,
                                       bottomTrailingRadius: inner,
                                       style: .continuous)
-    }
-
-    /// Where a panel's edge is drawn. Beside the terminal it runs the card's full height, from
-    /// the top border through the header to the bottom border, so the header's strip over the
-    /// panel is the panel's too; a panel covering the terminal keeps its own rect.
-    static func panelEdgeFrame(_ panel: CGRect, covers: Bool) -> CGRect {
-        guard !covers else { return panel }
-        return CGRect(x: panel.minX, y: panel.minY - headerHeight,
-                      width: panel.width, height: panel.height + headerHeight + borderWidth)
     }
 
     /// Clips the body's bottom corners — the ones it shares with the card — to the card's
@@ -1903,8 +1895,8 @@ private struct PaneCardChrome: View {
     /// The corner left out for the window's controls (`PaneCard.notch`).
     let notch: CGSize?
     /// Where the panel's edge crosses the header, from the card's leading edge, while a panel
-    /// sits beside the terminal. The edge runs the card's full height (`PanelEdge`), so the
-    /// title stops short of it and the buttons past it sit in the panel.
+    /// sits beside the terminal. The title stops short of it, and the buttons past it sit in
+    /// the panel.
     var panelEdgeX: CGFloat?
     /// Whether the header's measurements feed the shared pane-drag geometry. Only the active
     /// window's cards do: the geometry is keyed by session, and an inactive window drawing the
@@ -1929,7 +1921,12 @@ private struct PaneCardChrome: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHeaderHovering = false
+    /// Whether the pointer is over the header's run above the open panel, where the panel's
+    /// own close swaps in and the card's stays put.
+    @State private var isPanelHeaderHovering = false
     @State private var isOverClose = false
+
+    private var isPanelOpen: Bool { store.openPanels.contains(session.id) }
 
     /// A stream pane's default background, which a program may set with
     /// OSC 11, carried into the pane's chrome. Never the top row's color: that
@@ -1957,69 +1954,73 @@ private struct PaneCardChrome: View {
     private var header: some View {
         HStack(spacing: 6) {
             HStack(spacing: 6) {
-                Group {
-                    // Close swaps in for the icon under the pointer, as on a Safari tab: at the
-                    // leading edge, where macOS closes things, and away from the trailing buttons,
-                    // which sit over the panel when one is open and would read as closing it.
-                    // Swapping costs the title no width, so a narrow card's buttons stay clear
-                    // of the grab handle.
-                    if isHeaderHovering {
-                        Button { store.requestCloseSession(session.id) } label: {
-                            HugeIconView(icon: .close, size: 10, color: .secondary)
-                                .frame(width: 18, height: 18)
-                                .background(CloseHoverDisc(isHovering: isOverClose, diameter: 18))
-                                .contentShape(Rectangle())
+                HStack(spacing: 6) {
+                    Group {
+                        // Close swaps in for the icon under the pointer, as on a Safari tab: at the
+                        // leading edge, where macOS closes things, and away from the trailing buttons.
+                        // Swapping costs the title no width, so a narrow card's buttons stay clear
+                        // of the grab handle. Not over the panel's run, which has its own close.
+                        if isHeaderHovering && !isPanelHeaderHovering {
+                            Button { store.requestCloseSession(session.id) } label: {
+                                HugeIconView(icon: .close, size: 10, color: .secondary)
+                                    .frame(width: 18, height: 18)
+                                    .background(CloseHoverDisc(isHovering: isOverClose, diameter: 18))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .onHover { isOverClose = $0 }
+                            .help(localized("Close Tab"))
+                        } else if session.isSSH {
+                            HugeIconView(icon: .serverStack, size: 13, color: .secondary)
+                        } else {
+                            AgentIconView(agent: store.effectiveAgent(for: session), size: 13)
                         }
-                        .buttonStyle(.plain)
-                        .onHover { isOverClose = $0 }
-                        .help(localized("Close Session"))
-                    } else if session.isSSH {
-                        HugeIconView(icon: .serverStack, size: 13, color: .secondary)
-                    } else {
-                        AgentIconView(agent: store.effectiveAgent(for: session), size: 13)
+                    }
+                    .frame(width: 14)
+                    Text(location)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(location)
+                        .layoutPriority(1)
+                    if let branch {
+                        HStack(spacing: 3) {
+                            HugeIconView(icon: .gitBranch, size: 11, color: .secondary)
+                            Text(branch)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .help(branch)
                     }
                 }
-                .frame(width: 14)
-                Text(location)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(location)
-                    .layoutPriority(1)
-                if let branch {
-                    HStack(spacing: 3) {
-                        HugeIconView(icon: .gitBranch, size: 11, color: .secondary)
-                        Text(branch)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    .help(branch)
-                }
-            }
-            .frame(maxWidth: panelEdgeX.map { max(0, $0 - leadingPadding - 8) } ?? .infinity, alignment: .leading)
-            .layoutPriority(1)
-            Spacer(minLength: 8)
-            HStack(spacing: 6) {
+                .layoutPriority(1)
+                Spacer(minLength: 8)
                 // Always laid out, only hidden: showing them must not reflow the title.
                 // Only the focused card's: the buttons act on the card you are in, and a row of
                 // them on every card — or on whichever one the pointer crosses — is noise.
-                buttons.opacity(isSelected ? 1 : 0)
-                    .allowsHitTesting(isSelected)
-                // The inspector reads the focused session, so only the focused card opens it.
-                if isSelected {
-                    // Pulled in so its glyph sits as far from the zoom glyph as the split glyphs sit
-                    // from each other: the menu pads its glyph by 6 where an icon button's 24pt frame
-                    // leaves 4.5, and the header's 6pt spacing is wider than the buttons' 2.
-                    InspectorPaneMenu()
-                        .padding(.leading, -5.5)
+                // Gone while the panel covers the terminal they act on.
+                if !panelCovers {
+                    buttons.opacity(isSelected ? 1 : 0)
+                        .allowsHitTesting(isSelected)
+                        .fixedSize()
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).minX } action: {
+                            publishControlsMinX($0)
+                        }
                 }
             }
-            // Measured, not summed: the panel menu grows a label while a panel is open.
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).minX } action: {
-                if publishesGeometry { PaneCardGeometry.shared.setControlsMinX($0, for: session.id) }
+            // The card's own run stops at the panel's edge; the run past it is the panel's.
+            .frame(maxWidth: panelEdgeX.map { max(0, $0 - leadingPadding - 8) } ?? .infinity, alignment: .leading)
+            .layoutPriority(1)
+            if isPanelOpen {
+                PanelHeader(sessionID: session.id)
+                    .padding(.leading, panelEdgeX == nil ? 0 : 12)
+                    .background(WindowDragArea(onHover: { isPanelHeaderHovering = $0 }, menu: sessionMenu))
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).minX } action: {
+                        if panelCovers { publishControlsMinX($0) }
+                    }
             }
         }
         .padding(.leading, leadingPadding)
@@ -2027,7 +2028,25 @@ private struct PaneCardChrome: View {
         .frame(height: PaneCard.headerHeight)
         // The header's empty run moves the window, as a titlebar would. A press here also
         // focuses the card (`PaneDragRearrange`), so the header needs no tap of its own.
-        .background(WindowDragArea(onHover: { isHeaderHovering = $0 }))
+        // A right-click opens the session's menu, the one its sidebar row and tab open.
+        .background(WindowDragArea(onHover: { isHeaderHovering = $0 }, menu: sessionMenu))
+        // A panel closed under a still pointer sends its strip no exit.
+        .onChange(of: isPanelOpen) { _, open in
+            if !open { isPanelHeaderHovering = false }
+        }
+        .modifier(PanelAvailabilityProbe(sessionID: session.id))
+    }
+
+    /// The panel lies over the terminal: a card too narrow for both, or a maximized panel.
+    private var panelCovers: Bool { isPanelOpen && panelEdgeX == nil }
+
+    /// Where the header's controls start, which ends the grab handle's run.
+    private func publishControlsMinX(_ minX: CGFloat) {
+        if publishesGeometry { PaneCardGeometry.shared.setControlsMinX(minX, for: session.id) }
+    }
+
+    private func sessionMenu() -> NSMenu {
+        sidebarMenu(sessionMenuItems(store: store, session: session))
     }
 
     private var buttons: some View {
@@ -2253,8 +2272,8 @@ struct PaneCardShape: InsettableShape {
 /// The card's outline, drawn over the surface as a lit rim in the manner of Liquid Glass's
 /// specular edge: light from the top leading corner catches the top edge and fades down the
 /// sides, brightest at the leading end and fainter at the trailing one, and a weaker reflection
-/// lights the bottom trailing corner, over a hairline that keeps the other edges defined. Only the focused card is lit — the one cue for where typing
-/// goes; the others keep the hairline.
+/// lights the bottom trailing corner. Only the focused card is lit, the one cue for where typing
+/// goes; the others draw no outline.
 private struct PaneCardBorder: View {
     let isFocused: Bool
     let notch: CGSize?
@@ -2263,7 +2282,6 @@ private struct PaneCardBorder: View {
         let shape = PaneCardShape(notch: notch)
         let peak = 0.6
         ZStack {
-            shape.strokeBorder(Color.primary.opacity(isFocused ? 0.12 : 0.08), lineWidth: PaneCard.borderWidth)
             if isFocused {
                 shape.strokeBorder(
                     LinearGradient(
@@ -2319,19 +2337,11 @@ private struct PanelDividerHandle: View {
     let panelFrame: CGRect
     let card: CGRect
     @State private var anchorWidth: CGFloat?
-    @State private var isHovering = false
 
     var body: some View {
-        // The grip lights over the seam itself (`PanelEdge`), at its full height through the
-        // header: centred in the gap, it stood beside the seam and stopped short under the header.
-        let edge = PaneCard.panelEdgeFrame(panelFrame, covers: false)
         ZStack {
-            SashGrip(axis: .vertical, isActive: isHovering || anchorWidth != nil)
-                .frame(width: SashGrip.lineWidth, height: edge.height)
-                .position(x: panelFrame.minX + PaneCard.borderWidth / 2, y: edge.midY)
             SashHandle(
                 axis: .vertical,
-                onHover: { isHovering = $0 },
                 onBegin: {
                     // The width on screen, which a narrow card may have fitted down from the
                     // shared one: starting from that keeps the panel under the pointer.
@@ -2363,42 +2373,5 @@ private struct PanelDividerHandle: View {
             anchorWidth = nil
             GeometryDragTracker.shared.endDrag()
         }
-    }
-}
-
-/// The panel's own frame inside its card: a top edge and, beside a terminal, a leading edge,
-/// joined by a rounded corner — so the panel reads as one sheet laid in the card rather than a
-/// column split off it. Its other two edges are the card's border, and are not drawn twice.
-private struct PanelEdge: View {
-    let covers: Bool
-    /// The card leaves its top-leading corner out, whose rounded shoulder the card's own border
-    /// draws: a covering panel's top line starts past it rather than running straight through.
-    var notched = false
-
-    var body: some View {
-        PanelEdgeShape(leading: !covers,
-                       startInset: covers && notched ? PaneCard.cornerRadius : 0)
-            .stroke(Color.primary.opacity(0.1), lineWidth: PaneCard.borderWidth)
-            .allowsHitTesting(false)
-    }
-}
-
-private struct PanelEdgeShape: Shape {
-    let leading: Bool
-    var startInset: CGFloat = 0
-
-    func path(in rect: CGRect) -> Path {
-        // Half a line in, so the stroke lands inside the panel's rect.
-        let edge = rect.insetBy(dx: PaneCard.borderWidth / 2, dy: PaneCard.borderWidth / 2)
-        var path = Path()
-        if leading {
-            // Straight from the card's top border to its bottom border, meeting each square.
-            path.move(to: CGPoint(x: edge.minX, y: edge.maxY))
-            path.addLine(to: CGPoint(x: edge.minX, y: edge.minY))
-            return path
-        }
-        path.move(to: CGPoint(x: rect.minX + startInset, y: edge.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: edge.minY))
-        return path
     }
 }

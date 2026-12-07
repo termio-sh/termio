@@ -42,21 +42,21 @@
       ]
     },
     {
-      "title": "Session",
+      "title": "Tab",
       "commands": [
         {
           "id": "nextSession",
-          "title": "Next Session",
+          "title": "Next Tab",
           "shortcut": "⇧⌘]"
         },
         {
           "id": "previousSession",
-          "title": "Previous Session",
+          "title": "Previous Tab",
           "shortcut": "⇧⌘["
         },
         {
           "id": "closeSession",
-          "title": "Close Session",
+          "title": "Close Tab",
           "shortcut": "⌘W"
         }
       ]
@@ -64,11 +64,6 @@
     {
       "title": "Branch",
       "commands": [
-        {
-          "id": "newWorktree",
-          "title": "New Worktree…",
-          "shortcut": "⇧⌘N"
-        },
         {
           "id": "newPullRequest",
           "title": "New Pull Request",

@@ -12,7 +12,7 @@ struct SessionInfoView: View {
         store.selectedSessionID.flatMap { store.session($0) }
     }
 
-    /// Where the session runs *on this Mac*: its worktree if it has one, else the
+    /// Where the session runs *on this Mac*: the
     /// project root. A loose terminal reports its live cwd (the session's own
     /// mutable path) rather than the container's `$HOME` fallback. `nil` for a
     /// session on another device — Copy Path, Reveal in Finder, and the forge
@@ -86,9 +86,9 @@ struct SessionInfoView: View {
             }
         } else {
             PaneEmptyState(
-                localized("No Session"),
+                localized("No Tab"),
                 icon: .infoCircle,
-                message: localized("Select a session to see its info.")
+                message: localized("Select a tab to see its info.")
             )
         }
     }

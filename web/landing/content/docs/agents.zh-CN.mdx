@@ -3,11 +3,11 @@ title: 同时运行多个 Agent
 description: 让一支 Agent 队伍并排工作，一眼读出它们的实时状态，并知道每个 Agent 是通过哪条信号汇报的——program status 协议、hooks、终端标题，还是最后才用的屏幕。
 x-i18n:
   source_path: agents.mdx
-  source_hash: bdf393896f34370fbfc9f8d0a5a16967b2cf0ecd90b0d02396384bc24392b620
-  generated_at: 2026-10-25
+  source_hash: ac4389397b3019c52462471051cbe04d1e5467c43557f54bf703ddda6d44d27e
+  generated_at: 2026-12-06
 ---
 
-Termio 就是为同时运行多个 Agent 造的。侧栏是你的控制台：每个会话是一行，每一行都汇报
+Termio 就是为同时运行多个 Agent 造的。侧栏是你的控制台：每个标签页是一行，每一行都汇报
 它的 Agent 此刻在做什么。任何终端都能让你同时开好几个 Agent；这里换来的是你不必盯着
 它们。
 
@@ -87,16 +87,16 @@ program status 需要 Claude Code 2.1.295、Codex 0.163.0、Pi 1.1.0 或 omp 18.
 Claude Code 的 hook 现在只补充它正在运行的工具；Codex、Pi 和 omp 完全不需要 hook。更早的版本汇报得更少：
 Claude Code 和 Codex 的状态点跟着各自的终端标题走，Pi 和 omp 的跟着各自的输出走。
 
-「能恢复对话」的意思是，重新打开会话会把 Agent 放回*同一段*对话，而不是一段空白——参见
+「能恢复对话」的意思是，重新打开标签页会把 Agent 放回*同一段*对话，而不是一段空白——参见
 [什么会留下来](/zh-CN/docs/persistence)。没有这一项的 Agent 会在同一个目录里重新跑一遍。
 
 打开 **Agent 实时状态**后，hooks 会按每台设备各自替你装好。一台在你打开这个开关之前就设置
-好的机器上没有 hooks，这就是远程会话的状态点始终不动的常见原因——参见
-[状态 hooks 与会话控制](/zh-CN/docs/session-control)。
+好的机器上没有 hooks，这就是远程标签页的状态点始终不动的常见原因——参见
+[状态 hooks 与标签页控制](/zh-CN/docs/tab-control)。
 
 ## 一眼读出状态
 
-每个会话行都带一个实时状态点——**工作中**、**空闲**、**完成**，或**需要你**。
+每个标签页行都带一个实时状态点——**工作中**、**空闲**、**完成**，或**需要你**。
 [侧栏指南](/zh-CN/docs/sidebar#status)解释了每种状态的含义，
 [核心概念](/zh-CN/docs/concepts#status)讲了信号从哪里来。
 
@@ -107,12 +107,12 @@ Claude Code 和 Codex 的状态点跟着各自的终端标题走，Pi 和 omp �
 
 <DocsImage
   src="/screenshots/docs/05-session-statuses.png?v=20261017"
-  alt="Codex 和 Claude Code 旁列出八个项目会话、Agent 类型及空闲、工作中或完成状态"
+  alt="Codex 和 Claude Code 旁列出八个项目标签页、Agent 类型及空闲、工作中或完成状态"
   width={2584}
   height={1714}
 />
 
-状态会向上汇总。项目那一行概括它里面的会话，菜单栏托盘概括全部——所以你可以整个人在别的
+状态会向上汇总。项目那一行概括它里面的标签页，菜单栏托盘概括全部——所以你可以整个人在别的
 应用里，仍然在第一时间知道有东西需要你。
 
 ## 跳过权限提示
@@ -134,34 +134,33 @@ Claude Code 和 Codex 的状态点跟着各自的终端标题走，Pi 和 omp �
 
 ## 切换而不丢失位置
 
-点一个会话会立刻把它带到前面；其余的继续在后台跑。因为每个会话都是跑在它那台机器上的真实
-进程，Agent 不会因为不在屏幕上而暂停——你切换工作区、关掉窗口时也一样。在一个会话里起一段
+点一个标签页会立刻把它带到前面；其余的继续在后台跑。因为每个标签页都是跑在它那台机器上的真实
+进程，Agent 不会因为不在屏幕上而暂停——你切换工作区、关掉窗口时也一样。在一个标签页里起一段
 长任务，切到另一个，等第一个举手时再回来。
 
-当会话多到一只手数不过来时，`⇧⌘O` 能直接按名字跳到任意一个——参见
+当标签页多到一只手数不过来时，`⇧⌘O` 能直接按名字跳到任意一个——参见
 [导航](/zh-CN/docs/navigation)。
 
 ## 让两个 Agent 别动同一批文件
 
 两个 Agent 在同一个检出里一定会撞车：同一个工作树、同一个索引、同一个分支。解法不是协调，
-而是分开——给每条线一个自己的 Git worktree，各指一个 Agent 过去。Termio 直接从 Git 读
-worktree 并把它们嵌在项目下面，所以这是一次右键，而不是一步配置。参见
-[Git worktree](/zh-CN/docs/worktrees)。
+而是分开——给每条线一份自己的检出，各指一个 Agent 过去。用 `git worktree add` 或再克隆一份
+建出这个文件夹，然后把它当作一个独立的项目打开。
 
 ## 让 Agent 互相驱动
 
-一旦一支队伍变成常态，你接下来想要的就是让一个 Agent 来管这支队伍。`termio session` 就是
-这套 API：一个 Agent 可以列出它的同级、按一个提示词开出新的、回答一个卡住的会话，以及阻塞
+一旦一支队伍变成常态，你接下来想要的就是让一个 Agent 来管这支队伍。`termio tab` 就是
+这套 API：一个 Agent 可以列出它的同级、按一个提示词开出新的、回答一个卡住的标签页，以及阻塞
 到某一轮结束——全都走一个本地 socket，并限定在它自己的项目里。
 
 ```bash
-termio session list
-termio session spawn "update the changelog for 0.54" --agent codex
-termio session watch
+termio tab list
+termio tab spawn "update the changelog for 0.54" --agent codex
+termio tab watch
 ```
 
 它是可选的，打开它的同时还会安装一个小技能，让你的 Agent 知道这些命令存在。完整的动词参考
-见[命令行工具](/zh-CN/docs/cli)，开关见[会话控制](/zh-CN/docs/session-control)。
+见[命令行工具](/zh-CN/docs/cli)，开关见[标签页控制](/zh-CN/docs/tab-control)。
 
 <Cards>
   <Card href="/zh-CN/docs/custom-agents" title="自定义 Agent">
@@ -171,6 +170,6 @@ termio session watch
     你关闭、退出或重启时，正在跑的 Agent 会怎么样。
   </Card>
   <Card href="/zh-CN/docs/cli" title="命令行工具">
-    `termio session` 编排 API，一个动词一个动词地讲。
+    `termio tab` 编排 API，一个动词一个动词地讲。
   </Card>
 </Cards>

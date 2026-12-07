@@ -24,10 +24,6 @@
 	<string>%@ 已退出——已回到 shell</string>
 	<key>%@ has nothing to pair against</key>
 	<string>%@ 上没有可配对的目标</string>
-	<key>%@ is a dark theme in the %@ slot.</key>
-	<string>“%@”是深色主题，与“%@”插槽不匹配。</string>
-	<key>%@ is a light theme in the %@ slot.</key>
-	<string>“%@”是浅色主题，与“%@”插槽不匹配。</string>
 	<key>%@ is not an address the iPhone could dial.</key>
 	<string>%@ 不是 iPhone 能拨通的地址。</string>
 	<key>%@ is published, but the connection an iPhone would make was refused.
@@ -82,8 +78,6 @@
 	<string>%lld 个文件</string>
 	<key>%lld files</key>
 	<string>%lld 个文件</string>
-	<key>%lld in your Themes folder</key>
-	<string>主题文件夹里有 %lld 个</string>
 	<key>%lld installed</key>
 	<string>已安装 %lld 个</string>
 	<key>%lld not installed</key>
@@ -92,8 +86,6 @@
 	<string>第 %lld 项（共 %lld 项）</string>
 	<key>%lld pt</key>
 	<string>%lld 点</string>
-	<key>%lld results</key>
-	<string>%lld 个结果</string>
 	<key>%lld%@ matches in %lld files</key>
 	<string>在 %3$lld 个文件中找到 %1$lld%2$@ 个匹配项</string>
 	<key>%lldd</key>
@@ -104,8 +96,6 @@
 	<string>%lld 分钟</string>
 	<key>%lldw</key>
 	<string>%lld 周</string>
-	<key>1 result</key>
-	<string>1 个结果</string>
 	<key>9:41</key>
 	<string>9:41</string>
 	<key>9:41, Full Signal and Battery</key>
@@ -128,8 +118,8 @@
 	<string>手机也可以直接连到其中一台，这台 Mac 睡眠时仍能继续用。</string>
 	<key>A port is a number from 1 to 65535.</key>
 	<string>端口是 1 到 65535 之间的数字。</string>
-	<key>A workspace scopes the sidebar to the projects and sessions filed under it, on the machine it belongs to.</key>
-	<string>工作区把侧栏限定在归入它的项目和会话上，都在它所属的那台机器上。</string>
+	<key>A workspace scopes the sidebar to the projects and tabs filed under it, on the machine it belongs to.</key>
+	<string>工作区把侧栏限定在归入它的项目和标签页上，都在它所属的那台机器上。</string>
 	<key>Accept the Xcode License</key>
 	<string>接受 Xcode 许可协议</string>
 	<key>Access</key>
@@ -234,6 +224,8 @@
 	<string>认证失败</string>
 	<key>Available when Termio runs from the built app bundle.</key>
 	<string>仅当 Termio 从构建的应用包运行时可用。</string>
+	<key>Back</key>
+	<string>后退</string>
 	<key>Back (⌘[)</key>
 	<string>后退 (⌘[)</string>
 	<key>Bar</key>
@@ -264,8 +256,6 @@
 	<string>前置全部窗口</string>
 	<key>Built-In Tailscale</key>
 	<string>内置 Tailscale</string>
-	<key>Built-in</key>
-	<string>内置</string>
 	<key>Built-in Tailscale isn’t connected yet. Finish signing in under Settings ▸ Server ▸ Network.</key>
 	<string>内置 Tailscale 尚未连接。请在“设置 ▸ Termio server ▸ 网络”中完成登录。</string>
 	<key>Cancel</key>
@@ -336,8 +326,6 @@
 	<string>选取 App</string>
 	<key>Choose another branch to compare with.</key>
 	<string>请另选一个用于对比的分支。</string>
-	<key>Choose how projects are ordered</key>
-	<string>选取项目的排序方式</string>
 	<key>Choose which repository’s issues to show</key>
 	<string>选择显示哪个仓库的 issue</string>
 	<key>Choose…</key>
@@ -370,18 +358,18 @@
 	<string>关闭所有终端</string>
 	<key>Close Panel</key>
 	<string>关闭面板</string>
-	<key>Close Session</key>
-	<string>关闭会话</string>
+	<key>Close Tab</key>
+	<string>关闭标签页</string>
 	<key>Close Window</key>
 	<string>关闭窗口</string>
-	<key>Close session</key>
-	<string>关闭会话</string>
+	<key>Close tab</key>
+	<string>关闭标签页</string>
 	<key>Closed</key>
 	<string>已关闭</string>
-	<key>Closes every session in it. The folders on disk are left alone.</key>
-	<string>会关闭其中的所有会话。磁盘上的文件夹不受影响。</string>
-	<key>Closing it stops %lld session(s). The folders on disk are left alone.</key>
-	<string>关闭它会停止 %lld 个会话。磁盘上的文件夹不受影响。</string>
+	<key>Closes every tab in it. The folders on disk are left alone.</key>
+	<string>会关闭其中的所有标签页。磁盘上的文件夹不受影响。</string>
+	<key>Closing it stops %lld tab(s). The folders on disk are left alone.</key>
+	<string>关闭它会停止 %lld 个标签页。磁盘上的文件夹不受影响。</string>
 	<key>Collapse All</key>
 	<string>全部折叠</string>
 	<key>Collapse Results</key>
@@ -396,8 +384,6 @@
 	<string>命令路径</string>
 	<key>Command-line tool</key>
 	<string>命令行工具</string>
-	<key>Commit or discard the changes in “%@” before removing it.</key>
-	<string>移除前请先提交或放弃“%@”中的更改。</string>
 	<key>Commits</key>
 	<string>提交</string>
 	<key>Community</key>
@@ -456,8 +442,8 @@
 	<string>拷贝相对路径</string>
 	<key>Copy Relative Paths</key>
 	<string>拷贝相对路径</string>
-	<key>Copy Session Link</key>
-	<string>拷贝会话链接</string>
+	<key>Copy Tab Link</key>
+	<string>拷贝标签页链接</string>
 	<key>Copy on select</key>
 	<string>选中即拷贝</string>
 	<key>Copy ssh Command</key>
@@ -472,16 +458,10 @@
 	<string>无法修改主题文件夹</string>
 	<key>Couldn’t copy the capture.</key>
 	<string>无法拷贝截取内容。</string>
-	<key>Couldn’t create the worktrees folder: %@</key>
-	<string>无法创建 worktrees 文件夹：%@</string>
-	<key>Couldn’t create worktree session</key>
-	<string>无法创建 worktree 会话</string>
 	<key>Couldn’t draw the annotations onto the screenshot.</key>
 	<string>无法把标注画到截屏上。</string>
 	<key>Couldn’t find the caches folder.</key>
 	<string>找不到缓存文件夹。</string>
-	<key>Couldn’t inspect worktree</key>
-	<string>无法检查 worktree</string>
 	<key>Couldn’t install %@ on %@.
 %@</key>
 	<string>无法在 %2$@ 上安装 %1$@。
@@ -500,8 +480,6 @@
 	<string>无法读取截屏。</string>
 	<key>Couldn’t remove %@.</key>
 	<string>无法移除 %@。</string>
-	<key>Couldn’t remove worktree</key>
-	<string>无法移除 worktree</string>
 	<key>Couldn’t remove “%@” from %@</key>
 	<string>无法从 %2$@ 移除“%1$@”</string>
 	<key>Couldn’t save the password to your Keychain.</key>
@@ -520,6 +498,8 @@
 	<string>创建</string>
 	<key>Credentials</key>
 	<string>登录凭据</string>
+	<key>Current</key>
+	<string>当前</string>
 	<key>Current workspace</key>
 	<string>当前工作区</string>
 	<key>Cursor</key>
@@ -528,6 +508,8 @@
 	<string>自定义</string>
 	<key>Custom Agent…</key>
 	<string>自定义 Agent…</string>
+	<key>Custom themes</key>
+	<string>自定义主题</string>
 	<key>Custom…</key>
 	<string>自定…</string>
 	<key>Cut</key>
@@ -558,8 +540,6 @@
 	<string>部署</string>
 	<key>Deploys `termiod`, looks for your agent CLIs, then installs Termio’s hooks and skill.</key>
 	<string>部署 `termiod`，查找你的 Agent 命令行工具，然后安装 Termio 的 hooks 和技能。</string>
-	<key>Detached at %@</key>
-	<string>已分离于 %@</string>
 	<key>Device</key>
 	<string>设备</string>
 	<key>Device Unavailable</key>
@@ -680,10 +660,10 @@
 	<string>字体</string>
 	<key>Font name</key>
 	<string>字体名称</string>
+	<key>Forward</key>
+	<string>前进</string>
 	<key>Forward (⌘])</key>
 	<string>前进 (⌘])</string>
-	<key>From your Ghostty config</key>
-	<string>来自 Ghostty 配置</string>
 	<key>From your session history</key>
 	<string>来自你的会话历史</string>
 	<key>General</key>
@@ -692,8 +672,6 @@
 	<string>获取 %@</string>
 	<key>Git ignore patterns cannot represent a filename containing a line break.</key>
 	<string>Git 忽略模式无法表示包含换行符的文件名。</string>
-	<key>Git worktree</key>
-	<string>Git worktree</string>
 	<key>GitHub</key>
 	<string>GitHub</string>
 	<key>GitHub Issues</key>
@@ -794,8 +772,8 @@
 	<string>它的 App、数据和设置都会被移除，就像一台新设备。抹掉完成后它会重新启动。</string>
 	<key>Join</key>
 	<string>加入</string>
-	<key>Jump to session, project, or file…</key>
-	<string>跳转到会话、项目或文件…</string>
+	<key>Jump to tab, project, or file…</key>
+	<string>跳转到标签页、项目或文件…</string>
 	<key>Key</key>
 	<string>密钥</string>
 	<key>Key file</key>
@@ -814,14 +792,16 @@
 	<string>稍后</string>
 	<key>Launch</key>
 	<string>启动</string>
+	<key>Layout</key>
+	<string>布局</string>
 	<key>Leave a path empty to launch the agent the way %@’s login shell would. Which agents appear at all is Settings ▸ Agents.</key>
 	<string>留空则按 %@ 的登录 shell 的方式启动该 Agent。要显示哪些 Agent 在“设置 ▸ Agents”中设定。</string>
 	<key>Let your agents coordinate?</key>
 	<string>让你的 Agent 相互协作？</string>
-	<key>Lets an agent see and drive its sibling sessions in this project via the `termio session` command.</key>
-	<string>让 Agent 通过 `termio session` 命令查看并驱动本项目中的同级会话。</string>
-	<key>Lets an agent see and drive its sibling sessions in this project via the `termio session` command. Installs the termio skill into each agent's skills folder.</key>
-	<string>允许 Agent 通过 `termio session` 命令查看并驱动本项目中的其他会话。会将 termio 技能安装到各 Agent 的技能文件夹中。</string>
+	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</key>
+	<string>让 Agent 通过 `termio tab` 命令查看并驱动本项目中的同级标签页。</string>
+	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</key>
+	<string>允许 Agent 通过 `termio tab` 命令查看并驱动本项目中的其他标签页。会将 termio 技能安装到各 Agent 的技能文件夹中。</string>
 	<key>Light</key>
 	<string>浅色</string>
 	<key>Line height</key>
@@ -830,8 +810,8 @@
 	<string>行高应用于文件编辑器和差异对比；终端保持字体自身的行高。</string>
 	<key>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</key>
 	<string>行高应用于文件编辑器和差异对比；终端保持字体自身的行高。此处未设置的字体与主题项将沿用你的 Ghostty 配置。</string>
-	<key>Links `%@` into /usr/local/bin so you (and agents) can run `%@ sessions …` from any shell.</key>
-	<string>将 `%@` 链接到 /usr/local/bin，让你（和 Agent）可在任意 shell 中运行 `%@ sessions …`。</string>
+	<key>Links `%@` into /usr/local/bin so you (and agents) can run `%@ tab …` from any shell.</key>
+	<string>将 `%@` 链接到 /usr/local/bin，让你（和 Agent）可在任意 shell 中运行 `%@ tab …`。</string>
 	<key>Live</key>
 	<string>实时</string>
 	<key>Live agent status</key>
@@ -860,6 +840,8 @@
 	<string>区分大小写</string>
 	<key>Match Whole Word</key>
 	<string>全字匹配</string>
+	<key>Maximize Panel</key>
+	<string>最大化面板</string>
 	<key>Merged</key>
 	<string>已合并</string>
 	<key>Minimize</key>
@@ -884,12 +866,10 @@
 	<string>我的 Agent</string>
 	<key>Name</key>
 	<string>名称</string>
-	<key>Name the workspace. It starts empty; sessions and projects you open on %@ from now on are filed under it.</key>
-	<string>为工作区取个名字。它一开始是空的，此后你在 %@ 上打开的会话和项目都归入其中。</string>
-	<key>Name the workspace. It starts empty; sessions and projects you open on this Mac from now on are filed under it.</key>
-	<string>为工作区取个名字。它一开始是空的，此后你在这台 Mac 上打开的会话和项目都归入其中。</string>
-	<key>Name the worktree. A new branch of this name is created from HEAD and nested under this project.</key>
-	<string>为 worktree 命名。将从 HEAD 创建一个同名新分支，并嵌套在此项目下。</string>
+	<key>Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.</key>
+	<string>为工作区取个名字。它一开始是空的，此后你在 %@ 上打开的标签页和项目都归入其中。</string>
+	<key>Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.</key>
+	<string>为工作区取个名字。它一开始是空的，此后你在这台 Mac 上打开的标签页和项目都归入其中。</string>
 	<key>Navigation</key>
 	<string>导航</string>
 	<key>Navigator</key>
@@ -902,14 +882,14 @@
 	<string>网络</string>
 	<key>New</key>
 	<string>新建</string>
-	<key>New %@ Session</key>
-	<string>新建 %@ 会话</string>
-	<key>New %@ session</key>
-	<string>新建 %@ 会话</string>
+	<key>New %@ Tab</key>
+	<string>新建 %@ 标签页</string>
+	<key>New %@ tab</key>
+	<string>新建 %@ 标签页</string>
 	<key>New Agent</key>
 	<string>新建 Agent</string>
-	<key>New Agent Session</key>
-	<string>新建 Agent 会话</string>
+	<key>New Agent Tab</key>
+	<string>新建 Agent 标签页</string>
 	<key>New Chat</key>
 	<string>新建聊天</string>
 	<key>New File</key>
@@ -922,10 +902,10 @@
 	<string>新建 SSH 连接</string>
 	<key>New SSH Connection…</key>
 	<string>新建 SSH 连接…</string>
-	<key>New Session</key>
-	<string>新建会话</string>
 	<key>New Simulator</key>
 	<string>新建模拟器</string>
+	<key>New Tab</key>
+	<string>新建标签页</string>
 	<key>New Terminal</key>
 	<string>新建终端</string>
 	<key>New Terminal at Home</key>
@@ -938,18 +918,14 @@
 	<string>在 %@ 上新建工作区</string>
 	<key>New Workspace…</key>
 	<string>新建工作区…</string>
-	<key>New Worktree</key>
-	<string>新建 Worktree</string>
-	<key>New Worktree…</key>
-	<string>新建 Worktree…</string>
 	<key>New chat</key>
 	<string>新建聊天</string>
 	<key>New terminal or project</key>
 	<string>新建终端或项目</string>
 	<key>Next Match</key>
 	<string>下一个匹配项</string>
-	<key>Next Session</key>
-	<string>下一个会话</string>
+	<key>Next Tab</key>
+	<string>下一个标签页</string>
 	<key>No Agents Enabled</key>
 	<string>未启用任何 Agent</string>
 	<key>No Base Branch</key>
@@ -978,10 +954,10 @@
 	<string>无项目</string>
 	<key>No Pull Requests</key>
 	<string>没有 PR</string>
-	<key>No Session</key>
-	<string>没有会话</string>
 	<key>No Simulator Running</key>
 	<string>没有正在运行的模拟器</string>
+	<key>No Tab</key>
+	<string>没有标签页</string>
 	<key>No agent CLIs on %@ yet. Install one there and it shows up here.</key>
 	<string>%@ 上还没有 Agent 命令行工具。在那台机器上装一个，这里就会显示。</string>
 	<key>No apps are installed on this simulator.</key>
@@ -1026,8 +1002,6 @@
 	<string>没有已启动的模拟器。请用 `xcrun simctl boot &lt;device&gt;` 启动一台，或在模拟器窗格中选取一台。</string>
 	<key>No textual changes to show.</key>
 	<string>没有可显示的文本更改。</string>
-	<key>No theme matches “%@”</key>
-	<string>没有主题与“%@”匹配</string>
 	<key>No tunnel selected.</key>
 	<string>尚未选择隧道。</string>
 	<key>Nobody: a tagged device has no owner</key>
@@ -1124,8 +1098,6 @@
 	<string>在 %@ 上打开项目</string>
 	<key>Open a machine to put them there.</key>
 	<string>打开一台设备，把它们装到那里。</string>
-	<key>Open a panel</key>
-	<string>打开面板</string>
 	<key>Open in %@</key>
 	<string>在 %@ 中打开</string>
 	<key>Open in Browser</key>
@@ -1152,10 +1124,10 @@
 	<string>打开定义该设备的 ~/.ssh/config 条目。</string>
 	<key>Other machines</key>
 	<string>其他设备</string>
-	<key>Other sessions are running in this project. Close them, then remove the project again.</key>
-	<string>这个项目里还有其他会话在运行。先关闭它们，再移除这个项目。</string>
-	<key>Other sessions are running in this project. Removing it ends them too.</key>
-	<string>这个项目里还有其他会话在运行。移除项目也会结束它们。</string>
+	<key>Other tabs are running in this project. Close them, then remove the project again.</key>
+	<string>这个项目里还有其他标签页在运行。先关闭它们，再移除这个项目。</string>
+	<key>Other tabs are running in this project. Removing it ends them too.</key>
+	<string>这个项目里还有其他标签页在运行。移除项目也会结束它们。</string>
 	<key>Overwrite</key>
 	<string>覆盖</string>
 	<key>Padding</key>
@@ -1172,10 +1144,12 @@
 	<string>配对</string>
 	<key>Pairing Token</key>
 	<string>配对 Token</string>
+	<key>Panel</key>
+	<string>面板</string>
 	<key>Panes</key>
 	<string>窗格</string>
-	<key>Passed to %@ every time a session starts.</key>
-	<string>每次开启会话时传给 %@。</string>
+	<key>Passed to %@ every time it starts in a tab.</key>
+	<string>每次在标签页中启动时传给 %@。</string>
 	<key>Password</key>
 	<string>密码</string>
 	<key>Paste</key>
@@ -1220,8 +1194,8 @@
 	<string>预览上限为 1 MB。</string>
 	<key>Previous Match</key>
 	<string>上一个匹配项</string>
-	<key>Previous Session</key>
-	<string>上一个会话</string>
+	<key>Previous Tab</key>
+	<string>上一个标签页</string>
 	<key>Privacy</key>
 	<string>隐私</string>
 	<key>Project Files</key>
@@ -1260,8 +1234,6 @@
 	<string>已就绪</string>
 	<key>Recent</key>
 	<string>最近</string>
-	<key>Recent Activity</key>
-	<string>最近活动</string>
 	<key>Reconnect</key>
 	<string>重新连接</string>
 	<key>Reconnect to sign in with a different account, or grant Termio access to the organization that owns this repository.</key>
@@ -1308,24 +1280,22 @@
 	<string>移除项目</string>
 	<key>Remove Workspace</key>
 	<string>移除工作区</string>
-	<key>Remove Worktree</key>
-	<string>移除 Worktree</string>
 	<key>Remove from List</key>
 	<string>从列表中移除</string>
 	<key>Remove “%@”?</key>
 	<string>移除“%@”？</string>
 	<key>Removed from PATH.</key>
 	<string>已从 PATH 中移除。</string>
-	<key>Removes this custom agent and its configuration file. Existing sessions keep running.</key>
-	<string>移除此自定义 Agent 及其配置文件。现有会话会继续运行。</string>
+	<key>Removes this custom agent and its configuration file. Existing tabs keep running.</key>
+	<string>移除此自定义 Agent 及其配置文件。现有标签页会继续运行。</string>
 	<key>Remove…</key>
 	<string>移除…</string>
 	<key>Rename</key>
 	<string>重命名</string>
-	<key>Rename Session</key>
-	<string>重命名会话</string>
 	<key>Rename Simulator</key>
 	<string>重命名模拟器</string>
+	<key>Rename Tab</key>
+	<string>重命名标签页</string>
 	<key>Rename Workspace</key>
 	<string>重命名工作区</string>
 	<key>Rename “%@”</key>
@@ -1350,6 +1320,8 @@
 	<string>重启隧道会更换地址，所有已配对的 iPhone 都需要重新扫码。</string>
 	<key>Restore Defaults</key>
 	<string>恢复默认</string>
+	<key>Restore Panel</key>
+	<string>还原面板</string>
 	<key>Reveal in Finder</key>
 	<string>在“访达”中显示</string>
 	<key>Rotate Left</key>
@@ -1362,8 +1334,6 @@
 	<string>更换 Token…</string>
 	<key>Rotate the pairing token?</key>
 	<string>要更换配对 Token 吗？</string>
-	<key>Row padding</key>
-	<string>行边距</string>
 	<key>Run Termio from the built app to install its command-line tool.</key>
 	<string>从打包后的 App 运行 Termio 才能安装其命令行工具。</string>
 	<key>Run a command…</key>
@@ -1410,8 +1380,6 @@
 	<string>搜索项目</string>
 	<key>Search commands</key>
 	<string>搜索命令</string>
-	<key>Search themes</key>
-	<string>搜索主题</string>
 	<key>Search themes…</key>
 	<string>搜索主题…</string>
 	<key>Searching…</key>
@@ -1420,12 +1388,12 @@
 	<string>全选</string>
 	<key>Select Element</key>
 	<string>选择元素</string>
-	<key>Select a session to add this to.</key>
-	<string>请先选择一个会话再添加。</string>
-	<key>Select a session to browse its files.</key>
-	<string>选择一个会话以浏览其文件。</string>
-	<key>Select a session to see its info.</key>
-	<string>选择一个会话以查看其信息。</string>
+	<key>Select a tab to add this to.</key>
+	<string>请先选择一个标签页再添加。</string>
+	<key>Select a tab to browse its files.</key>
+	<string>选择一个标签页以浏览其文件。</string>
+	<key>Select a tab to see its info.</key>
+	<string>选择一个标签页以查看其信息。</string>
 	<key>Select text in the document, then choose Highlight.</key>
 	<string>在文稿中选中文本，然后从右键菜单中选取标注颜色。</string>
 	<key>Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account.</key>
@@ -1434,12 +1402,6 @@
 	<string>Termio server</string>
 	<key>Serving</key>
 	<string>对外服务</string>
-	<key>Session</key>
-	<string>会话</string>
-	<key>Session control</key>
-	<string>会话控制</string>
-	<key>Sessions</key>
-	<string>会话</string>
 	<key>Set Up %@</key>
 	<string>设置 %@</string>
 	<key>Set Up Key</key>
@@ -1500,6 +1462,12 @@
 	<string>侧边按钮</string>
 	<key>Sidebar</key>
 	<string>侧栏</string>
+	<key>Sidebar font</key>
+	<string>侧栏字体</string>
+	<key>Sidebar row spacing</key>
+	<string>侧栏行距</string>
+	<key>Sidebar text size</key>
+	<string>侧栏字号</string>
 	<key>Sign In…</key>
 	<string>登录…</string>
 	<key>Sign Out</key>
@@ -1536,8 +1504,6 @@
 	<string>在你打开之后，有人写入了这个文件。覆盖会替换掉对方的版本。</string>
 	<key>Something else already owns %@.</key>
 	<string>%@ 已被其他程序占用。</string>
-	<key>Something other than a folder is at “%@”. Move or delete it, then remove the worktree.</key>
-	<string>“%@”所在位置现在不是文件夹。请先移走或删除它，再移除 worktree。</string>
 	<key>Something went wrong loading this repository. Try again in a moment.</key>
 	<string>载入该仓库时出错。请稍后重试。</string>
 	<key>Sort</key>
@@ -1584,20 +1550,24 @@
 	<string>跟随系统（%@）</string>
 	<key>System monospace</key>
 	<string>系统等宽字体</string>
+	<key>Tab</key>
+	<string>标签页</string>
+	<key>Tab control</key>
+	<string>标签页控制</string>
 	<key>Tabs</key>
 	<string>标签页</string>
 	<key>Tailscale Account</key>
 	<string>Tailscale 账号</string>
 	<key>Tailscale isn’t connected on this Mac. Connect it, then reopen this pane.</key>
 	<string>这台 Mac 上的 Tailscale 未连接。连接后重新打开此面板。</string>
-	<key>Takes %@ out of the new-session menu. Its settings are kept.</key>
-	<string>将 %@ 从新建会话菜单中移除，其设置会保留。</string>
+	<key>Takes %@ out of the new-tab menu. Its settings are kept.</key>
+	<string>将 %@ 从新建标签页菜单中移除，其设置会保留。</string>
 	<key>Takes effect after Termio relaunches.</key>
 	<string>重新启动 Termio 后生效。</string>
 	<key>Task completion</key>
 	<string>任务完成</string>
-	<key>Teaches agents the termio session commands.</key>
-	<string>教 Agent 使用 termio 的会话命令。</string>
+	<key>Teaches agents the termio tab commands.</key>
+	<string>教 Agent 使用 termio 的标签页命令。</string>
 	<key>Terminal</key>
 	<string>终端</string>
 	<key>Terminal default</key>
@@ -1644,8 +1614,6 @@
 	<string>无法添加忽略规则。</string>
 	<key>The install page — the same one whichever machine you are installing on.</key>
 	<string>安装页面 —— 无论装在哪台机器上都是同一个页面。</string>
-	<key>The light and dark themes below follow this choice.</key>
-	<string>下方的浅色与深色主题随此选择切换。</string>
 	<key>The listing failed.</key>
 	<string>读取目录失败。</string>
 	<key>The machine answered with no listing for that folder.</key>
@@ -1656,8 +1624,6 @@
 	<string>该设备无法读取这个对比。</string>
 	<key>The machine everything filed under this workspace lives on.</key>
 	<string>归入这个工作区的一切所在的机器。</string>
-	<key>The project and session list.</key>
-	<string>项目与会话列表。</string>
 	<key>The public keys in ~/.ssh. Copy one to paste into a server’s authorized_keys — private keys are never read.</key>
 	<string>~/.ssh 中的公钥。可拷贝一个粘贴到服务器的 authorized_keys——私钥永远不会被读取。</string>
 	<key>The read failed.</key>
@@ -1696,8 +1662,8 @@
 	<string>隧道地址可在任意网络使用，并终结于服务商的服务器。若要改用自己的中继，请选择“自定义”。</string>
 	<key>The working tree is clean.</key>
 	<string>工作树中没有任何更改。</string>
-	<key>The workspace is empty. Projects and sessions you open later go to another workspace.</key>
-	<string>这个工作区是空的。之后打开的项目和会话会归入别的工作区。</string>
+	<key>The workspace is empty. Projects and tabs you open later go to another workspace.</key>
+	<string>这个工作区是空的。之后打开的项目和标签页会归入别的工作区。</string>
 	<key>Theme</key>
 	<string>主题</string>
 	<key>Themes</key>
@@ -1760,8 +1726,8 @@
 	<string>这台主机已不在你的配置中。</string>
 	<key>This host takes a password. Termio signs in with keys, and ~/.ssh has none that ssh offers on its own — run ssh-keygen to make one, then set it up here.</key>
 	<string>这台主机接受密码登录。Termio 用密钥登录，而 ~/.ssh 里没有 ssh 会自动尝试的密钥——先用 ssh-keygen 生成一个，再回到这里设置。</string>
-	<key>This host takes a password. Termio signs in with keys, so set yours up once and every session, file tree and remote terminal can reach it.</key>
-	<string>这台主机接受密码登录。Termio 用密钥登录，设置一次之后，会话、文件树和远程终端都能连上它。</string>
+	<key>This host takes a password. Termio signs in with keys, so set yours up once and every tab, file tree and remote terminal can reach it.</key>
+	<string>这台主机接受密码登录。Termio 用密钥登录，设置一次之后，标签页、文件树和远程终端都能连上它。</string>
 	<key>This machine didn’t answer. Its termiod may be too old to search.</key>
 	<string>该设备没有响应。它的 termiod 版本可能过旧，无法搜索。</string>
 	<key>This machine sent a name the file tree can’t show.</key>
@@ -1780,10 +1746,10 @@
 	<string>此 PR 未更改任何文件。</string>
 	<key>This relay has no valid URL pattern, so its address could never be read back.</key>
 	<string>这个中转没有有效的 URL 正则，它的地址永远读不回来。</string>
-	<key>This session couldn’t be started.</key>
-	<string>这个会话没能启动。</string>
-	<key>This session has no running terminal.</key>
-	<string>此会话没有正在运行的终端。</string>
+	<key>This tab couldn’t be started.</key>
+	<string>这个标签页没能启动。</string>
+	<key>This tab has no running terminal.</key>
+	<string>此标签页没有正在运行的终端。</string>
 	<key>This workspace is no longer on your list.</key>
 	<string>这个工作区已不在你的列表中。</string>
 	<key>Timed out</key>
@@ -1824,8 +1790,6 @@
 	<string>撤销</string>
 	<key>Ungroup</key>
 	<string>取消编组</string>
-	<key>Unlock “%@” (git worktree unlock) before removing it.</key>
-	<string>请先解锁“%@”（git worktree unlock）再移除。</string>
 	<key>Unpin</key>
 	<string>取消固定</string>
 	<key>Unsaved changes — press ⌘S to save to %@</key>
@@ -1910,10 +1874,6 @@
 	<string>工作区不可用</string>
 	<key>Workspaces</key>
 	<string>工作区</string>
-	<key>Worktree has changes</key>
-	<string>Worktree 存在更改</string>
-	<key>Worktree is locked</key>
-	<string>Worktree 已锁定</string>
 	<key>Xcode hasn’t finished installing its components. Open Xcode once, or finish in Terminal.</key>
 	<string>Xcode 尚未装完组件。请打开 Xcode 一次，或在终端中完成。</string>
 	<key>Xcode needs its license accepted before the simulator runs. Open Xcode, or accept it in Terminal.</key>
@@ -1926,8 +1886,6 @@
 	<string>来自 ~/.ssh/config 的 Host 条目，与 `ssh` 解析的别名一致。右键点按主机即可连接。</string>
 	<key>Your iPhone must be on the same network as this Mac.</key>
 	<string>iPhone 须与这台 Mac 处于同一网络。</string>
-	<key>Your themes</key>
-	<string>你的主题</string>
 	<key>Zoom</key>
 	<string>缩放</string>
 	<key>Zoom In</key>
@@ -1936,8 +1894,8 @@
 	<string>缩小</string>
 	<key>Zoom Split</key>
 	<string>缩放拆分</string>
-	<key>`%@` is on your PATH. Run `%@ sessions …` to drive sibling sessions, or `%@ .` to open a folder.</key>
-	<string>`%@` 已在 PATH 中。运行 `%@ sessions …` 可驱动其他会话，运行 `%@ .` 可打开文件夹。</string>
+	<key>`%@` is on your PATH. Run `%@ tab …` to drive sibling tabs, or `%@ .` to open a folder.</key>
+	<string>`%@` 已在 PATH 中。运行 `%@ tab …` 可驱动其他标签页，运行 `%@ .` 可打开文件夹。</string>
 	<key>`termiod` on %@ isn’t answering.</key>
 	<string>%@ 上的 `termiod` 没有响应。</string>
 	<key>agents</key>
@@ -1956,20 +1914,6 @@
 	<string>例如 JetBrains Mono</string>
 	<key>first %1$lld of %2$lld files</key>
 	<string>%2$lld 个文件中的前 %1$lld 个</string>
-	<key>git can no longer inspect “%@”, and its folder still holds files. Delete the folder to remove the worktree.</key>
-	<string>git 已无法检查“%@”，且其文件夹中仍有文件。请删除该文件夹后再移除 worktree。</string>
-	<key>git couldn’t check “%@” for changes, so it was not removed.</key>
-	<string>git 无法检查“%@”是否有更改，因此未将其移除。</string>
-	<key>git couldn’t create a worktree for “%@”. Is it a git repository with at least one commit?</key>
-	<string>git 无法为“%@”创建 worktree。请确认它是包含至少一个提交的 git 仓库。</string>
-	<key>git couldn’t read this project’s worktrees, so “%@” was not removed.</key>
-	<string>git 无法读取此项目的 worktree，因此未移除“%@”。</string>
-	<key>git couldn’t remove “%@”.</key>
-	<string>git 无法移除“%@”。</string>
-	<key>git no longer tracks “%@”, and its folder still holds files. Delete the folder to remove the worktree.</key>
-	<string>git 已不再跟踪“%@”，且其文件夹中仍有文件。请删除该文件夹后再移除 worktree。</string>
-	<key>git still lists “%@”, so it was not removed.</key>
-	<string>git 仍列出“%@”，因此未移除。</string>
 	<key>iPhones paired over the tailnet can’t connect until you sign in again.</key>
 	<string>在你重新登录之前，通过 tailnet 配对的 iPhone 无法连接。</string>
 	<key>issue.state.open</key>
@@ -1990,16 +1934,12 @@
 	<string>为自定义中继设置命令和 URL 模式</string>
 	<key>ssh unavailable</key>
 	<string>ssh 不可用</string>
-	<key>termio can teach the agents you run (Claude Code, Codex, …) a `termio session` command so they can see, drive, and read each other's sessions in a project.
+	<key>termio can teach the agents you run (Claude Code, Codex, …) a `termio tab` command so they can see, drive, and read each other's tabs in a project.
 
 Enabling adds a short note to your ~/.claude/CLAUDE.md and installs status hooks. You can turn it off anytime in Settings ▸ Agents.</key>
-	<string>termio 可以教你运行的 Agent（Claude Code、Codex 等）使用 `termio session` 命令，让它们在项目中查看、驱动并读取彼此的会话。
+	<string>termio 可以教你运行的 Agent（Claude Code、Codex 等）使用 `termio tab` 命令，让它们在项目中查看、驱动并读取彼此的标签页。
 
 启用后会在你的 ~/.claude/CLAUDE.md 中添加一段简短说明并安装状态 hooks。你可以随时在“设置 ▸ Agents”中将其关闭。</string>
-	<key>termio couldn’t read “%@”, so it was not removed.</key>
-	<string>termio 无法读取“%@”，因此未移除。</string>
-	<key>termio couldn’t remove the empty folder at “%@”, so the worktree was not removed.</key>
-	<string>termio 无法删除“%@”处的空文件夹，因此未移除 worktree。</string>
 	<key>termiod on %@ never opened its listener.
 %@</key>
 	<string>%1$@ 上的 termiod 始终没有打开监听器。

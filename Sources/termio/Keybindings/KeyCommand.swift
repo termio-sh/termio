@@ -17,7 +17,6 @@ enum KeyCommandID: String, CaseIterable, Identifiable {
     case previousSession = "session.previous"
     case closeSession = "session.close"
     // Branch
-    case newWorktree = "branch.new-worktree"
     case newPullRequest = "branch.new-pull-request"
     // Panes
     case splitRight = "pane.split-right"
@@ -87,19 +86,16 @@ enum KeyCommandCatalog {
         // convention; ghostty's own next/previous_tab on the same keys are
         // unbound in the surface config (see `applyAppearance`) so they reach
         // the menu.
-        .init(id: .nextSession, category: localized("Session"), title: localized("Next Session"),
+        .init(id: .nextSession, category: localized("Tab"), title: localized("Next Tab"),
               defaultShortcut: .init(modifiers: [.command, .shift], key: .char("]"))),
-        .init(id: .previousSession, category: localized("Session"), title: localized("Previous Session"),
+        .init(id: .previousSession, category: localized("Tab"), title: localized("Previous Tab"),
               defaultShortcut: .init(modifiers: [.command, .shift], key: .char("["))),
         // ⌘W is Chrome's Close Tab, read onto termio's tab-shaped object: the
         // session. With no session in the window it falls through to closing the
         // window, the way Chrome's last tab does, and ⌘⇧W stays the window key.
-        .init(id: .closeSession, category: localized("Session"), title: localized("Close Session"),
+        .init(id: .closeSession, category: localized("Tab"), title: localized("Close Tab"),
               defaultShortcut: .init(modifiers: [.command], key: .char("w"))),
-        // Branch — GitHub Desktop's Branch-menu bindings verbatim: New Branch
-        // is ⌘⇧N there, and termio's branch-creation verb is the worktree.
-        .init(id: .newWorktree, category: localized("Branch"), title: localized("New Worktree…"),
-              defaultShortcut: .init(modifiers: [.command, .shift], key: .char("n"))),
+        // Branch — GitHub Desktop's Branch-menu binding verbatim.
         .init(id: .newPullRequest, category: localized("Branch"), title: localized("New Pull Request"),
               defaultShortcut: .init(modifiers: [.command], key: .char("r"))),
         // Panes
@@ -134,7 +130,7 @@ enum KeyCommandCatalog {
         .init(id: .resetFontSize, category: localized("Font"), title: localized("Reset Font Size"),
               defaultShortcut: .init(modifiers: [.command], key: .char("0"))),
         // Window
-        // ⌥⌘N, not ⌘N: ⌘N is New Chat and ⇧⌘N New Worktree.
+        // ⌥⌘N, not ⌘N: ⌘N is New Chat.
         .init(id: .newWindow, category: localized("Window"), title: localized("New Window"),
               defaultShortcut: .init(modifiers: [.command, .option], key: .char("n"))),
         .init(id: .closeWindow, category: localized("Window"), title: localized("Close Window"),

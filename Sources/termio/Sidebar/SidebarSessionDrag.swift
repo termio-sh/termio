@@ -19,8 +19,8 @@ private struct SessionRowDropDelegate: DropDelegate {
     let height: CGFloat
     let store: TermioStore
 
-    /// Every row takes a dragged session, including one from another project or
-    /// worktree: refused there, the drop fell through to the sidebar's own target and
+    /// Every row takes a dragged session, including one from another project:
+    /// refused there, the drop fell through to the sidebar's own target and
     /// committed the gap left in the drag's own list. Over such a row the preview is
     /// withdrawn instead (`track`), so a release there changes nothing.
     func validateDrop(info: DropInfo) -> Bool {
@@ -128,7 +128,7 @@ struct SessionRowDragAndDrop: ViewModifier {
     /// Measured, not assumed: the drop zones are fractions of the row, and row
     /// height follows the interface row padding.
     @State private var rowHeight: CGFloat = 0
-    /// This appearance of the session, which a pinned worktree can show twice.
+    /// This appearance of the session, which the pinned set can show twice.
     @State private var place = UUID()
 
     func body(content: Content) -> some View {
@@ -148,8 +148,8 @@ struct SessionRowDragAndDrop: ViewModifier {
                 // The payload is the session's canonical deep link, not a private
                 // token: a drag carries plain text, so any text target — a terminal,
                 // an editor, a text field — will accept it. Shipping the link means a
-                // stray drop pastes something that works (`termio://session/<uuid>`,
-                // what `termio session` takes) instead of leaking an internal id.
+                // stray drop pastes something that works (`termio:tab_…`,
+                // what `termio tab` takes) instead of leaking an internal id.
                 // A pane recognises one of these rows by parsing that link back off the
                 // drag pasteboard (see `TermioStore.resolveDraggedSession`), so plain
                 // text is the whole payload: SwiftUI rebuilds the item provider on the

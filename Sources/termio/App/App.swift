@@ -251,7 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         menuBar = MenuBarController(store: store) { [weak self] id in
             // The tray's "come look at this" — same verb as a notification click
-            // and `termio session focus` (select + acknowledge + raise).
+            // and `termio tab focus` (select + acknowledge + raise).
             self?.store.revealSession(id)
         }
 
@@ -325,7 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             alert.messageText = localized("Let your agents coordinate?")
             alert.informativeText = localized("""
                 termio can teach the agents you run (Claude Code, Codex, …) a `termio \
-                sessions` command so they can see, drive, and read each other's sessions \
+                tab` command so they can see, drive, and read each other's tabs \
                 in a project.
 
                 Enabling adds a short note to your ~/.claude/CLAUDE.md and installs \
@@ -450,7 +450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Entry point for the `termio` CLI and for session deep links: macOS
     /// delivers both the folder passed to `open -b sh.termio.app <dir>` and any
-    /// clicked `termio://` link here. Because termio is single-instance, an
+    /// clicked `termio:tab_…` link here. Because termio is single-instance, an
     /// already-running app receives this in place, so the project opens in the
     /// existing window rather than spawning a second one.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -494,6 +494,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.appearance = appearance
         for controller in MainWindowController.all { controller.window.appearance = appearance }
         settingsWindow?.appearance = appearance
+        // Behind the transparent title bar, so the header band is the page's colour.
+        settingsWindow?.backgroundColor = settings.terminalBackgroundColor
     }
 
     /// Opens (or refocuses) the preferences window. Reached via the responder
@@ -517,6 +519,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         openSettings(initialTab: .server)
     }
 
+    private static let settingsMinSize = NSSize(width: 720, height: 540)
+    private static let settingsMaxSize = NSSize(width: 900, height: 750)
+
     /// Opens (or refocuses) the preferences window on a specific tab. The content
     /// view is rebuilt each call so the requested tab takes effect even when the
     /// window is reused — harmless because every control binds straight to
@@ -524,7 +529,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func openSettings(initialTab: SettingsTab) {
         if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 720, height: 540),
+                contentRect: NSRect(x: 0, y: 0, width: 900, height: 680),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
@@ -534,28 +539,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             // separator and the detail pane's title/subtitle. The window is
             // resizable so short panes don't force a fixed slab of empty space.
             window.toolbarStyle = .unified
+            // No band or rule of its own: each surface runs up behind the title.
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            // The header draws the page's name itself, after the Back and Forward
+            // buttons. The window keeps its title for the Window menu and VoiceOver.
+            window.titleVisibility = .hidden
             window.isReleasedWhenClosed = false
 
-            let minSize = NSSize(width: 640, height: 480)
+            // A bounded window, like System Settings: the pages are columns of
+            // rows, and past this size a row is a label and a control with an
+            // empty stretch between them.
+            let minSize = Self.settingsMinSize
+            let maxSize = Self.settingsMaxSize
             window.minSize = minSize
             window.contentMinSize = minSize
+            window.maxSize = maxSize
+            window.contentMaxSize = maxSize
 
             // Remember the user's size/position across launches. The restore path
             // uses setFrame:, which ignores minSize, so clamp any stale tiny frame.
             let restored = window.setFrameAutosaveName("TermioSettingsWindow")
             let frame = window.frame
-            if frame.width < minSize.width || frame.height < minSize.height {
+            let fitted = NSSize(
+                width: min(max(frame.width, minSize.width), maxSize.width),
+                height: min(max(frame.height, minSize.height), maxSize.height))
+            if fitted != frame.size {
                 var clamped = frame
-                clamped.size.width = max(frame.width, minSize.width)
-                clamped.size.height = max(frame.height, minSize.height)
+                clamped.size = fitted
                 window.setFrame(clamped, display: false)
             }
             if !restored { window.center() }
+            window.backgroundColor = settings.terminalBackgroundColor
             settingsWindow = window
         }
-        // `.frame(minWidth:minHeight:)` on the root: NSHostingView forwards the
-        // SwiftUI tree's small intrinsic minimum up into contentMinSize, which
-        // would otherwise let the window shrink below the size set above.
+        // The same bounds on the root: NSHostingView writes the SwiftUI tree's
+        // minimum and maximum into the window's content limits, replacing the
+        // ones set above.
         settingsWindow?.contentView = NSHostingView(rootView: SettingsView(
             settings: settings,
             store: store,
@@ -574,7 +594,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 // password prompt waiting to be answered.
                 self.revealSelection()
             }
-        ).frame(minWidth: 640, minHeight: 480))
+        ).frame(minWidth: Self.settingsMinSize.width, maxWidth: Self.settingsMaxSize.width,
+                 minHeight: Self.settingsMinSize.height, maxHeight: Self.settingsMaxSize.height))
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -681,9 +702,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         presenter.presentAsSheet(hostVC)
     }
 
-    /// View ▸ Show Project Files (and the card's panel menu) — opens or closes the focused
-    /// card's panel. Reached via the responder chain (the menu item and the panel menu both
-    /// target `nil`), like the other app actions.
+    /// View ▸ Show Project Files — opens or closes the focused card's panel. Reached via the
+    /// responder chain (the menu item targets `nil`), like the other app actions.
     @objc private func debugShowInspectorPane(_ note: Notification) {
         guard let name = note.object as? String, let tab = InspectorTab(rawValue: name) else { return }
         DispatchQueue.main.async { [self] in
@@ -983,23 +1003,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return project
     }
 
-    /// File ▸ New Worktree… — the sidebar context menu's verb promoted to the
-    /// menu bar (and a shortcut), so the agent-per-worktree loop doesn't need a
-    /// right-click. Acts on the selected session's project.
-    @objc func newWorktree(_ sender: Any?) {
-        guard let project = currentBranchProject else { return }
-        store.addWorktree(from: project.id)
-    }
-
     /// File ▸ New Pull Request — GitHub Desktop's browser hand-off, verbatim:
-    /// opens the forge's compare page for the current branch (the session's
-    /// worktree branch when it lives in one). termio never authors the PR —
+    /// opens the forge's compare page for the project's current branch. termio never authors the PR —
     /// committing and pushing stay in the terminal — so an unpushed branch gets
     /// an explainer, not a push.
     @objc func newPullRequest(_ sender: Any?) {
-        guard let project = currentBranchProject,
-              let sessionID = store.selectedSessionID else { return }
-        let dir = store.session(sessionID)?.worktreePath ?? project.path
+        guard let project = currentBranchProject else { return }
+        let dir = project.path
         Task { @MainActor in
             if let url = await GitService.newPullRequestPage(in: dir) {
                 NSWorkspace.shared.open(url)
@@ -1093,7 +1103,7 @@ extension AppDelegate: NSMenuDelegate {
         // delegate doesn't own, so emptying them would take the rest of the menu
         // with it.
         switch menu.title {
-        case localized("File"), localized("New Session"):
+        case localized("File"), localized("New Tab"):
             refreshDeviceItems(in: menu)
             return
         default:
@@ -1101,7 +1111,7 @@ extension AppDelegate: NSMenuDelegate {
         }
         menu.removeAllItems()
         switch menu.title {
-        case localized("Session"):
+        case localized("Tab"):
             fillSessionMenu(menu)
         case localized("New SSH Connection"):
             fillNewSSHMenu(menu)
@@ -1244,12 +1254,12 @@ extension AppDelegate: NSMenuDelegate {
     private func fillSessionMenu(_ menu: NSMenu) {
         sessionMenuWorkingItems.removeAll()
         menu.addItem(
-            withTitle: localized("Next Session"),
+            withTitle: localized("Next Tab"),
             action: #selector(nextSession(_:)),
             command: .nextSession
         )
         menu.addItem(
-            withTitle: localized("Previous Session"),
+            withTitle: localized("Previous Tab"),
             action: #selector(previousSession(_:)),
             command: .previousSession
         )
@@ -1314,7 +1324,7 @@ extension AppDelegate: NSMenuDelegate {
     /// unconditionally: `menuWillOpen` can precede the `menuNeedsUpdate` fill,
     /// so the working rows may not exist yet when the menu opens.
     func menuWillOpen(_ menu: NSMenu) {
-        guard menu.title == localized("Session") else { return }
+        guard menu.title == localized("Tab") else { return }
         sessionMenuCometTimer?.invalidate()
         let interval = 1.0 / 15.0
         let period = 1.1  // matches the sidebar's WorkingIndicator
@@ -1332,7 +1342,7 @@ extension AppDelegate: NSMenuDelegate {
     }
 
     func menuDidClose(_ menu: NSMenu) {
-        guard menu.title == localized("Session") else { return }
+        guard menu.title == localized("Tab") else { return }
         sessionMenuCometTimer?.invalidate()
         sessionMenuCometTimer = nil
     }
@@ -1442,7 +1452,7 @@ extension AppDelegate: NSMenuItemValidation {
         switch menuItem.action {
         case #selector(nextSession(_:)), #selector(previousSession(_:)):
             return !store.sidebarSessionGroups.isEmpty
-        case #selector(newWorktree(_:)), #selector(newPullRequest(_:)):
+        case #selector(newPullRequest(_:)):
             return currentBranchProject != nil
         case #selector(pasteFromEditMenu(_:)):
             return validateOrdinaryPaste(menuItem)
@@ -1495,7 +1505,7 @@ func makeNewSessionMenu() -> NSMenu {
     // open: one machine keeps it a plain verb, a second grows it into a device
     // submenu (see `refreshNewTerminalItem`). Its rows target the AppDelegate,
     // which is where both the local and the per-device actions live.
-    let menu = NSMenu(title: localized("New Session"))
+    let menu = NSMenu(title: localized("New Tab"))
     menu.delegate = NSApp.delegate as? AppDelegate
     let terminal = NSMenuItem(title: localized("New Terminal at Home"),
                               action: #selector(AppDelegate.newScratchTerminal(_:)),
@@ -1631,17 +1641,9 @@ private func buildMainMenu() -> NSMenu {
         command: .openProject
     )
     fileMenu.addItem(.separator())
-    // The two branch verbs that fit termio's read-only git surface, with
-    // GitHub Desktop's Branch-menu bindings: creating a worktree (termio's
-    // branch-creation verb, the sidebar context menu's action promoted) and
-    // the New Pull Request browser hand-off. Both act on the selected
-    // session's project and dim without one (see `validateMenuItem`) — too few
-    // to carry a top-level Branch menu, so they live with the project verbs.
-    fileMenu.addItem(
-        withTitle: localized("New Worktree…"),
-        action: #selector(AppDelegate.newWorktree(_:)),
-        command: .newWorktree
-    )
+    // The New Pull Request browser hand-off, on GitHub Desktop's binding. It acts
+    // on the selected session's project and dims without one (see
+    // `validateMenuItem`), so it lives with the project verbs.
     fileMenu.addItem(
         withTitle: localized("New Pull Request"),
         action: #selector(AppDelegate.newPullRequest(_:)),
@@ -1653,7 +1655,7 @@ private func buildMainMenu() -> NSMenu {
     // enabled with no session selected so ⌘W still reaches the fallthrough
     // instead of being swallowed by a dimmed menu item.
     fileMenu.addItem(
-        withTitle: localized("Close Session"),
+        withTitle: localized("Close Tab"),
         action: #selector(AppDelegate.closeSelectedSession(_:)),
         command: .closeSession
     )
@@ -1827,7 +1829,7 @@ private func buildMainMenu() -> NSMenu {
     // runs `menuNeedsUpdate` during its key-equivalent sweep too.
     let sessionItem = NSMenuItem()
     mainMenu.addItem(sessionItem)
-    let sessionMenu = NSMenu(title: localized("Session"))
+    let sessionMenu = NSMenu(title: localized("Tab"))
     sessionMenu.delegate = NSApp.delegate as? AppDelegate
     sessionItem.submenu = sessionMenu
 

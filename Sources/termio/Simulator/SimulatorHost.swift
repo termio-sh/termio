@@ -430,7 +430,7 @@ final class SimulatorHost: ObservableObject {
 
     // MARK: Sessions
 
-    /// Which device each agent session drives, by `TERMIO_SESSION`. Kept for the
+    /// Which device each agent session drives, by `TERMIO_TAB`. Kept for the
     /// app's lifetime: an agent that comes back to its device finds it again.
     private var bindings: [String: String] = [:]
     /// The app `launch` last started on each device: what `logs` and

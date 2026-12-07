@@ -8,10 +8,13 @@ struct SidebarColumn: View {
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
-        switch settings.tabLayout {
-        case .vertical: SidebarView()
-        case .horizontal: SidebarGroupList()
+        Group {
+            switch settings.tabLayout {
+            case .vertical: SidebarView()
+            case .horizontal: SidebarGroupList()
+            }
         }
+        .glassTileTheme(settings)
     }
 }
 
@@ -27,7 +30,7 @@ struct SidebarGroupList: View {
         let selected = window.selectedSessionID.flatMap(store.group(of:))
         let chrome = settings.chromeTheme(for: colorScheme)
         List {
-            ForEach(store.sessionGroups, id: \.self) { group in
+            ForEach(store.sessionGroups(of: store.workspace(shownIn: window.workspaceID)), id: \.self) { group in
                 SidebarGroupRow(group: group, isSelected: group == selected, chrome: chrome)
             }
         }
@@ -39,6 +42,7 @@ struct SidebarGroupList: View {
 
 private struct SidebarGroupRow: View {
     @EnvironmentObject var store: TermioStore
+    @EnvironmentObject var window: WindowContext
     @EnvironmentObject var settings: AppSettings
     let group: TabGroup
     let isSelected: Bool
@@ -48,24 +52,25 @@ private struct SidebarGroupRow: View {
     @State private var isMenuOpen = false
 
     var body: some View {
-        let members = store.sessions(in: group)
+        let members = store.sessions(in: group, of: store.workspace(shownIn: window.workspaceID))
         let status = store.combinedStatus(of: members.map(\.id))
         HStack(spacing: 8) {
-            Group {
-                if status == .working {
-                    WorkingIndicator(tint: .sidebarWorkingInk)
-                } else {
-                    HugeIconView(icon: icon, size: 15, color: .secondary)
-                }
-            }
-            .frame(width: 16)
-            .overlay { StatusDot(status: status) }
+            HugeIconView(icon: icon, size: 15, color: .secondary)
+                .frame(width: 16)
             Text(store.title(of: group))
                 .font(settings.interfaceFont)
                 .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary))
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 4)
+            // Working spins at the row's end, as on a session row; the icon stays put.
+            if status == .working {
+                WorkingIndicator(tint: .sidebarWorkingInk)
+                    .frame(width: 12, height: 12)
+            } else if status.showsTrailingMark {
+                StatusDot(status: status, isBadge: false)
+                    .frame(width: 12, height: 12)
+            }
             if !members.isEmpty {
                 Text("\(members.count)")
                     .font(.caption.monospacedDigit())
@@ -90,8 +95,9 @@ private struct SidebarGroupRow: View {
         case .project(let id):
             guard let project = store.projects.first(where: { $0.id == id }) else { return [] }
             return projectMenuItems(store: store, settings: settings, project: project)
-        case .terminals: return terminalsMenuItems(store: store, workspace: store.currentWorkspace.id)
-        case .chats: return chatsMenuItems(store: store, workspace: store.currentWorkspace.id)
+        // The window's workspace: a right-click does not make its window active.
+        case .terminals: return terminalsMenuItems(store: store, workspace: store.workspace(shownIn: window.workspaceID).id)
+        case .chats: return chatsMenuItems(store: store, workspace: store.workspace(shownIn: window.workspaceID).id)
         }
     }
 

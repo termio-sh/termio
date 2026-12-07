@@ -87,7 +87,7 @@ fn cli_declaration(request: &InstallRequest) -> String {
 /// The `const session = …` line every plugin needs.
 ///
 /// Not a machine branch any more. Both used to exist: a Mac plugin left this out
-/// and let the `termio` CLI read `TERMIO_SESSION` for itself, a device plugin
+/// and let the `termio` CLI read `TERMIO_TAB` for itself, a device plugin
 /// read `TERMIOD_SESSION_ID`. One report path means one id, and it is the
 /// daemon's — exported by `session::daemon_owned_env` after the client's `env`,
 /// so a client cannot spoof it.

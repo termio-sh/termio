@@ -21,10 +21,6 @@ struct MockSession: Identifiable {
     var projectPath: String?
     /// The project's current git branch (nil for non-repos / mock rows).
     var branch: String?
-    /// The branch of the worktree checkout this session runs in — set only
-    /// when the session lives off the project's main checkout, so rows label
-    /// worktree sessions without repeating the project branch on every line.
-    var worktreeBranch: String?
 
     static let samples: [MockSession] = [
         .init(title: "fix-sidebar", project: "termio", agent: .sampleClaude,

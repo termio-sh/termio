@@ -89,6 +89,7 @@ struct DevicePane: View {
         .formStyle(.grouped)
         .navigationDestination(for: MachineAgentsRoute.self) { _ in
             MachineAgentsPane(machine: machine, settings: settings, model: model)
+                .navigationBarBackButtonHidden()
         }
         // On the Form, not the Pairing section: the section is the last row of a
         // lazy list, and the menu bar's Pair iPhone… must open the sheet before
@@ -311,7 +312,7 @@ struct DevicePane: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(keyToInstall == nil
                  ? localized("This host takes a password. Termio signs in with keys, and ~/.ssh has none that ssh offers on its own — run ssh-keygen to make one, then set it up here.")
-                 : localized("This host takes a password. Termio signs in with keys, so set yours up once and every session, file tree and remote terminal can reach it."))
+                 : localized("This host takes a password. Termio signs in with keys, so set yours up once and every tab, file tree and remote terminal can reach it."))
                 .font(.settingsDetail)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -505,11 +506,11 @@ struct CommandLineToolRow: View {
         let tool = CommandLineTool.toolName
         switch status {
         case .installed:
-            return localized("`\(tool)` is on your PATH. Run `\(tool) sessions …` to drive sibling sessions, or `\(tool) .` to open a folder.")
+            return localized("`\(tool)` is on your PATH. Run `\(tool) tab …` to drive sibling tabs, or `\(tool) .` to open a folder.")
         case .stale(let path):
             return localized("An older install points at \(path). Update it to this version of Termio.")
         case .notInstalled:
-            return localized("Links `\(tool)` into /usr/local/bin so you (and agents) can run `\(tool) sessions …` from any shell.")
+            return localized("Links `\(tool)` into /usr/local/bin so you (and agents) can run `\(tool) tab …` from any shell.")
         case .conflict:
             return localized("A different `\(tool)` already exists at \(CommandLineTool.installURL.path). Remove it first — Termio won’t overwrite a file it didn’t create.")
         case .unavailable:
@@ -598,7 +599,7 @@ private struct MachineAgentsPane: View {
                 SettingsLabel(
                     title: localized("Skill"),
                     subtext: settings.sessionControlEnabled
-                        ? localized("Teaches agents the termio session commands.")
+                        ? localized("Teaches agents the termio tab commands.")
                         : localized("Turned off in Settings ▸ Agents, so Termio removes it from \(machine.name).")
                 )
                 // Named, not a bare "Reinstall": one button serves both rows above

@@ -84,9 +84,9 @@ final class InspectorCheckoutTests: XCTestCase {
         XCTAssertEqual(plain.localRoot, "/Users/me/api")
         XCTAssertFalse(plain.isOnAnotherDevice)
 
-        let worktree = derive(Session(title: "shell", agent: .terminal),
-                              in: project("/Users/me/api"), localRoot: "/Users/me/api-fix")
-        XCTAssertEqual(worktree.localRoot, "/Users/me/api-fix")
+        let elsewhere = derive(Session(title: "shell", agent: .terminal),
+                               in: project("/Users/me/api"), localRoot: "/Users/me/api-fix")
+        XCTAssertEqual(elsewhere.localRoot, "/Users/me/api-fix")
 
         let loose = derive(Session(title: "shell", agent: .terminal),
                            in: nil, localRoot: "/Users/me/elsewhere")

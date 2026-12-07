@@ -1,6 +1,94 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Back": {
+      "comment": "Settings window header",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后退"
+          }
+        }
+      }
+    },
+    "Current": {
+      "comment": "Settings ▸ Appearance",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        }
+      }
+    },
+    "Custom themes": {
+      "comment": "Settings ▸ Appearance",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义主题"
+          }
+        }
+      }
+    },
+    "Forward": {
+      "comment": "Settings window header",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前进"
+          }
+        }
+      }
+    },
+    "Layout": {
+      "comment": "Settings ▸ Appearance",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "布局"
+          }
+        }
+      }
+    },
+    "Sidebar font": {
+      "comment": "Settings ▸ Appearance",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "侧栏字体"
+          }
+        }
+      }
+    },
+    "Sidebar row spacing": {
+      "comment": "Settings ▸ Appearance",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "侧栏行距"
+          }
+        }
+      }
+    },
+    "Sidebar text size": {
+      "comment": "Settings ▸ Appearance",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "侧栏字号"
+          }
+        }
+      }
+    },
     "Simulator": {
       "localizations": {
         "zh-Hans": {
@@ -203,12 +291,12 @@
         }
       }
     },
-    "This session has no running terminal.": {
+    "This tab has no running terminal.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此会话没有正在运行的终端。"
+            "value": "此标签页没有正在运行的终端。"
           }
         }
       }
@@ -449,16 +537,6 @@
         }
       }
     },
-    "Open a panel": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开面板"
-          }
-        }
-      }
-    },
     "Pair iPhone": {
       "comment": "Row title in Settings ▸ Server ▸ Pairing, and the title of the QR code sheet.",
       "localizations": {
@@ -674,26 +752,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 上没有可配对的目标"
-          }
-        }
-      }
-    },
-    "%@ is a dark theme in the %@ slot.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”是深色主题，与“%@”插槽不匹配。"
-          }
-        }
-      }
-    },
-    "%@ is a light theme in the %@ slot.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”是浅色主题，与“%@”插槽不匹配。"
           }
         }
       }
@@ -938,16 +996,6 @@
         }
       }
     },
-    "%lld in your Themes folder": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "主题文件夹里有 %lld 个"
-          }
-        }
-      }
-    },
     "%lld installed": {
       "localizations": {
         "zh-Hans": {
@@ -984,16 +1032,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 点"
-          }
-        }
-      }
-    },
-    "%lld results": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 个结果"
           }
         }
       }
@@ -1044,16 +1082,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 周"
-          }
-        }
-      }
-    },
-    "1 result": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 个结果"
           }
         }
       }
@@ -1148,12 +1176,12 @@
         }
       }
     },
-    "A workspace scopes the sidebar to the projects and sessions filed under it, on the machine it belongs to.": {
+    "A workspace scopes the sidebar to the projects and tabs filed under it, on the machine it belongs to.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工作区把侧栏限定在归入它的项目和会话上，都在它所属的那台机器上。"
+            "value": "工作区把侧栏限定在归入它的项目和标签页上，都在它所属的那台机器上。"
           }
         }
       }
@@ -1659,16 +1687,6 @@
         }
       }
     },
-    "Built-in": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内置"
-          }
-        }
-      }
-    },
     "Cancel": {
       "localizations": {
         "zh-Hans": {
@@ -1969,16 +1987,6 @@
         }
       }
     },
-    "Choose how projects are ordered": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选取项目的排序方式"
-          }
-        }
-      }
-    },
     "Choose which repository’s issues to show": {
       "localizations": {
         "zh-Hans": {
@@ -2119,12 +2127,12 @@
         }
       }
     },
-    "Close Session": {
+    "Close Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭会话"
+            "value": "关闭标签页"
           }
         }
       }
@@ -2139,12 +2147,12 @@
         }
       }
     },
-    "Close session": {
+    "Close tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭会话"
+            "value": "关闭标签页"
           }
         }
       }
@@ -2159,22 +2167,22 @@
         }
       }
     },
-    "Closes every session in it. The folders on disk are left alone.": {
+    "Closes every tab in it. The folders on disk are left alone.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会关闭其中的所有会话。磁盘上的文件夹不受影响。"
+            "value": "会关闭其中的所有标签页。磁盘上的文件夹不受影响。"
           }
         }
       }
     },
-    "Closing it stops %lld session(s). The folders on disk are left alone.": {
+    "Closing it stops %lld tab(s). The folders on disk are left alone.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关闭它会停止 %lld 个会话。磁盘上的文件夹不受影响。"
+            "value": "关闭它会停止 %lld 个标签页。磁盘上的文件夹不受影响。"
           }
         }
       }
@@ -2245,16 +2253,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "命令行工具"
-          }
-        }
-      }
-    },
-    "Commit or discard the changes in “%@” before removing it.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除前请先提交或放弃“%@”中的更改。"
           }
         }
       }
@@ -2519,12 +2517,12 @@
         }
       }
     },
-    "Copy Session Link": {
+    "Copy Tab Link": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拷贝会话链接"
+            "value": "拷贝标签页链接"
           }
         }
       }
@@ -2579,36 +2577,6 @@
         }
       }
     },
-    "Couldn’t create the worktrees folder: %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法创建 worktrees 文件夹：%@"
-          }
-        }
-      }
-    },
-    "Couldn’t create worktree session": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法创建 worktree 会话"
-          }
-        }
-      }
-    },
-    "Couldn’t inspect worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法检查 worktree"
-          }
-        }
-      }
-    },
     "Couldn’t install %@ on %@.\n%@": {
       "localizations": {
         "zh-Hans": {
@@ -2655,16 +2623,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法移除 %@。"
-          }
-        }
-      }
-    },
-    "Couldn’t remove worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法移除 worktree"
           }
         }
       }
@@ -2936,16 +2894,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "部署 `termiod`，查找你的 Agent 命令行工具，然后安装 Termio 的 hooks 和技能。"
-          }
-        }
-      }
-    },
-    "Detached at %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已分离于 %@"
           }
         }
       }
@@ -3451,16 +3399,6 @@
         }
       }
     },
-    "From your Ghostty config": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "来自 Ghostty 配置"
-          }
-        }
-      }
-    },
     "From your session history": {
       "localizations": {
         "zh-Hans": {
@@ -3497,16 +3435,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Git 忽略模式无法表示包含换行符的文件名。"
-          }
-        }
-      }
-    },
-    "Git worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Git worktree"
           }
         }
       }
@@ -3971,12 +3899,12 @@
         }
       }
     },
-    "Jump to session, project, or file…": {
+    "Jump to tab, project, or file…": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "跳转到会话、项目或文件…"
+            "value": "跳转到标签页、项目或文件…"
           }
         }
       }
@@ -4091,22 +4019,22 @@
         }
       }
     },
-    "Lets an agent see and drive its sibling sessions in this project via the `termio session` command.": {
+    "Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "让 Agent 通过 `termio session` 命令查看并驱动本项目中的同级会话。"
+            "value": "让 Agent 通过 `termio tab` 命令查看并驱动本项目中的同级标签页。"
           }
         }
       }
     },
-    "Lets an agent see and drive its sibling sessions in this project via the `termio session` command. Installs the termio skill into each agent's skills folder.": {
+    "Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "允许 Agent 通过 `termio session` 命令查看并驱动本项目中的其他会话。会将 termio 技能安装到各 Agent 的技能文件夹中。"
+            "value": "允许 Agent 通过 `termio tab` 命令查看并驱动本项目中的其他标签页。会将 termio 技能安装到各 Agent 的技能文件夹中。"
           }
         }
       }
@@ -4151,12 +4079,12 @@
         }
       }
     },
-    "Links `%@` into /usr/local/bin so you (and agents) can run `%@ sessions …` from any shell.": {
+    "Links `%@` into /usr/local/bin so you (and agents) can run `%@ tab …` from any shell.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将 `%@` 链接到 /usr/local/bin，让你（和 Agent）可在任意 shell 中运行 `%@ sessions …`。"
+            "value": "将 `%@` 链接到 /usr/local/bin，让你（和 Agent）可在任意 shell 中运行 `%@ tab …`。"
           }
         }
       }
@@ -4371,32 +4299,22 @@
         }
       }
     },
-    "Name the workspace. It starts empty; sessions and projects you open on %@ from now on are filed under it.": {
+    "Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "为工作区取个名字。它一开始是空的，此后你在 %@ 上打开的会话和项目都归入其中。"
+            "value": "为工作区取个名字。它一开始是空的，此后你在 %@ 上打开的标签页和项目都归入其中。"
           }
         }
       }
     },
-    "Name the workspace. It starts empty; sessions and projects you open on this Mac from now on are filed under it.": {
+    "Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "为工作区取个名字。它一开始是空的，此后你在这台 Mac 上打开的会话和项目都归入其中。"
-          }
-        }
-      }
-    },
-    "Name the worktree. A new branch of this name is created from HEAD and nested under this project.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "为 worktree 命名。将从 HEAD 创建一个同名新分支，并嵌套在此项目下。"
+            "value": "为工作区取个名字。它一开始是空的，此后你在这台 Mac 上打开的标签页和项目都归入其中。"
           }
         }
       }
@@ -4451,22 +4369,22 @@
         }
       }
     },
-    "New %@ Session": {
+    "New %@ Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新建 %@ 会话"
+            "value": "新建 %@ 标签页"
           }
         }
       }
     },
-    "New %@ session": {
+    "New %@ tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新建 %@ 会话"
+            "value": "新建 %@ 标签页"
           }
         }
       }
@@ -4481,12 +4399,12 @@
         }
       }
     },
-    "New Agent Session": {
+    "New Agent Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新建 Agent 会话"
+            "value": "新建 Agent 标签页"
           }
         }
       }
@@ -4551,12 +4469,12 @@
         }
       }
     },
-    "New Session": {
+    "New Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "新建会话"
+            "value": "新建标签页"
           }
         }
       }
@@ -4611,26 +4529,6 @@
         }
       }
     },
-    "New Worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建 Worktree"
-          }
-        }
-      }
-    },
-    "New Worktree…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建 Worktree…"
-          }
-        }
-      }
-    },
     "New chat": {
       "localizations": {
         "zh-Hans": {
@@ -4661,12 +4559,12 @@
         }
       }
     },
-    "Next Session": {
+    "Next Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "下一个会话"
+            "value": "下一个标签页"
           }
         }
       }
@@ -4831,12 +4729,12 @@
         }
       }
     },
-    "No Session": {
+    "No Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有会话"
+            "value": "没有标签页"
           }
         }
       }
@@ -4987,16 +4885,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有可显示的文本更改。"
-          }
-        }
-      }
-    },
-    "No theme matches “%@”": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有主题与“%@”匹配"
           }
         }
       }
@@ -5512,12 +5400,12 @@
         }
       }
     },
-    "Passed to %@ every time a session starts.": {
+    "Passed to %@ every time it starts in a tab.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每次开启会话时传给 %@。"
+            "value": "每次在标签页中启动时传给 %@。"
           }
         }
       }
@@ -5598,16 +5486,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "固定"
-          }
-        }
-      }
-    },
-    "The light and dark themes below follow this choice.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下方的浅色与深色主题随此选择切换。"
           }
         }
       }
@@ -5732,12 +5610,12 @@
         }
       }
     },
-    "Previous Session": {
+    "Previous Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "上一个会话"
+            "value": "上一个标签页"
           }
         }
       }
@@ -5932,16 +5810,6 @@
         }
       }
     },
-    "Recent Activity": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最近活动"
-          }
-        }
-      }
-    },
     "Reconnect": {
       "localizations": {
         "zh-Hans": {
@@ -6132,16 +6000,6 @@
         }
       }
     },
-    "Remove Worktree": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除 Worktree"
-          }
-        }
-      }
-    },
     "Remove from List": {
       "localizations": {
         "zh-Hans": {
@@ -6172,12 +6030,12 @@
         }
       }
     },
-    "Removes this custom agent and its configuration file. Existing sessions keep running.": {
+    "Removes this custom agent and its configuration file. Existing tabs keep running.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除此自定义 Agent 及其配置文件。现有会话会继续运行。"
+            "value": "移除此自定义 Agent 及其配置文件。现有标签页会继续运行。"
           }
         }
       }
@@ -6202,12 +6060,12 @@
         }
       }
     },
-    "Rename Session": {
+    "Rename Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重命名会话"
+            "value": "重命名标签页"
           }
         }
       }
@@ -6358,16 +6216,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "要更换配对 Token 吗？"
-          }
-        }
-      }
-    },
-    "Row padding": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "行边距"
           }
         }
       }
@@ -6583,16 +6431,6 @@
         }
       }
     },
-    "Search themes": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索主题"
-          }
-        }
-      }
-    },
     "Search themes…": {
       "localizations": {
         "zh-Hans": {
@@ -6623,22 +6461,22 @@
         }
       }
     },
-    "Select a session to browse its files.": {
+    "Select a tab to browse its files.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择一个会话以浏览其文件。"
+            "value": "选择一个标签页以浏览其文件。"
           }
         }
       }
     },
-    "Select a session to see its info.": {
+    "Select a tab to see its info.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择一个会话以查看其信息。"
+            "value": "选择一个标签页以查看其信息。"
           }
         }
       }
@@ -6673,32 +6511,22 @@
         }
       }
     },
-    "Session": {
+    "Tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会话"
+            "value": "标签页"
           }
         }
       }
     },
-    "Session control": {
+    "Tab control": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会话控制"
-          }
-        }
-      }
-    },
-    "Sessions": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会话"
+            "value": "标签页控制"
           }
         }
       }
@@ -7203,12 +7031,12 @@
         }
       }
     },
-    "Takes %@ out of the new-session menu. Its settings are kept.": {
+    "Takes %@ out of the new-tab menu. Its settings are kept.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将 %@ 从新建会话菜单中移除，其设置会保留。"
+            "value": "将 %@ 从新建标签页菜单中移除，其设置会保留。"
           }
         }
       }
@@ -7233,12 +7061,12 @@
         }
       }
     },
-    "Teaches agents the termio session commands.": {
+    "Teaches agents the termio tab commands.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "教 Agent 使用 termio 的会话命令。"
+            "value": "教 Agent 使用 termio 的标签页命令。"
           }
         }
       }
@@ -7483,16 +7311,6 @@
         }
       }
     },
-    "The project and session list.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "项目与会话列表。"
-          }
-        }
-      }
-    },
     "The public keys in ~/.ssh. Copy one to paste into a server’s authorized_keys — private keys are never read.": {
       "localizations": {
         "zh-Hans": {
@@ -7593,12 +7411,12 @@
         }
       }
     },
-    "The workspace is empty. Projects and sessions you open later go to another workspace.": {
+    "The workspace is empty. Projects and tabs you open later go to another workspace.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个工作区是空的。之后打开的项目和会话会归入别的工作区。"
+            "value": "这个工作区是空的。之后打开的项目和标签页会归入别的工作区。"
           }
         }
       }
@@ -7863,12 +7681,12 @@
         }
       }
     },
-    "This host takes a password. Termio signs in with keys, so set yours up once and every session, file tree and remote terminal can reach it.": {
+    "This host takes a password. Termio signs in with keys, so set yours up once and every tab, file tree and remote terminal can reach it.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这台主机接受密码登录。Termio 用密钥登录，设置一次之后，会话、文件树和远程终端都能连上它。"
+            "value": "这台主机接受密码登录。Termio 用密钥登录，设置一次之后，标签页、文件树和远程终端都能连上它。"
           }
         }
       }
@@ -7973,12 +7791,12 @@
         }
       }
     },
-    "This session couldn’t be started.": {
+    "This tab couldn’t be started.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个会话没能启动。"
+            "value": "这个标签页没能启动。"
           }
         }
       }
@@ -8515,16 +8333,6 @@
         }
       }
     },
-    "Worktree has changes": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Worktree 存在更改"
-          }
-        }
-      }
-    },
     "Yellow": {
       "localizations": {
         "zh-Hans": {
@@ -8566,16 +8374,6 @@
         }
       }
     },
-    "Your themes": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你的主题"
-          }
-        }
-      }
-    },
     "Zoom": {
       "localizations": {
         "zh-Hans": {
@@ -8596,12 +8394,12 @@
         }
       }
     },
-    "`%@` is on your PATH. Run `%@ sessions …` to drive sibling sessions, or `%@ .` to open a folder.": {
+    "`%@` is on your PATH. Run `%@ tab …` to drive sibling tabs, or `%@ .` to open a folder.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "`%@` 已在 PATH 中。运行 `%@ sessions …` 可驱动其他会话，运行 `%@ .` 可打开文件夹。"
+            "value": "`%@` 已在 PATH 中。运行 `%@ tab …` 可驱动其他标签页，运行 `%@ .` 可打开文件夹。"
           }
         }
       }
@@ -8696,36 +8494,6 @@
         }
       }
     },
-    "git couldn’t check “%@” for changes, so it was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 无法检查“%@”是否有更改，因此未将其移除。"
-          }
-        }
-      }
-    },
-    "git couldn’t create a worktree for “%@”. Is it a git repository with at least one commit?": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 无法为“%@”创建 worktree。请确认它是包含至少一个提交的 git 仓库。"
-          }
-        }
-      }
-    },
-    "git couldn’t remove “%@”.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 无法移除“%@”。"
-          }
-        }
-      }
-    },
     "issue.state.open": {
       "localizations": {
         "en": {
@@ -8812,12 +8580,12 @@
         }
       }
     },
-    "termio can teach the agents you run (Claude Code, Codex, …) a `termio session` command so they can see, drive, and read each other's sessions in a project.\n\nEnabling adds a short note to your ~/.claude/CLAUDE.md and installs status hooks. You can turn it off anytime in Settings ▸ Agents.": {
+    "termio can teach the agents you run (Claude Code, Codex, …) a `termio tab` command so they can see, drive, and read each other's tabs in a project.\n\nEnabling adds a short note to your ~/.claude/CLAUDE.md and installs status hooks. You can turn it off anytime in Settings ▸ Agents.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "termio 可以教你运行的 Agent（Claude Code、Codex 等）使用 `termio session` 命令，让它们在项目中查看、驱动并读取彼此的会话。\n\n启用后会在你的 ~/.claude/CLAUDE.md 中添加一段简短说明并安装状态 hooks。你可以随时在“设置 ▸ Agents”中将其关闭。"
+            "value": "termio 可以教你运行的 Agent（Claude Code、Codex 等）使用 `termio tab` 命令，让它们在项目中查看、驱动并读取彼此的标签页。\n\n启用后会在你的 ~/.claude/CLAUDE.md 中添加一段简短说明并安装状态 hooks。你可以随时在“设置 ▸ Agents”中将其关闭。"
           }
         }
       }
@@ -8898,96 +8666,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@”未安装，正在显示系统默认字体。"
-          }
-        }
-      }
-    },
-    "Worktree is locked": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Worktree 已锁定"
-          }
-        }
-      }
-    },
-    "Unlock “%@” (git worktree unlock) before removing it.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请先解锁“%@”（git worktree unlock）再移除。"
-          }
-        }
-      }
-    },
-    "git still lists “%@”, so it was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 仍列出“%@”，因此未移除。"
-          }
-        }
-      }
-    },
-    "git couldn’t read this project’s worktrees, so “%@” was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 无法读取此项目的 worktree，因此未移除“%@”。"
-          }
-        }
-      }
-    },
-    "termio couldn’t read “%@”, so it was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "termio 无法读取“%@”，因此未移除。"
-          }
-        }
-      }
-    },
-    "git can no longer inspect “%@”, and its folder still holds files. Delete the folder to remove the worktree.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 已无法检查“%@”，且其文件夹中仍有文件。请删除该文件夹后再移除 worktree。"
-          }
-        }
-      }
-    },
-    "Something other than a folder is at “%@”. Move or delete it, then remove the worktree.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”所在位置现在不是文件夹。请先移走或删除它，再移除 worktree。"
-          }
-        }
-      }
-    },
-    "termio couldn’t remove the empty folder at “%@”, so the worktree was not removed.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "termio 无法删除“%@”处的空文件夹，因此未移除 worktree。"
-          }
-        }
-      }
-    },
-    "git no longer tracks “%@”, and its folder still holds files. Delete the folder to remove the worktree.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "git 已不再跟踪“%@”，且其文件夹中仍有文件。请删除该文件夹后再移除 worktree。"
           }
         }
       }
@@ -9632,12 +9310,12 @@
         }
       }
     },
-    "Select a session to add this to.": {
+    "Select a tab to add this to.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先选择一个会话再添加。"
+            "value": "请先选择一个标签页再添加。"
           }
         }
       }
@@ -9982,22 +9660,22 @@
         }
       }
     },
-    "Other sessions are running in this project. Close them, then remove the project again.": {
+    "Other tabs are running in this project. Close them, then remove the project again.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个项目里还有其他会话在运行。先关闭它们，再移除这个项目。"
+            "value": "这个项目里还有其他标签页在运行。先关闭它们，再移除这个项目。"
           }
         }
       }
     },
-    "Other sessions are running in this project. Removing it ends them too.": {
+    "Other tabs are running in this project. Removing it ends them too.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个项目里还有其他会话在运行。移除项目也会结束它们。"
+            "value": "这个项目里还有其他标签页在运行。移除项目也会结束它们。"
           }
         }
       }
@@ -10028,6 +9706,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "前进 (⌘])"
+          }
+        }
+      }
+    },
+    "Panel": {
+      "comment": "Section heading in a session's right-click menu, above the inspector panes",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面板"
+          }
+        }
+      }
+    },
+    "Maximize Panel": {
+      "comment": "Button in an open panel's header",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大化面板"
+          }
+        }
+      }
+    },
+    "Restore Panel": {
+      "comment": "Button in an open panel's header",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还原面板"
           }
         }
       }
