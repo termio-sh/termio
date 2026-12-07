@@ -757,8 +757,10 @@ impl Node {
                 Ok(())
             }
             Node::Split(split) => {
-                if !(RATIO_FLOOR..=1.0 - RATIO_FLOOR).contains(&split.ratio) {
-                    return Err(anyhow!("a divider's ratio must be between {RATIO_FLOOR} and {}", 1.0 - RATIO_FLOOR));
+                // Only a share that leaves one side nothing is refused: the
+                // host itself makes thin shares when it lays many panes out.
+                if !(split.ratio > 0.0 && split.ratio < 1.0) {
+                    return Err(anyhow!("a divider's ratio must be between 0 and 1"));
                 }
                 split.before.restore_panes(held)?;
                 split.after.restore_panes(held)

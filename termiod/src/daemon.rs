@@ -3652,7 +3652,9 @@ async fn spawn_placed_reusing(
         retryable: false,
     })?;
     let session = id.to_string();
-    if frozen {
+    // Asked again: a handoff that was carrying the view when this began may
+    // have been aborted since, and its repair has already run.
+    if manager.view.is_frozen() {
         // An `attach` opens its session anyway, as it always has. The handoff
         // gives every carried session without a pane one on the other side.
         manager.publish_created(&id).await;
@@ -3764,18 +3766,34 @@ async fn spawn_beside(
     };
     let placed = manager.view.change(|view| {
         // The pane can close while the session spawns; the session still gets
-        // a pane, in a group of its own, as any `create` would place it.
-        match view.split_pane(pane, direction, before, ratio, kind) {
-            Ok(new_pane) => Ok((new_pane, true)),
-            Err(_) => Ok((view.place_terminal(&session, &cwd, &crate::view::Place::default())?, true)),
+        // a pane, in a group of its own, as any `create` would place it. A
+        // pane still there that cannot take the split (another split reached
+        // the depth limit first) refuses it instead.
+        if view.session_of(pane).is_some() {
+            return Ok((Some(view.split_pane(pane, direction, before, ratio, kind)?), true));
         }
+        Ok((Some(view.place_terminal(&session, &cwd, &crate::view::Place::default())?), true))
     });
+    let placed = match placed {
+        Err(e) if !e.is::<crate::view::Frozen>() => {
+            // Refused after the spawn: the session nobody asked for goes.
+            if let Err(busy) = kill_all(manager, std::slice::from_ref(&session)).await {
+                eprintln!("termiod: session {session} could not be ended: {busy}");
+            }
+            return Err(Refusal {
+                code: ErrorCode::NotFound,
+                message: format!("{e:#}"),
+                retryable: false,
+            });
+        }
+        other => other.map(|(pane, _)| pane),
+    };
     manager.publish_created(&id).await;
     // A handoff that froze the view after the spawn carries the session, and
     // the new image gives every carried session without a pane one: the same
     // answer `create` gives. The session is running either way.
     match placed {
-        Ok((new_pane, _)) => Ok((id, Some(new_pane))),
+        Ok(new_pane) => Ok((id, new_pane)),
         Err(e) => {
             eprintln!("termiod: session {session} has no pane: {e:#}");
             Ok((id, None))
