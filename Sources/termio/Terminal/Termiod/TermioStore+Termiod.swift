@@ -1021,6 +1021,9 @@ extension TermioStore {
             if hostImports.contains(device.id) { return }
             if view.seeded {
                 drawFromHostView(view, on: known, live: live)
+                // Once a run: splits made before the host kept arrangements, or
+                // by a build that did not push them, reach it now.
+                if !arrangedHosts.contains(device.id) { scheduleArrangementPush() }
             } else {
                 importTree(to: known)
             }
@@ -1047,6 +1050,115 @@ extension TermioStore {
             """)
         }
         if added { persistSoon() }
+    }
+
+    // MARK: - Arrangement on the host
+
+    /// Pushes `splitGroups` to every host a beat after the last change, so a
+    /// divider drag sends one arrangement rather than one per frame.
+    func scheduleArrangementPush(after delay: TimeInterval = 0.4, retry: Int = 0) {
+        arrangementPush?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.arrangementPush = nil
+                self?.pushArrangements(retry: retry)
+            }
+        }
+        arrangementPush = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// How many times a push that had to leave a group out tries again. A
+    /// split's new session reaches its host only once it has spawned, which
+    /// can be after the push that wants it grouped.
+    private static let arrangementRetries = 5
+
+    /// Makes each host's groups match this app's split groups: the host keeps
+    /// the arrangement, so another client, and this app's next launch, see the
+    /// splits made here. A group whose sessions run on two machines has no
+    /// host to hold it and is left out.
+    func pushArrangements(retry: Int = 0) {
+        var devices: [String: KnownDevice] = [:]
+        var names: [String: [Session.ID: String]] = [:]
+        for session in allSessions {
+            let device = KnownDevice(alias: session.termiodRemoteHost, deviceID: session.deviceID)
+            guard drawsFromHost(device), mayAskHost(device),
+                  !hostsWithoutArrange.contains(device.id) else { continue }
+            devices[device.id] = device
+            names[device.id, default: [:]][session.id] = daemonSessionName(for: session)
+        }
+        for (key, device) in devices {
+            guard let onDevice = names[key] else { continue }
+            var grouped: Set<Session.ID> = []
+            let wanted: [WantedTree] = splitGroups.compactMap { root in
+                guard let tree = Self.wantedTree(root, name: { onDevice[$0] }) else { return nil }
+                grouped.formUnion(root.leafIDs)
+                return tree
+            }
+            let alone = onDevice.filter { !grouped.contains($0.key) }.map(\.value)
+            arrangedHosts.insert(key)
+            let route = device.route
+            Self.arrangeQueue.async { [weak self] in
+                var leftOut = false
+                let outcome = Result {
+                    try Termiod.arrangeHost(route: route) { sessions, view in
+                        var idOf: [String: String] = [:]
+                        for live in sessions.sessions where live.alive {
+                            idOf[live.id] = live.id
+                            if !live.name.isEmpty { idOf[live.name] = live.id }
+                        }
+                        let named = wanted.compactMap { $0.renamed { idOf[$0] } }
+                        let shown = Set(view.projects.flatMap(\.sessions) + view.looseSessions)
+                        leftOut = named.count < wanted.count
+                            || named.contains { !$0.sessions.allSatisfy(shown.contains) }
+                        return HostArrangement.steps(
+                            wanted: named, alone: alone.compactMap { idOf[$0] }, in: view)
+                    }
+                }
+                let incomplete = leftOut
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        // Only when no newer push is waiting: that one asks again anyway.
+                        if incomplete, retry < Self.arrangementRetries, self.arrangementPush == nil {
+                            self.scheduleArrangementPush(after: 1, retry: retry + 1)
+                        }
+                        switch outcome {
+                        case .success(let reply?):
+                            self.applyHostView(reply.view, from: device, route: route,
+                                               live: reply.sessions.sessions.filter(\.alive))
+                        case .success(nil):
+                            self.hostsWithoutArrange.insert(device.id)
+                        case .failure(let error):
+                            Log.termiod.error("""
+                            arranging \(route.description, privacy: .public) failed: \
+                            \(error.localizedDescription, privacy: .public)
+                            """)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// One queue: two pushes reach a host in the order they were made, so the
+    /// last arrangement wins.
+    private static let arrangeQueue = DispatchQueue(label: "sh.termio.host-arrangement", qos: .userInitiated)
+
+    /// A split group as its host should hold it, or nil when a leaf is not on
+    /// that host.
+    static func wantedTree(_ node: SplitNode, name: (Session.ID) -> String?) -> WantedTree? {
+        switch node {
+        case .leaf(let id):
+            return name(id).map(WantedTree.session)
+        case .split(let branch):
+            guard let before = wantedTree(branch.first, name: name),
+                  let after = wantedTree(branch.second, name: name) else { return nil }
+            return .split(id: "split:" + branch.id.uuidString.lowercased(),
+                          direction: branch.direction == .horizontal ? "right" : "down",
+                          ratio: branch.ratio, pinned: branch.pinned,
+                          before: before, after: after)
+        }
     }
 
     /// What a host's revision floor is keyed by: the machine once a handshake

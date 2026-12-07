@@ -1,0 +1,105 @@
+import XCTest
+import TermioShared
+@testable import termio
+
+/// `HostArrangement.steps`: the fewest host changes that make a host's groups
+/// match this app's split groups.
+final class HostArrangementTests: XCTestCase {
+    private func view(_ loose: String) throws -> Termiod.HostView {
+        let json = #"{"revision": 1, "seeded": true, "projects": [], "loose": \#(loose)}"#
+        return try JSONDecoder().decode(Termiod.HostView.self, from: Data(json.utf8))
+    }
+
+    private func pane(_ id: String, _ session: String) -> String {
+        #"{"pane": {"id": "\#(id)", "kind": "terminal", "session": "\#(session)"}}"#
+    }
+
+    private func group(_ id: String, _ root: String, focused: String) -> String {
+        #"{"id": "\#(id)", "root": \#(root), "focused": "\#(focused)"}"#
+    }
+
+    private let rightHalf = WantedTree.split(
+        id: "split:1", direction: "right", ratio: 0.5, pinned: false,
+        before: .session("a"), after: .session("b"))
+
+    func testTwoLoneSessionsAreGatheredAndShaped() throws {
+        let host = try view("[\(group("g1", pane("p1", "a"), focused: "p1")), \(group("g2", pane("p2", "b"), focused: "p2"))]")
+        let steps = HostArrangement.steps(wanted: [rightHalf], alone: [], in: host)
+        XCTAssertEqual(steps, [
+            .move(pane: "p2", anchor: "p1"),
+            .arrange(group: "g1",
+                     root: .split(id: "split:1", direction: "right", ratio: 0.5, pinned: false,
+                                  before: .pane("p1"), after: .pane("p2")),
+                     focused: "p2", zoomed: nil),
+        ])
+    }
+
+    func testAGroupThatAlreadyMatchesNeedsNothing() throws {
+        let split = #"{"split": {"id": "split:1", "direction": "right", "ratio": 0.5, "before": \#(pane("p1", "a")), "after": \#(pane("p2", "b"))}}"#
+        let host = try view("[\(group("g1", split, focused: "p1"))]")
+        XCTAssertEqual(HostArrangement.steps(wanted: [rightHalf], alone: [], in: host), [])
+    }
+
+    func testADraggedDividerIsArrangedWithoutMoves() throws {
+        let split = #"{"split": {"id": "split:1", "direction": "right", "ratio": 0.5, "before": \#(pane("p1", "a")), "after": \#(pane("p2", "b"))}}"#
+        let host = try view("[\(group("g1", split, focused: "p1"))]")
+        let dragged = WantedTree.split(id: "split:1", direction: "right", ratio: 0.7, pinned: true,
+                                       before: .session("a"), after: .session("b"))
+        XCTAssertEqual(HostArrangement.steps(wanted: [dragged], alone: [], in: host), [
+            .arrange(group: "g1",
+                     root: .split(id: "split:1", direction: "right", ratio: 0.7, pinned: true,
+                                  before: .pane("p1"), after: .pane("p2")),
+                     focused: "p1", zoomed: nil),
+        ])
+    }
+
+    func testAnUngroupedSessionLeavesItsHostGroup() throws {
+        let split = #"{"split": {"direction": "right", "ratio": 0.5, "before": \#(pane("p1", "a")), "after": \#(pane("p2", "b"))}}"#
+        let host = try view("[\(group("g1", split, focused: "p1"))]")
+        XCTAssertEqual(HostArrangement.steps(wanted: [], alone: ["a", "b"], in: host),
+                       [.move(pane: "p1", anchor: nil)])
+    }
+
+    func testAPaneTheMacDoesNotGroupIsMovedOutOfAWantedGroup() throws {
+        let three = #"{"split": {"direction": "right", "ratio": 0.33, "before": \#(pane("p1", "a")), "after": {"split": {"direction": "right", "ratio": 0.5, "before": \#(pane("p2", "b")), "after": \#(pane("p3", "c"))}}}}"#
+        let host = try view("[\(group("g1", three, focused: "p3"))]")
+        let steps = HostArrangement.steps(wanted: [rightHalf], alone: ["c"], in: host)
+        XCTAssertEqual(steps.first, .move(pane: "p3", anchor: nil))
+        XCTAssertEqual(steps.count, 2)
+        guard case let .arrange(group, _, focused, _) = steps[1] else {
+            return XCTFail("the group is shaped after the move")
+        }
+        XCTAssertEqual(group, "g1")
+        XCTAssertEqual(focused, "p1", "the focused pane left, so focus goes to the first")
+    }
+
+    func testASessionTheHostDoesNotShowYetIsLeftForTheNextPush() throws {
+        let host = try view("[\(group("g1", pane("p1", "a"), focused: "p1"))]")
+        XCTAssertEqual(HostArrangement.steps(wanted: [rightHalf], alone: [], in: host), [])
+    }
+
+    func testAGroupWithAPaneOfAnUnknownKindIsNotReshapedBlind() throws {
+        let split = #"{"split": {"direction": "right", "ratio": 0.5, "before": \#(pane("p1", "a")), "after": {"tile": {}}}}"#
+        let host = try view("[\(group("g1", split, focused: "p1")), \(group("g2", pane("p2", "b"), focused: "p2"))]")
+        XCTAssertEqual(HostArrangement.steps(wanted: [rightHalf], alone: [], in: host), [])
+    }
+
+    func testTheArrangementEncodesAsTheHostReadsIt() throws {
+        let root = Termiod.Arrangement.split(id: nil, direction: "down", ratio: 0.25, pinned: true,
+                                             before: .pane("p1"), after: .pane("p2"))
+        let data = try Termiod.groupArrangePayload(group: "g1", root: root, focused: "p1", zoomed: nil, seq: 7)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["op"] as? String, "group_arrange")
+        XCTAssertNil(object["zoomed"])
+        let split = try XCTUnwrap((object["root"] as? [String: Any])?["split"] as? [String: Any])
+        XCTAssertEqual(split["direction"] as? String, "down")
+        XCTAssertEqual(split["pinned"] as? Bool, true)
+        XCTAssertNil(split["id"])
+        XCTAssertEqual((split["before"] as? [String: Any])?["pane"] as? String, "p1")
+
+        let alone = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: Termiod.paneMovePayload(pane: "p2", anchor: nil)) as? [String: Any])
+        XCTAssertEqual(alone["to"] as? String, "new_group")
+        XCTAssertNil(alone["anchor"])
+    }
+}

@@ -151,6 +151,7 @@ final class TermioStore: ObservableObject {
             }
             persistDebounce = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+            scheduleArrangementPush()
         }
     }
 
@@ -1213,6 +1214,13 @@ final class TermioStore: ObservableObject {
     /// Hosts this app is seeding with `view_import`, by `KnownDevice.id`. Their
     /// views are not drawn until the import answers.
     var hostImports: Set<String> = []
+    /// The pending push of `splitGroups` to the hosts (`pushArrangements`).
+    var arrangementPush: DispatchWorkItem?
+    /// The hosts this run has pushed its arrangement to at least once.
+    var arrangedHosts: Set<String> = []
+    /// The hosts that answered without `arrange` this run. Not asked again until
+    /// the next launch, which is when a host upgrade is noticed anyway.
+    var hostsWithoutArrange: Set<String> = []
 
     /// Rows this run asked a host to register with `project_add`. Asked once
     /// per run: a folder the host cannot find keeps its row, unregistered.
