@@ -317,8 +317,8 @@ struct SidebarDragOverlay: View {
                     .frame(width: frame.width, height: row.height)
                     .opacity(stacked ? 0 : 1)
                 HStack(spacing: 6) {
-                    AgentIconView(agent: store.effectiveAgent(for: session), size: 15)
-                        .frame(width: 16)
+                    TabIconTile(session: session, agent: store.effectiveAgent(for: session),
+                        foreground: store.foregroundCommand(for: session.id), size: 20)
                         .rotationEffect(.degrees(stacked ? Self.fanAngle : 0), anchor: .bottom)
                         .offset(x: stacked ? (target?.minX ?? row.minX) - row.minX + Self.fanOffset : 0)
                     Text(store.displayTitle(for: session))

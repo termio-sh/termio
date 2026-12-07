@@ -15,8 +15,7 @@ func agentMenuImage(for agent: AgentPreset, side: CGFloat = 15) -> NSImage? {
         let appearance = NSAppearance.currentDrawing()
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let renderer = ImageRenderer(
-            content: AgentIconView(agent: agent, size: side - 2)
-                .frame(width: side, height: side)
+            content: TabIconTile(agent: agent, size: side)
                 .environment(\.colorScheme, isDark ? .dark : .light)
         )
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
@@ -465,6 +464,235 @@ extension HugeIcon {
         case .home: "house"
         case .laptop: "laptopcomputer"
         case .dashboardSquareAdd: "plus.rectangle.on.rectangle"
+        }
+    }
+}
+
+/// A tab's icon, drawn the way Rex draws one: a square plate that *is* the icon, with a
+/// one-colour glyph centred on it. The colour lives in the plate and ink chosen per kind,
+/// never in the glyph art, so every mark sits on the same square at its own optical scale.
+/// Every place a tab's icon appears — the sidebar row, the tab strip, a drag, a menu —
+/// draws this view, so a tab looks the same wherever it is.
+struct TabIconTile: View {
+    enum Glyph {
+        case brand(BrandLogo)
+        /// A 24×24 SVG path, filled in the ink: a Simple Icons mark.
+        case path(String)
+        case prompt
+        case huge(HugeIcon)
+        case symbol(String)
+        /// A raster or SVG icon that brings its own plate; it fills the square.
+        case image(URL)
+    }
+
+    let glyph: Glyph
+    /// The plate, top to bottom. One colour draws flat.
+    let plate: [Color]
+    let ink: Color
+    /// The glyph's side as a share of the tile's, chosen per glyph so all read the same size.
+    let scale: CGFloat
+    let size: CGFloat
+
+    /// The square's corner, in the proportion of a macOS app icon.
+    static let cornerRatio: CGFloat = 0.25
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * Self.cornerRatio, style: .continuous)
+        Group {
+            if case .image(let url) = glyph {
+                // Some vendor icons are a transparent mark with no plate of their own
+                // (Amp's); white under them keeps every tile a solid square.
+                AgentImageView(url: url, size: size)
+                    .background(Color.white)
+            } else {
+                shape
+                    .fill(LinearGradient(colors: plate.count > 1 ? plate : plate + plate,
+                                         startPoint: .top, endPoint: .bottom))
+                    .overlay { mark.frame(width: size * scale, height: size * scale) }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        // A faint lit rim, so a dark plate still has an edge on a dark sidebar.
+        .overlay(shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+    }
+
+    @ViewBuilder
+    private var mark: some View {
+        switch glyph {
+        case .brand(let logo):
+            BrandLogoShape(logo: logo).fill(ink, style: FillStyle(eoFill: logo.usesEvenOddFill))
+        case .path(let data):
+            SVGMarkShape(pathData: data).fill(ink)
+        case .prompt:
+            // The dock icon's frosted white glass, falling to grey at the bottom.
+            PromptGlyph().stroke(
+                LinearGradient(colors: [Color(white: 0.95), Color(red: 0.66, green: 0.66, blue: 0.69)],
+                               startPoint: .top, endPoint: .bottom),
+                style: StrokeStyle(lineWidth: max(1.2, size * 0.1), lineCap: .round, lineJoin: .round))
+        case .huge(let icon):
+            HugeIconView(icon: icon, size: size * scale, color: ink)
+        case .symbol(let name):
+            Image(systemName: name)
+                .font(.system(size: size * scale * 0.85, weight: .semibold))
+                .foregroundStyle(ink)
+        case .image:
+            EmptyView()
+        }
+    }
+}
+
+extension TabIconTile {
+    private static let white = Color.white
+    private static let charcoal = [Color(white: 0.20), Color(white: 0.07)]
+    private static let neutral = [Color(white: 0.56), Color(white: 0.42)]
+
+    /// An agent's or a plain terminal's tile.
+    init(agent: AgentPreset, size: CGFloat) {
+        switch agent.icon {
+        case .vector(.claude):
+            self.init(glyph: .brand(.claude),
+                      plate: [Color(red: 0.89, green: 0.55, blue: 0.43), Color(red: 0.80, green: 0.42, blue: 0.30)],
+                      ink: Self.white, scale: 0.62, size: size)
+        case .vector(let logo):
+            self.init(glyph: .brand(logo), plate: Self.charcoal, ink: Self.white, scale: 0.6, size: size)
+        case .terminalGlyph:
+            // Termio's own mark, so it wears the dock icon: white glass on near-black.
+            self.init(glyph: .prompt,
+                      plate: [Color(red: 0.11, green: 0.11, blue: 0.125), Color(red: 0.02, green: 0.02, blue: 0.025)],
+                      ink: .white, scale: 0.6, size: size)
+        case .huge(let icon):
+            self.init(glyph: .huge(icon), plate: Self.neutral, ink: Self.white, scale: 0.62, size: size)
+        case .symbol(let name):
+            self.init(glyph: .symbol(name), plate: [agent.tintColor], ink: Self.white, scale: 0.62, size: size)
+        case .image(let url):
+            self.init(glyph: .image(url), plate: [], ink: Self.white, scale: 1, size: size)
+        }
+    }
+
+    /// The tile a sidebar row, a tab or a drag shows for `session`. A program running in a
+    /// plain terminal shows its own icon, as in Rex; the tab's kind is the fallback.
+    @MainActor
+    init(session: Session, agent: AgentPreset, foreground: CommandIcon? = nil, size: CGFloat) {
+        if let foreground, session.tool == nil, agent.icon == .terminalGlyph {
+            self.init(command: foreground, size: size)
+        } else if let tool = session.tool {
+            self.init(glyph: .huge(tool.icon), plate: Self.neutral, ink: Self.white, scale: 0.62, size: size)
+        } else if session.isSSH {
+            // A machine: the server glyph on a slate plate, apart from a local shell's screen.
+            self.init(glyph: .huge(.serverStack),
+                      plate: [Color(red: 0.36, green: 0.44, blue: 0.55), Color(red: 0.22, green: 0.28, blue: 0.36)],
+                      ink: Self.white, scale: 0.62, size: size)
+        } else {
+            self.init(agent: agent, size: size)
+        }
+    }
+}
+
+/// A Simple Icons mark from its 24×24 path data, scaled to fit the rect.
+struct SVGMarkShape: Shape {
+    let pathData: String
+
+    func path(in rect: CGRect) -> Path {
+        scaledVectorPath(VectorGlyphCache.glyph(for: pathData).glyph, viewBox: 24, in: rect)
+    }
+}
+
+/// The `>_` prompt, in a unit square, stroked by the caller.
+struct PromptGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        path.move(to: point(0.08, 0.18))
+        path.addLine(to: point(0.42, 0.48))
+        path.addLine(to: point(0.08, 0.78))
+        path.move(to: point(0.54, 0.84))
+        path.addLine(to: point(0.92, 0.84))
+        return path
+    }
+}
+
+/// One program's icon in `command-icons.json`: a brand mark with its plate and ink, or a
+/// category glyph (an SF Symbol) for a tool with no brand. Built by
+/// `scripts/build-command-icons.py` from Simple Icons (CC0).
+struct CommandIcon: Decodable, Equatable, Sendable {
+    let id: String
+    let title: String
+    let commands: [String]
+    let path: String?
+    let plate: String?
+    let ink: String?
+    let symbol: String?
+}
+
+/// Which icon a tab shows for the program in front of its shell, as Rex picks one: by the
+/// program's name, looking past a runtime or a wrapper to the tool it runs.
+final class CommandIconCatalog: Sendable {
+    static let shared = CommandIconCatalog()
+
+    private let byCommand: [String: CommandIcon]
+
+    private init() {
+        struct File: Decodable { let tools: [CommandIcon] }
+        var index: [String: CommandIcon] = [:]
+        if let url = Bundle.termioResources.url(forResource: "command-icons", withExtension: "json") {
+            do {
+                let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
+                for tool in file.tools {
+                    for command in tool.commands { index[command] = tool }
+                }
+            } catch {
+                NSLog("termio: command-icons.json did not load: \(error)")
+            }
+        } else {
+            NSLog("termio: command-icons.json is missing from the bundle")
+        }
+        byCommand = index
+    }
+
+    /// A shell at its prompt is the tab itself, not a program in it, so it has no icon here.
+    private static let shells: Set<String> = ["sh", "bash", "zsh", "fish", "nu", "dash", "ksh", "tcsh", "login"]
+    /// Programs that run another one named by their first argument.
+    private static let wrappers: Set<String> = [
+        "sudo", "env", "nice", "nohup", "exec", "command", "doas",
+        "node", "python", "python3", "ruby", "perl", "bun", "deno", "npx", "bunx", "uvx", "pnpx",
+    ]
+
+    func icon(forForegroundArguments arguments: [String]) -> CommandIcon? {
+        let tokens = arguments.filter { !$0.isEmpty }
+        guard let first = tokens.first else { return nil }
+        let leaf = Self.name(first)
+        if Self.wrappers.contains(leaf),
+           let target = tokens.dropFirst().first(where: { !$0.hasPrefix("-") && !$0.contains("=") }),
+           let match = byCommand[Self.name(target)] {
+            return match
+        }
+        if Self.shells.contains(leaf) { return nil }
+        return byCommand[leaf]
+    }
+
+    /// A program's name: its last path component, without a login shell's `-` or a script extension.
+    private static func name(_ argument: String) -> String {
+        var name = (argument as NSString).lastPathComponent
+        if name.hasPrefix("-") { name.removeFirst() }
+        for suffix in [".js", ".mjs", ".cjs", ".ts", ".py", ".rb"] where name.hasSuffix(suffix) {
+            name.removeLast(suffix.count)
+            break
+        }
+        return name
+    }
+}
+
+extension TabIconTile {
+    init(command: CommandIcon, size: CGFloat) {
+        if let path = command.path, let plate = command.plate.flatMap(Color.init(hex:)) {
+            let ink = command.ink.flatMap(Color.init(hex:)) ?? .white
+            self.init(glyph: .path(path), plate: [plate.blended(with: .white, amount: 0.08), plate], ink: ink, scale: 0.58, size: size)
+        } else {
+            self.init(glyph: .symbol(command.symbol ?? "terminal"),
+                      plate: [Color(white: 0.30), Color(white: 0.16)], ink: .white, scale: 0.6, size: size)
         }
     }
 }

@@ -33,6 +33,9 @@ final class SessionRuntime {
     /// The live working directory (shell `OSC 7`); for loose terminals this *is* the
     /// entity's path — it labels the row and roots the inspector.
     var workingDirectory: String?
+    /// The icon of the program in front of a plain terminal's shell (`nvim`, `htop`), or
+    /// nil at the prompt. The tab's tile follows it, as Rex's does.
+    var foregroundCommand: CommandIcon?
     /// The row's second line while a declared agent has exited but its wrapped
     /// login shell survives ("Claude Code exited — shell"). Set by the
     /// foreground-demotion streak (RFC 20260830 §D2), cleared the moment the

@@ -22,20 +22,54 @@ struct SidebarColumn: View {
     }
 }
 
-/// The strip under the sidebar's list, where the machines are managed — the way Rex keeps
-/// its hosts at the foot of the column. The list above already shows every host's sessions;
-/// this is where a host is reached, added, or configured.
+/// The strip under the sidebar's list, as in Rex: filter the rows, open a new section, and
+/// reach, add or configure a host. Filtering swaps the buttons for the field.
 private struct SidebarHostBar: View {
     @EnvironmentObject var store: TermioStore
+    @EnvironmentObject var window: WindowContext
+    @State private var isFiltering = false
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
-        HStack {
-            Spacer(minLength: 0)
-            ChromeMenuButton(icon: .network, help: localized("Hosts"),
-                             makeMenu: { sidebarMenu(hostManagementItems(store: store)) })
+        HStack(spacing: 2) {
+            if isFiltering {
+                filterField
+            } else {
+                ChromeIconButton(icon: .filter, help: localized("Filter"), prominence: .glass) {
+                    isFiltering = true
+                }
+                Spacer(minLength: 0)
+                // A section is a project: a folder opened on the current host.
+                ChromeIconButton(icon: .plusSquare, help: localized("New Section"), prominence: .glass) {
+                    (NSApp.delegate as? AppDelegate)?.openProject(nil)
+                }
+                ChromeMenuButton(icon: .network, help: localized("Hosts"),
+                                 makeMenu: { sidebarMenu(hostManagementItems(store: store)) })
+            }
         }
         .padding(.horizontal, 8)
-        .frame(height: WindowChrome.rowHeight)
+        .frame(height: WindowChrome.rowHeight + 4)
+    }
+
+    private var filterField: some View {
+        HStack(spacing: 6) {
+            HugeIconView(icon: .search, size: 13, color: .secondary)
+            TextField(localized("Filter"), text: $window.sidebarFilter)
+                .textFieldStyle(.plain)
+                .focused($fieldFocused)
+                .onExitCommand(perform: endFiltering)
+            ChromeIconButton(icon: .close, help: localized("Clear Filter"), action: endFiltering)
+        }
+        .padding(.leading, 8)
+        .frame(height: 26)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(Color.primary.opacity(0.07)))
+        .onAppear { fieldFocused = true }
+    }
+
+    private func endFiltering() {
+        window.sidebarFilter = ""
+        isFiltering = false
     }
 }
 

@@ -1710,6 +1710,11 @@ final class TermioStore: ObservableObject {
         runtimes[sessionID]?.status ?? .idle
     }
 
+    /// The icon of the program in front of a plain terminal, if one is known.
+    func foregroundCommand(for sessionID: Session.ID) -> CommandIcon? {
+        runtimes[sessionID]?.foregroundCommand
+    }
+
     /// Why a declared agent row is idle over a live shell ("Claude Code exited —
     /// shell"), or `nil` while the agent runs. See `noteDeclaredAgentForeground`.
     func agentExitNotice(for sessionID: Session.ID) -> String? {
