@@ -44,8 +44,12 @@ extension TermioStore {
                 groups.append([target, moved])
             }
         }
-        return committedRowDrop(sessions, moved: moved, beside: drop.row, insert: drop.insert,
-                                groups: groups)
+        // A reorder carries the whole group the row stands for, as `reorderSession`
+        // commits it; joining another group takes the row alone.
+        let block = target == nil ? Set(splitGroups.first { $0.contains(moved) }?.leafIDs ?? []) : []
+        let edge = atGroupEdge(drop)
+        return committedRowDrop(sessions, moved: moved, beside: edge.row, insert: edge.insert,
+                                groups: groups, block: block)
     }
 
     /// Moves the gap the dragged row would land in, animated so the rows between
@@ -154,6 +158,17 @@ extension TermioStore {
     /// the gap it was drawn in. A release on its own slot with neither is still a
     /// drop that succeeded, so the drag image does not slide back to where the row
     /// already is.
+    /// A gap beside a split group's row, moved to the group's outer edge: the sidebar
+    /// draws the group as one row, whichever member it shows, so above it means above
+    /// its first member and below it means below its last.
+    func atGroupEdge(_ drop: SessionRowDrop) -> SessionRowDrop {
+        guard let group = splitGroups.first(where: { $0.contains(drop.row) }),
+              let slot = locate(drop.row) else { return drop }
+        let members = roster(at: slot).filter { group.contains($0.id) }
+        guard let edge = drop.insert == .above ? members.first : members.last else { return drop }
+        return SessionRowDrop(row: edge.id, insert: drop.insert)
+    }
+
     func commitSessionRowDrop() -> Bool {
         let moved = resolveDraggedSession()
         let group = sessionRowGroupTarget
@@ -163,7 +178,8 @@ extension TermioStore {
         if let group {
             groupSession(moved, with: group, slot: gap?.insert == .above ? .first : .second)
         } else if let gap {
-            reorderSession(moved, relativeTo: gap.row, insert: gap.insert)
+            let edge = atGroupEdge(gap)
+            reorderSession(moved, relativeTo: edge.row, insert: edge.insert)
         }
         // The sidebar's floating copy eases into the slot; the row shows when it lands.
         sessionRowSettling = moved
@@ -238,20 +254,25 @@ extension TermioStore {
     /// gap that would not move anything is a row the pointer is resting on, not one it is
     /// passing: the target holds still until the pointer crosses into its far third, as a
     /// tab swaps only past the middle.
-    func sessionRowDropAnswer(_ candidate: SessionRowDrop) -> RowDropAnswer {
+    func sessionRowDropAnswer(_ drop: SessionRowDrop) -> RowDropAnswer {
         guard let moved = draggingSessionID, let slot = locate(moved) else { return .rest }
-        if isInSplitGroup(candidate.row), canGroup(moved, with: candidate.row),
-           !sharesSplitGroup(moved, candidate.row) {
-            return .join
-        }
+        let candidate = atGroupEdge(drop)
+        // A split group is one row in the sidebar, so a gap at its edge is a gap between
+        // rows, never a place inside a group: joining one is the hold gesture alone.
         let rows = roster(at: slot).filter { $0.id == moved || canReorder(moved, relativeTo: $0.id) }
         let plain = droppedOrder(rows, moved: moved, drop: candidate, joining: nil)
-        guard let at = plain.firstIndex(where: { $0.id == moved }),
-              let beside = plain.firstIndex(where: { $0.id == candidate.row }),
-              at == (candidate.insert == .above ? beside - 1 : beside + 1)
+        // The edge of what moves, which is the whole group the row stands for.
+        let block = Set(splitGroups.first { $0.contains(moved) }?.leafIDs ?? []).union([moved])
+        // And the edge of the row it lands beside, which may be a group too.
+        let targetBlock = Set(splitGroups.first { $0.contains(candidate.row) }?.leafIDs ?? [])
+            .union([candidate.row])
+        guard let first = plain.firstIndex(where: { block.contains($0.id) }),
+              let last = plain.lastIndex(where: { block.contains($0.id) }),
+              let top = plain.firstIndex(where: { targetBlock.contains($0.id) }),
+              let bottom = plain.lastIndex(where: { targetBlock.contains($0.id) }),
+              candidate.insert == .above ? last == top - 1 : first == bottom + 1
         else {
-            return canGroup(moved, with: candidate.row) && !sharesSplitGroup(moved, candidate.row)
-                ? .join : .rest
+            return .rest
         }
         let now = sessionRowDrop.map { droppedOrder(rows, moved: moved, drop: $0) } ?? rows
         return plain.map(\.id) != now.map(\.id) ? .move : .rest
@@ -261,13 +282,17 @@ extension TermioStore {
 /// `rows` with `moved` taken out and put back on the `insert` side of `beside`: the order a
 /// drop there would leave. Unchanged when either row is not in `rows`, as when the dragged row
 /// is over another roster.
+/// `block` names the rows that move with `moved`: the members of a split group, which the
+/// sidebar draws as one row. Empty, `moved` moves alone.
 func previewingRowDrop(_ rows: [Session], moved: Session.ID, beside target: Session.ID,
-                       insert: TermioStore.RowInsertion) -> [Session] {
-    guard moved != target, let from = rows.firstIndex(where: { $0.id == moved }) else { return rows }
+                       insert: TermioStore.RowInsertion, block: Set<Session.ID> = []) -> [Session] {
+    let members = block.union([moved])
+    guard !members.contains(target), rows.contains(where: { $0.id == moved }) else { return rows }
     var result = rows
-    let row = result.remove(at: from)
+    let carried = result.filter { members.contains($0.id) }
+    result.removeAll { members.contains($0.id) }
     guard let index = result.firstIndex(where: { $0.id == target }) else { return rows }
-    result.insert(row, at: insert == .above ? index : index + 1)
+    result.insert(contentsOf: carried, at: insert == .above ? index : index + 1)
     return result
 }
 
@@ -275,8 +300,9 @@ func previewingRowDrop(_ rows: [Session], moved: Session.ID, beside target: Sess
 /// gathered back into runs the way `reorderSession` gathers them, so a gap drawn inside a group
 /// shows where the row really lands.
 func committedRowDrop(_ rows: [Session], moved: Session.ID, beside target: Session.ID,
-                      insert: TermioStore.RowInsertion, groups: [[Session.ID]]) -> [Session] {
-    let previewed = previewingRowDrop(rows, moved: moved, beside: target, insert: insert)
+                      insert: TermioStore.RowInsertion, groups: [[Session.ID]],
+                      block: Set<Session.ID> = []) -> [Session] {
+    let previewed = previewingRowDrop(rows, moved: moved, beside: target, insert: insert, block: block)
     let gathered = gatheringSplitRuns(previewed.map(\.id), groups: groups)
     let byID = Dictionary(previewed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     return gathered.compactMap { byID[$0] }
