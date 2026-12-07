@@ -108,9 +108,10 @@ pub struct Manager {
     /// rationed is the blocking pool, and every connection draws on the same
     /// one.
     searching: Arc<tokio::sync::Semaphore>,
-    /// Held across an attach's resolve-then-create, so two clients opening the
-    /// same missing name cannot both spawn it.
-    attach_creating: Arc<tokio::sync::Mutex<()>>,
+    /// One lock per name an attach is creating, held across its
+    /// resolve-then-create, so two clients opening the same missing name cannot
+    /// both spawn it. Per name, so one slow spawn holds up only its own name.
+    attach_creating: Arc<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>,
 }
 
 /// How many `fs.search` walks may run at once.
@@ -164,7 +165,23 @@ impl Manager {
             session_removed: Arc::new(Notify::new()),
             handoff,
             searching: Arc::new(tokio::sync::Semaphore::new(search_permits())),
-            attach_creating: Arc::new(tokio::sync::Mutex::new(())),
+            attach_creating: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// The lock that serialises attach-creation of `name`, made on first use.
+    fn attach_creating_lock(&self, name: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = self.attach_creating.lock().unwrap();
+        locks.entry(name.to_string()).or_default().clone()
+    }
+
+    /// Drops `name`'s lock from the map once no other attach is waiting on it,
+    /// so the map holds only names being created right now.
+    fn release_attach_creating_lock(&self, name: &str, lock: Arc<tokio::sync::Mutex<()>>) {
+        let mut locks = self.attach_creating.lock().unwrap();
+        // Two references: the map's and this caller's. Any more is a waiter.
+        if Arc::strong_count(&lock) == 2 {
+            locks.remove(name);
         }
     }
 
@@ -2453,11 +2470,13 @@ async fn process_control(
                 None => match create_if_missing {
                     // Resolve and create are two steps. Two clients restarting
                     // the same lost tab at once would both miss and both spawn,
-                    // so creation is serialised and the name is resolved again
-                    // inside the lock.
+                    // so creation of one name is serialised and the name is
+                    // resolved again inside the lock.
                     Some(mut spec) => {
-                        let _creating = manager.attach_creating.lock().await;
-                        if let Some(handle) = manager.resolve(&target).await {
+                        let name_lock = manager.attach_creating_lock(&target);
+                        let _creating = name_lock.lock().await;
+                        let resolved = manager.resolve(&target).await;
+                        let handle = if let Some(handle) = resolved {
                             Some(handle)
                         } else {
                             if spec.name.is_none() {
@@ -2478,11 +2497,16 @@ async fn process_control(
                             match spawn_placed(manager, spec, false).await {
                                 Ok((id, _)) => manager.find(&id),
                                 Err(refusal) => {
+                                    drop(_creating);
+                                    manager.release_attach_creating_lock(&target, name_lock);
                                     send_response(out, response_cache, seq, refusal.reply(seq));
                                     return Ok(ControlFlow::Continue);
                                 }
                             }
-                        }
+                        };
+                        drop(_creating);
+                        manager.release_attach_creating_lock(&target, name_lock);
+                        handle
                     }
                     None => None,
                 },

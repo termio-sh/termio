@@ -974,8 +974,8 @@ extension TermioStore {
 
     /// Starts again each tab on `route` whose session the host lost, the way it
     /// would start if the person clicked it: same name, same cwd, and the agent's
-    /// resume arguments. A tab whose surface already exists is left alone — its
-    /// link is reattaching on its own. A tab that cannot start is closed by
+    /// resume arguments. A tab whose link still exists is left alone — the link
+    /// is reattaching on its own. A tab that cannot start is closed by
     /// `applyTermiodStartRefused`.
     ///
     /// Matched by the daemon the tab's PTY lives in, not by the machine it is
@@ -985,7 +985,20 @@ extension TermioStore {
         for session in allSessions
         where names.contains(daemonSessionName(for: session))
             && TermiodRoute(sshAlias: session.termiodRemoteHost).description == route.description
-            && surfaces[session.id] == nil {
+            && termiodLinks[session.id] == nil {
+            // A surface without a link is a pane parked over the exit the host
+            // caused when it stopped. Nothing runs under the name any more, so
+            // the pane is dropped without the kill `relaunchSession` sends —
+            // that kill could land after the respawn and end it.
+            if surfaces[session.id] != nil {
+                surfaces[session.id] = nil
+                monitors[session.id] = nil
+                processSpawnedAt[session.id] = nil
+                runtimes[session.id]?.agentExitNotice = nil
+                runtimes[session.id]?.connectionNotice = nil
+                // `surfaces` is not published; the pane rebuilds on this poke.
+                objectWillChange.send()
+            }
             restartingSessionIDs.insert(session.id)
             Log.termiod.info("""
             restarting tab \(session.id.uuidString, privacy: .public) \
