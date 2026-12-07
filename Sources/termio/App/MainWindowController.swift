@@ -206,12 +206,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             self.setSidebarVisible(!item.isCollapsed)
         }
         updateWindowTitle()
-        // Keep the native title/subtitle in step with the selected session and its live branch.
-        // The title reads only the selected session's working-directory/project path (see
-        // `updateWindowTitle`). A loose terminal's cwd also reaches the structural store —
-        // `noteWorkingDirectory` persists it on the session — so plain `objectWillChange`
-        // covers every source, and no per-session runtime ping is needed here.
+        // Keep the native title in step with the selected tab's name. A rename, a selection or a
+        // loose terminal's persisted cwd moves the structural store; an agent's live `OSC 0/2`
+        // title only pings `sessionRuntimeDidChange`, so the title listens to both.
         titleObserver = store.objectWillChange
+            .merge(with: store.sessionRuntimeDidChange)
             .receive(on: RunLoop.main)
             .sink { [weak self] in
                 MainActor.assumeIsolated { self?.updateWindowTitle() }
@@ -427,34 +426,31 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         return splitViewController
     }
 
-    /// Keeps the native window title in step with the selected session's working directory.
-    /// The title is hidden (`titleVisibility = .hidden`), and each pane's card
-    /// header names its own folder and branch, so this only feeds the Window menu and Mission
-    /// Control. The path is the
-    /// session's real working directory.
+    /// Names the window after the selected tab, then its project: `Review PR #412 — my-project`.
+    /// The title is never drawn (`titleVisibility = .hidden`); it only names the window in the
+    /// Window menu, the Dock menu and Mission Control, where tabs of one project used to share
+    /// the project's path and could not be told apart (#902). The tab name comes first because
+    /// those menus cut a long title at its end. A tab outside any project has no project to add.
     private func updateWindowTitle() {
-        guard let id = context.selectedSessionID,
-              let folder = store.titleFolder(for: id) else {
-            window.title = "Termio"
-            window.subtitle = ""
-            return
+        let next: String
+        if let id = context.selectedSessionID, let session = store.session(id) {
+            let tabName = store.displayTitle(for: session)
+            if let project = store.project(for: id) {
+                next = "\(tabName) — \(project.name)"
+            } else {
+                next = tabName
+            }
+        } else {
+            next = "Termio"
         }
-        window.title = abbreviatingHome(folder)
+        // The runtime ping fires on every status change; skip writes that change nothing.
+        if window.title != next { window.title = next }
         // Deliberately no machine here. `subtitle` renders beside the title in
         // the titlebar, so naming the device put it in two places at once — the
         // sidebar already says which machine you are on, and repeating it above
         // the terminal read as clutter rather than as reassurance.
-        window.subtitle = ""
+        if !window.subtitle.isEmpty { window.subtitle = "" }
     }
-
-    /// Home-abbreviates an absolute path to `~`, matching how a shell prompt shows it.
-    private func abbreviatingHome(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        if path == home { return "~" }
-        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
-        return path
-    }
-
 
     /// Makes the window non-opaque (so a translucent terminal background reveals
     /// the desktop and Ghostty's blur can take effect) only when the user has
