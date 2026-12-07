@@ -39,12 +39,27 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
     /// renderer, because synchronized output has to be copied on the writing
     /// thread at the byte its hold begins; it is only ever touched under `lock`.
     private let renderState: GhosttyRenderState
+    /// Lock-free snapshot of what could require a new frame, read on every vsync
+    /// tick before taking `lock` so an idle pane does zero FFI and zero locking.
+    public struct FrameWakeState: Sendable, Equatable {
+        public var revision: UInt64 = 0
+        public var holdDeadline: ContinuousClock.Instant?
+        public var animationDeadline: ContinuousClock.Instant?
+    }
+
     private let lock = NSLock()
     /// Raised under `lock` by everything that can change what a cell shows:
-    /// bytes, viewport moves and resizes. A hover reads it to skip copying
-    /// the line under a pointer that has not moved.
+    /// bytes, viewport moves, resizes, theme changes, and selections.
     private var changesLocked: UInt64 = 0
-    public var changes: UInt64 { locked { changesLocked } }
+    private let wakeState = OSAllocatedUnfairLock(initialState: FrameWakeState())
+    public var changes: UInt64 { wakeState.withLock(\.revision) }
+    public var frameWakeState: FrameWakeState { wakeState.withLock { $0 } }
+
+    private func bumpRevisionLocked() {
+        changesLocked &+= 1
+        let revision = changesLocked
+        wakeState.withLock { $0.revision = revision }
+    }
     /// Raised by the renderer before it asks for `lock`. NSLock is not fair, and
     /// a reader writing chunk after chunk re-takes it before a waiting renderer
     /// wakes: the phase 1 spike measured frames starved for up to 34 ms.
@@ -157,9 +172,22 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
             let owner = Unmanaged<TermiodStreamTerminal>.fromOpaque(userdata).takeUnretainedValue()
             if held {
                 _ = ghostty_render_state_update(owner.renderState, terminal)
-                owner.heldSince = ContinuousClock.now
+                let now = ContinuousClock.now
+                owner.heldSince = now
+                owner.changesLocked &+= 1
+                let revision = owner.changesLocked
+                owner.wakeState.withLock {
+                    $0.revision = revision
+                    $0.holdDeadline = now + TermiodStreamTerminal.holdLimit
+                }
             } else {
                 owner.heldSince = nil
+                owner.changesLocked &+= 1
+                let revision = owner.changesLocked
+                owner.wakeState.withLock {
+                    $0.revision = revision
+                    $0.holdDeadline = nil
+                }
             }
         }
         try Self.check(
@@ -170,7 +198,9 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
         // a repeated begin raises none: start held, on the frame decoded.
         if try mode(ghostty_mode_new(2026, false)) {
             try Self.check(ghostty_render_state_update(renderState, terminal), "ghostty_render_state_update")
-            heldSince = ContinuousClock.now
+            let now = ContinuousClock.now
+            heldSince = now
+            wakeState.withLock { $0.holdDeadline = now + Self.holdLimit }
         }
         try installSignals()
         // The snapshot's directory is reported, since it is a fact about the
@@ -515,7 +545,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
             let bytes = buffer.bindMemory(to: UInt8.self)
             guard let base = bytes.baseAddress else { return }
             ghostty_terminal_vt_write(terminal, base, bytes.count)
-            changesLocked &+= 1
+            bumpRevisionLocked()
         }
     }
 
@@ -529,6 +559,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
             var limit = max(0, bytes)
             try Self.check(ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &limit), "ghostty_terminal_set(scrollback bytes)")
             try Self.check(ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, nil), "ghostty_terminal_set(scrollback lines)")
+            bumpRevisionLocked()
         }
     }
 
@@ -586,6 +617,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
                 try Self.check(ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_MODE, &mode), "ghostty_terminal_set(blink mode)")
             }
             theme = colors
+            bumpRevisionLocked()
             return reportsScheme ? Data((colors.dark ? "\u{1b}[?997;1n" : "\u{1b}[?997;2n").utf8) : nil
         }
         if let report { onReply(report) }
@@ -784,6 +816,8 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
             var mode = GhosttyTerminalModeConfig(mode: ghostty_mode_new(2026, false), value: false)
             _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_MODE, &mode)
             heldSince = nil
+            wakeState.withLock { $0.holdDeadline = nil }
+            bumpRevisionLocked()
         }
         if heldSince == nil {
             advanceAnimationsLocked()
@@ -800,12 +834,19 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
         var graphics: GhosttyKittyGraphics?
         guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_KITTY_GRAPHICS, &graphics) == GHOSTTY_SUCCESS,
               let graphics
-        else { return }
+        else {
+            wakeState.withLock { $0.animationDeadline = nil }
+            return
+        }
         let elapsed = ContinuousClock.now - animationClock
         let milliseconds = UInt64(max(0, elapsed.components.seconds)) * 1000
             + UInt64(max(0, elapsed.components.attoseconds) / 1_000_000_000_000_000)
         var next: UInt64 = 0
-        _ = ghostty_kitty_graphics_animation_tick(graphics, milliseconds, &next)
+        let deadline: ContinuousClock.Instant? =
+            ghostty_kitty_graphics_animation_tick(graphics, milliseconds, &next) == GHOSTTY_SUCCESS
+            ? animationClock + .milliseconds(Int64(clamping: next))
+            : nil
+        wakeState.withLock { $0.animationDeadline = deadline }
     }
 
     private func locked<Result>(_ body: () throws -> Result) rethrows -> Result {
@@ -858,7 +899,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
             behavior.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA
             behavior.value.delta = rows
             ghostty_terminal_scroll_viewport(terminal, behavior)
-            changesLocked &+= 1
+            bumpRevisionLocked()
         }
     }
 
@@ -877,7 +918,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
             behavior.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW
             behavior.value.row = Int(clamping: row)
             ghostty_terminal_scroll_viewport(terminal, behavior)
-            changesLocked &+= 1
+            bumpRevisionLocked()
         }
     }
 
@@ -999,6 +1040,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
         } else {
             _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SELECTION, nil)
         }
+        bumpRevisionLocked()
     }
 
     public func selectAll() {
@@ -1006,6 +1048,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
             var selection = GhosttySelection()
             if ghostty_terminal_select_all(terminal, &selection) == GHOSTTY_SUCCESS {
                 _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SELECTION, &selection)
+                bumpRevisionLocked()
             }
         }
     }
@@ -1014,6 +1057,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
         locked {
             ghostty_selection_gesture_reset(gesture, terminal)
             _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SELECTION, nil)
+            bumpRevisionLocked()
         }
     }
 
@@ -1077,7 +1121,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
                 behavior.value.delta_prompt = move == .previousPrompt ? -1 : 1
             }
             ghostty_terminal_scroll_viewport(terminal, behavior)
-            changesLocked &+= 1
+            bumpRevisionLocked()
         }
     }
 
@@ -1537,7 +1581,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
     /// otherwise this is `resize_for_shell`.
     public func resize(rows: UInt16, cols: UInt16, reflow: Bool) throws {
         try locked {
-            changesLocked &+= 1
+            bumpRevisionLocked()
             if reflow {
                 try resizeReflowing(rows: rows, cols: cols)
             } else {

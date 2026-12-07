@@ -130,12 +130,14 @@ extension TermioStore {
 
     /// Edits a session in place wherever it lives. The one write path for
     /// "change this session", so no caller has to know which array holds it.
-    func updateSession(_ id: Session.ID, _ edit: (inout Session) -> Void) {
+    func updateSession(_ id: Session.ID, deferredPersist: Bool = false, _ edit: (inout Session) -> Void) {
         guard let slot = locate(id) else { return }
         var session = self[slot]
         edit(&session)
         guard session != self[slot] else { return }
+        if deferredPersist { deferNextTreePersist = true }
         self[slot] = session
+        deferNextTreePersist = false
     }
 
     @discardableResult

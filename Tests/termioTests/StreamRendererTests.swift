@@ -777,4 +777,76 @@ final class StreamRendererTests: XCTestCase {
         let narrow = try XCTUnwrap(atlas.slot(graphemes: [0x1F600], bold: false, italic: false, cells: 1))
         XCTAssertEqual(Int(narrow.size.x), atlas.metrics.width, "one cell: a sprite of its own, one cell wide")
     }
+
+    func testAsciiFastPathMatchesSlotLookupAndClearsOnAtlasReset() throws {
+        let renderer = try TermiodStreamRenderer(appearance: appearance, scale: 2)
+        // Small atlas so filling a handful of glyphs triggers an atlas empty + generation bump.
+        let atlas = try TermiodGlyphAtlas(device: renderer.device, appearance: appearance, scale: 2, size: 64)
+        let direct = try XCTUnwrap(atlas.asciiSlot(codepoint: 0x41, bold: false, italic: false))
+        let viaMap = try XCTUnwrap(atlas.slot(graphemes: [0x41], bold: false, italic: false, cells: 1))
+        XCTAssertEqual(direct.origin, viaMap.origin)
+        XCTAssertEqual(direct.size, viaMap.size)
+
+        let initialGeneration = atlas.generation
+        for codepoint: UInt32 in 0x21 ... 0x7E {
+            _ = atlas.asciiSlot(codepoint: codepoint, bold: false, italic: false)
+            _ = atlas.asciiSlot(codepoint: codepoint, bold: true, italic: false)
+        }
+        XCTAssertGreaterThan(atlas.generation, initialGeneration, "small atlas should empty and bump generation")
+        let afterReset = try XCTUnwrap(atlas.asciiSlot(codepoint: 0x41, bold: false, italic: false))
+        let viaMapAfterReset = try XCTUnwrap(atlas.slot(graphemes: [0x41], bold: false, italic: false, cells: 1))
+        XCTAssertEqual(afterReset.origin, viaMapAfterReset.origin)
+    }
+
+    func testFrameWakeStateTracksMutationsAndSynchronizedOutputHold() throws {
+        let terminal = try terminal()
+        let r0 = terminal.frameWakeState.revision
+
+        terminal.write(Data("hello".utf8))
+        let r1 = terminal.frameWakeState.revision
+        XCTAssertGreaterThan(r1, r0)
+
+        try terminal.setTheme(colors())
+        let r2 = terminal.frameWakeState.revision
+        XCTAssertGreaterThan(r2, r1)
+
+        terminal.selectAll()
+        let r3 = terminal.frameWakeState.revision
+        XCTAssertGreaterThan(r3, r2)
+
+        terminal.clearSelection()
+        let r4 = terminal.frameWakeState.revision
+        XCTAssertGreaterThan(r4, r3)
+
+        // Begin synchronized output (mode 2026) sets a hold deadline; ending clears it.
+        terminal.write(Data("\u{1b}[?2026h".utf8))
+        XCTAssertNotNil(terminal.frameWakeState.holdDeadline)
+        terminal.write(Data("\u{1b}[?2026l".utf8))
+        XCTAssertNil(terminal.frameWakeState.holdDeadline)
+    }
+
+    func testFlattenSplitsUnderAndOverRectanglesConsistently() throws {
+        let terminal = try terminal()
+        let renderer = try TermiodStreamRenderer(appearance: appearance, scale: 2)
+        let builder = try TermiodStreamFrameBuilder()
+        terminal.write(Data("\u{1b}[41;4mhello\u{1b}[0m".utf8))
+        _ = try terminal.withFrame { state, theme, _ in
+            try builder.build(from: state, atlas: renderer.atlas, focused: true, blinkOn: true, theme: theme)
+        }
+        var under: [TermiodStreamRectangle] = []
+        var over: [TermiodStreamRectangle] = []
+        var splitGlyphs: [TermiodStreamGlyph] = []
+        builder.flatten(underRectangles: &under, overRectangles: &over, glyphs: &splitGlyphs)
+
+        var combined: [TermiodStreamRectangle] = []
+        var combinedGlyphs: [TermiodStreamGlyph] = []
+        builder.flatten(rectangles: &combined, glyphs: &combinedGlyphs)
+
+        XCTAssertTrue(under.allSatisfy { !$0.overText })
+        XCTAssertTrue(over.allSatisfy(\.overText))
+        XCTAssertEqual(under.count + over.count, combined.count)
+        XCTAssertEqual(splitGlyphs.count, combinedGlyphs.count)
+        XCTAssertFalse(under.isEmpty)
+        XCTAssertFalse(over.isEmpty)
+    }
 }

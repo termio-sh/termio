@@ -152,10 +152,42 @@ public final class TermiodStreamRenderer {
     private let images: TermiodStreamImages
     public private(set) var atlas: TermiodGlyphAtlas
     public private(set) var appearance: Appearance
-    private var scale: CGFloat
+    public private(set) var scale: CGFloat
     private let inFlight = DispatchSemaphore(value: 3)
-    private var rectangles: [TermiodStreamRectangle] = []
+    private var ringIndex = 0
+    private let underRectangleBuffers = BufferRing()
+    private let overRectangleBuffers = BufferRing()
+    private let glyphBuffers = BufferRing()
+    private var underRectangles: [TermiodStreamRectangle] = []
+    private var overRectangles: [TermiodStreamRectangle] = []
     private var glyphs: [TermiodStreamGlyph] = []
+
+    /// 3-slot persistent shared-memory Metal buffer ring matched to `inFlight`.
+    /// A slot is only written after the semaphore guarantees the GPU finished
+    /// reading it 3 frames ago; a larger frame allocates a fresh buffer rather
+    /// than resizing one that could still be referenced elsewhere.
+    private final class BufferRing {
+        private var slots: [MTLBuffer?] = [nil, nil, nil]
+
+        func write<T>(_ items: [T], device: MTLDevice, slot: Int) -> MTLBuffer? {
+            guard !items.isEmpty else { return nil }
+            let length = items.count * MemoryLayout<T>.stride
+            let buffer: MTLBuffer
+            if let existing = slots[slot], existing.length >= length {
+                buffer = existing
+            } else {
+                let capacity = max(length, 4096)
+                guard let created = device.makeBuffer(length: capacity, options: .storageModeShared) else { return nil }
+                slots[slot] = created
+                buffer = created
+            }
+            items.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                buffer.contents().copyMemory(from: base, byteCount: length)
+            }
+            return buffer
+        }
+    }
 
     public init(appearance: Appearance, scale: CGFloat) throws {
         resources = try Self.shared.get()
@@ -206,6 +238,11 @@ public final class TermiodStreamRenderer {
     /// The terminal's default background as of the last frame built, which a
     /// program may change with OSC 11. Never a row's color: a row scrolls.
     public var background: GhosttyColorRgb { builder.background }
+    /// Whether the visible cursor is currently configured to blink.
+    public var cursorBlinks: Bool { builder.cursorBlinks }
+    /// True when the builder has a pending rebuild (e.g. after a dropped frame
+    /// or atlas invalidation) so the idle-tick gate must not skip the next draw.
+    public var needsDraw: Bool { builder.isStale }
     /// The terminal's scrollbar state as of the last frame prepared.
     public private(set) var scrollbar: TermiodStreamTerminal.Scrollbar?
 
@@ -230,8 +267,11 @@ public final class TermiodStreamRenderer {
             builder.invalidate()
             return false
         }
-        guard encode(into: buffer, texture: drawable.texture) else {
+        let slot = ringIndex
+        ringIndex = (ringIndex + 1) % 3
+        guard encode(into: buffer, texture: drawable.texture, ringSlot: slot) else {
             inFlight.signal()
+            builder.invalidate()
             return false
         }
         buffer.present(drawable)
@@ -264,7 +304,9 @@ public final class TermiodStreamRenderer {
         descriptor.storageMode = Self.cpuTextureStorage
         guard let texture = device.makeTexture(descriptor: descriptor),
               let buffer = resources.queue.makeCommandBuffer(),
-              encode(into: buffer, texture: texture)
+              // Offscreen snapshots run without acquiring `inFlight`, so they
+              // use dedicated one-shot buffers instead of the live ring.
+              encode(into: buffer, texture: texture, ringSlot: nil)
         else { throw Failure.metal("offscreen frame") }
         #if os(macOS)
         // The GPU's copy is the one drawn into; this brings it back.
@@ -310,8 +352,11 @@ public final class TermiodStreamRenderer {
         return changed
     }
 
-    private func encode(into buffer: MTLCommandBuffer, texture: MTLTexture) -> Bool {
-        builder.flatten(rectangles: &rectangles, glyphs: &glyphs, padding: paddingExtension(texture))
+    private func encode(into buffer: MTLCommandBuffer, texture: MTLTexture, ringSlot: Int?) -> Bool {
+        builder.flatten(
+            underRectangles: &underRectangles, overRectangles: &overRectangles, glyphs: &glyphs,
+            padding: paddingExtension(texture)
+        )
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = texture
         pass.colorAttachments[0].loadAction = .clear
@@ -345,30 +390,42 @@ public final class TermiodStreamRenderer {
         // `TermiodStreamTerminal.cellWidth` by `cellHeight` pixels, the pair
         // termiod's VT shares, so a program's layout is the same on both.
         let images = self.images
+        let hasImages = images.hasPlacements
         let layout = TermiodStreamImages.Layout(
             origin: uniforms.origin, cell: uniforms.cell,
             textureWidth: texture.width, textureHeight: texture.height
         )
         func drawImages(_ layer: GhosttyImageLayer) {
+            guard hasImages else { return }
             images.encode(layer, layout: layout, encoder: encoder, pipeline: pipelines.image)
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<TermiodStreamUniforms>.stride, index: 1)
         }
         drawImages(GHOSTTY_IMAGE_LAYER_BELOW_BACKGROUND)
         // Rectangles carry their own pass order: backgrounds and the block
         // cursor go under the text, decorations and the thin cursors over it.
-        drawRectangles(rectangles.filter { !$0.overText }, encoder: encoder)
+        drawRectangles(underRectangles, ring: underRectangleBuffers, ringSlot: ringSlot, encoder: encoder)
         drawImages(GHOSTTY_IMAGE_LAYER_BELOW_TEXT)
-        if !glyphs.isEmpty,
-           let data = device.makeBuffer(bytes: glyphs, length: glyphs.count * MemoryLayout<TermiodStreamGlyph>.stride) {
+        if !glyphs.isEmpty, let data = makeBuffer(glyphs, ring: glyphBuffers, ringSlot: ringSlot) {
             encoder.setRenderPipelineState(pipelines.glyph)
             encoder.setVertexBuffer(data, offset: 0, index: 0)
             encoder.setFragmentTexture(atlas.texture, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: glyphs.count)
         }
         drawImages(GHOSTTY_IMAGE_LAYER_ABOVE_TEXT)
-        drawRectangles(rectangles.filter(\.overText), encoder: encoder)
+        drawRectangles(overRectangles, ring: overRectangleBuffers, ringSlot: ringSlot, encoder: encoder)
         encoder.endEncoding()
         return true
+    }
+
+    private func makeBuffer<T>(_ items: [T], ring: BufferRing, ringSlot: Int?) -> MTLBuffer? {
+        guard !items.isEmpty else { return nil }
+        if let ringSlot {
+            return ring.write(items, device: device, slot: ringSlot)
+        }
+        return items.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return nil }
+            return device.makeBuffer(bytes: base, length: raw.count)
+        }
     }
 
     /// The padding the edge cells paint. The right and bottom sides hold the
@@ -388,10 +445,10 @@ public final class TermiodStreamRenderer {
         )
     }
 
-    private func drawRectangles(_ items: [TermiodStreamRectangle], encoder: MTLRenderCommandEncoder) {
-        guard !items.isEmpty,
-              let data = device.makeBuffer(bytes: items, length: items.count * MemoryLayout<TermiodStreamRectangle>.stride)
-        else { return }
+    private func drawRectangles(
+        _ items: [TermiodStreamRectangle], ring: BufferRing, ringSlot: Int?, encoder: MTLRenderCommandEncoder
+    ) {
+        guard let data = makeBuffer(items, ring: ring, ringSlot: ringSlot) else { return }
         encoder.setRenderPipelineState(resources.pipelines(linear: linearBlending).rectangle)
         encoder.setVertexBuffer(data, offset: 0, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: items.count)
@@ -887,6 +944,8 @@ public final class TermiodStreamImages {
         }
     }
 
+    public var hasPlacements: Bool { !placements.isEmpty }
+
     /// The quads of one layer, in pixels of the drawable, clipped to the grid.
     public func quads(_ layer: GhosttyImageLayer, layout: Layout) -> [(Key, SIMD4<Float>, SIMD4<Float>)] {
         let scale = SIMD2(
@@ -1051,7 +1110,17 @@ public final class TermiodGlyphAtlas {
     /// emptying it again would undo the rows that pass already built. A
     /// glyph that does not fit then is dropped, not drawn from a stale slot.
     public var mayEmpty = true
+    private enum AsciiEntry {
+        case unseen
+        case empty
+        case filled(Slot)
+    }
+
     private var slots: [Key: Slot?] = [:]
+    /// Direct-indexed fast-path table for single-cell printable ASCII
+    /// (`0x21...0x7E`) across the 4 `(bold, italic)` styles: zero array
+    /// allocation and zero hashing on the hot cell loop.
+    private var asciiSlots = [AsciiEntry](repeating: .unseen, count: 128 * 4)
     private var shaped: [RunKey: [Shaped]?] = [:]
     private var shelfX = 0
     private var shelfY = 0
@@ -1288,6 +1357,22 @@ public final class TermiodGlyphAtlas {
         return result.allSatisfy { $0 == .same } ? nil : result
     }
 
+    /// Direct-indexed O(1) lookup for single-cell ASCII (`0x21...0x7E`).
+    /// Caches both hits and empty draws, and clears whenever the atlas empties.
+    public func asciiSlot(codepoint: UInt32, bold: Bool, italic: Bool) -> Slot? {
+        let index = ((bold ? 1 : 0) | (italic ? 2 : 0)) * 128 + Int(codepoint)
+        switch asciiSlots[index] {
+        case .filled(let slot):
+            return slot
+        case .empty:
+            return nil
+        case .unseen:
+            let resolved = lookup(Key(graphemes: [codepoint], bold: bold, italic: italic, cells: 1))
+            asciiSlots[index] = resolved.map(AsciiEntry.filled) ?? .empty
+            return resolved
+        }
+    }
+
     private func lookup(_ key: Key) -> Slot? {
         if let cached = slots[key] { return cached }
         var slot = rasterize(key, cells: key.cells)
@@ -1296,6 +1381,7 @@ public final class TermiodGlyphAtlas {
             // screen's own glyphs come back on the rebuild this triggers.
             texture = fresh
             slots.removeAll(keepingCapacity: true)
+            asciiSlots = [AsciiEntry](repeating: .unseen, count: 128 * 4)
             shelfX = 0
             shelfY = 0
             shelfHeight = 0
@@ -1617,6 +1703,8 @@ public final class TermiodStreamFrameBuilder {
     nonisolated(unsafe) private var cells: GhosttyRenderStateRowCells?
     private var codepoints = [UInt32](repeating: 0, count: 32)
     private var stale = true
+    public var isStale: Bool { stale }
+    public private(set) var cursorBlinks = false
     /// The atlas the cached rows name sprites in, and its generation then.
     /// Panes share an atlas, so another pane can empty it between two builds.
     private weak var builtAtlas: TermiodGlyphAtlas?
@@ -1763,6 +1851,13 @@ public final class TermiodStreamFrameBuilder {
             }
         }
         // Ghostty draws no cursor while there is text being composed.
+        var cursorVisible = false
+        var cursorHasValue = false
+        var cursorBlinkingFlag = false
+        _ = ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_CURSOR_VISIBLE, &cursorVisible)
+        _ = ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_CURSOR_VIEWPORT_HAS_VALUE, &cursorHasValue)
+        _ = ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_CURSOR_BLINKING, &cursorBlinkingFlag)
+        cursorBlinks = preeditState.text.isEmpty && cursorVisible && cursorHasValue && cursorBlinkingFlag
         var cursorState = preeditState.text.isEmpty
             ? CursorState(state, colors: colors, focused: focused, blinkOn: blinkOn)
             : CursorState()
@@ -2026,23 +2121,51 @@ public final class TermiodStreamFrameBuilder {
                 return ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_BUF, &graphemes)
             }
             guard copied == GHOSTTY_SUCCESS else { continue }
-            let grapheme = Array(codepoints.prefix(Int(length)))
-            if grapheme == [0x20] { continue }
-            // Ghostty's `neverExtendBg`: a Powerline segment drawn to the cell
-            // edge would smear its color across the padding.
-            if ownsBackground, grapheme.contains(where: { (0xE0B0 ... 0xE0D7).contains($0) }) {
-                extendsEdges = false
-            }
-            guard let slot = atlas.slot(graphemes: grapheme, bold: style.bold, italic: style.italic, cells: Int(span)) else {
-                continue
+            let slot: TermiodGlyphAtlas.Slot
+            let isGraphic: Bool
+            let singleCodepoint: UInt32?
+            if length == 1 {
+                let codepoint = codepoints[0]
+                if codepoint == 0x20 { continue }
+                singleCodepoint = codepoint
+                if span == 1, codepoint >= 0x21, codepoint <= 0x7E {
+                    guard let resolved = atlas.asciiSlot(codepoint: codepoint, bold: style.bold, italic: style.italic) else {
+                        continue
+                    }
+                    slot = resolved
+                    isGraphic = false
+                } else {
+                    if ownsBackground, (0xE0B0 ... 0xE0D7).contains(codepoint) {
+                        extendsEdges = false
+                    }
+                    let grapheme = [codepoint]
+                    guard let resolved = atlas.slot(graphemes: grapheme, bold: style.bold, italic: style.italic, cells: Int(span)) else {
+                        continue
+                    }
+                    slot = resolved
+                    isGraphic = TermiodGlyphAtlas.isGraphic(grapheme)
+                }
+            } else {
+                singleCodepoint = nil
+                let grapheme = Array(codepoints.prefix(Int(length)))
+                // Ghostty's `neverExtendBg`: a Powerline segment drawn to the cell
+                // edge would smear its color across the padding.
+                if ownsBackground, grapheme.contains(where: { (0xE0B0 ... 0xE0D7).contains($0) }) {
+                    extendsEdges = false
+                }
+                guard let resolved = atlas.slot(graphemes: grapheme, bold: style.bold, italic: style.italic, cells: Int(span)) else {
+                    continue
+                }
+                slot = resolved
+                isGraphic = TermiodGlyphAtlas.isGraphic(grapheme)
             }
             // Before contrast, which follows each cell's own background: Ghostty
             // never breaks a run on the background.
             let styled = foreground
-            if minimumContrast > 1, !slot.colored, !TermiodGlyphAtlas.isGraphic(grapheme) {
+            if minimumContrast > 1, !slot.colored, !isGraphic {
                 foreground = Self.contrasted(foreground, against: background, minimum: minimumContrast)
             }
-            if grapheme.count == 1, let unit = Self.ligaturePunctuation(grapheme[0]) {
+            if let codepoint = singleCodepoint, let unit = Self.ligaturePunctuation(codepoint) {
                 let look = LigatureCell.Look(
                     red: styled.r, green: styled.g, blue: styled.b, alpha: alpha, inverse: style.inverse,
                     selected: selection?.contains(x) == true,
@@ -2282,9 +2405,21 @@ public final class TermiodStreamFrameBuilder {
         rectangles: inout [TermiodStreamRectangle], glyphs: inout [TermiodStreamGlyph],
         padding: PaddingExtension = PaddingExtension()
     ) {
-        rectangles.removeAll(keepingCapacity: true)
+        var over: [TermiodStreamRectangle] = []
+        flatten(underRectangles: &rectangles, overRectangles: &over, glyphs: &glyphs, padding: padding)
+        rectangles.append(contentsOf: over)
+    }
+
+    public func flatten(
+        underRectangles: inout [TermiodStreamRectangle],
+        overRectangles: inout [TermiodStreamRectangle],
+        glyphs: inout [TermiodStreamGlyph],
+        padding: PaddingExtension = PaddingExtension()
+    ) {
+        underRectangles.removeAll(keepingCapacity: true)
+        overRectangles.removeAll(keepingCapacity: true)
         glyphs.removeAll(keepingCapacity: true)
-        appendPaddingExtension(padding, into: &rectangles)
+        appendPaddingExtension(padding, into: &underRectangles)
         // The cells under composed text show only the composition.
         func covered(_ x: UInt16, row: Int) -> Bool {
             guard let cells = preeditCells, Int(cells.y) == row else { return false }
@@ -2292,15 +2427,25 @@ public final class TermiodStreamFrameBuilder {
             return x <= cells.last && x + (wide ? 1 : 0) >= cells.first
         }
         for (index, row) in rowRectangles.enumerated() {
-            if preeditCells.map({ Int($0.y) == index }) == true {
-                rectangles.append(contentsOf: row.filter { !covered($0.cellX, row: index) })
-            } else {
-                rectangles.append(contentsOf: row)
+            let hasPreedit = preeditCells.map { Int($0.y) == index } == true
+            for rect in row {
+                if hasPreedit, covered(rect.cellX, row: index) { continue }
+                if rect.overText {
+                    overRectangles.append(rect)
+                } else {
+                    underRectangles.append(rect)
+                }
             }
         }
-        rectangles.append(contentsOf: cursor)
-        rectangles.append(contentsOf: preeditRectangles)
-        rectangles.append(contentsOf: linkUnderline)
+        for rect in cursor {
+            if rect.overText { overRectangles.append(rect) } else { underRectangles.append(rect) }
+        }
+        for rect in preeditRectangles {
+            if rect.overText { overRectangles.append(rect) } else { underRectangles.append(rect) }
+        }
+        for rect in linkUnderline {
+            if rect.overText { overRectangles.append(rect) } else { underRectangles.append(rect) }
+        }
         for (index, row) in rowGlyphs.enumerated() {
             for glyph in row where !covered(glyph.cellX, row: index) {
                 var glyph = glyph

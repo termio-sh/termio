@@ -44,6 +44,10 @@ final class TermiodStreamView: NSView {
     /// capture cannot read a Metal layer, so this is how a run says it drew.
     private(set) var framesPresented = 0
     private var drawnTerminal: ObjectIdentifier?
+    private var drawnRevision: UInt64?
+    private var drawnBlinkOn = true
+    private var drawnPreedit: String?
+    private var drawnLink: TermiodStreamTerminal.Link?
     fileprivate var needsFullDraw = true
     private var lastViewport: TerminalGrid?
     private var focused = false {
@@ -134,10 +138,12 @@ final class TermiodStreamView: NSView {
 
     func setAppearance(_ appearance: TermiodStreamRenderer.Appearance) {
         guard let renderer else { return }
+        let scale = currentScale
+        guard appearance != renderer.appearance || scale != renderer.scale else { return }
         do {
             metalLayer.isOpaque = appearance.backgroundOpacity >= 1
             metalLayer.colorspace = Self.colorSpace(appearance)
-            if try renderer.update(appearance: appearance, scale: currentScale) {
+            if try renderer.update(appearance: appearance, scale: scale) {
                 declareViewport()
             }
             // Text blending picks the drawable: a linear one blends in linear light.
@@ -263,16 +269,40 @@ final class TermiodStreamView: NSView {
 
     @objc private func tick() {
         guard let renderer, let terminal = terminal() else { return }
-        // Every frame, as Ghostty does: output scrolls under a resting
-        // pointer, and ⌘ can be let go, or the app left, anywhere.
-        updateHoveredLink(command: NSEvent.modifierFlags.contains(.command))
+        // Poll hovered links only while ⌘ is held (or clearing a previously
+        // highlighted link), avoiding per-vsync mouse location work at rest.
+        let commandDown = NSEvent.modifierFlags.contains(.command)
+        if commandDown || hoveredLink != nil {
+            updateHoveredLink(command: commandDown)
+        }
         let identity = ObjectIdentifier(terminal)
         let replaced = identity != drawnTerminal
+        let preedit = markedText.length > 0 ? markedText.string : nil
+        let blinkOn = focused && renderer.cursorBlinks
+            ? (Int(Date.timeIntervalSinceReferenceDate / max(0.05, renderer.appearance.cursorBlinkInterval)) % 2 == 0)
+            : true
+        let wake = terminal.frameWakeState
+        let now = ContinuousClock.now
+        let deadlineDue = wake.holdDeadline.map { now >= $0 } == true
+            || wake.animationDeadline.map { now >= $0 } == true
+        let needsRender = needsFullDraw
+            || replaced
+            || renderer.needsDraw
+            || wake.revision != drawnRevision
+            || deadlineDue
+            || blinkOn != drawnBlinkOn
+            || preedit != drawnPreedit
+            || hoveredLink != drawnLink
+        guard needsRender else { return }
         drawnTerminal = identity
+        drawnRevision = wake.revision
+        drawnBlinkOn = blinkOn
+        drawnPreedit = preedit
+        drawnLink = hoveredLink
         do {
             if try renderer.draw(
                 terminal, into: metalLayer, focused: focused, force: needsFullDraw || replaced,
-                preedit: markedText.length > 0 ? markedText.string : nil,
+                preedit: preedit,
                 link: hoveredLink
             ) {
                 framesPresented += 1

@@ -2,7 +2,21 @@ import AppKit
 import Combine
 import Foundation
 import GhosttyTerminal
+import Observation
 import TermioShared
+import TermioStream
+
+/// High-frequency transient pointer/drag state isolated off `TermioStore` so
+/// hovering a pane handle or dragging a card only re-renders the views that
+/// actually read it instead of invalidating every observer of the store.
+@MainActor @Observable
+final class PaneGestureState {
+    var paneDrag: PaneDragState?
+    var paneHandleHover: PaneHandleHover?
+    var paneDragPreview: NSImage?
+    var draggingSessionID: Session.ID?
+    var sessionDropTarget: SessionDropTarget?
+}
 
 /// App-wide state: the project/session tree plus a cache of live terminal
 /// surfaces. The cache ("SurfaceCache" in unpeel's terms) keeps one
@@ -10,6 +24,11 @@ import TermioShared
 /// does not tear down the running shell.
 @MainActor
 final class TermioStore: ObservableObject {
+    /// Set briefly by label-only edits (`liveTitle`, `promptTitle`) so their
+    /// `projects`/`workspaces` write uses `persistSoon()` instead of a
+    /// synchronous main-thread JSON write. Structural edits stay synchronous.
+    var deferNextTreePersist = false
+
     @Published var projects: [Project] {
         // Any structural change to the tree (sessions added/closed, projects
         // edited) is written back to disk so the sidebar survives app restarts,
@@ -20,9 +39,14 @@ final class TermioStore: ObservableObject {
             // and a slot still describing the pre-mutation array is a wrong answer
             // — the callers remove and insert at it — not merely a stale one.
             rebuildSessionSlots()
-            persist()
-            syncWatchedFolders()
-            syncRuntimes()
+            if deferNextTreePersist {
+                deferNextTreePersist = false
+                persistSoon()
+            } else {
+                persist()
+                syncWatchedFolders()
+                syncRuntimes()
+            }
         }
     }
 
@@ -31,8 +55,13 @@ final class TermioStore: ObservableObject {
     @Published var workspaces: [Workspace] {
         didSet {
             rebuildSessionSlots()
-            persist()
-            syncRuntimes()
+            if deferNextTreePersist {
+                deferNextTreePersist = false
+                persistSoon()
+            } else {
+                persist()
+                syncRuntimes()
+            }
         }
     }
 
@@ -153,20 +182,31 @@ final class TermioStore: ObservableObject {
         didSet { if !isPaneZoomed, panelZoomedSplit { restorePanel() } }
     }
 
+    let paneGesture = PaneGestureState()
+
     /// The in-flight pane drag (issue #183): written by `PaneDragRearrange`
     /// as the pointer moves, read by `TerminalPane` to draw the drop-zone
     /// highlight. Transient gesture state, never persisted.
-    @Published var paneDrag: PaneDragState?
+    var paneDrag: PaneDragState? {
+        get { paneGesture.paneDrag }
+        set { paneGesture.paneDrag = newValue }
+    }
 
     /// The pane whose grab handle is revealed right now — the pointer is on its
     /// top edge. Also written by `PaneDragRearrange`; nil means no handle is
     /// showing.
-    @Published var paneHandleHover: PaneHandleHover?
+    var paneHandleHover: PaneHandleHover? {
+        get { paneGesture.paneHandleHover }
+        set { paneGesture.paneHandleHover = newValue }
+    }
 
     /// A still of the pane picked up by the current drag, drawn scaled under the
     /// pointer. Nil when no drag is in flight, or when the surface could not be
     /// captured — the drag then simply has no preview.
-    @Published var paneDragPreview: NSImage?
+    var paneDragPreview: NSImage? {
+        get { paneGesture.paneDragPreview }
+        set { paneGesture.paneDragPreview = newValue }
+    }
 
     /// Drives the visible surfaces while a pane drag is in flight (see
     /// `beginPaneDragRepaint`). Not published: nothing renders from it.
@@ -191,19 +231,18 @@ final class TermioStore: ObservableObject {
     /// The session currently being dragged out of the sidebar, recorded when the row
     /// drag begins so a hovered row can ask `canReorder` whether it's a legal drop
     /// target (same project) and light its background only then.
-    ///
-    /// `@Published` because the terminal area draws from it too: the pane you are
-    /// carrying is washed for the length of the drag, which is the only thing that
-    /// distinguishes "this pane is the session in your hand" from a drop that
-    /// silently did nothing.
-    @Published var draggingSessionID: Session.ID?
+    var draggingSessionID: Session.ID? {
+        get { paneGesture.draggingSessionID }
+        set { paneGesture.draggingSessionID = newValue }
+    }
 
     /// Where a sidebar row dragged over the terminal area would land: the pane
     /// under the pointer and the half it would take. Written by the panes' drop
-    /// delegate, drawn by `TerminalPane` — the sidebar-drag twin of `paneDrag`,
-    /// and `@Published` for the same reason: the highlight is on screen, so it
-    /// has to redraw as the pointer crosses zones.
-    @Published var sessionDropTarget: SessionDropTarget?
+    /// delegate, drawn by `TerminalPane` — the sidebar-drag twin of `paneDrag`.
+    var sessionDropTarget: SessionDropTarget? {
+        get { paneGesture.sessionDropTarget }
+        set { paneGesture.sessionDropTarget = newValue }
+    }
 
     /// What a sidebar row drag draws, published on its own object rather than on the
     /// store: only the sidebar draws it, and a store change redraws the whole window.
@@ -599,6 +638,11 @@ final class TermioStore: ObservableObject {
 
     /// The staged copies tool tabs show, held so each lives as long as its tab shows it.
     private var toolPreviews: [Session.ID: RemotePreviewLease] = [:]
+    /// Cached stream renderer appearance & dark/light themes keyed by the exact
+    /// settings inputs so `TerminalPane.body` avoids scanning fonts and merging
+    /// 256-entry palettes on every SwiftUI update.
+    var streamAppearanceCache: (key: StreamAppearanceCacheKey, value: TermiodStreamRenderer.Appearance)?
+    var streamThemeCache: [Bool: (key: StreamThemeCacheKey, value: TermiodStreamTerminal.Theme?)] = [:]
 
     /// Opens a file on another machine in a Files tab, as a read-only copy.
     func openRemoteFile(inTool id: Session.ID, path: String, name: String, provider: DeviceFileProvider) {

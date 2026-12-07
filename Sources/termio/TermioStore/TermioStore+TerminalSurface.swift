@@ -1022,7 +1022,7 @@ extension TermioStore {
         // `liveTitles` and is cleared when that agent exits — persisting it
         // would strand a stale topic on a bare shell across restarts.
         if session.agent != .terminal {
-            updateSession(id) { $0.liveTitle = cleaned }
+            updateSession(id, deferredPersist: true) { $0.liveTitle = cleaned }
         }
     }
 

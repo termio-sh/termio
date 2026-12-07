@@ -33,6 +33,9 @@ final class StreamTerminalView: UIView, UITextInput {
     private var renderer: TermiodStreamRenderer?
     private var displayLink: CADisplayLink?
     private var drawnTerminal: ObjectIdentifier?
+    private var drawnRevision: UInt64?
+    private var drawnBlinkOn = true
+    private var drawnPreedit: String?
     fileprivate var needsFullDraw = true
     private var lastViewport: TerminalGrid?
     private var scrollRemainder: CGFloat = 0
@@ -95,9 +98,11 @@ final class StreamTerminalView: UIView, UITextInput {
 
     func setAppearance(_ appearance: TermiodStreamRenderer.Appearance) {
         guard let renderer else { return }
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        guard appearance != renderer.appearance || scale != renderer.scale else { return }
         do {
             metalLayer?.isOpaque = appearance.backgroundOpacity >= 1
-            if try renderer.update(appearance: appearance, scale: window?.screen.scale ?? UIScreen.main.scale) {
+            if try renderer.update(appearance: appearance, scale: scale) {
                 declareViewport()
             }
             needsFullDraw = true
@@ -145,11 +150,30 @@ final class StreamTerminalView: UIView, UITextInput {
         guard let renderer, let metalLayer, let terminal = terminal() else { return }
         let identity = ObjectIdentifier(terminal)
         let replaced = identity != drawnTerminal
+        let preedit = markedText.isEmpty ? nil : markedText
+        let blinkOn = hasKeyboard && renderer.cursorBlinks
+            ? (Int(Date.timeIntervalSinceReferenceDate / max(0.05, renderer.appearance.cursorBlinkInterval)) % 2 == 0)
+            : true
+        let wake = terminal.frameWakeState
+        let now = ContinuousClock.now
+        let deadlineDue = wake.holdDeadline.map { now >= $0 } == true
+            || wake.animationDeadline.map { now >= $0 } == true
+        let needsRender = needsFullDraw
+            || replaced
+            || renderer.needsDraw
+            || wake.revision != drawnRevision
+            || deadlineDue
+            || blinkOn != drawnBlinkOn
+            || preedit != drawnPreedit
+        guard needsRender else { return }
         drawnTerminal = identity
+        drawnRevision = wake.revision
+        drawnBlinkOn = blinkOn
+        drawnPreedit = preedit
         do {
             _ = try renderer.draw(
                 terminal, into: metalLayer, focused: hasKeyboard, force: needsFullDraw || replaced,
-                preedit: markedText.isEmpty ? nil : markedText)
+                preedit: preedit)
             needsFullDraw = false
         } catch {
             Log.device.error("stream frame failed: \(String(describing: error), privacy: .public)")

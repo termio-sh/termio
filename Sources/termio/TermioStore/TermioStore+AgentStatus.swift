@@ -116,7 +116,7 @@ extension TermioStore {
               session.givenTitle == nil,
               let title = AgentPromptTitle.normalized(raw)
         else { return }
-        updateSession(id) { $0.promptTitle = title }
+        updateSession(id, deferredPersist: true) { $0.promptTitle = title }
     }
 
     /// A reported conversation id, accepted only when it is a bare token — the ids

@@ -102,4 +102,39 @@ final class TermioStoreSelectionTests: XCTestCase {
         XCTAssertTrue(store.isPaneOnScreen(grouped.id))
         XCTAssertFalse(store.isPaneOnScreen(shown.id))
     }
+
+    func testPaneGestureStateDoesNotInvalidateStoreObservers() {
+        let first = Session(title: "Terminal 1")
+        let second = Session(title: "Terminal 2")
+        let store = makeStore(sessions: [first, second])
+        var storeChanges = 0
+        let token = store.objectWillChange.sink { storeChanges += 1 }
+        defer { token.cancel() }
+
+        store.paneHandleHover = PaneHandleHover(pane: first.id, overHandle: true)
+        store.paneHandleHover = nil
+        store.draggingSessionID = first.id
+        store.sessionDropTarget = SessionDropTarget(pane: second.id, zone: .right)
+        store.sessionDropTarget = nil
+        store.draggingSessionID = nil
+
+        XCTAssertEqual(storeChanges, 0, "transient pane/drag state must not broadcast TermioStore.objectWillChange")
+    }
+
+    func testStreamAppearanceAndThemeCachesTrackSettings() {
+        let session = Session(title: "Terminal 1")
+        let store = makeStore(sessions: [session])
+
+        let firstAppearance = store.streamAppearance()
+        XCTAssertEqual(store.streamAppearance(), firstAppearance)
+
+        store.settings.fontSize = Double(firstAppearance.fontSize) + 2
+        let updatedAppearance = store.streamAppearance()
+        XCTAssertEqual(updatedAppearance.fontSize, firstAppearance.fontSize + 2)
+
+        let darkTheme = store.streamTheme(dark: true)
+        XCTAssertEqual(store.streamTheme(dark: true), darkTheme)
+        store.settings.cursorBlink.toggle()
+        XCTAssertNotEqual(store.streamTheme(dark: true)?.cursorBlink, darkTheme?.cursorBlink)
+    }
 }
