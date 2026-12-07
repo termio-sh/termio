@@ -1032,6 +1032,8 @@
 	<string>No File Selected</string>
 	<key>No Files</key>
 	<string>No Files</string>
+	<key>No Folder</key>
+	<string>No Folder</string>
 	<key>No GitHub Repository</key>
 	<string>No GitHub Repository</string>
 	<key>No History</key>
@@ -1174,6 +1176,8 @@
 	<string>Opacity</string>
 	<key>Open</key>
 	<string>Open</string>
+	<key>Open Beside</key>
+	<string>Open Beside</string>
 	<key>Open Link</key>
 	<string>Open Link</string>
 	<key>Open Project</key>
@@ -1890,6 +1894,8 @@
 	<string>This relay has no valid URL pattern, so its address could never be read back.</string>
 	<key>This tab couldn’t be started.</key>
 	<string>This tab couldn’t be started.</string>
+	<key>This tab has no folder to read.</key>
+	<string>This tab has no folder to read.</string>
 	<key>This tab has no running terminal.</key>
 	<string>This tab has no running terminal.</string>
 	<key>Timed out</key>
