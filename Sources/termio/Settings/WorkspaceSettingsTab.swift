@@ -215,6 +215,7 @@ private struct WorkspacePane: View {
             }
             .formStyle(.grouped)
             .navigationTitle(workspace.name)
+            .settingsPageTitle(workspace.name)
             .task(id: id) { draftName = workspace.name }
             .onDisappear { commit() }
         } else {

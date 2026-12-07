@@ -618,6 +618,7 @@ private struct MachineAgentsPane: View {
         }
         .formStyle(.grouped)
         .navigationTitle(localized("Agents on \(machine.name)"))
+        .settingsPageTitle(localized("Agents on \(machine.name)"))
     }
 
     /// Writes both halves as the switches ask, then stamps the machine when the

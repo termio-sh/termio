@@ -28,21 +28,22 @@ struct ThemeStrip: View {
     /// appearance mode.
     var isActive = false
 
-    /// Only the slot's own brightness, so a slot never offers a theme that would
-    /// render the wrong way. A file of the user's shadows the built-in it was
-    /// copied from: one name cannot mean two themes. The selection is added when
-    /// nothing else lists it, such as a theme inherited from a Ghostty config,
-    /// because the theme painting the window has to be visible in the row that
-    /// controls it.
-    private var names: [String] {
+    @State private var hoveredName: String?
+
+    /// Pre-resolved strip entries so scrolling and redraws never re-parse hex
+    /// palettes or re-scan `ThemeLibrary` inside every tile's `body`.
+    private var entries: [ThemeTileEntry] {
         let user = userThemeNames.filter { ThemeLibrary.theme(named: $0)?.isDark == prefersDark }
         let owned = Set(user)
         var names = [""] + user + ThemeLibrary.builtInNames(dark: prefersDark).filter { !owned.contains($0) }
         if !names.contains(selection) { names.append(selection) }
-        return names
+        return names.map {
+            ThemeTileEntry(name: $0, definition: ThemeLibrary.theme(named: $0), prefersDark: prefersDark)
+        }
     }
 
     var body: some View {
+        let items = entries
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Text(title)
@@ -54,8 +55,8 @@ struct ThemeStrip: View {
             }
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: ThemeTileMetrics.spacing) {
-                        ForEach(names, id: \.self) { tile($0) }
+                    LazyHStack(alignment: .top, spacing: ThemeTileMetrics.spacing) {
+                        ForEach(items) { tile($0) }
                     }
                     // Room for the overlay scroller, which otherwise draws across the labels.
                     .padding(.bottom, 10)
@@ -66,18 +67,19 @@ struct ThemeStrip: View {
         .padding(.vertical, 4)
     }
 
-    private func tile(_ name: String) -> some View {
-        let selected = name == selection
-        let display = name.isEmpty ? localized("Terminal default") : name
+    private func tile(_ entry: ThemeTileEntry) -> some View {
+        let selected = entry.name == selection
+        let hovered = hoveredName == entry.name
+        let display = entry.name.isEmpty ? localized("Terminal default") : entry.name
         let metrics = ThemeTileMetrics.self
-        return Button { selection = name } label: {
+        return Button { selection = entry.name } label: {
             VStack(spacing: 6) {
-                ThemeTile(definition: ThemeLibrary.theme(named: name), prefersDark: prefersDark)
+                ThemeTile(palette: entry.palette)
                     .frame(width: metrics.width, height: metrics.height)
                     .clipShape(RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                            .strokeBorder(Color.primary.opacity(hovered ? 0.24 : 0.12), lineWidth: 1)
                     )
                     // The ring stands off the picture by its own width, so it reads
                     // on a tile of any color. Ink, not accent blue: the brand marks
@@ -85,30 +87,80 @@ struct ThemeStrip: View {
                     .padding(metrics.ringGap)
                     .overlay(
                         RoundedRectangle(cornerRadius: metrics.cornerRadius + metrics.ringGap, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(selected ? 0.8 : 0), lineWidth: 2)
+                            .strokeBorder(Color.primary.opacity(selected ? 0.85 : 0), lineWidth: 2)
                     )
                 Text(display)
                     .font(.system(size: 12))
                     .fontWeight(selected ? .semibold : .regular)
-                    .foregroundStyle(selected ? .primary : .secondary)
+                    .foregroundStyle(selected || hovered ? .primary : .secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(width: metrics.width + 2 * metrics.ringGap)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .id(name)
+        .buttonStyle(TactilePressButtonStyle(pressedScale: 0.97))
+        .onHover { isHovering in
+            if isHovering {
+                hoveredName = entry.name
+            } else if hoveredName == entry.name {
+                hoveredName = nil
+            }
+        }
+        .id(entry.name)
         .help(display)
         .accessibilityLabel(display)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
-            if !name.isEmpty {
+            if !entry.name.isEmpty {
                 // Editing a built-in means owning a copy of it: the file lands
                 // in the Themes folder and shadows the scheme it came from.
-                Button(localized("Duplicate to Themes Folder")) { onDuplicate(name) }
+                Button(localized("Duplicate to Themes Folder")) { onDuplicate(entry.name) }
             }
         }
+    }
+}
+
+/// Pre-parsed colors for a `ThemeTile`, avoiding repeated hex parsing during
+/// horizontal scroll.
+private struct ThemeTilePalette: Equatable {
+    let background: Color
+    let foreground: Color
+    let cursor: Color
+    let accents: [Color]
+
+    init(definition: GhosttyThemeDefinition?, prefersDark: Bool) {
+        let background = definition.flatMap { Color(hex: $0.background) } ?? (prefersDark ? .black : .white)
+        let foreground = definition.flatMap { Color(hex: $0.foreground) } ?? (prefersDark ? .white : .black)
+        self.background = background
+        self.foreground = foreground
+        self.cursor = definition?.cursorColor.flatMap { Color(hex: $0) } ?? foreground
+        self.accents = (1...6).map { slot in
+            definition?.palette[slot].flatMap { Color(hex: $0) } ?? foreground
+        }
+    }
+}
+
+private struct ThemeTileEntry: Identifiable {
+    let name: String
+    let palette: ThemeTilePalette
+    var id: String { name }
+
+    init(name: String, definition: GhosttyThemeDefinition?, prefersDark: Bool) {
+        self.name = name
+        self.palette = ThemeTilePalette(definition: definition, prefersDark: prefersDark)
+    }
+}
+
+/// Subtle tactile press compression (`0.97`–`0.985`, fast ease-out) for
+/// clickable cards and sidebar rows without adding sluggish release lag.
+struct TactilePressButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.98
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -162,25 +214,21 @@ struct ThemeSwatch: View {
 /// A theme at thumbnail size: a word and a cursor in its own colors over its
 /// six accents. Without a theme ("Terminal default") it is plain black on white,
 /// or white on black.
-struct ThemeTile: View {
-    let definition: GhosttyThemeDefinition?
-    let prefersDark: Bool
+private struct ThemeTile: View {
+    let palette: ThemeTilePalette
 
     var body: some View {
-        let background = definition.flatMap { Color(hex: $0.background) } ?? (prefersDark ? .black : .white)
-        let foreground = definition.flatMap { Color(hex: $0.foreground) } ?? (prefersDark ? .white : .black)
-        let cursor = definition?.cursorColor.flatMap { Color(hex: $0) } ?? foreground
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                Text(verbatim: "Aa ").foregroundStyle(foreground)
-                Text(verbatim: "~/ ").foregroundStyle(ansi(4, foreground))
-                cursor.frame(width: 7, height: 14)
+                Text(verbatim: "Aa ").foregroundStyle(palette.foreground)
+                Text(verbatim: "~/ ").foregroundStyle(palette.accents.count > 3 ? palette.accents[3] : palette.foreground)
+                palette.cursor.frame(width: 7, height: 14)
             }
             Spacer(minLength: 0)
             HStack(spacing: 3) {
-                ForEach(1...6, id: \.self) { slot in
+                ForEach(Array(palette.accents.enumerated()), id: \.offset) { _, accent in
                     Capsule()
-                        .fill(ansi(slot, foreground))
+                        .fill(accent)
                         .frame(width: 11, height: 5)
                 }
             }
@@ -188,12 +236,8 @@ struct ThemeTile: View {
         .font(.system(size: 13, weight: .medium, design: .monospaced))
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(background)
+        .background(palette.background)
         // The name under the tile is what gets read.
         .accessibilityHidden(true)
-    }
-
-    private func ansi(_ slot: Int, _ fallback: Color) -> Color {
-        definition?.palette[slot].flatMap { Color(hex: $0) } ?? fallback
     }
 }
