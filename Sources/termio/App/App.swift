@@ -656,7 +656,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let name = note.object as? String, let tab = InspectorTab(rawValue: name) else { return }
         DispatchQueue.main.async { [self] in
             store.inspectorTab = tab
-            if !store.inspectorVisible { toggleFilesInspector(nil) }
+            store.inspectorVisible = true
         }
     }
 

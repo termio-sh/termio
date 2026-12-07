@@ -300,9 +300,7 @@ extension TermioStore {
     /// menu does.
     private func showSimulatorPane() {
         inspectorTab = .simulator
-        if !inspectorVisible {
-            NSApp.sendAction(#selector(AppDelegate.toggleFilesInspector(_:)), to: nil, from: nil)
-        }
+        inspectorVisible = true
     }
 
     // MARK: Formatting
