@@ -194,6 +194,48 @@ extension TermioStore {
         return newSession.id
     }
 
+    /// Opens a tool tab (Files, Changes) to the right of `anchorID`, reading the
+    /// anchor's checkout: the same project slot, the folder its shell is in, and
+    /// its machine. A group that already holds that tool for the same folder
+    /// focuses it instead of opening a second copy.
+    @discardableResult
+    func openTool(_ kind: ToolKind, beside anchorID: Session.ID) -> Session.ID? {
+        guard let anchor = session(anchorID), let home = locate(anchorID) else { return nil }
+        let root = checkout(forSession: anchorID)?.root
+        if let group = groupIndex(containing: anchorID),
+           let existing = splitGroups[group].leafIDs.first(where: { id in
+               guard let other = session(id), other.tool == kind else { return false }
+               return checkout(forSession: id)?.root == root
+           }) {
+            selectedSessionID = existing
+            isPaneZoomed = false
+            return existing
+        }
+        var tool = Session(title: kind.title)
+        tool.tool = kind
+        tool.inheritDevice(from: anchor)
+        if anchor.isTool {
+            tool.spawnDirectory = anchor.spawnDirectory
+        } else {
+            tool.spawnDirectory = checkout(forSession: anchorID)?.localRoot
+                ?? liveWorkingDirectory(for: anchorID)
+            if let remote = remoteWorkingDirectory(for: anchorID) { tool.termiodRemoteCwd = remote }
+        }
+        insertSession(tool, at: home.atSession(home.sessionIndex + 1))
+        if let group = groupIndex(containing: anchorID) {
+            splitGroups[group] = splitGroups[group]
+                .splitting(leaf: anchorID, direction: .horizontal, adding: tool.id, slot: .second)
+                .equalized()
+        } else {
+            splitGroups.append(.split(SplitBranch(
+                direction: .horizontal, ratio: 0.5,
+                first: .leaf(anchorID), second: .leaf(tool.id))))
+        }
+        selectedSessionID = tool.id
+        isPaneZoomed = false
+        return tool.id
+    }
+
     // MARK: - Type switching (联合 ⇄ 独立)
 
     /// Whether `id` is currently part of a split group (联合) rather than a

@@ -12,6 +12,8 @@ import SwiftUI
 /// (same interface font and `SidebarRowHighlight`). All state lives in `GitPanelModel`.
 struct GitChangesView: View {
     @EnvironmentObject var store: TermioStore
+    @Environment(\.gitDetail) private var gitDetail
+    private var detail: GitDetailRoute { GitDetailRoute(store: store, tile: gitDetail) }
     @EnvironmentObject var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
 
@@ -93,7 +95,7 @@ struct GitChangesView: View {
             // working-tree row is the mount-time half of the `openDiff` follow below,
             // which only fires on change and so misses a diff that was already open.
             if let remembered = store.gitPaneModes[repoRoot] { mode = remembered }
-            if let request = store.openDiff, request.repoRoot == repoRoot {
+            if let request = detail.diff, request.repoRoot == repoRoot {
                 if request.range != nil {
                     mode = .compare
                 } else if request.commit != nil {
@@ -114,6 +116,8 @@ struct GitChangesView: View {
         .onAppear { model.flushDeferredRefresh() }
         .onDisappear { model.stopDeviceWatch() }
         .onChange(of: store.inspectorVisible) { _, visible in
+            // A tab watches for as long as it is mounted; this is the panel's signal.
+            guard !detail.isTile else { return }
             if visible {
                 model.flushDeferredRefresh()
                 model.startDeviceWatch()
@@ -134,22 +138,22 @@ struct GitChangesView: View {
                 // releases the selection, so clicking the same row still reopens it. The saved
                 // request carries the sibling list it was captured with, so hand the pane's
                 // current one over — that keeps the ← / → walk honest without re-opening.
-                let showing = store.openDiff
+                let showing = detail.diff
                 guard showing?.commit != nil || showing?.change.path != change.path else {
-                    store.refreshOpenDiffSiblings(model.changes)
+                    detail.refreshSiblings(model.changes)
                     return
                 }
                 open(change)
-            } else if selected.count > 1, store.openDiff != nil {
+            } else if selected.count > 1, detail.diff != nil {
                 // A multi-selection has no single diff to show — drop the overlay.
-                store.openDiff = nil
+                detail.show(nil)
             }
         }
         // Follow the overlay both ways: ← / → walks inside it, so the list's selection
         // chases the shown file; on close, re-read (the user may have just acted on it)
         // and release a lone selection so clicking the same row reopens its diff. The
         // `openFileURL` guards keep a diff↔preview hand-off from reading as a close.
-        .onChange(of: store.openDiff) { _, request in
+        .onChange(of: detail.diff) { _, request in
             // Only a working-tree diff belongs to this list; a commit's or a branch
             // comparison's file rows live in their own tab and must not move the
             // Changes selection under them.
@@ -157,13 +161,13 @@ struct GitChangesView: View {
                 lastOpenedPath = request.change.path
                 if selection != [request.change.path] { selection = [request.change.path] }
             }
-            if request == nil, store.openFileURL == nil {
+            if request == nil, detail.file == nil {
                 Task { await model.load() }
                 if selection.count == 1 { selection.removeAll() }
             }
         }
-        .onChange(of: store.openFileURL) { _, url in
-            if url == nil, store.openDiff == nil, selection.count == 1 { selection.removeAll() }
+        .onChange(of: detail.file) { _, url in
+            if url == nil, detail.diff == nil, selection.count == 1 { selection.removeAll() }
         }
         .alert(localized("Discard Changes?"), isPresented: discardAlertPresented, presenting: pendingDiscard) { changes in
             Button(localized("Discard Changes"), role: .destructive) { performDiscard(changes) }
@@ -353,8 +357,8 @@ struct GitChangesView: View {
     }
 
     private func walkOverlay(_ delta: Int) -> KeyPress.Result {
-        guard let next = store.openDiff?.neighbor(delta) else { return .ignored }
-        store.openDiff = next
+        guard let next = detail.diff?.neighbor(delta) else { return .ignored }
+        detail.show(next)
         return .handled
     }
 
@@ -458,10 +462,10 @@ struct GitChangesView: View {
         // is the honest one). The store's overlay didSets keep the two mutually exclusive.
         let url = fileURL(for: change)
         if FileActivation.previewsRatherThanDiff(url), FileManager.default.fileExists(atPath: url.path) {
-            store.openFileInEditor(url)
+            detail.openFile(url)
         } else {
-            store.openDiff = GitDiffRequest(
-                repoRoot: repoRoot, device: device, change: change, siblings: model.changes)
+            detail.show(GitDiffRequest(
+                repoRoot: repoRoot, device: device, change: change, siblings: model.changes))
         }
     }
 
@@ -470,7 +474,7 @@ struct GitChangesView: View {
     /// Opens the file's editable buffer over the terminal (distinct from clicking the
     /// row, which shows its read-only diff).
     private func openInEditor(_ change: GitChange) {
-        store.openFileInEditor(fileURL(for: change))
+        detail.openFile(fileURL(for: change))
     }
 
     private func revealInFinder(_ change: GitChange) {
@@ -506,8 +510,8 @@ struct GitChangesView: View {
         pendingDiscard = nil
         Task {
             await GitService.discard(changes, in: repoRoot)
-            if let open = store.openDiff, changes.contains(where: { $0.path == open.change.path }) {
-                store.openDiff = nil
+            if let open = detail.diff, changes.contains(where: { $0.path == open.change.path }) {
+                detail.show(nil)
             }
             selection.removeAll()
             await model.load()
@@ -630,5 +634,52 @@ private struct GitChangeRow: View {
         )
         .onHover { isHovering = $0 }
         .help(change.originalPath.map { "\($0) → \(change.path)" } ?? change.path)
+    }
+}
+
+/// Where a Changes tab opens its diffs and files, in place of the panel's one
+/// shared detail. Absent from the environment, the git views use the store's.
+struct GitDetail {
+    var diff: GitDiffRequest?
+    var file: URL?
+    var setDiff: (GitDiffRequest?) -> Void
+    var openFile: (URL) -> Void
+}
+
+private struct GitDetailKey: EnvironmentKey {
+    nonisolated(unsafe) static let defaultValue: GitDetail? = nil
+}
+
+extension EnvironmentValues {
+    var gitDetail: GitDetail? {
+        get { self[GitDetailKey.self] }
+        set { self[GitDetailKey.self] = newValue }
+    }
+}
+
+/// The detail a git view reads and writes: its tab's, or the panel's in the store.
+@MainActor
+struct GitDetailRoute {
+    let store: TermioStore
+    let tile: GitDetail?
+
+    var diff: GitDiffRequest? { tile.map(\.diff) ?? store.openDiff }
+    var file: URL? { tile.map(\.file) ?? store.openFileURL }
+    var isTile: Bool { tile != nil }
+
+    func show(_ request: GitDiffRequest?) {
+        if let tile { tile.setDiff(request) } else { store.openDiff = request }
+    }
+
+    func openFile(_ url: URL) {
+        if let tile { tile.openFile(url) } else { store.openFileInEditor(url) }
+    }
+
+    /// Hands the open working-tree diff the list's current rows, so ← / → walks them.
+    func refreshSiblings(_ siblings: [GitChange]) {
+        guard let tile else { return store.refreshOpenDiffSiblings(siblings) }
+        guard var request = tile.diff, request.commit == nil, request.siblings != siblings else { return }
+        request.siblings = siblings
+        tile.setDiff(request)
     }
 }

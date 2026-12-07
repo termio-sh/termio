@@ -229,14 +229,15 @@ struct GlassRim<S: InsettableShape>: View {
 /// A close button's hover cue, as Safari gives the ✕ on a tab: a faint disc behind the glyph while
 /// the pointer is on it, in the row's own ink rather than an accent, painted the frame the pointer
 /// arrives. Shared by the sidebar's rows and the horizontal tabs so the two read as one control.
-struct CloseHoverDisc: View {
+struct CloseHoverChip: View {
     let isHovering: Bool
     var ink: Color = .primary
     var diameter: CGFloat = 20
 
+    /// Rounded like every other chrome button's chip, never a circle.
     var body: some View {
-        Circle()
-            .fill(ink.opacity(isHovering ? 0.12 : 0))
+        RoundedRectangle(cornerRadius: ChromeGlyph.chipRadius, style: .continuous)
+            .fill(ink.opacity(isHovering ? 0.1 : 0))
             .frame(width: diameter, height: diameter)
     }
 }

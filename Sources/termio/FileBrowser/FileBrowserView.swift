@@ -28,12 +28,19 @@ struct FileBrowserView: View {
     /// Double-clicking a file activates it: the hosting controller routes a previewable
     /// file (image, PDF, HTML) to Quick Look and everything else to the code editor.
     let onActivate: (URL) -> Void
+    /// Set when this view is a Files tab rather than the inspector panel: the tab's
+    /// own checkout and open file, and none of the panel's shared state.
+    var tile: FilesTile? = nil
 
     /// Where the selected session's files live, and on which machine — see
     /// `TermioStore.inspectorCheckout`. Nothing in this pane may ask the session
     /// how it was opened instead: that question named the road rather than the
     /// machine, and answered "local" for a session running on another box.
-    private var checkout: Checkout? { store.inspectorCheckout }
+    private var checkout: Checkout? { tile.map(\.checkout) ?? store.inspectorCheckout }
+
+    /// Whether the tree is on screen: a tab is while it is mounted, the panel only
+    /// while its card shows it.
+    private var isShown: Bool { tile != nil || store.inspectorVisible }
 
     /// The checkout when it is on another machine. The tree reads it the same
     /// way it reads this Mac's; what this gates is the panes that still only
@@ -62,9 +69,9 @@ struct FileBrowserView: View {
             // fresh tree reloads its page and loses its disclosure state (#207).
             // Same always-mounted-under-an-opaque-overlay shape as `InspectorRoot`.
             filesPane
-                .allowsHitTesting(store.inspectorTab == .files)
-                .accessibilityHidden(store.inspectorTab != .files)
-            if store.inspectorTab != .files {
+                .allowsHitTesting(tile != nil || store.inspectorTab == .files)
+                .accessibilityHidden(tile == nil && store.inspectorTab != .files)
+            if tile == nil, store.inspectorTab != .files {
                 activePane
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // Opaque terminal background so the live tree never shows through.
@@ -102,6 +109,7 @@ struct FileBrowserView: View {
             seedChangeCount()
         }
         .onChange(of: store.inspectorVisible) { _, visible in
+            guard tile == nil else { return }
             if visible {
                 start()
                 // The rows may predate this pane being on screen; the watch was
@@ -124,12 +132,12 @@ struct FileBrowserView: View {
         // subscription at all, and dropping this unconditionally would leave those
         // trees with nothing but the refresh button.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            guard store.inspectorVisible else { return }
+            guard isShown else { return }
             if tree?.isLive != true { tree?.refresh() }
-            if store.inspectorTab != .changes { seedChangeCount() }
+            if tile == nil, store.inspectorTab != .changes { seedChangeCount() }
         }
         .onChange(of: store.pendingFileReveal, initial: true) { _, path in
-            guard let path else { return }
+            guard tile == nil, let path else { return }
             Task { await reveal(path) }
         }
     }
@@ -137,13 +145,13 @@ struct FileBrowserView: View {
     /// Arms the tree for the selected checkout: the device's channel stays warm
     /// and its `fs:` watch runs for as long as this pane is on screen.
     private func start() {
-        guard store.inspectorVisible, let tree else { return }
+        guard isShown, let tree else { return }
         // Weak, and holding no view state: the model outlives this pane in the
         // cache, so anything strongly captured here would outlive a window.
-        tree.onCheckoutChanged = { [weak store] in
+        if tile == nil { tree.onCheckoutChanged = { [weak store] in
             guard let store, store.inspectorTab != .changes else { return }
             Self.seedChangeCount(into: store)
-        }
+        } }
         tree.startWarming()
         tree.refresh()
     }
@@ -153,7 +161,7 @@ struct FileBrowserView: View {
             guard let root = checkout.root else { return nil }
             return store.fileTrees.existing(for: checkout, root: root)
         } ?? tree
-        model?.onCheckoutChanged = nil
+        if tile == nil { model?.onCheckoutChanged = nil }
         model?.stopWarming()
     }
 
@@ -171,11 +179,12 @@ struct FileBrowserView: View {
     /// open. A click on the file that is still open does nothing.
     private func activate(_ node: DeviceFileNode) {
         followSelectionInQuickLook()
-        if let url = node.localURL, store.openFileURL == url { return }
+        if let url = node.localURL, (tile.map(\.openFile) ?? store.openFileURL) == url { return }
         open(node)
     }
 
     private func followSelectionInQuickLook() {
+        guard tile == nil else { return }
         InspectorPanelHost.shared.quickLookFollowsTreeSelection()
         if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
             QLPreviewPanel.shared().reloadData()
@@ -191,7 +200,8 @@ struct FileBrowserView: View {
             onActivate(url)
             return
         }
-        guard node.canPreview, let tree else { return }
+        // A tab opens only files on this Mac: the remote stage lands in the panel's detail.
+        guard tile == nil, node.canPreview, let tree else { return }
         store.openRemoteFile(
             path: node.path, name: node.name, provider: tree.files, host: tree.host)
     }
@@ -237,7 +247,7 @@ struct FileBrowserView: View {
                     // device has nothing local to hand the panel, so the key
                     // does nothing rather than opening an empty preview.
                     onQuickLook: {
-                        guard writes != nil, browserState.selection != nil else { return }
+                        guard tile == nil, writes != nil, browserState.selection != nil else { return }
                         onQuickLook()
                     }
                 )
@@ -406,7 +416,9 @@ struct FileBrowserView: View {
         .padding(.vertical, 3)
     }
 
-    private func seedChangeCount() { Self.seedChangeCount(into: store) }
+    private func seedChangeCount() {
+        if tile == nil { Self.seedChangeCount(into: store) }
+    }
 
     /// Seeds the switcher's Changes badge with the repo's dirty-file count, so it is
     /// right before the user ever opens the Changes pane (which then keeps it fresh).
@@ -696,4 +708,11 @@ private struct FileTreeContent: View {
             "--trees-border-radius-override": "7px",
         ]
     }
+}
+
+/// What a Files tab hands the tree in place of the panel's shared state.
+struct FilesTile {
+    let checkout: Checkout?
+    /// The file the tab has open, so a click on it does not reopen it.
+    let openFile: URL?
 }

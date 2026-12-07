@@ -276,6 +276,10 @@ extension TermioStore {
         }
         switch resolveTarget(token, in: scope) {
         case .found(let session):
+            guard !session.isTool else {
+                return controlError(request, "not_a_terminal",
+                    "That tab shows \(session.title), not a terminal.")
+            }
             let state = surface(for: session)
             return await deliver(payload, keys: keys, to: session, state: state, request: request)
         case .notFound:

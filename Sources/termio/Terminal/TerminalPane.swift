@@ -202,7 +202,6 @@ struct TerminalPane: View {
                 // A covering panel's snapshot fills the terminal's rect; faded, it would let the
                 // terminal underneath show through, so that terminal draws nothing.
                 let terminalFade = !isSelected && panel.frame != nil && panel.covers ? 0 : fade
-                let context = store.surface(for: item.session)
                 let notch = cardNotch(card, in: bounds)
                 PaneCardChrome(session: item.session, isSelected: isSelected,
                                background: paneBackground, notch: notch,
@@ -215,7 +214,19 @@ struct TerminalPane: View {
                     .position(x: card.midX, y: card.midY)
                     .opacity(isVisible ? fade : 0)
                     .allowsHitTesting(isVisible)
-                if let link = store.runtime(for: id).streamLink {
+                if let tool = item.session.tool {
+                    // No terminal behind a tool tab: no surface, no daemon session.
+                    ToolTabView(session: item.session, kind: tool)
+                        .frame(width: rect.width, height: rect.height)
+                        .clipShape(PaneCard.bodyClip(leading: true, trailing: true,
+                                                     topLeading: notch != nil))
+                        .position(x: rect.midX, y: rect.midY)
+                        .opacity(isVisible ? fade : 0)
+                        .allowsHitTesting(isVisible)
+                        .simultaneousGesture(TapGesture().onEnded {
+                            if store.selectedSessionID != id { store.selectedSessionID = id }
+                        })
+                } else if let link = store.runtime(for: id).streamLink {
                     // Stays mounted while the view comes and goes, so the link
                     // hears a hidden pane stop counting toward the session's size.
                     // The viewer names the link as well as the window: the view this one
@@ -254,6 +265,7 @@ struct TerminalPane: View {
                         .opacity(terminalFade)
                     }
                 } else {
+                let context = store.surface(for: item.session)
                 SharedGridLetterbox(
                     runtime: store.runtime(for: id),
                     sessionName: id.uuidString,
@@ -560,7 +572,7 @@ struct TerminalPane: View {
     /// TerminalViewState delegate, retry with capped exponential backoff until it is
     /// windowed, and explicitly resign the previously focused surface before moving.
     private func requestTerminalFocus(for id: Session.ID, reason: TerminalFocusReason) {
-        guard let session = store.session(id) else { return }
+        guard let session = store.session(id), !session.isTool else { return }
         // A stream pane has no embedded view for the driver to find, and would
         // be retried forever; its own view is focused directly instead.
         if store.runtimes[id]?.streamLink != nil {
@@ -618,7 +630,7 @@ struct TerminalPane: View {
         guard AppChannel.isDev,
               let id = store.selectedSessionID,
               store.runtimes[id]?.streamLink == nil,
-              let session = store.session(id) else { return }
+              let session = store.session(id), !session.isTool else { return }
         let state = store.surface(for: session)
         focusDriver.injectOrphan(
             in: state,
@@ -671,7 +683,7 @@ struct TerminalPane: View {
     private func dumpSelectedTerminalLayers() {
         guard AppChannel.isDev,
               let id = store.selectedSessionID,
-              let session = store.session(id) else { return }
+              let session = store.session(id), !session.isTool else { return }
         let state = store.surface(for: session)
         focusDriver.dumpLayers(of: state, sessionID: id)
     }
@@ -1938,7 +1950,6 @@ private struct PaneCardChrome: View {
     /// Whether the pointer is over the header's run above the open panel, where the panel's
     /// own close swaps in and the card's stays put.
     @State private var isPanelHeaderHovering = false
-    @State private var isOverClose = false
 
     private var isPanelOpen: Bool { store.openPanels.contains(session.id) }
 
@@ -1970,13 +1981,22 @@ private struct PaneCardChrome: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Group {
-                        if session.isSSH {
+                        if let tool = session.tool {
+                            HugeIconView(icon: tool.icon, size: 13, color: .secondary)
+                        } else if session.isSSH {
                             HugeIconView(icon: .serverStack, size: 13, color: .secondary)
                         } else {
                             AgentIconView(agent: store.effectiveAgent(for: session), size: 13)
                         }
                     }
                     .frame(width: 14)
+                    if let tool = session.tool {
+                        Text(tool.title)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                     Text(location)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.primary)
@@ -2045,16 +2065,11 @@ private struct PaneCardChrome: View {
     /// The pointer is on the header, and not on the run above the open panel.
     private var isOverCardRun: Bool { isHeaderHovering && !isPanelHeaderHovering }
 
+    /// The same glyph and rounded hover chip as the split buttons beside it.
     private var closeButton: some View {
-        Button { store.requestCloseSession(session.id) } label: {
-            HugeIconView(icon: .close, size: 10, color: .secondary)
-                .frame(width: 18, height: 18)
-                .background(CloseHoverDisc(isHovering: isOverClose, diameter: 18))
-                .contentShape(Rectangle())
+        ChromeIconButton(icon: .close, help: localized("Close Tab")) {
+            store.requestCloseSession(session.id)
         }
-        .buttonStyle(.plain)
-        .onHover { isOverClose = $0 }
-        .help(localized("Close Tab"))
     }
 
     /// The panel lies over the terminal: a card too narrow for both, or a maximized panel.

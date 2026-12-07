@@ -23,6 +23,10 @@ enum DebugWindowSnapshot {
         static let shared = Trigger()
         @objc func fire(_ note: Notification) {
             let title = note.userInfo?["title"] as? String
+            // `pid` addresses one app when two dev builds run, and names its files apart.
+            let pid = (note.userInfo?["pid"] as? String).flatMap(Int32.init)
+            if let pid, pid != getpid() { return }
+            DebugWindowSnapshot.stem = "/tmp/termio\(AppChannel.suffix)" + (pid.map { "-\($0)" } ?? "")
             // `inactive` captures a main window other than the active one, without raising it.
             let inactive = note.userInfo?["inactive"] != nil
             let tab = (note.userInfo?["settings"] as? String).flatMap(SettingsTab.init(rawValue:))
@@ -51,6 +55,8 @@ enum DebugWindowSnapshot {
         }
     }
 
+    nonisolated(unsafe) static var stem = "/tmp/termio\(AppChannel.suffix)"
+
     @MainActor
     static func capture(title: String? = nil, autosaveName: String? = nil, window chosen: NSWindow? = nil) {
         let named = chosen ?? autosaveName.flatMap { name in NSApp.windows.first { $0.frameAutosaveName == name } }
@@ -69,7 +75,7 @@ enum DebugWindowSnapshot {
         // Scoped by channel because every dev-channel app on the machine answers the
         // same distributed notification; a probe build and the dev app would
         // otherwise overwrite each other's capture.
-        let stem = "/tmp/termio\(AppChannel.suffix)"
+        let stem = Self.stem
         var lines: [String] = [
             "window frame=\(window.frame) key=\(window.isKeyWindow) visible-on-screen=\(window.occlusionState.contains(.visible))",
         ]

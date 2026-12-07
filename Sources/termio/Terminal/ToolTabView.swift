@@ -1,0 +1,134 @@
+import SwiftUI
+
+/// The body of a tool tab: a card in the split tree that shows Files or Changes
+/// instead of a terminal. Each tab owns its list and the file or diff it opened,
+/// so two tabs never share a selection, and a tab keeps both while another card
+/// has focus.
+///
+/// The list fills the card until something opens; then it narrows to a column and
+/// the file or diff takes the rest, the way GitHub Desktop lays out Changes.
+struct ToolTabView: View {
+    @EnvironmentObject var store: TermioStore
+    @EnvironmentObject var settings: AppSettings
+    let session: Session
+    let kind: ToolKind
+
+    @StateObject private var browserState = FileBrowserState()
+    @State private var openFile: URL?
+    @State private var openDiff: GitDiffRequest?
+    /// Lifted out of the Changes list, which reports its count through a binding.
+    @State private var changeCount = 0
+    @AppStorage("toolTabListWidth") private var listWidth: Double = 280
+    @State private var dragAnchor: Double?
+
+    private static let minListWidth: CGFloat = 200
+    private static let minDetailWidth: CGFloat = 280
+
+    private var checkout: Checkout? { store.checkout(forSession: session.id) }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let detailOpen = openFile != nil || openDiff != nil
+            let fits = geometry.size.width >= Self.minListWidth + Self.minDetailWidth
+            let width = min(max(Self.minListWidth, CGFloat(listWidth)),
+                            max(Self.minListWidth, geometry.size.width - Self.minDetailWidth))
+            HStack(spacing: 0) {
+                // A card too narrow for both shows the detail alone, as the panel did.
+                if !detailOpen || fits {
+                    list
+                        .frame(width: detailOpen ? width : nil)
+                        .frame(maxWidth: detailOpen ? nil : .infinity)
+                }
+                if detailOpen {
+                    if fits { divider(maxWidth: geometry.size.width - Self.minDetailWidth) }
+                    detail(roomForTwoColumns: geometry.size.width - width >= 900)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .background(Color(nsColor: settings.terminalBackgroundColor))
+        .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        switch kind {
+        case .files:
+            FileBrowserView(onQuickLook: {}, onActivate: { open($0) },
+                            tile: FilesTile(checkout: checkout, openFile: openFile))
+                .environmentObject(browserState)
+        case .changes:
+            changes
+        }
+    }
+
+    @ViewBuilder
+    private var changes: some View {
+        if let checkout, let root = checkout.root {
+            let device = checkout.isOnAnotherDevice ? checkout.device.route : nil
+            GitChangesView(repoRoot: root, device: device, changeCount: $changeCount)
+                .id(checkout.deviceIdentity + "\u{1f}" + root)
+        } else {
+            PaneEmptyState(localized("No Folder"), icon: .folder,
+                           message: localized("This tab has no folder to read."))
+        }
+    }
+
+    private var gitDetail: GitDetail {
+        GitDetail(diff: openDiff, file: openFile,
+                  setDiff: { request in
+                      openDiff = request
+                      if request != nil { openFile = nil }
+                  },
+                  openFile: { open($0) })
+    }
+
+    private func open(_ url: URL) {
+        openDiff = nil
+        openFile = url
+    }
+
+    private func close() {
+        openFile = nil
+        openDiff = nil
+    }
+
+    @ViewBuilder
+    private func detail(roomForTwoColumns: Bool) -> some View {
+        if let request = openDiff {
+            GitDiffView(request: request, settings: settings, onClose: close,
+                        onNavigate: { openDiff = $0 }, roomForTwoColumns: roomForTwoColumns)
+                .id(request)
+        } else if let url = openFile {
+            if FileActivation.isPreviewable(url), !FileActivation.isWebPage(url),
+               !FileActivation.isActiveWebContent(url) {
+                FilePreviewView(url: url, settings: settings, displayName: nil,
+                                allowsWebFallback: false, addToChat: nil, canAddToChat: nil,
+                                onClose: close)
+                    .id(url)
+            } else {
+                FileEditorView(url: url, settings: settings, onClose: close)
+                    .id(url)
+            }
+        }
+    }
+
+    /// The seam between the list and the detail: an invisible grab strip, as in the panel.
+    private func divider(maxWidth: CGFloat) -> some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(width: 1)
+            .overlay {
+                SashHandle(
+                    axis: .vertical,
+                    onBegin: { dragAnchor = listWidth },
+                    onChange: { delta in
+                        guard let start = dragAnchor else { return }
+                        listWidth = Double(max(Self.minListWidth, min(CGFloat(start) + delta, maxWidth)))
+                    },
+                    onEnd: { dragAnchor = nil },
+                    onDoubleClick: { listWidth = 280 })
+                    .frame(width: 10)
+            }
+    }
+}

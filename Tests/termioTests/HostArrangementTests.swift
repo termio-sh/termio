@@ -166,4 +166,21 @@ final class HostArrangementTests: XCTestCase {
         XCTAssertEqual(resolve("a"), "s1")
         XCTAssertEqual(resolve("b"), "s3", "the session named x, not the one whose id is x")
     }
+
+    @MainActor
+    func testAToolTabIsLeftOutOfItsGroupsTree() {
+        let terminal = UUID(), tool = UUID(), other = UUID()
+        let inner = SplitNode.split(SplitBranch(direction: .vertical, ratio: 0.5,
+                                                first: .leaf(terminal), second: .leaf(tool)))
+        let root = SplitNode.split(SplitBranch(direction: .horizontal, ratio: 0.5,
+                                               first: inner, second: .leaf(other)))
+        let tree = TermioStore.wantedTree(root, skipping: [tool], name: { $0.uuidString })
+        guard case let .split(_, direction, _, _, before, after)? = tree else {
+            return XCTFail("the two terminals stay a split")
+        }
+        XCTAssertEqual(direction, "right")
+        XCTAssertEqual(before, .session(terminal.uuidString))
+        XCTAssertEqual(after, .session(other.uuidString))
+        XCTAssertNil(TermioStore.wantedTree(.leaf(tool), skipping: [tool], name: { $0.uuidString }))
+    }
 }

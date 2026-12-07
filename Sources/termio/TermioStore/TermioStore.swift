@@ -564,6 +564,7 @@ final class TermioStore: ObservableObject {
     /// the link is attached.
     @discardableResult
     func typeAtPrompt(_ text: String, in session: Session) -> Bool {
+        guard !session.isTool else { return false }
         if let link = runtimes[session.id]?.streamLink, link.isStreaming {
             link.send(Data(text.utf8))
             return true
@@ -585,7 +586,7 @@ final class TermioStore: ObservableObject {
     /// PTY input.
     @discardableResult
     func addSnippetToSelectedSessionPrompt(_ text: String) -> Bool {
-        guard let id = selectedSessionID, let session = session(id) else { return false }
+        guard let id = selectedSessionID, let session = session(id), !session.isTool else { return false }
         let state = surface(for: session)
         guard case let .inMemory(backend) = state.configuration.backend else { return false }
         backend.sendInput(Data(("\u{1B}[200~" + text + "\u{1B}[201~").utf8))
@@ -1506,7 +1507,10 @@ final class TermioStore: ObservableObject {
                     state.openFileReadOnly = layout.fileReadOnly ?? false
                 }
                 store.inspectorStates[id] = state
-                if layout.panelOpen == true { store.openPanels.insert(id) }
+                // Files and Changes open as tabs now; a panel saved on one stays closed.
+                if layout.panelOpen == true, layout.tab != .files, layout.tab != .changes {
+                    store.openPanels.insert(id)
+                }
             }
         }
         // Guard the selection change so its didSet neither captures the (still-default)
