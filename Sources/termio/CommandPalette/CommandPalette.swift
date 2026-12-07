@@ -61,6 +61,9 @@ struct CommandPaletteView: View {
     /// The project `projectFiles` lists, so a tab switch to another project
     /// while the palette stays up (⌘↩) lists that project's files.
     @State private var projectFilesRoot: String?
+    /// The newest listing request. A finished listing that is not the newest
+    /// is dropped, even for the same project (A → B → A).
+    @State private var projectFilesRequest = UUID()
     /// The slot theme to fall back to: the one in use when theme browsing began,
     /// or the last one applied with ⌘↩. Restored on Esc/dismiss so arrow-key
     /// preview is no-risk. `nil` whenever the palette isn't browsing themes.
@@ -676,13 +679,14 @@ struct CommandPaletteView: View {
               path != projectFilesRoot else { return }
         projectFilesRoot = path
         projectFiles = []
+        let request = UUID()
+        projectFilesRequest = request
         let root = URL(fileURLWithPath: path)
         let limit = Self.fileLimit
         Task.detached(priority: .userInitiated) {
             let files = FuzzySearch.listFiles(under: root, limit: limit)
             await MainActor.run {
-                // A newer listing for another project may have started meanwhile.
-                if projectFilesRoot == path { projectFiles = files }
+                if projectFilesRequest == request { projectFiles = files }
             }
         }
     }

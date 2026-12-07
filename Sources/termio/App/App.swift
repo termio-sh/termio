@@ -838,9 +838,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // making Settings key, and a ⌘-tab away deactivated the app; neither
         // may be undone. The check waits a turn: while the panel is resigning,
         // the window taking key is not key yet.
+        // A window closed meanwhile (the palette went with it) stays closed.
         DispatchQueue.main.async { [weak self] in
-            guard NSApp.isActive, NSApp.keyWindow == nil else { return }
-            (parent ?? self?.window)?.makeKeyAndOrderFront(nil)
+            guard NSApp.isActive, NSApp.keyWindow == nil,
+                  let target = parent ?? self?.window, target.isVisible else { return }
+            target.makeKeyAndOrderFront(nil)
         }
     }
 
