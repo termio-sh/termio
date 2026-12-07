@@ -3119,111 +3119,48 @@ extension TermioStore {
         return "Symbols Nerd Font"
     }()
 
-    struct StreamAppearanceCacheKey: Equatable {
-        let fontFamily: String
-        let fontFallbacks: [String]
-        let fontSize: Double
-        let windowPadding: Int
-        let backgroundOpacity: Double
-        let characterSpacing: Int
-        let characterSpacingUnit: SpacingUnit
-        let terminalLineHeight: Int
-        let fontFace: String
-        let fontWeight: Int
-        let syntheticStyles: Bool
-        let ligatures: Bool
-        let fontStyles: FontStyleRendering
-        let boldFace: String
-        let italicFace: String
-        let boldItalicFace: String
-        let fontThicken: Bool
-        let smoothingStrength: Int
-        let textBlending: TextBlending
-        let cursorBlinkMilliseconds: Int?
-        let displayP3: Bool
-        let optionAsAlt: OptionAsAlt
-    }
-
-    struct StreamThemeCacheKey: Equatable {
-        let dark: Bool
-        let themeName: String
-        let cursorStyle: CursorStyle
-        let cursorBlink: Bool
-        let improveContrast: Bool
-        let forceThemePalette: Bool
-    }
-
     /// The settings the embedded surface is configured with, in the form the
     /// stream renderer takes (`applyAppearance` is the embedded side).
     func streamAppearance() -> TermiodStreamRenderer.Appearance {
-        let key = StreamAppearanceCacheKey(
-            fontFamily: settings.fontFamily,
-            fontFallbacks: settings.terminalFontFallbacks,
-            fontSize: settings.fontSize,
-            windowPadding: settings.windowPadding,
-            backgroundOpacity: settings.backgroundOpacity,
-            characterSpacing: settings.characterSpacing,
-            characterSpacingUnit: settings.characterSpacingUnit,
-            terminalLineHeight: settings.terminalLineHeight,
-            fontFace: settings.fontFace,
-            fontWeight: settings.fontWeight,
-            syntheticStyles: settings.syntheticStyles,
-            ligatures: settings.ligatures,
-            fontStyles: settings.fontStyles,
-            boldFace: settings.boldFace,
-            italicFace: settings.italicFace,
-            boldItalicFace: settings.boldItalicFace,
-            fontThicken: settings.fontThicken,
-            smoothingStrength: settings.smoothingStrength,
-            textBlending: settings.textBlending,
-            cursorBlinkMilliseconds: settings.cursorBlinkMilliseconds,
-            displayP3: settings.displayP3,
-            optionAsAlt: settings.optionAsAlt
-        )
-        if let cached = streamAppearanceCache, cached.key == key {
-            return cached.value
-        }
-        var fallbacks = key.fontFallbacks
+        var fallbacks = settings.terminalFontFallbacks
         fallbacks.append(Self.symbolsFontFamily)
-        let chain = [key.fontFamily] + key.fontFallbacks
+        let chain = [settings.fontFamily] + settings.terminalFontFallbacks
         if let cjk = InstalledFonts.cjkMonospaceFallback(existingChain: chain) { fallbacks.append(cjk) }
-        let styles = key.fontStyles
-        let blending: TermiodStreamRenderer.AlphaBlending = switch key.textBlending {
+        let styles = settings.fontStyles
+        let blending: TermiodStreamRenderer.AlphaBlending = switch settings.textBlending {
         case .native: .native
         case .linear: .linear
         case .linearCorrected: .linearCorrected
         }
-        let value = TermiodStreamRenderer.Appearance(
-            fontFamily: key.fontFamily,
+        return TermiodStreamRenderer.Appearance(
+            fontFamily: settings.fontFamily,
             fallbackFamilies: fallbacks,
-            fontSize: CGFloat(key.fontSize),
-            paddingX: CGFloat(key.windowPadding),
+            fontSize: CGFloat(settings.fontSize),
+            paddingX: CGFloat(settings.windowPadding),
             paddingY: CGFloat(Self.terminalWindowPaddingY),
-            backgroundOpacity: CGFloat(key.backgroundOpacity),
+            backgroundOpacity: CGFloat(settings.backgroundOpacity),
             typography: TermiodStreamRenderer.Typography(
-                cellWidthAdjustment: key.characterSpacing,
-                cellWidthIsPercent: key.characterSpacingUnit == .percent,
-                cellHeightPercent: key.terminalLineHeight,
-                regularFace: key.fontFace,
-                weight: key.fontWeight,
-                synthetic: key.syntheticStyles,
-                ligatures: key.ligatures,
+                cellWidthAdjustment: settings.characterSpacing,
+                cellWidthIsPercent: settings.characterSpacingUnit == .percent,
+                cellHeightPercent: settings.terminalLineHeight,
+                regularFace: settings.fontFace,
+                weight: settings.fontWeight,
+                synthetic: settings.syntheticStyles,
+                ligatures: settings.ligatures,
                 bold: styles.drawsBold,
                 italic: styles.drawsItalic,
-                boldFace: key.boldFace,
-                italicFace: key.italicFace,
-                boldItalicFace: key.boldItalicFace,
-                thicken: key.fontThicken,
-                thickenStrength: key.smoothingStrength,
+                boldFace: settings.boldFace,
+                italicFace: settings.italicFace,
+                boldItalicFace: settings.boldItalicFace,
+                thicken: settings.fontThicken,
+                thickenStrength: settings.smoothingStrength,
                 alphaBlending: blending
             ),
-            cursorBlinkInterval: TimeInterval(key.cursorBlinkMilliseconds ?? 600) / 1000,
-            displayP3: key.displayP3,
-            leftOptionAsAlt: key.optionAsAlt == .left || key.optionAsAlt == .both,
-            rightOptionAsAlt: key.optionAsAlt == .right || key.optionAsAlt == .both
+            cursorBlinkInterval: TimeInterval(settings.cursorBlinkMilliseconds ?? 600) / 1000,
+            displayP3: settings.displayP3,
+            leftOptionAsAlt: settings.optionAsAlt == .left || settings.optionAsAlt == .both,
+            rightOptionAsAlt: settings.optionAsAlt == .right || settings.optionAsAlt == .both
         )
-        streamAppearanceCache = (key, value)
-        return value
     }
 
     /// What termiod answers a program's terminal queries with on this Mac's
@@ -3266,17 +3203,6 @@ extension TermioStore {
     /// picked theme, else Afterglow in dark and termio's Alabaster in light.
     func streamTheme(dark: Bool) -> TermiodStreamTerminal.Theme? {
         let name = dark ? settings.darkThemeName : settings.lightThemeName
-        let key = StreamThemeCacheKey(
-            dark: dark,
-            themeName: name,
-            cursorStyle: settings.cursorStyle,
-            cursorBlink: settings.cursorBlink,
-            improveContrast: settings.improveContrast,
-            forceThemePalette: settings.forceThemePalette
-        )
-        if let cached = streamThemeCache[dark], cached.key == key {
-            return cached.value
-        }
         var overrides: [Int: String] = [:]
         var background: String?
         let definition: GhosttyThemeDefinition?
@@ -3289,11 +3215,8 @@ extension TermioStore {
             background = "FFFFFF"
             overrides = [7: "4D4D4D", 15: "262626"]
         }
-        guard let definition else {
-            streamThemeCache[dark] = (key, nil)
-            return nil
-        }
-        let cursorStyle = switch key.cursorStyle {
+        guard let definition else { return nil }
+        let cursorStyle = switch settings.cursorStyle {
         case .block: GHOSTTY_CURSOR_STYLE_BLOCK
         case .bar: GHOSTTY_CURSOR_STYLE_BAR
         case .underline: GHOSTTY_CURSOR_STYLE_UNDERLINE
@@ -3303,13 +3226,12 @@ extension TermioStore {
             palette: definition.palette.merging(overrides, uniquingKeysWith: { $1 }),
             cursor: definition.cursorColor, cursorText: definition.cursorText,
             selectionBackground: definition.selectionBackground, selectionForeground: definition.selectionForeground,
-            cursorStyle: cursorStyle, cursorBlink: key.cursorBlink,
+            cursorStyle: cursorStyle, cursorBlink: settings.cursorBlink,
             // `themeConfiguration`'s floor, for the same themes.
             minimumContrast: settings.minimumContrast(dark: definition.isDark),
             dark: dark
         )
-        theme?.forcesPalette = key.forceThemePalette
-        streamThemeCache[dark] = (key, theme)
+        theme?.forcesPalette = settings.forceThemePalette
         return theme
     }
 }

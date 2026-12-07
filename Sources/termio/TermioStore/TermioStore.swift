@@ -599,11 +599,6 @@ final class TermioStore: ObservableObject {
 
     /// The staged copies tool tabs show, held so each lives as long as its tab shows it.
     private var toolPreviews: [Session.ID: RemotePreviewLease] = [:]
-    /// Cached stream renderer appearance & dark/light themes keyed by the exact
-    /// settings inputs so `TerminalPane.body` avoids scanning fonts and merging
-    /// 256-entry palettes on every SwiftUI update.
-    var streamAppearanceCache: (key: StreamAppearanceCacheKey, value: TermiodStreamRenderer.Appearance)?
-    var streamThemeCache: [Bool: (key: StreamThemeCacheKey, value: TermiodStreamTerminal.Theme?)] = [:]
 
     /// Opens a file on another machine in a Files tab, as a read-only copy.
     func openRemoteFile(inTool id: Session.ID, path: String, name: String, provider: DeviceFileProvider) {
