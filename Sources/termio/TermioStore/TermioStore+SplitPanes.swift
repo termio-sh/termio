@@ -238,6 +238,19 @@ extension TermioStore {
         return tool.id
     }
 
+    /// Closes the `kind` tab `id` is or sits beside for the same folder, or opens one.
+    func toggleTool(_ kind: ToolKind, from id: Session.ID) {
+        if session(id)?.tool == kind { return closeSession(id) }
+        let place = checkout(forSession: id)
+        if let group = groupIndex(containing: id),
+           let existing = splitGroups[group].leafIDs.first(where: { other in
+               session(other)?.tool == kind && checkout(forSession: other) == place
+           }) {
+            return closeSession(existing)
+        }
+        openTool(kind, beside: id)
+    }
+
     // MARK: - Type switching (联合 ⇄ 独立)
 
     /// Whether `id` is currently part of a split group (联合) rather than a

@@ -562,16 +562,37 @@ final class TermioStore: ObservableObject {
         toolDetails[id] = nil
         toolBrowserStates[id] = nil
         toolPreviews[id] = nil
+        toolReads[id] = nil
     }
+
+    /// Closes the top of a tool tab's detail, and drops a read still on its way.
+    func closeToolDetail(_ id: Session.ID) {
+        toolReads[id] = nil
+        toolDetails[id]?.close()
+    }
+
+    /// Opens a local file in a tool tab, ending any read still on its way.
+    func openFile(_ url: URL, inTool id: Session.ID) {
+        toolReads[id] = nil
+        toolDetails[id] = ToolDetail(file: url)
+    }
+
+    /// The read each tool tab is waiting on: a later open or a close replaces it,
+    /// so an earlier, slower read never lands over what the person chose since.
+    private var toolReads: [Session.ID: UUID] = [:]
 
     /// The staged copies tool tabs show, held so each lives as long as its tab shows it.
     private var toolPreviews: [Session.ID: RemotePreviewLease] = [:]
 
     /// Opens a file on another machine in a Files tab, as a read-only copy.
     func openRemoteFile(inTool id: Session.ID, path: String, name: String, provider: DeviceFileProvider) {
+        let read = UUID()
+        toolReads[id] = read
         Task { @MainActor in
             do {
                 let file = try await provider.read(path, limit: Termiod.filePreviewByteLimit)
+                guard toolReads[id] == read else { return }
+                toolReads[id] = nil
                 let lease = try RemotePreviewStorage.stage(file.data, named: name)
                 guard session(id) != nil else { return }
                 toolPreviews[id] = lease
@@ -819,7 +840,8 @@ final class TermioStore: ObservableObject {
     var inspectorVisible: Bool {
         get { selectedSessionID.map { openPanels.contains($0) } ?? false }
         set {
-            guard let id = selectedSessionID else { return }
+            // A tool tab is its own view of the folder; it never carries a panel.
+            guard let id = selectedSessionID, session(id)?.isTool != true else { return }
             if newValue { openPanels.insert(id) } else { openPanels.remove(id) }
             persistSoon()
         }

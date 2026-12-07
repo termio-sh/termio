@@ -37,23 +37,29 @@ struct ToolTabView: View {
             let fits = geometry.size.width >= Self.minListWidth + Self.minDetailWidth
             let width = min(max(Self.minListWidth, CGFloat(listWidth)),
                             max(Self.minListWidth, geometry.size.width - Self.minDetailWidth))
-            HStack(spacing: 0) {
-                // A card too narrow for both shows the detail alone, as the panel did.
-                if !detailOpen || fits {
-                    list
-                        .frame(width: detailOpen ? width : nil)
-                        .frame(maxWidth: detailOpen ? nil : .infinity)
-                }
+            // The list stays mounted under a detail that covers it, so a narrow card
+            // keeps the tree's open folders and scroll, as the panel does.
+            ZStack(alignment: .topLeading) {
+                list
+                    .frame(width: detailOpen && fits ? width : geometry.size.width)
+                    .frame(maxHeight: .infinity)
+                    .allowsHitTesting(!detailOpen || fits)
+                    .accessibilityHidden(detailOpen && !fits)
                 if detailOpen {
-                    if fits { divider(maxWidth: geometry.size.width - Self.minDetailWidth) }
-                    detail(roomForTwoColumns: geometry.size.width - width >= 900)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    HStack(spacing: 0) {
+                        if fits { divider(maxWidth: geometry.size.width - Self.minDetailWidth) }
+                        detail(roomForTwoColumns: geometry.size.width - width >= 900)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color(nsColor: settings.terminalBackgroundColor))
+                    }
+                    .padding(.leading, fits ? width : 0)
                 }
             }
         }
         .background(Color(nsColor: settings.terminalBackgroundColor))
         .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
         .environment(\.detailClose, close)
+        .environment(\.detailShowsListToggle, false)
         .environment(\.detailTakesFind, store.selectedSessionID == session.id)
     }
 
@@ -97,11 +103,11 @@ struct ToolTabView: View {
     }
 
     private func open(_ url: URL) {
-        store.toolDetails[session.id] = ToolDetail(file: url)
+        store.openFile(url, inTool: session.id)
     }
 
     private func close() {
-        update { $0.close() }
+        store.closeToolDetail(session.id)
     }
 
     @ViewBuilder

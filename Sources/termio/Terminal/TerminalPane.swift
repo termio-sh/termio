@@ -137,7 +137,7 @@ struct TerminalPane: View {
         .onReceive(NotificationCenter.default.publisher(for: .termioCloseContentOverlay)) { _ in
             // An Esc in a tool tab closes that tab's own detail, diff first.
             if let id = store.selectedSessionID, store.session(id)?.isTool == true {
-                store.toolDetails[id]?.close()
+                store.closeToolDetail(id)
                 return
             }
             // Tear down top-down: a stacked PR file diff closes first, revealing the detail;
@@ -577,7 +577,17 @@ struct TerminalPane: View {
     /// TerminalViewState delegate, retry with capped exponential backoff until it is
     /// windowed, and explicitly resign the previously focused surface before moving.
     private func requestTerminalFocus(for id: Session.ID, reason: TerminalFocusReason) {
-        guard let session = store.session(id), !session.isTool else { return }
+        guard let session = store.session(id) else { return }
+        // A tool tab has no terminal to focus; the terminal that had the keyboard lets go,
+        // so typing never lands in a card that is no longer selected.
+        if session.isTool {
+            if let window = NSApp.keyWindow, let responder = window.firstResponder as? NSView,
+               responder is TermiodStreamView
+                || String(describing: type(of: responder)).contains("SurfaceView") {
+                window.makeFirstResponder(nil)
+            }
+            return
+        }
         // A stream pane has no embedded view for the driver to find, and would
         // be retried forever; its own view is focused directly instead.
         if store.runtimes[id]?.streamLink != nil {

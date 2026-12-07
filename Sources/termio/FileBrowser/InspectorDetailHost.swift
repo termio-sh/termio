@@ -279,8 +279,10 @@ struct DetailListColumnToggle: View {
     /// trailing one.
     var outset: CGFloat = 0
 
+    @Environment(\.detailShowsListToggle) private var showsToggle
+
     var body: some View {
-        if store.inspectorFitsTwoColumns, !store.inspectorMaximized {
+        if showsToggle, store.inspectorFitsTwoColumns, !store.inspectorMaximized {
             let showing = store.inspectorListColumnVisible
             DetailChromeButton(
                 icon: showing ? .panelLeftCollapse : .panelLeftExpand,
@@ -443,6 +445,10 @@ private struct DetailCloseKey: EnvironmentKey {
     nonisolated(unsafe) static let defaultValue: (() -> Void)? = nil
 }
 
+private struct DetailShowsListToggleKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 private struct DetailTakesFindKey: EnvironmentKey {
     static let defaultValue = true
 }
@@ -452,6 +458,12 @@ extension EnvironmentValues {
     var detailClose: (() -> Void)? {
         get { self[DetailCloseKey.self] }
         set { self[DetailCloseKey.self] = newValue }
+    }
+
+    /// Whether the detail offers the panel's list-column toggle. A tool tab has its own list.
+    var detailShowsListToggle: Bool {
+        get { self[DetailShowsListToggleKey.self] }
+        set { self[DetailShowsListToggleKey.self] = newValue }
     }
 
     /// Whether ⌘F and Find Next reach this detail: only the one in the focused card.
