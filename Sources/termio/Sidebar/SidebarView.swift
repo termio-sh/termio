@@ -508,12 +508,13 @@ private struct ProjectHeader: View {
         headerSessionPresets(settings)
     }
 
-    /// Width the trailing quick-add icons occupy (button frame 22 + 3 spacing each), so
-    /// the hovered label can fade out exactly under them rather than guessing.
-    private var quickAddClusterWidth: CGFloat {
-        let count = headerPresets.count
-        guard count > 0 else { return 0 }
-        return CGFloat(count) * 22 + CGFloat(count - 1) * 3
+    /// Width of the trailing ＋ and chevron (two 22pt slots, 2pt apart), so the hovered
+    /// label fades out exactly under them.
+    private static let trailingControlsWidth: CGFloat = 22 * 2 + 2
+
+    /// The ＋ menu: one row per kind the header can start, the shell first.
+    private var addMenuItems: [SidebarMenuItem] {
+        headerPresets.map { preset in .agent(preset) { addSession(preset) } }
     }
 
     private var menuItems: [SidebarMenuItem] {
@@ -533,9 +534,6 @@ private struct ProjectHeader: View {
                     ?? AnyShapeStyle(.secondary))
                 .lineLimit(1)
                 .help(project.path)
-            HugeIconView(icon: .chevronRight, size: 7.5, color: .secondary, lineWidthOverride: 1.75)
-                .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                .opacity(isCollapsed || isHovering ? 1 : 0)
             Spacer(minLength: 4)
             // A project's pinned state carries no per-row badge: sitting under the
             // "Pinned" group label is the cue.
@@ -565,23 +563,24 @@ private struct ProjectHeader: View {
                 Rectangle().fill(.black)
                 LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
                     .frame(width: isHovering ? 18 : 0)
-                Color.clear.frame(width: isHovering ? quickAddClusterWidth + 6 : 0)
+                Color.clear.frame(width: isHovering ? Self.trailingControlsWidth + 6 : 0)
             }
         )
-        // The hover actions sit in an overlay, not the HStack above, so they reserve
-        // no width while hidden — the label keeps the whole row at rest. One brand
-        // icon per enabled session kind (including Terminal). The container's rarer
-        // lifecycle actions live in the right-click menu rather than inline.
+        // As in Rex: one ＋ that opens a menu of what the project can start, then the
+        // fold chevron. They sit in an overlay so they reserve no width while hidden.
+        // A folded project keeps its chevron at rest, so the fold stays visible.
         .overlay(alignment: .trailing) {
-            HStack(spacing: 3) {
-                ForEach(headerPresets) { preset in
-                    AgentQuickAddButton(preset: preset, chrome: chrome) {
-                        addSession(preset)
-                    }
-                }
+            HStack(spacing: 2) {
+                ProjectAddButton(chrome: chrome) { addMenuItems }
+                    .opacity(isHovering ? 1 : 0)
+                    .allowsHitTesting(isHovering)
+                HugeIconView(icon: .chevronRight, size: 9,
+                             color: chrome?.foreground.opacity(0.55) ?? .secondary,
+                             lineWidthOverride: 1.75)
+                    .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                    .frame(width: 22, height: 22)
+                    .opacity(isCollapsed || isHovering ? 1 : 0)
             }
-            .opacity(isHovering ? 1 : 0)
-            .allowsHitTesting(isHovering)
         }
         .padding(.top, 10)
         .padding(.bottom, 2)
@@ -895,32 +894,34 @@ struct SidebarRowContextMenu: NSViewRepresentable {
     }
 }
 
-/// One agent quick-add button in a project header. It carries its own hover state
-/// so only the button under the cursor lifts a rounded background — the same
-/// per-control feedback VSCode/Finder give their inline header actions. A single
-/// click immediately creates a session of that agent type.
-private struct AgentQuickAddButton: View {
-    let preset: AgentPreset
+/// The ＋ in a project header: a plus in a thin ring, as in Rex. A click pops the
+/// project's add menu below it, a real `NSMenu` so its rows carry the brand icons.
+private struct ProjectAddButton: View {
     let chrome: ChromeTheme?
-    let action: () -> Void
+    let items: () -> [SidebarMenuItem]
     @State private var isHovering = false
+    @State private var anchor = MenuAnchor()
 
     var body: some View {
-        Button(action: action) {
-            // The same glass tile as the session rows below, so a kind you can start looks like
-            // the sessions it makes. Hover lights the tile's face, painted the frame the pointer
-            // arrives.
-            TabIconTile(agent: preset, size: 20)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 20 * TabIconTile.cornerRatio, style: .continuous)
-                        .fill(Color.white.opacity(isHovering ? 0.18 : 0))
-                }
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
+        Button {
+            guard let view = anchor.view else { return }
+            sidebarMenu(items()).popUp(
+                positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+        } label: {
+            let ink = chrome?.foreground ?? .secondary
+            ZStack {
+                Circle().stroke(ink.opacity(isHovering ? 0.9 : 0.55), lineWidth: 1.25)
+                    .frame(width: 15, height: 15)
+                HugeIconView(icon: .add, size: 9, color: ink.opacity(isHovering ? 0.9 : 0.55),
+                             lineWidthOverride: 1.75)
+            }
+            .frame(width: 22, height: 22)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressShrinkStyle())
         .onHover { isHovering = $0 }
-        .help(localized("New \(preset.displayName) tab"))
+        .background(MenuAnchorView(anchor: anchor))
+        .help(localized("New Agent Tab"))
     }
 }
 
