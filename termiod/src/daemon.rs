@@ -894,19 +894,7 @@ pub async fn serve(
     // pane yet. They get one before the first client can ask where they are.
     // Only those are resolved: placement touches the filesystem, and every
     // session a view-keeping daemon handed over already has its pane.
-    let shown = manager.view.snapshot().sessions();
-    let mut live: Vec<(String, String)> = Vec::new();
-    for info in manager.list().await {
-        if !shown.contains(&info.id) {
-            live.push((info.id, placement_cwd(&info.cwd).await));
-        }
-    }
-    if let Err(error) = manager
-        .view
-        .change(|view| Ok(((), view.place_unplaced(&live))))
-    {
-        eprintln!("termiod: placing the carried sessions in the view failed: {error:#}");
-    }
+    place_unplaced_sessions(&manager).await;
 
     {
         let manager = manager.clone();
@@ -1091,6 +1079,9 @@ pub async fn serve(
                 );
                 eprintln!("termiod: every session is still here; carrying on");
                 manager.end_handoff();
+                // A session spawned while the view was frozen could not be
+                // placed; the handoff that would have placed it is over.
+                place_unplaced_sessions(&manager).await;
                 continue 'serving;
             }
             Handoff::Lost(error) => {
@@ -3695,6 +3686,23 @@ async fn spawn_placed_reusing(
     Ok((id, pane))
 }
 
+/// Give every live session with no pane a group of its own.
+async fn place_unplaced_sessions(manager: &Manager) {
+    let shown = manager.view.snapshot().sessions();
+    let mut live: Vec<(String, String)> = Vec::new();
+    for info in manager.list().await {
+        if !shown.contains(&info.id) {
+            live.push((info.id, placement_cwd(&info.cwd).await));
+        }
+    }
+    if let Err(error) = manager
+        .view
+        .change(|view| Ok(((), view.place_unplaced(&live))))
+    {
+        eprintln!("termiod: placing the sessions without a pane failed: {error:#}");
+    }
+}
+
 /// One arrangement change: refused without the `arrange` capability, answered
 /// with the revision after it, and `not_found` when it names what is not there.
 fn arrange(
@@ -3730,10 +3738,10 @@ async fn spawn_beside(
             retryable: true,
         });
     }
-    if manager.view.snapshot().session_of(pane).is_none() {
+    if let Err(e) = manager.view.snapshot().can_split(pane) {
         return Err(Refusal {
             code: ErrorCode::NotFound,
-            message: format!("no such pane: {pane}"),
+            message: format!("{e:#}"),
             retryable: false,
         });
     }

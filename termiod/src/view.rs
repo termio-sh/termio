@@ -806,6 +806,18 @@ impl View {
         self.loose.iter().any(|group| group.holds(pane)).then_some(None)
     }
 
+    /// Whether `pane` is in the view and its group may nest one level deeper.
+    pub fn can_split(&self, pane: &str) -> Result<()> {
+        let group = self
+            .groups()
+            .find(|group| group.holds(pane))
+            .ok_or_else(|| anyhow!("no such pane: {pane}"))?;
+        if group.root.depth() >= MAX_DEPTH {
+            return Err(anyhow!("the group is split as deep as it may go"));
+        }
+        Ok(())
+    }
+
     /// Split `pane` and put a new pane of `kind` beside it, taking `ratio` of
     /// the split's room. Focus moves to the new pane. Returns its id.
     pub fn split_pane(
@@ -820,14 +832,12 @@ impl View {
         if !(RATIO_FLOOR..=1.0 - RATIO_FLOOR).contains(&share) {
             return Err(anyhow!("a split's ratio must be between {RATIO_FLOOR} and {}", 1.0 - RATIO_FLOOR));
         }
+        self.can_split(pane)?;
         let new_id = self.fresh_id("pane");
         let split_id = self.fresh_id("split");
         let group = self
             .group_of_mut(pane)
             .ok_or_else(|| anyhow!("no such pane: {pane}"))?;
-        if group.root.depth() >= MAX_DEPTH {
-            return Err(anyhow!("the group is split as deep as it may go"));
-        }
         let new_pane = Node::Pane(Pane {
             id: new_id.clone(),
             label: None,
@@ -864,15 +874,6 @@ impl View {
             }
             if self.home_of(anchor).is_none() {
                 return Err(anyhow!("no such pane: {anchor}"));
-            }
-        }
-        if let MoveTarget::Beside { anchor, .. } = target {
-            let deep = self
-                .groups()
-                .find(|group| group.holds(anchor))
-                .is_some_and(|group| group.root.depth() >= MAX_DEPTH);
-            if deep {
-                return Err(anyhow!("the group is split as deep as it may go"));
             }
         }
         if *target == MoveTarget::NewGroup {
@@ -949,6 +950,11 @@ impl View {
                     })
                 });
                 group.root.replace_pane(anchor, &mut build);
+                // Measured on the result: taking the pane out may have made
+                // the room it now takes. A refusal leaves the view as it was.
+                if group.root.depth() > MAX_DEPTH {
+                    return Err(anyhow!("the group is split as deep as it may go"));
+                }
                 group.focus(&moved_id);
             }
         }
@@ -995,6 +1001,10 @@ impl View {
         // A divider keeps the id the client gave it unless that id is in use:
         // elsewhere in the view, or twice in this tree.
         let mut taken = self.ids_outside(group);
+        // This group's own panes and id too: a divider never shares one.
+        if let Some(existing) = self.groups().find(|shown| shown.id == group) {
+            taken.extend(existing.panes().iter().map(|pane| pane.id.clone()));
+        }
         let revision = self.revision;
         let mut counter = 0u64;
         root.name_splits(&mut taken, &mut |taken| loop {
