@@ -236,7 +236,7 @@ private struct TerminalFontPane: View {
                 } label: {
                     SettingsLabel(
                         title: localized("Text blending"),
-                        subtext: localized("Linear removes dark edges between some colors, such as red on green."))
+                        subtext: localized("Linear removes dark edges between some colors, such as red on green. It needs an opaque window."))
                 }
             }
             Section {

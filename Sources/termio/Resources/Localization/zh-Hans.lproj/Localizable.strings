@@ -880,8 +880,8 @@
 	<string>行高应用于文件编辑器和差异对比；终端保持字体自身的行高。此处未设置的字体与主题项将沿用你的 Ghostty 配置。</string>
 	<key>Linear</key>
 	<string>线性</string>
-	<key>Linear removes dark edges between some colors, such as red on green.</key>
-	<string>线性混合去掉某些配色（比如绿底红字）文字边缘的暗边。</string>
+	<key>Linear removes dark edges between some colors, such as red on green. It needs an opaque window.</key>
+	<string>线性混合去掉某些配色（比如绿底红字）文字边缘的暗边。窗口须不透明。</string>
 	<key>Linear, corrected</key>
 	<string>线性（校正）</string>
 	<key>Links `%@` into /usr/local/bin so you (and agents) can run `%@ tab …` from any shell.</key>

@@ -383,6 +383,33 @@ final class StreamRendererTests: XCTestCase {
         XCTAssertEqual(boldItalic.size.y, bold.size.y, "bold italic was stroked")
     }
 
+    /// Under inverse, the program's background draws the text: that is the
+    /// color Force theme palette remaps, and the cell's background keeps the
+    /// program's own foreground.
+    func testForcedPaletteRemapsTheInvertedTextColor() throws {
+        let terminal = try terminal()
+        var theme = colors()
+        theme.forcesPalette = true
+        try terminal.setTheme(theme)
+        terminal.write(Data("\u{1b}[2J\u{1b}[H\u{1b}[7;38;2;10;200;10;48;2;230;60;50mX\u{1b}[0m".utf8))
+        let renderer = try TermiodStreamRenderer(appearance: appearance, scale: 2)
+        let (_, rectangles, glyphs) = try builtFrame(terminal, TermiodStreamFrameBuilder(), renderer.atlas)
+        let glyph = try XCTUnwrap(glyphs.first { $0.cellX == 0 && $0.cellY == 0 })
+        XCTAssertEqual([glyph.r, glyph.g, glyph.b], [220, 40, 40], "the text was not remapped to palette red")
+        let cell = try XCTUnwrap(rectangles.first { $0.cellX == 0 && $0.cellY == 0 && !$0.overText })
+        XCTAssertEqual([cell.r, cell.g, cell.b], [10, 200, 10], "the background was remapped")
+    }
+
+    /// A see-through window keeps the gamma drawable: the compositor reads it
+    /// as gamma-premultiplied.
+    func testLinearBlendingNeedsAnOpaqueWindow() throws {
+        var styled = appearance
+        styled.typography = .init(alphaBlending: .linear)
+        XCTAssertEqual(try TermiodStreamRenderer(appearance: styled, scale: 2).pixelFormat, .bgra8Unorm_srgb)
+        styled.backgroundOpacity = 0.5
+        XCTAssertEqual(try TermiodStreamRenderer(appearance: styled, scale: 2).pixelFormat, .bgra8Unorm)
+    }
+
     /// Force theme palette moves an RGB color to the nearest of the 16.
     func testNearestThemeColor() {
         var colors = GhosttyRenderStateColors()

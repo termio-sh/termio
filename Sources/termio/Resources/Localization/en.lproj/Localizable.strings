@@ -880,8 +880,8 @@
 	<string>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</string>
 	<key>Linear</key>
 	<string>Linear</string>
-	<key>Linear removes dark edges between some colors, such as red on green.</key>
-	<string>Linear removes dark edges between some colors, such as red on green.</string>
+	<key>Linear removes dark edges between some colors, such as red on green. It needs an opaque window.</key>
+	<string>Linear removes dark edges between some colors, such as red on green. It needs an opaque window.</string>
 	<key>Linear, corrected</key>
 	<string>Linear, corrected</string>
 	<key>Links `%@` into /usr/local/bin so you (and agents) can run `%@ tab …` from any shell.</key>

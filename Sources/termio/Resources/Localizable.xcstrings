@@ -10343,16 +10343,6 @@
         }
       }
     },
-    "Linear removes dark edges between some colors, such as red on green.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "线性混合去掉某些配色（比如绿底红字）文字边缘的暗边。"
-          }
-        }
-      }
-    },
     "Force theme palette has no effect on a host running an older Termio server.": {
       "localizations": {
         "zh-Hans": {
@@ -10369,6 +10359,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "主机上的 Termio server 较旧时，光标按“正常”速度闪烁。"
+          }
+        }
+      }
+    },
+    "Linear removes dark edges between some colors, such as red on green. It needs an opaque window.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "线性混合去掉某些配色（比如绿底红字）文字边缘的暗边。窗口须不透明。"
           }
         }
       }

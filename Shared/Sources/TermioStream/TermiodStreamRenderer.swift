@@ -166,8 +166,12 @@ public final class TermiodStreamRenderer {
         atlas = try resources.atlas(appearance: appearance, scale: scale)
     }
 
-    /// Blending in linear light, which needs a drawable the GPU encodes.
-    var linearBlending: Bool { appearance.typography.alphaBlending != .native }
+    /// Blending in linear light, which needs a drawable the GPU encodes. Only
+    /// for an opaque window: the compositor reads a see-through drawable as
+    /// gamma-premultiplied, which linear-premultiplied pixels are not.
+    var linearBlending: Bool {
+        appearance.typography.alphaBlending != .native && appearance.backgroundOpacity >= 1
+    }
 
     /// The drawable format this renderer's pipelines draw into; a pane sets
     /// its layer to it.
@@ -331,7 +335,7 @@ public final class TermiodStreamRenderer {
             cell: SIMD2(Float(atlas.metrics.width), Float(atlas.metrics.height)),
             atlas: SIMD2(Float(atlas.size), Float(atlas.size)),
             origin: SIMD2(Float(appearance.paddingX * scale).rounded(), Float(appearance.paddingY * scale).rounded()),
-            blending: appearance.typography.alphaBlending.rawValue,
+            blending: linearBlending ? appearance.typography.alphaBlending.rawValue : 0,
             displayP3: appearance.displayP3
         )
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<TermiodStreamUniforms>.stride, index: 1)
@@ -1965,11 +1969,6 @@ public final class TermiodStreamFrameBuilder {
             var resolved = GhosttyColorRgb()
             if ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_FG_COLOR, &resolved) == GHOSTTY_SUCCESS {
                 foreground = resolved
-                let tag = style.fg_color.tag
-                if forcesPalette, tag == UInt8(GHOSTTY_STYLE_COLOR_RGB.rawValue)
-                    || (tag == UInt8(GHOSTTY_STYLE_COLOR_PALETTE.rawValue) && style.fg_color.value.palette >= 16) {
-                    foreground = Self.nearestThemeColor(resolved, colors: colors)
-                }
             }
             if ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_BG_COLOR, &resolved) == GHOSTTY_SUCCESS {
                 background = resolved
@@ -1978,6 +1977,13 @@ public final class TermiodStreamFrameBuilder {
             if style.inverse {
                 swap(&foreground, &background)
                 paintsBackground = true
+            }
+            // Force theme palette remaps what draws the text, which under
+            // inverse is the color the program set as the background.
+            let textColor = style.inverse ? style.bg_color : style.fg_color
+            if forcesPalette, textColor.tag == UInt8(GHOSTTY_STYLE_COLOR_RGB.rawValue)
+                || (textColor.tag == UInt8(GHOSTTY_STYLE_COLOR_PALETTE.rawValue) && textColor.value.palette >= 16) {
+                foreground = Self.nearestThemeColor(foreground, colors: colors)
             }
             // The cell's own background, before the selection paints over it:
             // what the padding takes, and what decides whether it may.
