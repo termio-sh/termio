@@ -5,6 +5,7 @@ import XCTest
 /// Annotate draws in the editor's small box and writes the marks onto the
 /// screenshot at its own resolution. These pin that a mark lands where it was
 /// drawn on the full-size PNG, and that the PNG keeps the screenshot's size.
+@MainActor
 final class SimulatorAnnotationTests: XCTestCase {
     private func white(_ width: Int, _ height: Int) -> NSImage {
         let rep = NSBitmapImageRep(

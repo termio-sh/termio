@@ -490,18 +490,6 @@ final class TermiodStatusTests: XCTestCase {
         return try decoder.decode(Termiod.SessionInformation.self, from: Data(json.utf8))
     }
 
-    /// The reason a row's session died is addressable from the row.
-    func testAnEndReasonIsFoundFromItsSession() throws {
-        let session = Session(title: "agent", agent: .terminal)
-        let store = makeStore(with: session)
-        let name = session.id.uuidString
-
-        store.recordTombstones(
-            [try tombstone(name: name, reason: "killed")], live: [], persisted: [name])
-
-        XCTAssertEqual(store.termiodEndReason(for: session)?.reason, "killed")
-    }
-
     /// A session the host lost is not filed: its name comes back so the tab can
     /// be started again, and the row never shows a grave for it.
     func testALostSessionIsReturnedInsteadOfFiled() throws {
@@ -526,7 +514,7 @@ final class TermiodStatusTests: XCTestCase {
 
         store.recordTombstones(
             [try tombstone(name: name, reason: "exited")], live: [], persisted: [name])
-        XCTAssertNotNil(store.termiodEndReason(for: session))
+        XCTAssertEqual(store.termiodEndReason(for: session)?.reason, "exited")
 
         store.recordTombstones([], live: [try live(name: name)], persisted: [name])
         XCTAssertNil(store.termiodEndReason(for: session))
