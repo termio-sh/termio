@@ -117,7 +117,7 @@ final class HostArrangementTests: XCTestCase {
         let host = try JSONDecoder().decode(Termiod.HostView.self, from: Data(json.utf8))
         let plan = HostArrangement.plan(wanted: [rightHalf], alone: [], in: host)
         XCTAssertEqual(plan.steps, [])
-        XCTAssertFalse(plan.complete)
+        XCTAssertTrue(plan.complete, "no later push could gather them either, so nothing retries")
     }
 
     func testAGroupThisPlanCreatesWaitsForTheHostToNameIt() throws {

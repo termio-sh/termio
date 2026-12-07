@@ -996,7 +996,7 @@ extension TermioStore {
     /// machine's workspace. On this Mac such a host adds nothing.
     func applyHostView(
         _ view: Termiod.HostView, from device: KnownDevice, route: TermiodRoute,
-        live: [Termiod.SessionInformation] = []
+        live: [Termiod.SessionInformation] = [], fromArrangement: Bool = false
     ) {
         let floorKey = Self.floorKey(device, route: route)
         if let floor = hostViewFloors[floorKey], view.revision < floor {
@@ -1023,7 +1023,11 @@ extension TermioStore {
                 drawFromHostView(view, on: known, live: live)
                 // Once a run: splits made before the host kept arrangements, or
                 // by a build that did not push them, reach it now.
-                if !arrangementAsked.contains(device.id) {
+                // Once a run, and again whenever a view arrives with changes
+                // still unsent, as after a reconnect. Never from a push's own
+                // reply, which would retry without end.
+                if !fromArrangement, arrangementPush == nil,
+                   !arrangementAsked.contains(device.id) || hasPendingArrangement(on: known) {
                     arrangementAsked.insert(device.id)
                     scheduleArrangementPush()
                 }
@@ -1115,24 +1119,27 @@ extension TermioStore {
             let touched = stamps.filter { onDevice[$0.key] != nil }
             let route = device.route
             let (everyTree, changedTrees) = (every, changed)
+            let seeding = seedingHosts.contains(key)
             Self.arrangeQueue.async { [weak self] in
                 var leftOut = false
+                var migrating = false
                 let outcome = Result {
                     try Termiod.arrangeHost(route: route) { sessions, view in
                         let resolve = ArrangedLeaf.resolver(byKey, live: sessions.sessions)
                         // Before any client arranged here, this app's whole
                         // arrangement seeds the host; after, only its changes.
                         // A host from before the flag cannot say, and is never seeded.
-                        let migrating = view.arranged == false
+                        migrating = seeding || view.arranged == false
                         let wanted = migrating ? everyTree : changedTrees
                         let resolved = wanted.compactMap { $0.renamed(resolve) }
                         let plan = HostArrangement.plan(
-                            wanted: resolved, alone: migrating ? [] : alone.compactMap(resolve), in: view)
+                            wanted: resolved, alone: alone.compactMap(resolve), in: view)
                         leftOut = resolved.count < wanted.count || !plan.complete
                         return plan.steps
                     }
                 }
                 let incomplete = leftOut
+                let seeded = migrating
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard let self else { return }
@@ -1142,7 +1149,9 @@ extension TermioStore {
                         case .success(nil): failed = false
                         case .failure: failed = true
                         }
+                        if seeded, incomplete || failed { self.seedingHosts.insert(device.id) }
                         if !incomplete, !failed {
+                            self.seedingHosts.remove(device.id)
                             self.arrangedHosts.insert(device.id)
                             for (session, stamp) in touched where self.pendingArrangement[session] == stamp {
                                 self.pendingArrangement[session] = nil
@@ -1154,7 +1163,8 @@ extension TermioStore {
                         switch outcome {
                         case .success(let reply?):
                             self.applyHostView(reply.view, from: device, route: route,
-                                               live: reply.sessions.sessions.filter(\.alive))
+                                               live: reply.sessions.sessions.filter(\.alive),
+                                               fromArrangement: true)
                         case .success(nil):
                             self.hostsWithoutArrange.insert(device.id)
                         case .failure(let error):
@@ -1166,6 +1176,14 @@ extension TermioStore {
                     }
                 }
             }
+        }
+    }
+
+    /// Whether a change made here to a session on `device` has not reached it.
+    func hasPendingArrangement(on device: KnownDevice) -> Bool {
+        pendingArrangement.keys.contains { id in
+            session(id).map { KnownDevice(alias: $0.termiodRemoteHost, deviceID: $0.deviceID).id == device.id }
+                ?? false
         }
     }
 

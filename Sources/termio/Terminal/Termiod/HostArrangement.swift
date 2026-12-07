@@ -90,15 +90,21 @@ enum HostArrangement {
         let alonePanes = Set(alone.compactMap { model.paneOf[$0] })
         for tree in wanted {
             let panes = tree.sessions.compactMap { model.paneOf[$0] }
-            guard panes.count == tree.sessions.count, Set(panes).count == panes.count,
-                  let anchor = panes.first, let group = model.groupOf[anchor],
-                  !model.opaque.contains(group), !group.hasPrefix(Model.createdPrefix),
-                  Set(panes.compactMap { model.projectOf[$0] }).count == 1,
-                  let root = tree.renamed({ model.paneOf[$0] }).map({ arrangement($0, model) })
+            // Waiting on the host: a session it does not show yet, or a group
+            // this plan created and the host has not named. A later push can do it.
+            guard panes.count == tree.sessions.count, let anchor = panes.first,
+                  let group = model.groupOf[anchor], !group.hasPrefix(Model.createdPrefix)
             else {
                 complete = false
                 continue
             }
+            // Never pushed, by any later push either: two leaves for one pane, a
+            // group across projects, or a host group with a pane this build
+            // cannot name. Planned as done, so nothing retries it.
+            guard Set(panes).count == panes.count, !model.opaque.contains(group),
+                  Set(panes.compactMap { model.projectOf[$0] }).count == 1,
+                  let root = tree.renamed({ model.paneOf[$0] }).map({ arrangement($0, model) })
+            else { continue }
             // Panes this push says nothing about stay where they are: they may be
             // another client's group. The anchor leaves it instead, and the next
             // push gathers the rest once the host has named its new group.

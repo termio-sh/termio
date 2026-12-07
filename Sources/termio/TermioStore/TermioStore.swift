@@ -1228,6 +1228,10 @@ final class TermioStore: ObservableObject {
     /// once: a push's own reply draws a view, and asking again from there
     /// would retry without end.
     var arrangementAsked: Set<String> = []
+    /// The hosts this run is seeding with its whole arrangement, until a seed
+    /// push completes. Kept across retries: the host is marked arranged by the
+    /// first group the seed lands, before the rest of it has.
+    var seedingHosts: Set<String> = []
     /// The hosts this run has pushed its arrangement to at least once.
     var arrangedHosts: Set<String> = []
     /// The hosts that answered without `arrange` this run. Not asked again until
