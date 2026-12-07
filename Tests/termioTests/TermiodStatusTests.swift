@@ -497,9 +497,23 @@ final class TermiodStatusTests: XCTestCase {
         let name = session.id.uuidString
 
         store.recordTombstones(
+            [try tombstone(name: name, reason: "killed")], live: [], persisted: [name])
+
+        XCTAssertEqual(store.termiodEndReason(for: session)?.reason, "killed")
+    }
+
+    /// A session the host lost is not filed: its name comes back so the tab can
+    /// be started again, and the row never shows a grave for it.
+    func testALostSessionIsReturnedInsteadOfFiled() throws {
+        let session = Session(title: "agent", agent: .terminal)
+        let store = makeStore(with: session)
+        let name = session.id.uuidString
+
+        let lost = store.recordTombstones(
             [try tombstone(name: name, reason: "daemon_lost")], live: [], persisted: [name])
 
-        XCTAssertEqual(store.termiodEndReason(for: session)?.reason, "daemon_lost")
+        XCTAssertEqual(lost, [name])
+        XCTAssertNil(store.termiodEndReason(for: session))
     }
 
     /// A name that comes back alive buries its own grave. Tombstones merge rather
@@ -511,7 +525,7 @@ final class TermiodStatusTests: XCTestCase {
         let name = session.id.uuidString
 
         store.recordTombstones(
-            [try tombstone(name: name, reason: "daemon_lost")], live: [], persisted: [name])
+            [try tombstone(name: name, reason: "exited")], live: [], persisted: [name])
         XCTAssertNotNil(store.termiodEndReason(for: session))
 
         store.recordTombstones([], live: [try live(name: name)], persisted: [name])

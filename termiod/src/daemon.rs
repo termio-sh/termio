@@ -108,6 +108,9 @@ pub struct Manager {
     /// rationed is the blocking pool, and every connection draws on the same
     /// one.
     searching: Arc<tokio::sync::Semaphore>,
+    /// Held across an attach's resolve-then-create, so two clients opening the
+    /// same missing name cannot both spawn it.
+    attach_creating: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// How many `fs.search` walks may run at once.
@@ -161,6 +164,7 @@ impl Manager {
             session_removed: Arc::new(Notify::new()),
             handoff,
             searching: Arc::new(tokio::sync::Semaphore::new(search_permits())),
+            attach_creating: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -2447,27 +2451,36 @@ async fn process_control(
             let handle = match manager.resolve(&target).await {
                 Some(handle) => Some(handle),
                 None => match create_if_missing {
+                    // Resolve and create are two steps. Two clients restarting
+                    // the same lost tab at once would both miss and both spawn,
+                    // so creation is serialised and the name is resolved again
+                    // inside the lock.
                     Some(mut spec) => {
-                        if spec.name.is_none() {
-                            spec.name = Some(target.clone());
-                        }
-                        // Zero is "my window has not laid out yet" — a real
-                        // viewport declaration in every other case, but no
-                        // size to spawn a brand-new PTY at. The spec's own
-                        // default stands in, and the first `R` corrects it.
-                        if rows > 0 && cols > 0 {
-                            spec.rows = rows;
-                            spec.cols = cols;
-                        }
-                        // Placed like a `create`, so every session the
-                        // app opens has a pane. A project the client named
-                        // and the host no longer has is not worth refusing
-                        // the spawn over: the cwd places it instead.
-                        match spawn_placed(manager, spec, false).await {
-                            Ok((id, _)) => manager.find(&id),
-                            Err(refusal) => {
-                                send_response(out, response_cache, seq, refusal.reply(seq));
-                                return Ok(ControlFlow::Continue);
+                        let _creating = manager.attach_creating.lock().await;
+                        if let Some(handle) = manager.resolve(&target).await {
+                            Some(handle)
+                        } else {
+                            if spec.name.is_none() {
+                                spec.name = Some(target.clone());
+                            }
+                            // Zero is "my window has not laid out yet" — a real
+                            // viewport declaration in every other case, but no
+                            // size to spawn a brand-new PTY at. The spec's own
+                            // default stands in, and the first `R` corrects it.
+                            if rows > 0 && cols > 0 {
+                                spec.rows = rows;
+                                spec.cols = cols;
+                            }
+                            // Placed like a `create`, so every session the
+                            // app opens has a pane. A project the client named
+                            // and the host no longer has is not worth refusing
+                            // the spawn over: the cwd places it instead.
+                            match spawn_placed(manager, spec, false).await {
+                                Ok((id, _)) => manager.find(&id),
+                                Err(refusal) => {
+                                    send_response(out, response_cache, seq, refusal.reply(seq));
+                                    return Ok(ControlFlow::Continue);
+                                }
                             }
                         }
                     }
