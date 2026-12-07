@@ -1079,9 +1079,6 @@ pub async fn serve(
                 );
                 eprintln!("termiod: every session is still here; carrying on");
                 manager.end_handoff();
-                // A session spawned while the view was frozen could not be
-                // placed; the handoff that would have placed it is over.
-                place_unplaced_sessions(&manager).await;
                 continue 'serving;
             }
             Handoff::Lost(error) => {
@@ -3652,9 +3649,7 @@ async fn spawn_placed_reusing(
         retryable: false,
     })?;
     let session = id.to_string();
-    // Asked again: a handoff that was carrying the view when this began may
-    // have been aborted since, and its repair has already run.
-    if manager.view.is_frozen() {
+    if frozen {
         // An `attach` opens its session anyway, as it always has. The handoff
         // gives every carried session without a pane one on the other side.
         manager.publish_created(&id).await;
