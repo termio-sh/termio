@@ -3819,6 +3819,16 @@
         }
       }
     },
+    "Keep Open": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持打开"
+          }
+        }
+      }
+    },
     "Key": {
       "localizations": {
         "zh-Hans": {
@@ -5966,6 +5976,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "要更换配对 Token 吗？"
+          }
+        }
+      }
+    },
+    "Run": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行"
           }
         }
       }
@@ -8686,6 +8706,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "新建模拟器"
+          }
+        }
+      }
+    },
+    "No Results": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无结果"
           }
         }
       }

@@ -866,6 +866,8 @@
 	<string>Join Discord, open GitHub, or scan the WeChat group QR.</string>
 	<key>Jump to tab, project, or file…</key>
 	<string>Jump to tab, project, or file…</string>
+	<key>Keep Open</key>
+	<string>Keep Open</string>
 	<key>Key</key>
 	<string>Key</string>
 	<key>Key file</key>
@@ -1046,6 +1048,8 @@
 	<string>No Project</string>
 	<key>No Pull Requests</key>
 	<string>No Pull Requests</string>
+	<key>No Results</key>
+	<string>No Results</string>
 	<key>No Simulator Running</key>
 	<string>No Simulator Running</string>
 	<key>No Tab</key>
@@ -1448,6 +1452,8 @@
 	<string>Rotate Token…</string>
 	<key>Rotate the pairing token?</key>
 	<string>Rotate the pairing token?</string>
+	<key>Run</key>
+	<string>Run</string>
 	<key>Run Termio from the built app to install its command-line tool.</key>
 	<string>Run Termio from the built app to install its command-line tool.</string>
 	<key>Run a command…</key>
