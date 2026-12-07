@@ -1085,46 +1085,61 @@ extension TermioStore {
             guard drawsFromHost(device), mayAskHost(device),
                   !hostsWithoutArrange.contains(device.id) else { continue }
             devices[device.id] = device
-            names[device.id, default: [:]][session.id] = daemonSessionName(for: session)
+            // The daemon id when this row knows it: two sessions may share a name.
+            names[device.id, default: [:]][session.id] = session.termiodDaemonID ?? daemonSessionName(for: session)
         }
         for (key, device) in devices {
             guard let onDevice = names[key] else { continue }
             var grouped: Set<Session.ID> = []
             let wanted: [WantedTree] = splitGroups.compactMap { root in
-                guard let tree = Self.wantedTree(root, name: { onDevice[$0] }) else { return nil }
-                grouped.formUnion(root.leafIDs)
-                return tree
+                // A group with a session on another machine has no host to
+                // hold it, but its sessions here are not alone either.
+                let here = root.leafIDs.filter { onDevice[$0] != nil }
+                guard !here.isEmpty else { return nil }
+                grouped.formUnion(here)
+                return Self.wantedTree(root, name: { onDevice[$0] })
             }
             let alone = onDevice.filter { !grouped.contains($0.key) }.map(\.value)
-            arrangedHosts.insert(key)
             let route = device.route
             Self.arrangeQueue.async { [weak self] in
                 var leftOut = false
                 let outcome = Result {
                     try Termiod.arrangeHost(route: route) { sessions, view in
                         var idOf: [String: String] = [:]
+                        var named: [String: Int] = [:]
+                        for live in sessions.sessions where live.alive && !live.name.isEmpty {
+                            named[live.name, default: 0] += 1
+                        }
                         for live in sessions.sessions where live.alive {
                             idOf[live.id] = live.id
-                            if !live.name.isEmpty { idOf[live.name] = live.id }
+                            // A name answers only when one live session has it.
+                            if named[live.name] == 1 { idOf[live.name] = live.id }
                         }
-                        let named = wanted.compactMap { $0.renamed { idOf[$0] } }
-                        let shown = Set(view.projects.flatMap(\.sessions) + view.looseSessions)
-                        leftOut = named.count < wanted.count
-                            || named.contains { !$0.sessions.allSatisfy(shown.contains) }
-                        return HostArrangement.steps(
-                            wanted: named, alone: alone.compactMap { idOf[$0] }, in: view)
+                        let resolved = wanted.compactMap { $0.renamed { idOf[$0] } }
+                        let plan = HostArrangement.plan(
+                            wanted: resolved, alone: alone.compactMap { idOf[$0] }, in: view)
+                        leftOut = resolved.count < wanted.count || !plan.complete
+                        return plan.steps
                     }
                 }
                 let incomplete = leftOut
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard let self else { return }
+                        let failed: Bool
+                        switch outcome {
+                        case .success(let reply?): failed = reply.stopped
+                        case .success(nil): failed = false
+                        case .failure: failed = true
+                        }
                         // Only when no newer push is waiting: that one asks again anyway.
-                        if incomplete, retry < Self.arrangementRetries, self.arrangementPush == nil {
-                            self.scheduleArrangementPush(after: 1, retry: retry + 1)
+                        if incomplete || failed, retry < Self.arrangementRetries,
+                           self.arrangementPush == nil {
+                            self.scheduleArrangementPush(after: Double(retry + 1), retry: retry + 1)
                         }
                         switch outcome {
                         case .success(let reply?):
+                            self.arrangedHosts.insert(device.id)
                             self.applyHostView(reply.view, from: device, route: route,
                                                live: reply.sessions.sessions.filter(\.alive))
                         case .success(nil):

@@ -1995,10 +1995,15 @@ async fn process_control(
             root,
             focused,
             zoomed,
+            revision,
             seq,
         } => {
+            // Checked under the view's lock, with the change itself.
             let response = arrange(connection, manager, seq, |view| {
-                view.arrange_group(&group, root, &focused, zoomed.as_deref())
+                if revision.is_some_and(|planned| planned != view.revision) {
+                    return Err(StaleArrangement.into());
+                }
+                view.arrange_group(&group, root.into_arrangement(), &focused, zoomed.as_deref())
             });
             send_response(out, response_cache, seq, response);
         }
@@ -3713,9 +3718,22 @@ fn arrange(
     }
     match manager.view.change(|view| Ok(((), change(view)?))) {
         Ok(((), revision)) => Control::Revised { revision, re: seq },
+        Err(e) if e.is::<StaleArrangement>() => error(seq, ErrorCode::Conflict, format!("{e:#}"), false),
         Err(e) => view_error(seq, ErrorCode::NotFound, e),
     }
 }
+
+/// A `group_arrange` planned against a revision the view has moved past.
+#[derive(Debug)]
+struct StaleArrangement;
+
+impl std::fmt::Display for StaleArrangement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the view changed since the arrangement was planned")
+    }
+}
+
+impl std::error::Error for StaleArrangement {}
 
 /// Start a session in a new pane beside `pane`. Refused before the spawn when
 /// `pane` is not in the view, or while a handoff carries it: a session whose

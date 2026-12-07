@@ -545,22 +545,28 @@ public enum Termiod {
         let seq: UInt64
     }
 
-    /// A group's shape for `group_arrange`: each pane by its id, each divider
-    /// with its direction (`right` or `down`) and the share `before` takes.
-    /// Externally tagged on the wire, as the view's own nodes are.
+    /// A group's shape for `group_arrange`: each divider with its direction
+    /// (`right` or `down`) and the share `before` takes. Each pane is spelled
+    /// out as the view spells it, with its kind and session, because the
+    /// first hosts with `arrange` read only that; later ones ignore all but
+    /// the id. Externally tagged on the wire, as the view's own nodes are.
     public indirect enum Arrangement: Encodable, Equatable, Sendable {
-        case pane(String)
+        case pane(id: String, kind: String, session: String?)
         case split(id: String?, direction: String, ratio: Double, pinned: Bool,
                    before: Arrangement, after: Arrangement)
 
         private enum CodingKeys: String, CodingKey { case pane, split }
+        private enum PaneKeys: String, CodingKey { case id, kind, session }
         private enum SplitKeys: String, CodingKey { case id, direction, ratio, pinned, before, after }
 
         public func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
             switch self {
-            case .pane(let id):
-                try container.encode(id, forKey: .pane)
+            case let .pane(id, kind, session):
+                var pane = container.nestedContainer(keyedBy: PaneKeys.self, forKey: .pane)
+                try pane.encode(id, forKey: .id)
+                try pane.encode(kind, forKey: .kind)
+                try pane.encodeIfPresent(session, forKey: .session)
             case let .split(id, direction, ratio, pinned, before, after):
                 var split = container.nestedContainer(keyedBy: SplitKeys.self, forKey: .split)
                 try split.encodeIfPresent(id, forKey: .id)
@@ -590,6 +596,7 @@ public enum Termiod {
         let root: Arrangement
         let focused: String
         let zoomed: String?
+        let revision: UInt64?
         let seq: UInt64
     }
 
@@ -2238,11 +2245,14 @@ public enum Termiod {
             before: before ? true : nil, seq: seq))
     }
 
+    /// `revision`: the view's revision the arrangement was planned against. A
+    /// host whose view has moved since refuses it with `conflict`.
     public static func groupArrangePayload(
-        group: String, root: Arrangement, focused: String, zoomed: String?, seq: UInt64 = 1
+        group: String, root: Arrangement, focused: String, zoomed: String?,
+        revision: UInt64? = nil, seq: UInt64 = 1
     ) throws -> Data {
         try encodeControl(GroupArrangeOperation(
-            group: group, root: root, focused: focused, zoomed: zoomed, seq: seq))
+            group: group, root: root, focused: focused, zoomed: zoomed, revision: revision, seq: seq))
     }
 
     public static func projectAddPayload(path: String, label: String?, seq: UInt64 = 1) throws -> Data {

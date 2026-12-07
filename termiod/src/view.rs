@@ -674,6 +674,38 @@ pub struct ArrangedSplit {
     pub after: Box<Arrangement>,
 }
 
+/// What `group_arrange` takes: a tree of pane ids, or the view's own nodes
+/// with each pane spelled out, as the first hosts with `arrange` read it. A
+/// pane's kind and session are ignored either way.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ArrangementInput {
+    Ids(Arrangement),
+    Nodes(Node),
+}
+
+impl ArrangementInput {
+    pub fn into_arrangement(self) -> Arrangement {
+        fn from_node(node: Node) -> Arrangement {
+            match node {
+                Node::Pane(pane) => Arrangement::Pane(pane.id),
+                Node::Split(split) => Arrangement::Split(ArrangedSplit {
+                    id: split.id,
+                    direction: split.direction,
+                    ratio: split.ratio,
+                    pinned: split.pinned,
+                    before: Box::new(from_node(*split.before)),
+                    after: Box::new(from_node(*split.after)),
+                }),
+            }
+        }
+        match self {
+            ArrangementInput::Ids(arrangement) => arrangement,
+            ArrangementInput::Nodes(node) => from_node(node),
+        }
+    }
+}
+
 impl Arrangement {
     fn depth(&self) -> usize {
         match self {

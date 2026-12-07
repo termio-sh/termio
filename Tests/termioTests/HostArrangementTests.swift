@@ -29,7 +29,7 @@ final class HostArrangementTests: XCTestCase {
             .move(pane: "p2", anchor: "p1"),
             .arrange(group: "g1",
                      root: .split(id: "split:1", direction: "right", ratio: 0.5, pinned: false,
-                                  before: .pane("p1"), after: .pane("p2")),
+                                  before: .pane(id: "p1", kind: "terminal", session: "a"), after: .pane(id: "p2", kind: "terminal", session: "b")),
                      focused: "p2", zoomed: nil),
         ])
     }
@@ -48,7 +48,7 @@ final class HostArrangementTests: XCTestCase {
         XCTAssertEqual(HostArrangement.steps(wanted: [dragged], alone: [], in: host), [
             .arrange(group: "g1",
                      root: .split(id: "split:1", direction: "right", ratio: 0.7, pinned: true,
-                                  before: .pane("p1"), after: .pane("p2")),
+                                  before: .pane(id: "p1", kind: "terminal", session: "a"), after: .pane(id: "p2", kind: "terminal", session: "b")),
                      focused: "p1", zoomed: nil),
         ])
     }
@@ -86,20 +86,57 @@ final class HostArrangementTests: XCTestCase {
 
     func testTheArrangementEncodesAsTheHostReadsIt() throws {
         let root = Termiod.Arrangement.split(id: nil, direction: "down", ratio: 0.25, pinned: true,
-                                             before: .pane("p1"), after: .pane("p2"))
-        let data = try Termiod.groupArrangePayload(group: "g1", root: root, focused: "p1", zoomed: nil, seq: 7)
+                                             before: .pane(id: "p1", kind: "terminal", session: "a"), after: .pane(id: "p2", kind: "terminal", session: "b"))
+        let data = try Termiod.groupArrangePayload(
+            group: "g1", root: root, focused: "p1", zoomed: nil, revision: 41, seq: 7)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(object["op"] as? String, "group_arrange")
         XCTAssertNil(object["zoomed"])
+        XCTAssertEqual(object["revision"] as? Int, 41)
         let split = try XCTUnwrap((object["root"] as? [String: Any])?["split"] as? [String: Any])
         XCTAssertEqual(split["direction"] as? String, "down")
         XCTAssertEqual(split["pinned"] as? Bool, true)
         XCTAssertNil(split["id"])
-        XCTAssertEqual((split["before"] as? [String: Any])?["pane"] as? String, "p1")
+        let before = try XCTUnwrap((split["before"] as? [String: Any])?["pane"] as? [String: Any])
+        XCTAssertEqual(before["id"] as? String, "p1")
+        XCTAssertEqual(before["kind"] as? String, "terminal")
 
         let alone = try XCTUnwrap(JSONSerialization.jsonObject(
             with: Termiod.paneMovePayload(pane: "p2", anchor: nil)) as? [String: Any])
         XCTAssertEqual(alone["to"] as? String, "new_group")
         XCTAssertNil(alone["anchor"])
+    }
+
+    func testPanesTheHostHasInDifferentProjectsAreNotGathered() throws {
+        let json = #"""
+        {"revision": 1, "seeded": true,
+         "projects": [{"id": "project:x", "path": "/x", "label": "x",
+                       "groups": [{"id": "g1", "root": {"pane": {"id": "p1", "kind": "terminal", "session": "a"}}, "focused": "p1"}]}],
+         "loose": [{"id": "g2", "root": {"pane": {"id": "p2", "kind": "terminal", "session": "b"}}, "focused": "p2"}]}
+        """#
+        let host = try JSONDecoder().decode(Termiod.HostView.self, from: Data(json.utf8))
+        let plan = HostArrangement.plan(wanted: [rightHalf], alone: [], in: host)
+        XCTAssertEqual(plan.steps, [])
+        XCTAssertFalse(plan.complete)
+    }
+
+    func testAGroupThisPlanCreatesWaitsForTheHostToNameIt() throws {
+        let four = #"{"split": {"direction": "right", "ratio": 0.5, "before": {"split": {"direction": "right", "ratio": 0.5, "before": \#(pane("p1", "a")), "after": \#(pane("p2", "b"))}}, "after": {"split": {"direction": "right", "ratio": 0.5, "before": \#(pane("p3", "c")), "after": \#(pane("p4", "d"))}}}}"#
+        let host = try view("[\(group("g1", four, focused: "p1"))]")
+        let second = WantedTree.split(id: "split:2", direction: "down", ratio: 0.5, pinned: false,
+                                      before: .session("c"), after: .session("d"))
+        let plan = HostArrangement.plan(wanted: [rightHalf, second], alone: [], in: host)
+        XCTAssertFalse(plan.complete, "c and d are gathered by the next push, once their group has an id")
+        XCTAssertFalse(plan.steps.contains { step in
+            if case let .arrange(group, _, _, _) = step { return group.hasPrefix("new:") }
+            return false
+        })
+    }
+
+    func testTwoLeavesForOnePaneArePlannedAsNothing() throws {
+        let host = try view("[\(group("g1", pane("p1", "a"), focused: "p1"))]")
+        let twice = WantedTree.split(id: "split:3", direction: "right", ratio: 0.5, pinned: false,
+                                     before: .session("a"), after: .session("a"))
+        XCTAssertEqual(HostArrangement.plan(wanted: [twice], alone: [], in: host).steps, [])
     }
 }

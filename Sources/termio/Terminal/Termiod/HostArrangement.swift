@@ -40,19 +40,37 @@ enum ArrangeStep: Equatable {
 ///
 /// Only the groups this app holds are pushed: a session it shows alone is
 /// taken out of any group the host has it in, and each split group is gathered
-/// into the group of its first session and given its shape. A session the
-/// host does not show yet, or a group holding a pane of a kind this build does
-/// not know, is left as it is until the next push.
+/// into the group of its first session and given its shape. Left as it is until
+/// a later push: a group with a session the host does not show yet, one whose
+/// panes the host has in different projects (gathering them would move a
+/// session between projects), one whose host group holds a pane of a kind this
+/// build does not know, and one whose host group this plan itself creates.
 enum HostArrangement {
+    struct Plan: Equatable {
+        var steps: [ArrangeStep]
+        /// Whether every wanted group could be planned.
+        var complete: Bool
+    }
+
     static func steps(wanted: [WantedTree], alone: [String], in view: Termiod.HostView) -> [ArrangeStep] {
+        plan(wanted: wanted, alone: alone, in: view).steps
+    }
+
+    static func plan(wanted: [WantedTree], alone: [String], in view: Termiod.HostView) -> Plan {
         var model = Model(view)
         var steps: [ArrangeStep] = []
+        var complete = true
         for tree in wanted {
             let panes = tree.sessions.compactMap { model.paneOf[$0] }
-            guard panes.count == tree.sessions.count, let anchor = panes.first,
-                  let group = model.groupOf[anchor], !model.opaque.contains(group),
-                  let root = tree.renamed({ model.paneOf[$0] }).map(arrangement)
-            else { continue }
+            guard panes.count == tree.sessions.count, Set(panes).count == panes.count,
+                  let anchor = panes.first, let group = model.groupOf[anchor],
+                  !model.opaque.contains(group), !group.hasPrefix(Model.createdPrefix),
+                  Set(panes.compactMap { model.projectOf[$0] }).count == 1,
+                  let root = tree.renamed({ model.paneOf[$0] }).map({ arrangement($0, model) })
+            else {
+                complete = false
+                continue
+            }
             var moved = false
             for pane in panes.dropFirst() where model.groupOf[pane] != group {
                 steps.append(.move(pane: pane, anchor: anchor))
@@ -77,22 +95,28 @@ enum HostArrangement {
             steps.append(.move(pane: pane, anchor: nil))
             model.moveAlone(pane)
         }
-        return steps
+        return Plan(steps: steps, complete: complete)
     }
 
-    private static func arrangement(_ tree: WantedTree) -> Termiod.Arrangement {
+    private static func arrangement(_ tree: WantedTree, _ model: Model) -> Termiod.Arrangement {
         switch tree {
         case .session(let pane):
-            return .pane(pane)
+            return .pane(id: pane, kind: model.kindOf[pane] ?? "terminal", session: model.sessionOf[pane])
         case let .split(id, direction, ratio, pinned, before, after):
             return .split(id: id, direction: direction, ratio: ratio, pinned: pinned,
-                          before: arrangement(before), after: arrangement(after))
+                          before: arrangement(before, model), after: arrangement(after, model))
         }
     }
 
     /// The host's groups as the steps change them.
     private struct Model {
+        static let createdPrefix = "new:"
         var paneOf: [String: String] = [:]
+        var kindOf: [String: String] = [:]
+        var sessionOf: [String: String] = [:]
+        /// The project each pane's group is in, or "" for a loose one. Moves
+        /// never change it: the planner only gathers panes from one project.
+        var projectOf: [String: String] = [:]
         var groupOf: [String: String] = [:]
         var members: [String: [String]] = [:]
         var focused: [String: String] = [:]
@@ -106,10 +130,15 @@ enum HostArrangement {
         var created = 0
 
         init(_ view: Termiod.HostView) {
-            for group in view.projects.flatMap(\.groups) + view.loose {
+            let homes = view.projects.flatMap { project in project.groups.map { ($0, project.id) } }
+                + view.loose.map { ($0, "") }
+            for (group, project) in homes {
                 var panes: [String] = []
-                let shape = Self.walk(group.root, into: &panes, paneOf: &paneOf)
-                for pane in panes { groupOf[pane] = group.id }
+                let shape = Self.walk(group.root, into: &panes, model: &self)
+                for pane in panes {
+                    groupOf[pane] = group.id
+                    projectOf[pane] = project
+                }
                 members[group.id] = panes
                 focused[group.id] = group.focused
                 zoomed[group.id] = group.zoomed
@@ -119,15 +148,19 @@ enum HostArrangement {
         }
 
         private static func walk(_ node: Termiod.HostView.Node, into panes: inout [String],
-                                 paneOf: inout [String: String]) -> Termiod.Arrangement? {
+                                 model: inout Model) -> Termiod.Arrangement? {
             switch node {
             case .pane(let pane):
                 panes.append(pane.id)
-                if let session = pane.session { paneOf[session] = pane.id }
-                return .pane(pane.id)
+                model.kindOf[pane.id] = pane.kind
+                if let session = pane.session {
+                    model.paneOf[session] = pane.id
+                    model.sessionOf[pane.id] = session
+                }
+                return .pane(id: pane.id, kind: pane.kind, session: pane.session)
             case .split(let split):
-                let before = walk(split.before, into: &panes, paneOf: &paneOf)
-                let after = walk(split.after, into: &panes, paneOf: &paneOf)
+                let before = walk(split.before, into: &panes, model: &model)
+                let after = walk(split.after, into: &panes, model: &model)
                 guard let before, let after else { return nil }
                 return .split(id: split.id, direction: split.direction, ratio: split.ratio,
                               pinned: split.pinned, before: before, after: after)
@@ -147,11 +180,11 @@ enum HostArrangement {
         mutating func moveAlone(_ pane: String) {
             leave(pane)
             created += 1
-            let group = "new:\(created)"
+            let group = "\(Self.createdPrefix)\(created)"
             groupOf[pane] = group
             members[group] = [pane]
             focused[group] = pane
-            shape[group] = .pane(pane)
+            shape[group] = .pane(id: pane, kind: kindOf[pane] ?? "terminal", session: sessionOf[pane])
         }
 
         private mutating func leave(_ pane: String) {
