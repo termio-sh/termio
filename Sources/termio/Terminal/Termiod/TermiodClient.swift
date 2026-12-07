@@ -192,23 +192,28 @@ extension Termiod {
         AppChannel.suffix.isEmpty ? "release" : String(AppChannel.suffix.dropFirst())
     }
 
-    /// The daemon's name inside the bundle. Unlike the `termio` CLI it is not
-    /// renamed per channel: the CLI is symlinked onto PATH, where a dev copy
-    /// would clobber the release one, while the daemon is only ever executed by
-    /// absolute path out of the bundle that ships it. (Keeping the two channels'
-    /// *sessions* apart is the channel-scoped socket `socketPath()` derives, a
-    /// separate axis from the binary's name.)
-    static let daemonBinaryName = "termiod"
+    /// The server's name inside the bundle: the `termio` binary itself, which is
+    /// the server under `termio server run`. A dev bundle names it `termio-dev`.
+    static var daemonBinaryName: String { CommandLineTool.toolName }
+
+    /// How `binary` starts the server: `serve` for a file named `termiod*`, an
+    /// older build or a `TERMIO_TERMIOD_BIN` override that knows no other
+    /// spelling, and `server run` for the one binary.
+    static func serverStartArguments(for binary: String) -> [String] {
+        URL(fileURLWithPath: binary).lastPathComponent.hasPrefix("termiod")
+            ? ["serve"]
+            : ["server", "run"]
+    }
 
     /// The daemon binary used for autostart. One resolution point so autostart
     /// and diagnostics can never disagree, in this order:
     ///
     /// 1. `TERMIO_TERMIOD_BIN` — the development override, unchanged.
-    /// 2. `Contents/Resources/termiod` in the running `.app` — what a shipped
+    /// 2. `Contents/Resources/termio` in the running `.app` — what a shipped
     ///    build uses. `Bundle.main`, never `Bundle.module`: SwiftPM bakes the
     ///    latter with the build machine's path and it does not survive into a
     ///    shipped bundle.
-    /// 3. `termiod/target/{release,debug}/termiod` in the checkout the running
+    /// 3. `termiod/target/{release,debug}/termio` in the checkout the running
     ///    binary lives in, so a bare `swift build` binary — which has no bundle
     ///    at all, the case `CommandLineTool.bundledURL` answers `nil` for —
     ///    still finds the daemon a developer just built.
@@ -222,15 +227,19 @@ extension Termiod {
         if let explicit = environment["TERMIO_TERMIOD_BIN"], !explicit.isEmpty {
             return explicit
         }
-        var candidates: [String] = []
-        if let bundled = Bundle.main.url(forResource: daemonBinaryName, withExtension: nil) {
-            candidates.append(bundled.path)
-        }
+        let bundledPath = Bundle.main.url(forResource: daemonBinaryName, withExtension: nil)?.path
         let executableDirectory = (Bundle.main.executableURL ?? Bundle.main.bundleURL)
             .deletingLastPathComponent()
+        return daemonBinaryPath(bundledPath: bundledPath, executableDirectory: executableDirectory)
+    }
+
+    static func daemonBinaryPath(bundledPath: String?, executableDirectory: URL) -> String {
+        var candidates: [String] = []
+        if let bundledPath {
+            candidates.append(bundledPath)
+        }
         candidates += developmentDaemonCandidates(near: executableDirectory)
-        let fileManager = FileManager.default
-        if let usable = candidates.first(where: { fileManager.isExecutableFile(atPath: $0) }) {
+        if let usable = candidates.first(where: { isNativeExecutable(atPath: $0) }) {
             return usable
         }
         // Nothing exists yet: name the bundle location a shipped build should
@@ -240,10 +249,26 @@ extension Termiod {
                 .appendingPathComponent("Contents/Resources/\(daemonBinaryName)").path
     }
 
-    /// The `termio` client beside `daemonBinaryPath()`. The daemon answers only
-    /// `serve`; deploy, pair and every other verb this app runs are the
-    /// client's. A dev bundle names it `termio-dev`, and a bundle holds one of
-    /// the two names.
+    /// An executable file that is not a `#!` script. A dev `.app` built without
+    /// Rust installs the shell client `scripts/termio` under `daemonBinaryName`,
+    /// which is executable on disk but cannot host sessions.
+    static func isNativeExecutable(atPath path: String) -> Bool {
+        guard FileManager.default.isExecutableFile(atPath: path) else { return false }
+        let descriptor = Darwin.open(path, O_RDONLY)
+        guard descriptor >= 0 else { return false }
+        defer { Darwin.close(descriptor) }
+        var header: (UInt8, UInt8) = (0, 0)
+        let count = withUnsafeMutableBytes(of: &header) { buffer in
+            guard let base = buffer.baseAddress else { return -1 }
+            return Darwin.read(descriptor, base, 2)
+        }
+        guard count == 2 else { return false }
+        return !(header.0 == UInt8(ascii: "#") && header.1 == UInt8(ascii: "!"))
+    }
+
+    /// The `termio` client beside `daemonBinaryPath()`: the same file in a
+    /// bundle, and the checkout's `termio` beside a development override. A dev
+    /// bundle names it `termio-dev`, and a bundle holds one of the two names.
     static func clientBinaryPath() -> String {
         let directory = URL(fileURLWithPath: daemonBinaryPath()).deletingLastPathComponent()
         let candidates = [CommandLineTool.toolName, "termio"].map {
@@ -265,7 +290,7 @@ extension Termiod {
         return environment
     }
 
-    /// `termiod` builds inside the checkout the running binary sits in, nearest
+    /// `termio` builds inside the checkout the running binary sits in, nearest
     /// first, release before debug. The search walks up from `directory` looking
     /// for the marker that identifies the repo root — `termiod/Cargo.toml` —
     /// which places it correctly for both `.build/<triple>/debug/termio` and an
@@ -282,7 +307,7 @@ extension Termiod {
             let root = current.appendingPathComponent("termiod")
             if fileManager.isReadableFile(atPath: root.appendingPathComponent("Cargo.toml").path) {
                 return ["release", "debug"].map {
-                    root.appendingPathComponent("target/\($0)/\(daemonBinaryName)").path
+                    root.appendingPathComponent("target/\($0)/termio").path
                 }
             }
             let parent = current.deletingLastPathComponent().standardizedFileURL
@@ -794,7 +819,7 @@ extension Termiod {
     private static func spawnDaemon() throws {
         let binary = daemonBinaryPath()
         Log.termiod.info("starting daemon binary=\(binary, privacy: .public)")
-        guard FileManager.default.isExecutableFile(atPath: binary) else {
+        guard isNativeExecutable(atPath: binary) else {
             throw TermiodClientError.daemonBinaryMissing(binary)
         }
 
@@ -838,7 +863,7 @@ extension Termiod {
         if AppChannel.isTermioAppBundle {
             childEnvironment["TERMIOD_SOCK"] = nil
         }
-        let argumentStrings = [binary, "serve"]
+        let argumentStrings = [binary] + serverStartArguments(for: binary)
         let argv: [UnsafeMutablePointer<CChar>?] = argumentStrings.map { strdup($0) } + [nil]
         let envp: [UnsafeMutablePointer<CChar>?] =
             childEnvironment.map { strdup("\($0.key)=\($0.value)") } + [nil]

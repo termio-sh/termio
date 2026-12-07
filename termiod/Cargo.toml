@@ -3,7 +3,7 @@ name = "termiod"
 version = "0.1.0"
 edition = "2021"
 publish = false
-default-run = "termiod"
+default-run = "termio"
 description = "termiod — durable PTY session host (POC). Detach ≠ kill."
 license = "MIT"
 
@@ -17,10 +17,6 @@ default-members = [".", "vt"]
 [lib]
 name = "termiod"
 path = "src/lib.rs"
-
-[[bin]]
-name = "termiod"
-path = "src/bin/termiod.rs"
 
 [[bin]]
 name = "termio"

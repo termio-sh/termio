@@ -571,13 +571,34 @@ fn set_inheritable(fd: RawFd) -> Result<()> {
     Ok(())
 }
 
-/// This daemon's own `serve` invocation, with any previous handoff flag taken
-/// out. Re-passing the arguments verbatim is what keeps an explicit `--wss` or
-/// `--wss-origin` in force across an upgrade; stripping the old `--handoff`
-/// keeps the second handoff of a daemon's life from pointing the new image at a
-/// descriptor number that meant something two builds ago.
+/// This daemon's own `serve` invocation, normalized to the `serve …` spelling
+/// every old and new binary accepts and with any previous handoff flag taken
+/// out. Re-passing the flags verbatim is what keeps an explicit `--wss` or
+/// `--wss-origin` in force across an upgrade; normalizing `server run` to
+/// `serve` keeps handoffs and rollbacks to older `termiod` builds (and to
+/// `termiod.prev`) working; stripping the old `--handoff` keeps the second
+/// handoff of a daemon's life from pointing the new image at a descriptor
+/// number that meant something two builds ago.
 pub fn serve_arguments() -> Vec<std::ffi::OsString> {
-    strip_handoff(std::env::args_os().skip(1))
+    normalize_serve_arguments(std::env::args_os().skip(1))
+}
+
+fn normalize_serve_arguments(
+    arguments: impl IntoIterator<Item = std::ffi::OsString>,
+) -> Vec<std::ffi::OsString> {
+    let raw: Vec<std::ffi::OsString> = arguments.into_iter().collect();
+    let tail = match (
+        raw.first().and_then(|word| word.to_str()),
+        raw.get(1).and_then(|word| word.to_str()),
+    ) {
+        (Some("server"), Some("run")) => &raw[2..],
+        (Some("serve"), _) => &raw[1..],
+        _ => &raw[..],
+    };
+    let mut normalized = Vec::with_capacity(tail.len() + 1);
+    normalized.push(std::ffi::OsString::from("serve"));
+    normalized.extend(strip_handoff(tail.iter().cloned()));
+    normalized
 }
 
 fn strip_handoff(arguments: impl Iterator<Item = std::ffi::OsString>) -> Vec<std::ffi::OsString> {
@@ -673,15 +694,35 @@ mod tests {
 
     #[test]
     fn a_previous_handoff_flag_never_reaches_the_next_image() {
-        let kept = strip_handoff(
+        let kept = normalize_serve_arguments(
             ["serve", "--handoff", "9", "--wss", "127.0.0.1:8790"]
                 .into_iter()
                 .map(std::ffi::OsString::from),
         );
         assert_eq!(kept, ["serve", "--wss", "127.0.0.1:8790"]);
         assert_eq!(
-            strip_handoff(
+            normalize_serve_arguments(
                 ["serve", "--handoff=9"]
+                    .into_iter()
+                    .map(std::ffi::OsString::from)
+            ),
+            ["serve"]
+        );
+    }
+
+    #[test]
+    fn server_run_invocations_normalize_to_serve_for_reexec() {
+        assert_eq!(
+            normalize_serve_arguments(
+                ["server", "run", "--wss", "127.0.0.1:8790", "--handoff", "9", "--no-keep-awake"]
+                    .into_iter()
+                    .map(std::ffi::OsString::from)
+            ),
+            ["serve", "--wss", "127.0.0.1:8790", "--no-keep-awake"]
+        );
+        assert_eq!(
+            normalize_serve_arguments(
+                ["server", "run", "--handoff=12"]
                     .into_iter()
                     .map(std::ffi::OsString::from)
             ),

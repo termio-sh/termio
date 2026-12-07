@@ -9,7 +9,7 @@ use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_termiod");
+const BIN: &str = env!("CARGO_BIN_EXE_termio");
 
 fn write_frame(w: &mut impl Write, kind: u8, payload: &[u8]) {
     let mut header = [0u8; 5];

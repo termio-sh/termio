@@ -993,6 +993,14 @@ fn main() -> Result<()> {
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }
+    // The server routes go first: they must not let the client's channel rule
+    // rewrite `TERMIO_CHANNEL` (see `server_mode`).
+    let arguments: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    match termiod::server_mode::route(&arguments) {
+        termiod::server_mode::Route::Legacy => return termiod::server_mode::legacy_main(arguments),
+        termiod::server_mode::Route::ServerRun => return termiod::server_mode::server_run_main(arguments),
+        termiod::server_mode::Route::Client => {}
+    }
     let (channel, provenance) = channel::resolve();
 
     // `--version` names the channel it drives, which is only known once

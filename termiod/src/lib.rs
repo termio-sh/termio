@@ -38,6 +38,7 @@ pub mod pty;
 pub mod remote;
 pub mod resource;
 pub mod server;
+pub mod server_mode;
 pub mod service;
 pub mod session;
 pub mod shell_integration;

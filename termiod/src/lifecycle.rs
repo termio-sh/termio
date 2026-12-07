@@ -451,11 +451,10 @@ pub(crate) fn paired_client() -> Option<PathBuf> {
     candidate.is_file().then_some(candidate)
 }
 
-/// The `termiod` this process operates: `TERMIOD_BIN`, this process when it
-/// is the daemon, otherwise the daemon installed beside it. Every client verb
-/// that starts, supervises, upgrades or ships the daemon needs its path, and
-/// none of them may take `current_exe` for it now that the client is a
-/// different file.
+/// The server binary this process operates: `TERMIOD_BIN`, this process when
+/// it is named `termiod*`, a `termiod` installed beside it (a box keeps one for
+/// builds that only know that name), and otherwise this very file, which is the server too (`termio server run`). Every client
+/// verb that starts, supervises, upgrades or ships the server needs its path.
 ///
 /// The directory follows [`paired_client`]'s rule for the same reason: a
 /// client reached through a symlink pairs with the daemon beside the link,
@@ -476,34 +475,99 @@ pub fn paired_daemon() -> Result<PathBuf> {
     {
         return Ok(own);
     }
-    let invoked = std::env::args_os()
-        .next()
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute());
-    let mut directories: Vec<PathBuf> = Vec::new();
-    if let Some(directory) = invoked.as_deref().and_then(Path::parent) {
-        directories.push(directory.to_path_buf());
+    if cfg!(target_os = "linux") {
+        let invoked = std::env::args_os()
+            .next()
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute());
+        let mut directories: Vec<PathBuf> = Vec::new();
+        if let Some(directory) = invoked.as_deref().and_then(Path::parent) {
+            directories.push(directory.to_path_buf());
+        }
+        if let Some(directory) = own.parent() {
+            directories.push(directory.to_path_buf());
+        }
+        if let Some(directory) = own.canonicalize().ok().as_deref().and_then(Path::parent) {
+            directories.push(directory.to_path_buf());
+        }
+        if let Some(beside) = directories
+            .iter()
+            .map(|directory| directory.join("termiod"))
+            .find(|candidate| candidate.is_file())
+        {
+            return Ok(beside);
+        }
     }
-    if let Some(directory) = own.parent() {
-        directories.push(directory.to_path_buf());
+    // On macOS, the PATH symlink points at the app's support copy under
+    // `~/Library/Application Support/<channel>/bin/termio*`, which lacks the
+    // bundle siblings (`termiod-<target>`, `termio-tailnet`). When running as
+    // that copy, ask the running app's bundle for its server binary and accept
+    // only one that can actually serve; never run this lookup for other paths
+    // (such as test binaries), which must not pick up an installed app.
+    if cfg!(target_os = "macos") {
+        let resolved_own = own.canonicalize().unwrap_or_else(|_| own.clone());
+        if is_support_copy(&resolved_own) {
+            let channel_name = std::env::var("TERMIO_CHANNEL").unwrap_or_default();
+            let channel = if channel_name.is_empty() {
+                crate::channel::Channel::from_program_name(&crate::channel::program_name())
+            } else {
+                crate::channel::Channel::named(&channel_name)
+            };
+            if let Some(bundle_binary) = crate::channel::daemon_binary(&channel)
+                .filter(|path| path.parent().is_some_and(|parent| parent.ends_with("Contents/Resources")))
+                .filter(|path| is_server_capable(path))
+            {
+                return Ok(bundle_binary);
+            }
+        }
     }
-    if let Some(directory) = own.canonicalize().ok().as_deref().and_then(Path::parent) {
-        directories.push(directory.to_path_buf());
+    // Otherwise this very file: termio is one binary, and its server is
+    // `termio server run`.
+    Ok(own)
+}
+
+fn is_support_copy(path: &Path) -> bool {
+    let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    if !file_name.starts_with("termio") {
+        return false;
     }
-    if let Some(beside) = directories
-        .iter()
-        .map(|directory| directory.join("termiod"))
-        .find(|candidate| candidate.is_file())
-    {
-        return Ok(beside);
+    let Some(bin_dir) = path.parent() else {
+        return false;
+    };
+    if bin_dir.file_name().and_then(|name| name.to_str()) != Some("bin") {
+        return false;
     }
-    // The Mac's PATH link points at the app's support copy, which has no
-    // daemon beside it; the running app's bundle does. The channel's locator
-    // asks `lsappinfo` for that bundle, then tries the standalone install.
-    let channel = std::env::var("TERMIO_CHANNEL").unwrap_or_default();
-    let channel = crate::channel::Channel::named(if channel.is_empty() { "release" } else { &channel });
-    crate::channel::daemon_binary(&channel)
-        .with_context(|| format!("no termiod beside {} or in the running app", own.display()))
+    let Some(channel_dir) = bin_dir.parent() else {
+        return false;
+    };
+    let Some(channel_dir_name) = channel_dir.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    if channel_dir_name != "termio" && !channel_dir_name.starts_with("termio-") {
+        return false;
+    }
+    channel_dir
+        .parent()
+        .is_some_and(|parent| parent.ends_with("Library/Application Support"))
+}
+
+fn is_server_capable(binary: &Path) -> bool {
+    if !crate::channel::is_native_executable(binary) {
+        return false;
+    }
+    // Every server build — old `termiod` and the merged `termio` — answers
+    // `serve --help` with exit 0 without touching any socket; a pre-merge
+    // client-only `termio` exits 2.
+    std::process::Command::new(binary)
+        .args(["serve", "--help"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
 }
 
 /// Which init owns the daemon, if any. This is what decides what "restart"
@@ -1706,20 +1770,36 @@ fn describe_wait(wait: Duration) -> String {
     }
 }
 
+fn observe_command(control: &str, binary: &str) -> String {
+    if binary_file_name_is_termiod(binary) {
+        format!("{control} server status --json 2>/dev/null || {binary} status --json")
+    } else {
+        format!("{control} server status --json")
+    }
+}
+
+fn binary_file_name_is_termiod(binary: &str) -> bool {
+    let trimmed = binary.trim();
+    let unquoted = trimmed
+        .strip_prefix('\'')
+        .and_then(|rest| rest.strip_suffix('\''))
+        .or_else(|| trimmed.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')))
+        .unwrap_or(trimmed);
+    Path::new(unquoted)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("termiod"))
+}
+
 async fn observe<N: Node>(node: &N) -> Result<Observed> {
     // A box set up before the client took over the daemon's verbs has no
     // `termio server` to ask — no client at all, or one too old to know the
-    // verb — but its daemon still answers `status` itself. That daemon is
-    // asked only so the box can be upgraded at all; once this pass stages a
-    // client, the first half answers. One command, so the verdicts below read
-    // the stderr of whichever half spoke last.
-    let run = node
-        .run(&format!(
-            "{} server status --json 2>/dev/null || {} status --json",
-            node.control(),
-            node.binary()
-        ))
-        .await?;
+    // verb — but its `termiod` daemon still answers `status` itself. Only
+    // append that fallback when the daemon binary is named `termiod*`; on a
+    // one-binary `termio`, top-level `status` exits 2 and would mask a runtime
+    // failure as `Observed::OldBinary`.
+    let command = observe_command(&node.control(), &node.binary());
+    let run = node.run(&command).await?;
     if run.code == 0 {
         let status: NodeStatus = serde_json::from_str(run.stdout.trim())
             .context("reading the node's status report")?;
@@ -3808,5 +3888,59 @@ mod tests {
         }
         let report = reconcile(&Down, WANT, Options::default()).await;
         assert!(matches!(report.outcome, Outcome::Unreachable { ref message } if message.contains("timed out")), "{report:?}");
+    }
+
+    #[test]
+    fn support_copy_detection_matches_only_application_support_bin_copies() {
+        assert!(is_support_copy(Path::new(
+            "/Users/u/Library/Application Support/termio/bin/termio"
+        )));
+        assert!(is_support_copy(Path::new(
+            "/Users/u/Library/Application Support/termio-dev/bin/termio-dev"
+        )));
+        assert!(is_support_copy(Path::new(
+            "/Users/u/Library/Application Support/termio-smoke2/bin/termio-smoke2"
+        )));
+        assert!(!is_support_copy(Path::new(
+            "/Applications/termio.app/Contents/Resources/termio"
+        )));
+        assert!(!is_support_copy(Path::new(
+            "/Users/u/Documents/termio/termiod/target/debug/termio"
+        )));
+        assert!(!is_support_copy(Path::new(
+            "/Users/u/Library/Application Support/other/bin/termio"
+        )));
+        assert!(!is_support_copy(Path::new(
+            "/Users/u/Library/Application Support/termio/termio"
+        )));
+    }
+
+    #[test]
+    fn observe_command_appends_legacy_fallback_only_for_termiod_binaries() {
+        assert_eq!(
+            observe_command("$HOME/.local/bin/termio", "$HOME/.local/bin/termiod"),
+            "$HOME/.local/bin/termio server status --json 2>/dev/null || $HOME/.local/bin/termiod status --json"
+        );
+        assert_eq!(
+            observe_command(
+                "'/Applications/Termio Dev.app/Contents/Resources/termio-dev'",
+                "'/Applications/Termio Dev.app/Contents/Resources/termiod'"
+            ),
+            "'/Applications/Termio Dev.app/Contents/Resources/termio-dev' server status --json 2>/dev/null || '/Applications/Termio Dev.app/Contents/Resources/termiod' status --json"
+        );
+        assert_eq!(
+            observe_command(
+                "/Applications/termio.app/Contents/Resources/termio",
+                "/Applications/termio.app/Contents/Resources/termio"
+            ),
+            "/Applications/termio.app/Contents/Resources/termio server status --json"
+        );
+        assert_eq!(
+            observe_command(
+                "'/Users/u/Library/Application Support/termio-dev/bin/termio-dev'",
+                "'/Users/u/Library/Application Support/termio-dev/bin/termio-dev'"
+            ),
+            "'/Users/u/Library/Application Support/termio-dev/bin/termio-dev' server status --json"
+        );
     }
 }

@@ -114,6 +114,14 @@ pub fn plist(
             .collect();
         format!("    <key>EnvironmentVariables</key>\n    <dict>\n{body}    </dict>\n")
     };
+    let program_arguments: String = std::iter::once(binary)
+        .chain(
+            crate::server_mode::start_arguments(std::path::Path::new(binary))
+                .iter()
+                .copied(),
+        )
+        .map(|argument| format!("        <string>{}</string>\n", escape(argument)))
+        .collect();
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -123,9 +131,7 @@ pub fn plist(
     <string>{label}</string>
     <key>ProgramArguments</key>
     <array>
-        <string>{binary}</string>
-        <string>serve</string>
-    </array>
+{program_arguments}    </array>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
@@ -136,7 +142,7 @@ pub fn plist(
 </plist>
 "#,
         label = escape(label),
-        binary = escape(binary),
+        program_arguments = program_arguments,
         environment = environment,
     )
 }
@@ -409,12 +415,13 @@ mod systemd {
             Some(channel) => format!("termiod session host ({channel})"),
             None => "termiod session host".to_string(),
         };
+        let start = crate::server_mode::start_arguments(std::path::Path::new(binary)).join(" ");
         format!(
             "[Unit]\n\
              Description={description}\n\
              \n\
              [Service]\n\
-             ExecStart={binary} serve\n\
+             ExecStart={binary} {start}\n\
              Restart=on-failure\n\
              {environment}\
              \n\
@@ -624,6 +631,14 @@ mod tests {
         assert!(text.contains("<key>KeepAlive</key>\n    <true/>"), "{text}");
         assert!(text.contains(&format!("<string>{LABEL_BASE}</string>")));
         assert!(text.contains("<string>serve</string>"));
+
+        let one_binary = plist("/Applications/termio.app/Contents/Resources/termio", None, LABEL_BASE, None);
+        assert!(
+            one_binary.contains(
+                "        <string>/Applications/termio.app/Contents/Resources/termio</string>\n        <string>server</string>\n        <string>run</string>\n"
+            ),
+            "{one_binary}"
+        );
     }
 
     /// Pinning a socket the user never pinned would send the daemon and the app
@@ -701,6 +716,8 @@ mod tests {
         assert!(text.contains("\nWantedBy=default.target\n"), "{text}");
         assert!(text.contains("\nExecStart=\"/usr/local/bin/termiod\" serve\n"), "{text}");
         assert!(!text.contains("--wss"), "{text}");
+        let one_binary = unit("/usr/local/bin/termio", None, None);
+        assert!(one_binary.contains("\nExecStart=\"/usr/local/bin/termio\" server run\n"), "{one_binary}");
     }
 
     #[test]
@@ -748,9 +765,11 @@ mod tests {
     /// that fails to load with a message that explains nothing.
     #[test]
     fn paths_with_unit_metacharacters_stay_inside_their_word() {
+        // The file's name is `"q"\termiod`, which does not start `termiod`, so it
+        // is started the one-binary way.
         let text = unit("/opt/a b/100%/$HOME/\"q\"\\termiod", Some("/tmp/50%/x.sock"), None);
         assert!(
-            text.contains("\nExecStart=\"/opt/a b/100%%/$$HOME/\\\"q\\\"\\\\termiod\" serve\n"),
+            text.contains("\nExecStart=\"/opt/a b/100%%/$$HOME/\\\"q\\\"\\\\termiod\" server run\n"),
             "{text}"
         );
         assert!(text.contains("\nEnvironment=\"TERMIOD_SOCK=/tmp/50%%/x.sock\"\n"), "{text}");

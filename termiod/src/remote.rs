@@ -761,19 +761,15 @@ fn cross_compile(target: &str) -> Result<Artifacts> {
         );
     }
     let dir = env!("CARGO_MANIFEST_DIR");
-    // With a workspace-less crate, target/ sits next to Cargo.toml. One build
-    // produces both binaries — the crate declares both `[[bin]]`s — so the
-    // client costs the cross-compile nothing extra.
-    let daemon = PathBuf::from(format!("{dir}/target/{target}/release/termiod"));
-    let client = PathBuf::from(format!("{dir}/target/{target}/release/termio"));
-    for binary in [&daemon, &client] {
-        if !binary.exists() {
-            bail!("expected built binary at {} but it is missing", binary.display());
-        }
+    // With a workspace-less crate, target/ sits next to Cargo.toml. The crate
+    // builds one `termio` binary that serves both roles.
+    let binary = PathBuf::from(format!("{dir}/target/{target}/release/termio"));
+    if !binary.exists() {
+        bail!("expected built binary at {} but it is missing", binary.display());
     }
     Ok(Artifacts {
-        daemon,
-        client: Some(client),
+        daemon: binary.clone(),
+        client: Some(binary),
         tailnet: None,
     })
 }

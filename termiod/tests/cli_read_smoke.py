@@ -18,7 +18,7 @@ import time
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TERMIOD = os.environ.get(
     "TERMIO_TERMIOD_TEST_BIN",
-    os.path.join(REPO, "termiod", "target", "debug", "termiod"),
+    os.path.join(REPO, "termiod", "target", "debug", "termio"),
 )
 TERMIO = os.environ.get(
     "TERMIO_CLI_TEST_BIN",

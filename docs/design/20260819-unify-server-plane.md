@@ -3,7 +3,7 @@ title: Unify the server plane in Rust, reduce the Mac app to a viewer
 status: active
 type: rfc
 created: 2026-08-19
-updated: 2026-08-31
+updated: 2026-12-07
 related:
   - 20260831-companion-second-protocol-retires.md
   - 20260831-docker-dockerd-lessons.md
@@ -832,6 +832,12 @@ editor-adjacent and termio's editor is a preview (§9.5).
    status reporting would die silently. And a router named `termio` cannot
    dispatch to a binary named `termio`. **Do not re-propose.**
 
+   > **Reversed 2026-12-07.** termio is now one binary, the way Rex is: the server is
+   > `termio server run`, and `termiod` survives only as a compatibility name (a box's
+   > second file, old units, `serve` and `handoff --probe` from running daemons). Both
+   > reasons recorded here stopped holding: the support copy every hook calls is now
+   > the full binary, so hooks keep CLI behavior, and nothing dispatches by name.
+
 9. **`20260817-one-path-local-through-termiod.md` §3.2's `foreground_changed` event does
    not exist and should not be built.** That section specifies
    `E { ev: "foreground_changed", session, pid, argv, cwd? }` as a debounced
@@ -892,7 +898,7 @@ so nobody reads the absence as an oversight.
   `exec`-preserving re-exec is a supervisor design, and it reintroduces the
   failure mode the daemon exists to remove — two processes disagreeing about who
   owns a PTY. Make restarts rare and honest instead.
-- **Merging `termio` and `termiod` into one binary.** §7.8.
+- ~~**Merging `termio` and `termiod` into one binary.** §7.8.~~ **Reversed 2026-12-07**; see §7.8.
 - ~~**Moving `OSCProgressScanner` or `AgentStatusRules` to the host.**~~
   **Reversed and done**, as Stage 1 of
   [`20260831-companion-second-protocol-retires.md`](20260831-companion-second-protocol-retires.md).
