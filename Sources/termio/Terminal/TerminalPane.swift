@@ -2039,11 +2039,13 @@ private struct PaneCardChrome: View {
                         buttons.opacity(isSelected ? 1 : 0)
                             .allowsHitTesting(isSelected)
                     }
-                    // At the trailing end and under the pointer only, as on a tab. Not while the
-                    // pointer is over the panel's run, which shows its own: one × at a time.
+                    // At the trailing end, shown with the buttons beside it as Rex does: on the
+                    // focused card, and on any card under the pointer. Not while the pointer is
+                    // over the panel's run, which shows its own: one × at a time.
+                    let showsClose = isOverCardRun || (isSelected && !isPanelHeaderHovering)
                     closeButton
-                        .opacity(isOverCardRun ? 1 : 0)
-                        .allowsHitTesting(isOverCardRun)
+                        .opacity(showsClose ? 1 : 0)
+                        .allowsHitTesting(showsClose)
                 }
                 .fixedSize()
                 // Measured, not summed: where the controls start ends the grab handle's run.
@@ -2079,7 +2081,7 @@ private struct PaneCardChrome: View {
 
     /// The same glyph and rounded hover chip as the split buttons beside it.
     private var closeButton: some View {
-        ChromeIconButton(icon: .close, help: localized("Close Tab")) {
+        ChromeSymbolButton(systemName: "xmark", help: localized("Close Tab")) {
             store.requestCloseSession(session.id)
         }
     }
@@ -2098,16 +2100,18 @@ private struct PaneCardChrome: View {
 
     private var buttons: some View {
         HStack(spacing: 2) {
-            ChromeIconButton(icon: .layoutColumns, help: localized("Split Right")) {
+            ChromeSymbolButton(systemName: "rectangle.split.2x1", help: localized("Split Right")) {
                 splitting(.horizontal)
             }
-            ChromeIconButton(icon: .layoutRows, help: localized("Split Down")) {
+            ChromeSymbolButton(systemName: "rectangle.split.1x2", help: localized("Split Down")) {
                 splitting(.vertical)
             }
             // Zoom only means something inside a split, as in the palette and ⌘⇧↩.
             if store.splitRoot != nil {
-                ChromeIconButton(icon: store.isPaneZoomed ? .collapse : .expand,
-                                 help: localized("Zoom Split"), isOn: store.isPaneZoomed) {
+                ChromeSymbolButton(systemName: store.isPaneZoomed
+                                       ? "arrow.down.right.and.arrow.up.left"
+                                       : "arrow.up.left.and.arrow.down.right",
+                                   help: localized("Zoom Split"), isOn: store.isPaneZoomed) {
                     store.selectedSessionID = session.id
                     store.toggleSelectedPaneZoom()
                 }

@@ -242,6 +242,40 @@ struct CloseHoverChip: View {
     }
 }
 
+/// A card header button drawn the way Rex draws its pane controls: an SF Symbol at the
+/// regular weight, centered in the same frame and hover chip as `ChromeIconButton`, so a
+/// row of them sits on one baseline and one pitch.
+struct ChromeSymbolButton: View {
+    let systemName: String
+    let help: String
+    var isOn = false
+    let action: () -> Void
+    @State private var isHovering = false
+    @Environment(\.controlActiveState) private var controlActive
+
+    static let pointSize: CGFloat = 13
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: Self.pointSize, weight: .regular))
+                .foregroundStyle(color)
+                .frame(width: ChromeGlyph.frame.width, height: ChromeGlyph.frame.height)
+                .contentShape(Rectangle())
+                .background(ChromeHoverChip(isHovering: isHovering, isOn: isOn))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+        .onHover { isHovering = $0 }
+    }
+
+    private var color: Color {
+        if controlActive == .inactive { return Color(nsColor: .disabledControlTextColor) }
+        return isOn || isHovering ? .primary : .secondary
+    }
+}
+
 /// A borderless glyph button with a neutral chip under the pointer. The chip paints the frame the
 /// pointer arrives, with no fade.
 struct ChromeIconButton: View {
