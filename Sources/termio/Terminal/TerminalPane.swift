@@ -199,6 +199,9 @@ struct TerminalPane: View {
                                                  maximized: store.maximizedPanel == id,
                                                  heldWidth: slidePanels.widths[id])
                 let rect = panel.terminal
+                // A covering panel's snapshot fills the terminal's rect; faded, it would let the
+                // terminal underneath show through, so that terminal draws nothing.
+                let terminalFade = !isSelected && panel.frame != nil && panel.covers ? 0 : fade
                 let context = store.surface(for: item.session)
                 let notch = cardNotch(card, in: bounds)
                 PaneCardChrome(session: item.session, isSelected: isSelected,
@@ -248,7 +251,7 @@ struct TerminalPane: View {
                         .clipShape(PaneCard.bodyClip(leading: true, trailing: panel.frame == nil,
                                                      topLeading: notch != nil))
                         .position(x: rect.midX, y: rect.midY)
-                        .opacity(fade)
+                        .opacity(terminalFade)
                     }
                 } else {
                 SharedGridLetterbox(
@@ -282,7 +285,7 @@ struct TerminalPane: View {
                 .clipShape(PaneCard.bodyClip(leading: true, trailing: panel.frame == nil,
                                              topLeading: notch != nil))
                 .position(x: rect.midX, y: rect.midY)
-                .opacity(isVisible ? fade : 0)
+                .opacity(isVisible ? terminalFade : 0)
                 .allowsHitTesting(isVisible)
                 }
                 // An open panel on a card without focus: the picture it left, which a
@@ -913,7 +916,8 @@ private struct InactiveWindowPane: View {
                     let shownLive = Set(store.visiblePaneIDs)
                     ForEach(Array(frames.keys), id: \.self) { id in
                         if let session = store.session(id), let card = frames[id] {
-                            cardView(session, frame: card, bounds: bounds, shownLive: shownLive.contains(id))
+                            cardView(session, frame: card, bounds: bounds, shownLive: shownLive.contains(id),
+                                     fade: frames.count > 1 && id != selection ? PaneCard.inactivePaneOpacity : 1)
                         }
                     }
                 } else {
@@ -939,7 +943,8 @@ private struct InactiveWindowPane: View {
     }
 
     @ViewBuilder
-    private func cardView(_ session: Session, frame card: CGRect, bounds: CGRect, shownLive: Bool) -> some View {
+    private func cardView(_ session: Session, frame card: CGRect, bounds: CGRect, shownLive: Bool,
+                          fade: Double) -> some View {
         let id = session.id
         let notch = PaneCard.notch(
             isTopLeading: PaneCard.isTopLeading(card, in: bounds) && settings.tabLayout == .vertical,
@@ -949,6 +954,7 @@ private struct InactiveWindowPane: View {
                        background: paneBackground, notch: notch, publishesGeometry: false)
             .frame(width: card.width, height: card.height)
             .position(x: card.midX, y: card.midY)
+            .opacity(fade)
         Group {
             let elsewhere = shownLive || drawnByEarlierWindow(id)
             if !elsewhere, let link = store.runtime(for: id).streamLink {
@@ -979,6 +985,7 @@ private struct InactiveWindowPane: View {
         .background(paneBackground)
         .clipShape(PaneCard.bodyClip(leading: true, trailing: true, topLeading: notch != nil))
         .position(x: rect.midX, y: rect.midY)
+        .opacity(fade)
         PaneCardBorder(isFocused: false, notch: notch)
             .frame(width: card.width, height: card.height)
             .position(x: card.midX, y: card.midY)
