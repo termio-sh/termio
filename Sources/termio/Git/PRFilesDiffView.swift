@@ -61,7 +61,7 @@ struct PRFilesSplitView: View {
                 .frame(width: railWidth)
                 .background(Color(nsColor: settings.terminalBackgroundColor).opacity(0.4))
             Rectangle()
-                .fill(Color.primary.opacity(0.08))
+                .fill(InkStyle.hover)
                 .frame(width: 1)
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -198,7 +198,7 @@ private struct PRFileDiffBody: View {
         .frame(height: GitChangesView.topBarHeight)
         .background(Color(nsColor: settings.terminalBackgroundColor))
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+            Rectangle().fill(InkStyle.stroke).frame(height: 1)
         }
     }
 

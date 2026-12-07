@@ -183,7 +183,7 @@ struct FileFindBar: View {
             .foregroundStyle(active ? Color.primary : .secondary)
             .frame(width: 20, height: 18)
             .background(
-                active ? Color.primary.opacity(0.12) : Color.clear,
+                active ? InkStyle.selected : InkStyle.clear,
                 in: RoundedRectangle(cornerRadius: 4)
             )
         }

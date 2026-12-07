@@ -1874,6 +1874,17 @@ final class TermiodSessionLink: @unchecked Sendable {
     private var streamRefused = false
     /// termiod granted `vt_answers` on this connection.
     private var hostAnswersGranted = false
+    /// Whether termiod sends Option as Alt itself (`option_as_alt`). False
+    /// until a host has said so, so a key typed while attaching is sent as
+    /// an older host takes it. Under `inputLock`: the pane reads it on the
+    /// main thread.
+    private var hostEncodesOptionAsAlt = false
+
+    var encodesOptionAsAlt: Bool {
+        inputLock.lock()
+        defer { inputLock.unlock() }
+        return hostEncodesOptionAsAlt
+    }
     /// termiod answers this session's queries with this pane's answers on
     /// this connection, so the surface's own replies are dropped, until
     /// `vt_stale` hands answering back. Only once answers have gone out: a
@@ -2193,10 +2204,14 @@ final class TermiodSessionLink: @unchecked Sendable {
             transport = channel
             noteTransport(up: true)
             let offering = offersStream && !streamRefused
+            inputLock.lock()
+            hostEncodesOptionAsAlt = false
+            inputLock.unlock()
             let handshake = try Termiod.performHello(
                 channel, role: "attach",
                 caps: Termiod.attachCapabilities
-                    + (offering ? [Termiod.streamCapability, Termiod.inputCapability, Termiod.resumeCapability] : [])
+                    + (offering ? [Termiod.streamCapability, Termiod.inputCapability, Termiod.resumeCapability,
+                                   Termiod.optionAsAltCapability] : [])
                     // Only with answers to give: a pane whose theme did not
                     // resolve answers for itself, or both would answer.
                     + (offersAnswers && answersToSend != nil ? [Termiod.answersCapability] : []))
@@ -2220,6 +2235,10 @@ final class TermiodSessionLink: @unchecked Sendable {
             let streamGranted = offering && handshake.capabilities.contains(Termiod.streamCapability)
             hostSizesByPolicy = handshake.capabilities.contains(Termiod.viewportCapability)
             hostAnswersGranted = handshake.capabilities.contains(Termiod.answersCapability)
+            let encodesOptionAsAlt = handshake.capabilities.contains(Termiod.optionAsAltCapability)
+            inputLock.lock()
+            hostEncodesOptionAsAlt = encodesOptionAsAlt
+            inputLock.unlock()
             hostAnswers = false
             hostAnswersStale = false
             let sizesByPolicy = hostSizesByPolicy

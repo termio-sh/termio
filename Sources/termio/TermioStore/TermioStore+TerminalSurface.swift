@@ -712,6 +712,13 @@ extension TermioStore {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    /// A `font-style-*` value: `false` draws the style in the regular face,
+    /// `default` lets Ghostty pick, and anything else names the face.
+    private static func fontStyleValue(on: Bool, face: String) -> String {
+        guard on else { return "false" }
+        return face.isEmpty ? "default" : face
+    }
+
     /// Builds the live appearance config shared by surface creation and the
     /// re-style path.
     private func appearanceConfiguration() -> TerminalConfiguration {
@@ -730,12 +737,18 @@ extension TermioStore {
     /// by `setTerminalConfiguration`, which reconfigures a running surface in
     /// place — no shell restart.
     private func applyAppearance(to builder: inout TerminalConfiguration.Builder) {
-        if !settings.fontFamily.isEmpty {
-            builder.withFontFamily(settings.fontFamily)
+        // System monospace is named here when fallbacks follow it: the first
+        // `font-family` is the primary, so a bare fallback would replace it.
+        // It is the face the stream renderer draws for an empty family.
+        let primaryFamily = settings.fontFamily.isEmpty && !settings.terminalFontFallbacks.isEmpty
+            ? NSFont.userFixedPitchFont(ofSize: 13)?.familyName ?? ""
+            : settings.fontFamily
+        if !primaryFamily.isEmpty {
+            builder.withFontFamily(primaryFamily)
             // Fallback faces from the user's Ghostty config ride along even over a
             // termio-chosen primary — repeated font-family keys form Ghostty's fallback
             // chain, and they only engage for glyphs the primary lacks (CJK above all).
-            for fallback in settings.ghosttyFontFallbacks where fallback != settings.fontFamily {
+            for fallback in settings.terminalFontFallbacks {
                 builder.withFontFamily(fallback)
             }
             // When the chain still can't draw hanzi, close with a purpose-built dual-width
@@ -743,13 +756,41 @@ extension TermioStore {
             // PingFang per glyph, whose weight and metrics visibly fight the Latin face.
             // (The grid's cell width still follows the primary; only a dual-width *primary*
             // removes the spacing gaps entirely.)
-            let chain = [settings.fontFamily] + settings.ghosttyFontFallbacks
+            let chain = [primaryFamily] + settings.terminalFontFallbacks
             if let cjkFallback = InstalledFonts.cjkMonospaceFallback(existingChain: chain) {
                 builder.withFontFamily(cjkFallback)
             }
         }
         builder.withFontSize(Float(settings.fontSize))
         builder.withFontThicken(settings.fontThicken)
+        builder.withCustom("font-thicken-strength", String(max(0, min(255, settings.smoothingStrength))))
+        builder.withCustom("alpha-blending", settings.textBlending.rawValue)
+        // Written every time, defaults included: a re-style replaces the whole
+        // config, so a key left out would keep its last value.
+        let spacingSuffix = settings.characterSpacingUnit == .percent ? "%" : ""
+        builder.withCustom("adjust-cell-width", "\(settings.characterSpacing)\(spacingSuffix)")
+        builder.withCustom("adjust-cell-height", "\(settings.terminalLineHeight)%")
+        builder.withCustom("font-style", settings.fontFace.isEmpty ? "default" : settings.fontFace)
+        if settings.fontWeight > 0 {
+            builder.withCustom("font-variation", "wght=\(Int(settings.fontWeight))")
+        }
+        builder.withCustom("font-synthetic-style", settings.syntheticStyles ? "true" : "false")
+        builder.withCustom("window-colorspace", settings.displayP3 ? "display-p3" : "srgb")
+        builder.withCustom("macos-option-as-alt", settings.optionAsAlt.rawValue)
+        if settings.improveContrast {
+            builder.withCustom("minimum-contrast", String(Self.lightContrastFloor))
+        }
+        if !settings.ligatures {
+            for feature in ["-calt", "-liga", "-dlig"] {
+                builder.withCustom("font-feature", feature)
+            }
+        }
+        let styles = settings.fontStyles
+        builder.withCustom("font-style-bold", Self.fontStyleValue(on: styles.drawsBold, face: settings.boldFace))
+        builder.withCustom("font-style-italic", Self.fontStyleValue(on: styles.drawsItalic, face: settings.italicFace))
+        builder.withCustom(
+            "font-style-bold-italic",
+            Self.fontStyleValue(on: styles == .both, face: settings.boldItalicFace))
 
         // `CursorStyle`'s raw values are the Ghostty cursor tokens, so this bridge
         // is a straight rawValue hand-off (the guard is just belt-and-braces).

@@ -9742,6 +9742,1156 @@
           }
         }
       }
+    },
+    "Advanced Font Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高级字体设置"
+          }
+        }
+      }
+    },
+    "Character spacing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字符间距"
+          }
+        }
+      }
+    },
+    "%lld px": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 像素"
+          }
+        }
+      }
+    },
+    "Ligatures": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连字"
+          }
+        }
+      }
+    },
+    "Render bold and italic": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示粗体和斜体"
+          }
+        }
+      }
+    },
+    "Both": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两者"
+          }
+        }
+      }
+    },
+    "Bold only": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅粗体"
+          }
+        }
+      }
+    },
+    "Italic only": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅斜体"
+          }
+        }
+      }
+    },
+    "Neither": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "都不"
+          }
+        }
+      }
+    },
+    "Bold face": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粗体字型"
+          }
+        }
+      }
+    },
+    "Italic face": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斜体字型"
+          }
+        }
+      }
+    },
+    "Bold italic face": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粗斜体字型"
+          }
+        }
+      }
+    },
+    "Automatic": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        }
+      }
+    },
+    "Automatic (%@)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动（%@）"
+          }
+        }
+      }
+    },
+    "Font smoothing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字体平滑"
+          }
+        }
+      }
+    },
+    "Fallback fonts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后备字体"
+          }
+        }
+      }
+    },
+    "Used in order for characters the terminal font doesn’t have.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端字体缺少的字符，按顺序用这些字体显示。"
+          }
+        }
+      }
+    },
+    "Add…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加…"
+          }
+        }
+      }
+    },
+    "%lld ms": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 毫秒"
+          }
+        }
+      }
+    },
+    "Advanced Customization": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高级自定义"
+          }
+        }
+      }
+    },
+    "Applies to the file editor and diffs. The terminal’s line height is under Terminal.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于文件编辑器和差异视图。终端的行高在“终端”中设置。"
+          }
+        }
+      }
+    },
+    "Background blur": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "背景模糊"
+          }
+        }
+      }
+    },
+    "Blink interval": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "闪烁间隔"
+          }
+        }
+      }
+    },
+    "Blink speed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "闪烁速度"
+          }
+        }
+      }
+    },
+    "Both send Alt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两侧都发送 Alt"
+          }
+        }
+      }
+    },
+    "Colors": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "颜色"
+          }
+        }
+      }
+    },
+    "Draws a faux bold or italic where this font has no such face.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字体缺少粗体或斜体字型时，模拟绘制。"
+          }
+        }
+      }
+    },
+    "Draws a program’s own RGB and 256 colors in the nearest theme color.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把程序自带的 RGB 和 256 色换成最接近的主题颜色。"
+          }
+        }
+      }
+    },
+    "Editor": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑器"
+          }
+        }
+      }
+    },
+    "Fast": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快"
+          }
+        }
+      }
+    },
+    "Font and theme values you haven’t set here follow your Ghostty config.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里没有设置的字体和主题，沿用你的 Ghostty 配置。"
+          }
+        }
+      }
+    },
+    "Force theme palette for text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字强制使用主题调色板"
+          }
+        }
+      }
+    },
+    "How much of the desktop shows through the terminal’s background.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端背景透出多少桌面。"
+          }
+        }
+      }
+    },
+    "Improve text contrast": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提高文字对比度"
+          }
+        }
+      }
+    },
+    "Left Option sends Alt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左 Option 发送 Alt"
+          }
+        }
+      }
+    },
+    "Normal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正常"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "Option key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option 键"
+          }
+        }
+      }
+    },
+    "px": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "像素"
+          }
+        }
+      }
+    },
+    "Raises text that nearly disappears against its background.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提亮在背景上几乎看不见的文字。"
+          }
+        }
+      }
+    },
+    "Reads theme and program colors as Display P3, for wider color.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把主题和程序颜色按 Display P3 解释，色域更广。"
+          }
+        }
+      }
+    },
+    "Regular": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常规"
+          }
+        }
+      }
+    },
+    "Right Option sends Alt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右 Option 发送 Alt"
+          }
+        }
+      }
+    },
+    "Scrolling": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滚动"
+          }
+        }
+      }
+    },
+    "Selection": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择"
+          }
+        }
+      }
+    },
+    "Slow": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "慢"
+          }
+        }
+      }
+    },
+    "Synthesize missing styles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟缺少的字型"
+          }
+        }
+      }
+    },
+    "Types special characters": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入特殊字符"
+          }
+        }
+      }
+    },
+    "Typography": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排版"
+          }
+        }
+      }
+    },
+    "Unit": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单位"
+          }
+        }
+      }
+    },
+    "Use Display P3 color space": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 Display P3 色彩空间"
+          }
+        }
+      }
+    },
+    "Weight": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字重"
+          }
+        }
+      }
+    },
+    "Window Background": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口背景"
+          }
+        }
+      }
+    },
+    "Window transparency": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口透明度"
+          }
+        }
+      }
+    },
+    "Window transparency and blur.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口透明度和模糊。"
+          }
+        }
+      }
+    },
+    "Linear": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "线性"
+          }
+        }
+      }
+    },
+    "Linear, corrected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "线性（校正）"
+          }
+        }
+      }
+    },
+    "Smoothing strength": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平滑强度"
+          }
+        }
+      }
+    },
+    "How much Font smoothing thickens text.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字体平滑把文字加粗多少。"
+          }
+        }
+      }
+    },
+    "Text blending": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字混合"
+          }
+        }
+      }
+    },
+    "Force theme palette has no effect on a host running an older Termio server.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机上的 Termio server 较旧时，“文字强制使用主题调色板”不起作用。"
+          }
+        }
+      }
+    },
+    "On a host running an older Termio server, the cursor blinks at Normal speed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机上的 Termio server 较旧时，光标按“正常”速度闪烁。"
+          }
+        }
+      }
+    },
+    "Linear removes dark edges between some colors, such as red on green. It needs an opaque window.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "线性混合去掉某些配色（比如绿底红字）文字边缘的暗边。窗口须不透明。"
+          }
+        }
+      }
+    },
+    "On a host running an older Termio server, Option types special characters.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机上的 Termio server 较旧时，Option 键输入特殊字符。"
+          }
+        }
+      }
+    },
+    "Window transparency & blur": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口透明度与模糊"
+          }
+        }
+      }
+    },
+    "How much of the desktop shows through, and how strongly it blurs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透出多少桌面，以及模糊得多重。"
+          }
+        }
+      }
+    },
+    "Editor line height": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑器行高"
+          }
+        }
+      }
+    },
+    "Line spacing in the file editor and diffs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件编辑器和差异视图的行距。"
+          }
+        }
+      }
+    },
+    "Terminal font, size, style, weight, and line height.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端字体、字号、字型、字重和行高。"
+          }
+        }
+      }
+    },
+    "Character spacing, ligatures, bold and italic, smoothing, text blending, and fallback fonts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字符间距、连字、粗体与斜体、平滑、文字混合和后备字体。"
+          }
+        }
+      }
+    },
+    "Text colors": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字颜色"
+          }
+        }
+      }
+    },
+    "Text contrast, the theme palette, and Display P3.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字对比度、主题调色板和 Display P3。"
+          }
+        }
+      }
+    },
+    "Choose Block, Bar, or Underline and how fast the cursor blinks.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择方块、竖线或下划线，以及光标闪烁快慢。"
+          }
+        }
+      }
+    },
+    "Send Alt with the left, right, or both Option keys.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用左、右或两侧的 Option 键发送 Alt。"
+          }
+        }
+      }
+    },
+    "Space between the terminal text and the edge of its pane.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端文字与面板边缘之间的空白。"
+          }
+        }
+      }
+    },
+    "1 result": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 个结果"
+          }
+        }
+      }
+    },
+    "Adjust interface font family, text size, and row density.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整界面字体、字号和行距。"
+          }
+        }
+      }
+    },
+    "Agents roster & permissions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 列表与权限"
+          }
+        }
+      }
+    },
+    "Appearance mode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观模式"
+          }
+        }
+      }
+    },
+    "Choose the display language for Termio.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 Termio 的显示语言。"
+          }
+        }
+      }
+    },
+    "Choose which coding agent New Chat (⌘N) starts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择“新建聊天”（⌘N）启动哪个编程 Agent。"
+          }
+        }
+      }
+    },
+    "Clear filter": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除筛选"
+          }
+        }
+      }
+    },
+    "Clear search": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除搜索"
+          }
+        }
+      }
+    },
+    "Community & feedback": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "社区与反馈"
+          }
+        }
+      }
+    },
+    "Configure scrollback memory limit and auto-copy selection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置回滚内存上限和选中即复制。"
+          }
+        }
+      }
+    },
+    "Connect the iOS companion over local network or Tailscale.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过局域网或 Tailscale 连接 iOS 配套应用。"
+          }
+        }
+      }
+    },
+    "Create, rename, or remove workspaces across your machines.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你的各台机器上新建、重命名或移除工作区。"
+          }
+        }
+      }
+    },
+    "Cursor style & blink": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "光标样式与闪烁"
+          }
+        }
+      }
+    },
+    "Default chat agent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认聊天 Agent"
+          }
+        }
+      }
+    },
+    "Enable, reorder, add custom agents, or skip permission prompts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用、排序、添加自定义 Agent，或跳过权限提示。"
+          }
+        }
+      }
+    },
+    "Filter commands": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选命令"
+          }
+        }
+      }
+    },
+    "Follow System, or pin Termio to Light or Dark mode.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随系统，或把 Termio 固定为浅色或深色。"
+          }
+        }
+      }
+    },
+    "GitHub integration": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 集成"
+          }
+        }
+      }
+    },
+    "Install hooks to show sidebar spinners and menu-bar pulses.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装 Hooks，在侧栏显示进度转圈、在菜单栏显示提示。"
+          }
+        }
+      }
+    },
+    "Join Discord, open GitHub, or scan the WeChat group QR.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入 Discord、打开 GitHub，或扫码加入微信群。"
+          }
+        }
+      }
+    },
+    "Let agents inspect and drive sibling tabs via the termio tab command.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 Agent 通过 termio tab 命令查看和操控同项目的其他标签页。"
+          }
+        }
+      }
+    },
+    "Light & Dark themes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浅色与深色主题"
+          }
+        }
+      }
+    },
+    "Local server & daemon": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机 Termio server"
+          }
+        }
+      }
+    },
+    "Manage SSH hosts from ~/.ssh/config and public keys.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理 ~/.ssh/config 中的 SSH 主机和公钥。"
+          }
+        }
+      }
+    },
+    "No matching settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的设置"
+          }
+        }
+      }
+    },
+    "Opt in or out of anonymous daily install counts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择是否发送匿名的每日安装计数。"
+          }
+        }
+      }
+    },
+    "Pick built-in or custom Ghostty color themes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择内置或自定义的 Ghostty 配色主题。"
+          }
+        }
+      }
+    },
+    "Remote hosts & SSH": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程主机与 SSH"
+          }
+        }
+      }
+    },
+    "Running": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中"
+          }
+        }
+      }
+    },
+    "Scrollback & copy on select": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回滚与选中即复制"
+          }
+        }
+      }
+    },
+    "Search Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索设置"
+          }
+        }
+      }
+    },
+    "Show Git-ignored files and folders in a muted color.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用淡色显示被 Git 忽略的文件和文件夹。"
+          }
+        }
+      }
+    },
+    "Show the Issues pane in the inspector for GitHub repos.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 GitHub 仓库的检查器中显示 Issues 面板。"
+          }
+        }
+      }
+    },
+    "Sidebar font & spacing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "侧栏字体与间距"
+          }
+        }
+      }
+    },
+    "Switch between vertical sidebar list and horizontal tabs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在竖排侧栏列表和横排标签页之间切换。"
+          }
+        }
+      }
+    },
+    "Tab layout": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签页布局"
+          }
+        }
+      }
+    },
+    "Task completion notifications": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务完成通知"
+          }
+        }
+      }
+    },
+    "This Mac’s termiod daemon, CLI, and iPhone pairing.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 的 Termio server、命令行工具和 iPhone 配对。"
+          }
+        }
+      }
+    },
+    "Try searching for theme, font, notification, ssh, or a shortcut.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试试搜索主题、字体、通知、ssh 或某个快捷键。"
+          }
+        }
+      }
+    },
+    "macOS alerts and sound when an agent finishes or needs input.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 完成或需要你回应时，弹出 macOS 提醒并发出声音。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

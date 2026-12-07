@@ -247,7 +247,7 @@ struct GitChangesView: View {
     }
 
     private var trackBackground: some View {
-        Capsule(style: .continuous).fill(Color.primary.opacity(0.06))
+        Capsule(style: .continuous).fill(InkStyle.hover)
     }
 
     /// Status strip under the content: what the visible list adds up to. There is no
@@ -263,7 +263,7 @@ struct GitChangesView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .overlay(alignment: .top) {
-            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+            Rectangle().fill(InkStyle.stroke).frame(height: 1)
         }
     }
 

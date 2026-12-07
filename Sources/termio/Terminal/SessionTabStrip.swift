@@ -246,7 +246,7 @@ private struct TabDivider: View {
 
     var body: some View {
         Rectangle()
-            .fill(Color.primary.opacity(0.14))
+            .fill(InkStyle.selected)
             .frame(width: 1, height: 14)
             .opacity(hidden ? 0 : 1)
     }

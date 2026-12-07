@@ -216,7 +216,7 @@ struct SimulatorAnnotationEditor: View {
                     })
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(InkStyle.stroke))
     }
 
     private static func fitted(_ size: CGSize) -> CGSize {

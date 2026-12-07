@@ -621,7 +621,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
             func same(_ a: GhosttyColorRgb, _ b: GhosttyColorRgb) -> Bool { a.r == b.r && a.g == b.g && a.b == b.b }
             return left.dark == right.dark
                 && left.cursorStyle == right.cursorStyle && left.cursorBlink == right.cursorBlink
-                && left.minimumContrast == right.minimumContrast
+                && left.minimumContrast == right.minimumContrast && left.forcesPalette == right.forcesPalette
                 && left.selectionBackground.map { color in right.selectionBackground.map { same(color, $0) } ?? false }
                     ?? (right.selectionBackground == nil)
                 && left.selectionForeground.map { color in right.selectionForeground.map { same(color, $0) } ?? false }
@@ -645,6 +645,9 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
         public var cursorText: GhosttyColorRgb? = nil
         /// The WCAG ratio a glyph keeps against its own background, 1 for none.
         public var minimumContrast: Double = 1
+        /// Text in a program's own RGB or 256-color index draws in the nearest
+        /// of the theme's 16 colors instead.
+        public var forcesPalette = false
         /// The theme's selection colors; nil is Ghostty's default, the
         /// default foreground behind the default background.
         public var selectionBackground: GhosttyColorRgb? = nil

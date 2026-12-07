@@ -1511,7 +1511,7 @@ private struct AgentHooksOffBanner: View {
         .padding(.horizontal, 10)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.06))
+                .fill(InkStyle.hover)
         )
         .padding(.vertical, 4)
     }

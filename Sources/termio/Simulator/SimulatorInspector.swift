@@ -161,7 +161,7 @@ struct SimulatorElementCard: View {
         .padding(.trailing, 4)
         .padding(.vertical, 5)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(InkStyle.stroke))
     }
 
     private var details: String {

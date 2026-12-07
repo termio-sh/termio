@@ -368,7 +368,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             .environmentObject(store.sidebarDrag)
             .environmentObject(navigatorGeometry)
             .environmentObject(context)
-            .environmentObject(settings))
+            .environmentObject(settings)
+            .chromeInk(settings))
         // Same reason as the detail pane below: the default `.preferredContentSize`
         // publishes the tree's ideal size on every view update, so a 30Hz working
         // indicator re-negotiated the split layout 30 times a second. The split
@@ -400,7 +401,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             .environmentObject(store)
             .environmentObject(navigatorGeometry)
             .environmentObject(context)
-            .environmentObject(settings))
+            .environmentObject(settings)
+            .chromeInk(settings))
         // Fill the split pane; don't size the window to the SwiftUI content. `NSHostingController`
         // defaults `sizingOptions` to `.preferredContentSize`, which publishes the tree's *ideal*
         // size as `preferredContentSize`; `NSSplitViewController` propagates that to the window. So

@@ -201,6 +201,27 @@ final class AppSettingsFileBackingTests: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
+    /// A blink speed of Off in the file stops the blink both renderers read,
+    /// though `didSet` does not run while loading.
+    func testBlinkSpeedOffInTheFileStopsTheBlink() throws {
+        try JSONSerialization.data(withJSONObject: ["appearance.cursorBlinkSpeed": "off"])
+            .write(to: fileURL)
+        let settings = makeSettings()
+        XCTAssertEqual(settings.cursorBlinkSpeed, .off)
+        XCTAssertFalse(settings.cursorBlink)
+    }
+
+    /// A typed character spacing is held to the steppers' range, so the
+    /// renderer is never handed a cell it cannot address.
+    func testCharacterSpacingIsClamped() throws {
+        let settings = makeSettings()
+        settings.characterSpacing = 70_000
+        XCTAssertEqual(settings.characterSpacing, 100)
+        XCTAssertEqual(try fileContents()["appearance.characterSpacing"] as? Int, 100)
+        settings.characterSpacing = -500
+        XCTAssertEqual(settings.characterSpacing, -50)
+    }
+
     func testChangingASettingWritesItToTheFile() throws {
         let settings = makeSettings()
         settings.fontSize = 17

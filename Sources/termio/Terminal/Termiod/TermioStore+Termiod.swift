@@ -3099,17 +3099,44 @@ extension TermioStore {
     /// The settings the embedded surface is configured with, in the form the
     /// stream renderer takes (`applyAppearance` is the embedded side).
     func streamAppearance() -> TermiodStreamRenderer.Appearance {
-        var fallbacks = settings.ghosttyFontFallbacks.filter { $0 != settings.fontFamily }
+        var fallbacks = settings.terminalFontFallbacks
         fallbacks.append(Self.symbolsFontFamily)
-        let chain = [settings.fontFamily] + settings.ghosttyFontFallbacks
+        let chain = [settings.fontFamily] + settings.terminalFontFallbacks
         if let cjk = InstalledFonts.cjkMonospaceFallback(existingChain: chain) { fallbacks.append(cjk) }
+        let styles = settings.fontStyles
+        let blending: TermiodStreamRenderer.AlphaBlending = switch settings.textBlending {
+        case .native: .native
+        case .linear: .linear
+        case .linearCorrected: .linearCorrected
+        }
         return TermiodStreamRenderer.Appearance(
             fontFamily: settings.fontFamily,
             fallbackFamilies: fallbacks,
             fontSize: CGFloat(settings.fontSize),
             paddingX: CGFloat(settings.windowPadding),
             paddingY: CGFloat(Self.terminalWindowPaddingY),
-            backgroundOpacity: CGFloat(settings.backgroundOpacity)
+            backgroundOpacity: CGFloat(settings.backgroundOpacity),
+            typography: TermiodStreamRenderer.Typography(
+                cellWidthAdjustment: settings.characterSpacing,
+                cellWidthIsPercent: settings.characterSpacingUnit == .percent,
+                cellHeightPercent: settings.terminalLineHeight,
+                regularFace: settings.fontFace,
+                weight: settings.fontWeight,
+                synthetic: settings.syntheticStyles,
+                ligatures: settings.ligatures,
+                bold: styles.drawsBold,
+                italic: styles.drawsItalic,
+                boldFace: settings.boldFace,
+                italicFace: settings.italicFace,
+                boldItalicFace: settings.boldItalicFace,
+                thicken: settings.fontThicken,
+                thickenStrength: settings.smoothingStrength,
+                alphaBlending: blending
+            ),
+            cursorBlinkInterval: TimeInterval(settings.cursorBlinkMilliseconds ?? 600) / 1000,
+            displayP3: settings.displayP3,
+            leftOptionAsAlt: settings.optionAsAlt == .left || settings.optionAsAlt == .both,
+            rightOptionAsAlt: settings.optionAsAlt == .right || settings.optionAsAlt == .both
         )
     }
 
@@ -3171,15 +3198,17 @@ extension TermioStore {
         case .bar: GHOSTTY_CURSOR_STYLE_BAR
         case .underline: GHOSTTY_CURSOR_STYLE_UNDERLINE
         }
-        return TermiodStreamTerminal.Theme(
+        var theme = TermiodStreamTerminal.Theme(
             hexForeground: definition.foreground, background: background ?? definition.background,
             palette: definition.palette.merging(overrides, uniquingKeysWith: { $1 }),
             cursor: definition.cursorColor, cursorText: definition.cursorText,
             selectionBackground: definition.selectionBackground, selectionForeground: definition.selectionForeground,
             cursorStyle: cursorStyle, cursorBlink: settings.cursorBlink,
             // `themeConfiguration`'s floor, for the same themes.
-            minimumContrast: definition.isDark ? 1 : Self.lightContrastFloor,
+            minimumContrast: settings.minimumContrast(dark: definition.isDark),
             dark: dark
         )
+        theme?.forcesPalette = settings.forceThemePalette
+        return theme
     }
 }

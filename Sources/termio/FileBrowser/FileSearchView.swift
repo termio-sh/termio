@@ -248,7 +248,7 @@ struct FileSearchView: View {
                 .fill(.clear)
                 .glassEffect(.regular.tint(Color.white.opacity(0.12)), in: .capsule)
         } else {
-            Capsule(style: .continuous).fill(Color.primary.opacity(0.06))
+            Capsule(style: .continuous).fill(InkStyle.hover)
         }
     }
 

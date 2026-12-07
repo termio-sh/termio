@@ -245,7 +245,7 @@ private struct InfoRow: View {
             .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(hovering ? Color.primary.opacity(0.08) : .clear)
+                    .fill(hovering ? InkStyle.hover : InkStyle.clear)
             )
         }
         .buttonStyle(.plain)

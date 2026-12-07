@@ -54,6 +54,28 @@ enum TermiodStreamKeyboard {
         )
     }
 
+    /// The key with Option as Alt, as Ghostty's `macos-option-as-alt`: the
+    /// text is what the key types without Option, and Option stays the key's
+    /// own modifier, so the encoder sends it as an Escape prefix. Nil when no
+    /// enabled Option key is held.
+    static func optionAsAlt(
+        _ event: NSEvent, action: Termiod.InputEvent.Action, left: Bool, right: Bool
+    ) -> Termiod.InputEvent.Key? {
+        let raw = event.modifierFlags.rawValue
+        let leftHeld = raw & UInt(NX_DEVICELALTKEYMASK) != 0
+        let rightHeld = raw & UInt(NX_DEVICERALTKEYMASK) != 0
+        guard event.modifierFlags.contains(.option), (left && leftHeld) || (right && rightHeld) else { return nil }
+        var flags = event.modifierFlags
+        flags.remove(.option)
+        let text = event.characters(byApplyingModifiers: flags).flatMap(typedText)
+        var key = input(for: event, action: action, text: text)
+        var consumed = flags
+        consumed.remove(.control)
+        consumed.remove(.command)
+        key.consumedMods = mods(consumed)
+        return key
+    }
+
     /// The text a key event typed, or nil when it typed none the encoder may
     /// take: libghostty derives control characters and function keys from
     /// the key itself and must not be handed either.
