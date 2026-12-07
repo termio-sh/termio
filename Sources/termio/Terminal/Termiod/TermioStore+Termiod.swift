@@ -1079,45 +1079,50 @@ extension TermioStore {
     /// host to hold it and is left out.
     func pushArrangements(retry: Int = 0) {
         var devices: [String: KnownDevice] = [:]
-        var names: [String: [Session.ID: String]] = [:]
+        var leaves: [String: [Session.ID: ArrangedLeaf]] = [:]
         for session in allSessions {
             let device = KnownDevice(alias: session.termiodRemoteHost, deviceID: session.deviceID)
             guard drawsFromHost(device), mayAskHost(device),
                   !hostsWithoutArrange.contains(device.id) else { continue }
             devices[device.id] = device
-            // The daemon id when this row knows it: two sessions may share a name.
-            names[device.id, default: [:]][session.id] = session.termiodDaemonID ?? daemonSessionName(for: session)
+            leaves[device.id, default: [:]][session.id] = ArrangedLeaf(
+                id: session.termiodDaemonID, name: daemonSessionName(for: session))
         }
+        let pending = pendingArrangement
         for (key, device) in devices {
-            guard let onDevice = names[key] else { continue }
+            guard let onDevice = leaves[key] else { continue }
             var grouped: Set<Session.ID> = []
-            let wanted: [WantedTree] = splitGroups.compactMap { root in
+            var every: [WantedTree] = []
+            var changed: [WantedTree] = []
+            for root in splitGroups {
                 // A group with a session on another machine has no host to
                 // hold it, but its sessions here are not alone either.
                 let here = root.leafIDs.filter { onDevice[$0] != nil }
-                guard !here.isEmpty else { return nil }
+                guard !here.isEmpty else { continue }
                 grouped.formUnion(here)
-                return Self.wantedTree(root, name: { onDevice[$0] })
+                guard let tree = Self.wantedTree(root, name: { onDevice[$0] != nil ? $0.uuidString : nil })
+                else { continue }
+                every.append(tree)
+                if !pending.isDisjoint(with: here) { changed.append(tree) }
             }
-            let alone = onDevice.filter { !grouped.contains($0.key) }.map(\.value)
+            let alone = onDevice.keys.filter { !grouped.contains($0) && pending.contains($0) }
+                .map(\.uuidString)
+            let byKey = Dictionary(uniqueKeysWithValues: onDevice.map { ($0.key.uuidString, $0.value) })
+            let touched = Set(onDevice.keys).intersection(pending)
             let route = device.route
+            let (everyTree, changedTrees) = (every, changed)
             Self.arrangeQueue.async { [weak self] in
                 var leftOut = false
                 let outcome = Result {
                     try Termiod.arrangeHost(route: route) { sessions, view in
-                        var idOf: [String: String] = [:]
-                        var named: [String: Int] = [:]
-                        for live in sessions.sessions where live.alive && !live.name.isEmpty {
-                            named[live.name, default: 0] += 1
-                        }
-                        for live in sessions.sessions where live.alive {
-                            idOf[live.id] = live.id
-                            // A name answers only when one live session has it.
-                            if named[live.name] == 1 { idOf[live.name] = live.id }
-                        }
-                        let resolved = wanted.compactMap { $0.renamed { idOf[$0] } }
+                        let resolve = ArrangedLeaf.resolver(byKey, live: sessions.sessions)
+                        // Before any client arranged here, this app's whole
+                        // arrangement seeds the host; after, only its changes.
+                        let migrating = !view.arranged
+                        let wanted = migrating ? everyTree : changedTrees
+                        let resolved = wanted.compactMap { $0.renamed(resolve) }
                         let plan = HostArrangement.plan(
-                            wanted: resolved, alone: alone.compactMap { idOf[$0] }, in: view)
+                            wanted: resolved, alone: migrating ? [] : alone.compactMap(resolve), in: view)
                         leftOut = resolved.count < wanted.count || !plan.complete
                         return plan.steps
                     }
@@ -1132,14 +1137,15 @@ extension TermioStore {
                         case .success(nil): failed = false
                         case .failure: failed = true
                         }
-                        // Only when no newer push is waiting: that one asks again anyway.
-                        if incomplete || failed, retry < Self.arrangementRetries,
-                           self.arrangementPush == nil {
+                        if !incomplete, !failed {
+                            self.arrangedHosts.insert(device.id)
+                            self.pendingArrangement.subtract(touched)
+                        } else if retry < Self.arrangementRetries, self.arrangementPush == nil {
+                            // Only when no newer push is waiting: that one asks again anyway.
                             self.scheduleArrangementPush(after: Double(retry + 1), retry: retry + 1)
                         }
                         switch outcome {
                         case .success(let reply?):
-                            self.arrangedHosts.insert(device.id)
                             self.applyHostView(reply.view, from: device, route: route,
                                                live: reply.sessions.sessions.filter(\.alive))
                         case .success(nil):
@@ -1154,6 +1160,13 @@ extension TermioStore {
                 }
             }
         }
+    }
+
+    /// Records the sessions a change to `splitGroups` touched: every leaf of a
+    /// group that is new, gone, or reshaped.
+    func noteArrangementChange(from old: [SplitNode]) {
+        for tree in old where !splitGroups.contains(tree) { pendingArrangement.formUnion(tree.leafIDs) }
+        for tree in splitGroups where !old.contains(tree) { pendingArrangement.formUnion(tree.leafIDs) }
     }
 
     /// One queue: two pushes reach a host in the order they were made, so the

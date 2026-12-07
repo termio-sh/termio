@@ -139,4 +139,31 @@ final class HostArrangementTests: XCTestCase {
                                      before: .session("a"), after: .session("a"))
         XCTAssertEqual(HostArrangement.plan(wanted: [twice], alone: [], in: host).steps, [])
     }
+
+    func testAnotherClientsGroupIsLeftWholeAndTheAnchorLeavesIt() throws {
+        let three = #"{"split": {"direction": "right", "ratio": 0.5, "before": \#(pane("p1", "a")), "after": {"split": {"direction": "right", "ratio": 0.5, "before": \#(pane("p2", "b")), "after": \#(pane("p3", "c"))}}}}"#
+        let host = try view("[\(group("g1", three, focused: "p1"))]")
+        let plan = HostArrangement.plan(wanted: [rightHalf], alone: [], in: host)
+        XCTAssertEqual(plan.steps, [.move(pane: "p1", anchor: nil)])
+        XCTAssertFalse(plan.complete)
+    }
+
+    private func live(_ id: String, _ name: String) throws -> Termiod.SessionInformation {
+        let json = #"{"id": "\#(id)", "name": "\#(name)", "pid": 1, "alive": true, "cwd": "/", "command": "sh", "status": "idle"}"#
+        return try JSONDecoder().decode(Termiod.SessionInformation.self, from: Data(json.utf8))
+    }
+
+    func testASharedNameResolvesToNoSession() throws {
+        let leaves = ["row": ArrangedLeaf(id: "s1", name: "build")]
+        let resolve = ArrangedLeaf.resolver(leaves, live: [try live("s1", "build"), try live("s2", "build")])
+        XCTAssertNil(resolve("row"), "the recorded id was recorded by that same shared name")
+    }
+
+    func testARecordedIdWinsAndANameBeatsALookalikeId() throws {
+        let sessions = [try live("s1", "one"), try live("x", "other"), try live("s3", "x")]
+        let resolve = ArrangedLeaf.resolver(
+            ["a": ArrangedLeaf(id: "s1", name: "one"), "b": ArrangedLeaf(id: nil, name: "x")], live: sessions)
+        XCTAssertEqual(resolve("a"), "s1")
+        XCTAssertEqual(resolve("b"), "s3", "the session named x, not the one whose id is x")
+    }
 }

@@ -3,7 +3,7 @@ import TermioShared
 
 /// A split group as this app wants a host to hold it: each leaf a session, by
 /// the name or id the host knows it by.
-indirect enum WantedTree: Equatable {
+indirect enum WantedTree: Equatable, Sendable {
     case session(String)
     case split(id: String, direction: String, ratio: Double, pinned: Bool,
                before: WantedTree, after: WantedTree)
@@ -29,8 +29,35 @@ indirect enum WantedTree: Equatable {
     }
 }
 
+/// A session as a push names it: the daemon id its row recorded, and its name.
+struct ArrangedLeaf: Equatable, Sendable {
+    let id: String?
+    let name: String
+
+    /// Resolves a leaf key to a live session's id. A name two live sessions
+    /// share names neither, and then a recorded id is no better: it was
+    /// recorded by that same name. A name never stands for another session's id.
+    static func resolver(
+        _ leaves: [String: ArrangedLeaf], live: [Termiod.SessionInformation]
+    ) -> (String) -> String? {
+        let running = live.filter(\.alive)
+        let ids = Set(running.map(\.id))
+        var byName: [String: [String]] = [:]
+        for session in running where !session.name.isEmpty { byName[session.name, default: []].append(session.id) }
+        return { key in
+            guard let leaf = leaves[key] else { return nil }
+            let holders = byName[leaf.name] ?? []
+            guard holders.count <= 1 else { return nil }
+            if let id = leaf.id, ids.contains(id) { return id }
+            // The session that has this name, before one whose id merely reads the same.
+            if let holder = holders.first { return holder }
+            return ids.contains(leaf.name) ? leaf.name : nil
+        }
+    }
+}
+
 /// One change to a host's arrangement.
-enum ArrangeStep: Equatable {
+enum ArrangeStep: Equatable, Sendable {
     /// `pane_move`: beside `anchor`, or into a group of its own when nil.
     case move(pane: String, anchor: String?)
     case arrange(group: String, root: Termiod.Arrangement, focused: String, zoomed: String?)
@@ -60,6 +87,7 @@ enum HostArrangement {
         var model = Model(view)
         var steps: [ArrangeStep] = []
         var complete = true
+        let alonePanes = Set(alone.compactMap { model.paneOf[$0] })
         for tree in wanted {
             let panes = tree.sessions.compactMap { model.paneOf[$0] }
             guard panes.count == tree.sessions.count, Set(panes).count == panes.count,
@@ -71,15 +99,25 @@ enum HostArrangement {
                 complete = false
                 continue
             }
+            // Panes this push says nothing about stay where they are: they may be
+            // another client's group. The anchor leaves it instead, and the next
+            // push gathers the rest once the host has named its new group.
+            let foreign = (model.members[group] ?? []).filter { !panes.contains($0) }
+            if !foreign.allSatisfy(alonePanes.contains) {
+                steps.append(.move(pane: anchor, anchor: nil))
+                model.moveAlone(anchor)
+                complete = false
+                continue
+            }
             var moved = false
+            for pane in foreign {
+                steps.append(.move(pane: pane, anchor: nil))
+                model.moveAlone(pane)
+                moved = true
+            }
             for pane in panes.dropFirst() where model.groupOf[pane] != group {
                 steps.append(.move(pane: pane, anchor: anchor))
                 model.move(pane, into: group)
-                moved = true
-            }
-            for pane in model.members[group] ?? [] where !panes.contains(pane) {
-                steps.append(.move(pane: pane, anchor: nil))
-                model.moveAlone(pane)
                 moved = true
             }
             guard moved || model.shape[group] != root else { continue }

@@ -1321,7 +1321,8 @@ extension Termiod {
                     let payload: Data
                     switch step {
                     case let .move(pane, anchor):
-                        payload = try paneMovePayload(pane: pane, anchor: anchor, seq: next())
+                        payload = try paneMovePayload(
+                            pane: pane, anchor: anchor, revision: revision, seq: next())
                     case let .arrange(group, root, focused, zoomed):
                         payload = try groupArrangePayload(
                             group: group, root: root, focused: focused, zoomed: zoomed,

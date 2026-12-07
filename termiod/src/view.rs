@@ -41,6 +41,12 @@ pub struct View {
     /// that those ids say nothing about what was removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<String>,
+    /// Whether a client has arranged panes here. Until one has, a client may
+    /// push the whole arrangement it kept before hosts held arrangements; after,
+    /// a client pushes only what it changes, so a second client never undoes
+    /// what the first arranged.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub arranged: bool,
 }
 
 /// A directory registered on this host.

@@ -151,6 +151,7 @@ final class TermioStore: ObservableObject {
             }
             persistDebounce = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+            noteArrangementChange(from: oldValue)
             scheduleArrangementPush()
         }
     }
@@ -1216,6 +1217,10 @@ final class TermioStore: ObservableObject {
     var hostImports: Set<String> = []
     /// The pending push of `splitGroups` to the hosts (`pushArrangements`).
     var arrangementPush: DispatchWorkItem?
+    /// The sessions whose grouping or arrangement changed here and has not
+    /// reached their host yet. Only these are pushed: a host keeps what other
+    /// clients arranged.
+    var pendingArrangement: Set<Session.ID> = []
     /// The hosts this run has pushed its arrangement to at least once.
     var arrangedHosts: Set<String> = []
     /// The hosts that answered without `arrange` this run. Not asked again until

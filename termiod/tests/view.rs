@@ -607,6 +607,10 @@ fn a_client_arranges_panes_through_the_host() {
     }));
     assert_eq!(stale["code"], "conflict", "{stale}");
 
+    assert_eq!(client.view()["arranged"], json!(true), "an arrangement marks the view arranged");
+    let stale_move = client.request(json!({"op": "pane_move", "pane": b, "to": "new_group", "revision": revision}));
+    assert_eq!(stale_move["code"], "conflict", "{stale_move}");
+
     let ungrouped = client.request(json!({"op": "pane_move", "pane": b, "to": "new_group"}));
     assert_eq!(ungrouped["op"], "revised", "{ungrouped}");
     assert_eq!(client.view()["loose"].as_array().unwrap().len(), 2);

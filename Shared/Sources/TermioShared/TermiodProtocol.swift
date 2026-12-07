@@ -587,6 +587,7 @@ public enum Termiod {
         let anchor: String?
         let direction: String?
         let before: Bool?
+        let revision: UInt64?
         let seq: UInt64
     }
 
@@ -1165,6 +1166,9 @@ public enum Termiod {
         /// A fresh id for each seeding. Project ids from another seed say
         /// nothing about this view.
         public let seed: String?
+        /// Whether a client has arranged panes on this host. Until one has, a
+        /// client may push its whole arrangement; after, only what it changes.
+        public let arranged: Bool
         /// Whether the host that sent it offers `view_import`. Set by the
         /// client that read it, never on the wire.
         public var offersImport = false
@@ -1269,7 +1273,7 @@ public enum Termiod {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case revision, projects, loose, seeded, seed
+            case revision, projects, loose, seeded, seed, arranged
         }
 
         public init(from decoder: Decoder) throws {
@@ -1279,6 +1283,7 @@ public enum Termiod {
             loose = try container.decodeIfPresent([Group].self, forKey: .loose) ?? []
             seeded = try container.decodeIfPresent(Bool.self, forKey: .seeded) ?? false
             seed = try container.decodeIfPresent(String.self, forKey: .seed)
+            arranged = try container.decodeIfPresent(Bool.self, forKey: .arranged) ?? false
         }
 
         /// The daemon ids of the sessions a loose group's panes show.
@@ -2234,15 +2239,16 @@ public enum Termiod {
     /// group of its own when `anchor` is nil.
     public static func paneMovePayload(
         pane: String, anchor: String?, direction: String = "right", before: Bool = false,
-        seq: UInt64 = 1
+        revision: UInt64? = nil, seq: UInt64 = 1
     ) throws -> Data {
         guard let anchor else {
             return try encodeControl(PaneMoveOperation(
-                pane: pane, to: "new_group", anchor: nil, direction: nil, before: nil, seq: seq))
+                pane: pane, to: "new_group", anchor: nil, direction: nil, before: nil,
+                revision: revision, seq: seq))
         }
         return try encodeControl(PaneMoveOperation(
             pane: pane, to: "beside", anchor: anchor, direction: direction,
-            before: before ? true : nil, seq: seq))
+            before: before ? true : nil, revision: revision, seq: seq))
     }
 
     /// `revision`: the view's revision the arrangement was planned against. A

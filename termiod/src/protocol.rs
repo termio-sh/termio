@@ -1168,6 +1168,9 @@ pub enum Control {
         pane: String,
         #[serde(flatten)]
         target: crate::view::MoveTarget,
+        /// As `group_arrange`'s: a view that has moved past it refuses with `conflict`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
     },
