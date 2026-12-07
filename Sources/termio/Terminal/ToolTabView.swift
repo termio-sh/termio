@@ -60,7 +60,8 @@ struct ToolTabView: View {
             }
         }
         .background(Color(nsColor: settings.terminalBackgroundColor))
-        .background(ToolTabAnchor(sessionID: session.id))
+        .background(ToolTabAnchor(sessionID: session.id,
+                                  isSelected: store.selectedSessionID == session.id))
         .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
         .environment(\.detailClose, close)
         .environment(\.detailShowsListToggle, false)
@@ -166,29 +167,48 @@ struct ToolTabView: View {
 /// or something it should take the keyboard from: a terminal, or another tab.
 struct ToolTabAnchor: NSViewRepresentable {
     let sessionID: Session.ID
+    let isSelected: Bool
 
     @MainActor private static var views: [Session.ID: WeakView] = [:]
 
     private final class WeakView {
         weak var view: NSView?
-        init(_ view: NSView) { self.view = view }
+        var isSelected: Bool
+        init(_ view: NSView, isSelected: Bool) {
+            self.view = view
+            self.isSelected = isSelected
+        }
     }
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        Self.views[sessionID] = WeakView(view)
+        Self.views[sessionID] = WeakView(view, isSelected: isSelected)
         return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        Self.views[sessionID] = WeakView(view)
+        Self.views[sessionID] = WeakView(view, isSelected: isSelected)
+    }
+
+    /// Whether a view that wants the keyboard on its own, once it has loaded, may
+    /// take it: anywhere but inside a tool tab that is no longer selected.
+    @MainActor static func mayTakeFocus(_ view: NSView) -> Bool {
+        let inside = views.values.filter { entry in
+            guard let anchor = entry.view, anchor.window === view.window else { return false }
+            return contains(view, anchor: anchor)
+        }
+        return inside.isEmpty || inside.contains(where: \.isSelected)
+    }
+
+    @MainActor private static func contains(_ view: NSView, anchor: NSView) -> Bool {
+        let frame = anchor.convert(anchor.bounds, to: nil)
+        let held = view.convert(view.bounds, to: nil)
+        return frame.contains(CGPoint(x: held.midX, y: held.midY))
     }
 
     /// Whether `responder` lies inside the tab's card, in window coordinates.
     @MainActor static func contains(_ responder: NSView, in id: Session.ID) -> Bool {
         guard let anchor = views[id]?.view, anchor.window === responder.window else { return false }
-        let frame = anchor.convert(anchor.bounds, to: nil)
-        let held = responder.convert(responder.bounds, to: nil)
-        return frame.contains(CGPoint(x: held.midX, y: held.midY))
+        return contains(responder, anchor: anchor)
     }
 }

@@ -572,9 +572,15 @@ final class TermioStore: ObservableObject {
     }
 
     /// Opens a local file in a tool tab, ending any read still on its way.
+    /// A file another tab or the panel already edits opens read-only here: two
+    /// buffers of one file would each save over the other's edits.
     func openFile(_ url: URL, inTool id: Session.ID) {
         toolReads[id] = nil
-        toolDetails[id] = ToolDetail(file: url)
+        let path = url.standardizedFileURL.path
+        let editedElsewhere = toolDetails.contains { other, detail in
+            other != id && !detail.readOnly && detail.file?.standardizedFileURL.path == path
+        } || (openFileURL?.standardizedFileURL.path == path && !openFileReadOnly)
+        toolDetails[id] = ToolDetail(file: url, readOnly: editedElsewhere)
     }
 
     /// The read each tool tab is waiting on: a later open or a close replaces it,
@@ -1850,7 +1856,11 @@ final class TermioStore: ObservableObject {
         remotePreviewLease = nil
         openFileRemote = nil
         openFileDisplayName = nil
-        openFileReadOnly = false
+        // Read-only while a tool tab edits the same file, so neither saves over the other.
+        let path = url.standardizedFileURL.path
+        openFileReadOnly = toolDetails.values.contains {
+            !$0.readOnly && $0.file?.standardizedFileURL.path == path
+        }
         openFileAllowsActiveWebContent = true
         openFileLine = line
         openFileURL = url

@@ -609,7 +609,7 @@ private struct PDFDocumentView: NSViewRepresentable {
         // Takes first responder off the terminal surface beneath the overlay, so space,
         // the arrow keys and ⌘C act on the document (the Markdown reader's move).
         DispatchQueue.main.async { [weak view] in
-            guard let view, let window = view.window else { return }
+            guard let view, let window = view.window, ToolTabAnchor.mayTakeFocus(view) else { return }
             window.makeFirstResponder(view)
         }
         return view
