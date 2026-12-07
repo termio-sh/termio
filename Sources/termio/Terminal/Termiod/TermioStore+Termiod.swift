@@ -1027,7 +1027,8 @@ extension TermioStore {
                 // still unsent, as after a reconnect. Never from a push's own
                 // reply, which would retry without end.
                 if !fromArrangement, arrangementPush == nil,
-                   !arrangementAsked.contains(device.id) || hasPendingArrangement(on: known) {
+                   !arrangementAsked.contains(device.id) || seedingHosts.contains(device.id)
+                    || hasPendingArrangement(on: known) {
                     arrangementAsked.insert(device.id)
                     scheduleArrangementPush()
                 }
@@ -1151,7 +1152,9 @@ extension TermioStore {
                         }
                         if seeded, incomplete || failed { self.seedingHosts.insert(device.id) }
                         if !incomplete, !failed {
-                            self.seedingHosts.remove(device.id)
+                            // Only a seed ends a seed: a push of changes alone
+                            // says nothing about the rest of the saved layout.
+                            if seeded { self.seedingHosts.remove(device.id) }
                             self.arrangedHosts.insert(device.id)
                             for (session, stamp) in touched where self.pendingArrangement[session] == stamp {
                                 self.pendingArrangement[session] = nil
