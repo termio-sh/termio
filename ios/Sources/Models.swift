@@ -548,6 +548,7 @@ enum DeviceLink {
     /// port, the ws(s) twin of its scheme, and the listener's `/ws` mount under
     /// whatever path the operator published (Tailscale Serve's `/termio`).
     private static func websocketURL(from base: URLComponents) -> URL? {
+        guard let host = base.host, !host.isEmpty else { return nil }
         var dial = base
         switch base.scheme?.lowercased() {
         case "https", "wss": dial.scheme = "wss"
@@ -564,7 +565,9 @@ enum DeviceLink {
     /// `scheme://host[:port]` — an origin has no path, and the daemon compares
     /// it that way.
     private static func originValue(of base: URLComponents) -> String? {
-        guard let scheme = base.scheme?.lowercased(), let host = base.host else { return nil }
+        guard let scheme = base.scheme?.lowercased(), let host = base.host, !host.isEmpty else {
+            return nil
+        }
         let webScheme = scheme == "wss" ? "https" : (scheme == "ws" ? "http" : scheme)
         let port = base.port.map { ":\($0)" } ?? ""
         return "\(webScheme)://\(host)\(port)"

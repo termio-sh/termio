@@ -145,4 +145,16 @@ final class DeviceInviteParsingTests: XCTestCase {
         XCTAssertNil(DeviceLink.parseDeviceInvite("ws://studio.local:8787/?t=abc"))
         XCTAssertNil(DeviceLink.parseDeviceInvite("studio.local"))
     }
+
+    /// A hostless base URL parses in `URLComponents` with an empty `host`
+    /// rather than `nil`, and must be refused here instead of timing out at dial.
+    func testAnInviteWithAnEmptyHostIsRefused() {
+        for bad in [
+            "termio://device?url=http%3A%2F%2F&token=abc&host_id=h_1&proto=1",
+            "termio://device?url=http%3A%2F%2F%2Fpath&token=abc&host_id=h_1&proto=1",
+            "termio://device?url=http%3A%2F%2F%3A8790&token=abc&host_id=h_1&proto=1",
+        ] {
+            XCTAssertNil(DeviceLink.parseDeviceInvite(bad), bad)
+        }
+    }
 }

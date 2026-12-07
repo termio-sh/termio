@@ -76,4 +76,48 @@ final class TermiodHostViewRosterTests: XCTestCase {
         try handshake(backend, caps: "\"events\",\"resources\"")
         XCTAssertEqual(drawnProjects(backend), [])
     }
+
+    /// On a normal reconnect to the same host, `sessions` can land before
+    /// `view_changed`. Keeping the last view until the fresh one arrives stops
+    /// idle projects from vanishing (and popping open project screens) mid-reconnect.
+    func testReconnectKeepsViewUntilFreshViewChangedArrives() throws {
+        let backend = makeBackend()
+        try handshake(backend, caps: "\"events\",\"resources\",\"view\"")
+        backend.receive(try viewChanged(revision: 5, projects: [(path: "/srv/empty", label: "Empty")]))
+        XCTAssertEqual(drawnProjects(backend), ["Empty"])
+
+        backend.simulateLinkDropForTests()
+        try handshake(backend, caps: "\"events\",\"resources\",\"view\"")
+        let sessionsPayload = Data("{\"op\":\"sessions\",\"sessions\":[],\"re\":1}".utf8)
+        backend.receive(TermiodChannel.Reply(
+            responseID: Termiod.responseID(of: sessionsPayload),
+            control: try Termiod.decodeControl(sessionsPayload)))
+        XCTAssertEqual(drawnProjects(backend), ["Empty"])
+
+        // The new connection's first view replaces the held one even if the
+        // daemon restarted with a lower revision.
+        backend.receive(try viewChanged(revision: 2, projects: [(path: "/srv/fresh", label: "Fresh")]))
+        XCTAssertEqual(drawnProjects(backend), ["Fresh"])
+    }
+
+    /// Loose chats and loose terminals ask the host for `.loose` placement so
+    /// a registered `$HOME` project does not capture them; registered folders
+    /// address their host project by id.
+    func testPlacementMarksLooseContainersAndRegisteredProjects() throws {
+        let backend = makeBackend()
+        try handshake(backend, caps: "\"events\",\"resources\",\"view\"")
+        backend.receive(try viewChanged(revision: 1, projects: [(path: "/root", label: "Home")]))
+        XCTAssertEqual(
+            backend.placement(forProjectID: TermiodRoster.chatsProjectID, root: "/root/.termio/chats"),
+            .loose
+        )
+        XCTAssertEqual(
+            backend.placement(forProjectID: TermiodRoster.terminalsProjectID, root: "/root"),
+            .loose
+        )
+        XCTAssertEqual(
+            backend.placement(forProjectID: TermiodRoster.projectID(forRoot: "/root"), root: "/root"),
+            .project("p0")
+        )
+    }
 }

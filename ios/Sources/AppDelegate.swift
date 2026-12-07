@@ -48,11 +48,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         }
 
         // Automated test drive: `-device-invite termio://device?…` with
-        // `-open-session <session id>` attaches straight to that session's
-        // PTY, skipping the lists. The `-session-*` arguments only dress the
-        // header.
+        // `-device-session <session id>` attaches straight to that session's
+        // PTY, skipping the lists. Kept distinct from `-open-session <title>`
+        // below so roster-driven launches can still open a session by title.
         if let endpoint = RosterStore.launchEndpoint(in: args),
-           let sessionID = Self.argument("-open-session", in: args) {
+           let sessionID = Self.argument("-device-session", in: args) {
             let session = MockSession(
                 title: endpoint.url.host ?? "",
                 project: Self.argument("-session-project", in: args) ?? "",
