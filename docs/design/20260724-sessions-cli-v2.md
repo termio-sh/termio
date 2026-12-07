@@ -3,12 +3,17 @@ title: Sessions CLI v2 — reliability & command design
 status: active
 type: design
 created: 2026-07-24
-updated: 2026-07-26
+updated: 2026-12-07
 related:
   - 20260708-session-daemon-architecture.md
+  - 20261207-tab-id-and-link.md
 ---
 
 # Design: Sessions CLI v2 — reliability & command design
+
+> **Renamed (2026-12-07):** the command is now `termio tab …`, the env var is
+> `TERMIO_TAB`, and links are `termio:tab_<typeid>`. See
+> `20261207-tab-id-and-link.md`. The reliability design below is unchanged.
 
 > The supervision verbs (`spawn` / `send` / `watch`, PR #80) work, but live testing
 > exposed a reliability floor the CLI doesn't yet meet: it can report success on

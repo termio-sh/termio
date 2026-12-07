@@ -1,15 +1,19 @@
 ---
 title: Session deep links (termio:// addresses)
-status: done
+status: archived
 type: design
 created: 2026-08-01
-updated: 2026-08-31
+updated: 2026-12-07
 ---
 
 # Session deep links (termio:// addresses)
 
 > One address format for a session — pasteable into an agent prompt, clickable
 > on this Mac, and (with the termiod refactor) shareable to another machine.
+
+> **Superseded (2026-12-07):** a sidebar row is now a *tab*, addressed as
+> `termio:tab_<typeid>`. See `20261207-tab-id-and-link.md`. This doc records
+> the earlier `termio://session/<uuid>` design.
 
 ## Why
 
