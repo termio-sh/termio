@@ -48,7 +48,9 @@ struct ArrangedLeaf: Equatable, Sendable {
             guard let leaf = leaves[key] else { return nil }
             let holders = byName[leaf.name] ?? []
             guard holders.count <= 1 else { return nil }
-            if let id = leaf.id, ids.contains(id) { return id }
+            // A recorded id that is not running is that session ended: never
+            // stand another session in for it.
+            if let id = leaf.id { return ids.contains(id) ? id : nil }
             // The session that has this name, before one whose id merely reads the same.
             if let holder = holders.first { return holder }
             return ids.contains(leaf.name) ? leaf.name : nil
