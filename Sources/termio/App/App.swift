@@ -745,10 +745,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.contentView = Self.paletteBackdrop(around: hosting)
 
         let frame = window.frame
-        panel.setFrameOrigin(NSPoint(
-            x: frame.midX - size.width / 2,
-            y: frame.maxY - 140 - size.height
-        ))
+        var origin = NSPoint(x: frame.midX - size.width / 2, y: frame.maxY - 140 - size.height)
+        // A short window, or one low on the screen, would put the panel's
+        // bottom off the display.
+        if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
+            origin.x = min(max(origin.x, visible.minX), visible.maxX - size.width)
+            origin.y = min(max(origin.y, visible.minY), visible.maxY - size.height)
+        }
+        panel.setFrameOrigin(origin)
         window.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
         // The shadow shape is computed before the masked backdrop renders,
@@ -823,12 +827,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NotificationCenter.default.removeObserver(observer)
         }
         paletteResignObserver = nil
-        window?.removeChildWindow(panel)
+        // The window the panel was attached to, which need not be `window`
+        // any more: a click on another main window has already made it active.
+        let parent = panel.parent
+        parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         palettePanel = nil
-        // Hand key back to the main window — but not when the palette closed
-        // because the whole app deactivated (a ⌘-tab away must not be undone).
-        if NSApp.isActive { window?.makeKeyAndOrderFront(nil) }
+        // Hand key back to the window the palette floated over, but only when
+        // nothing else took it. A click on Settings dismissed the palette by
+        // making Settings key, and a ⌘-tab away deactivated the app; neither
+        // may be undone. The check waits a turn: while the panel is resigning,
+        // the window taking key is not key yet.
+        DispatchQueue.main.async { [weak self] in
+            guard NSApp.isActive, NSApp.keyWindow == nil else { return }
+            (parent ?? self?.window)?.makeKeyAndOrderFront(nil)
+        }
     }
 
     /// View ▸ Split Right (⌘D) — splits the focused pane side-by-side, opening a

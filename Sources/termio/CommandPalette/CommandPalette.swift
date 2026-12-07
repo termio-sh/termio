@@ -49,22 +49,34 @@ struct CommandPaletteView: View {
     private static let fileMatchLimit = 20
 
     @State private var query = ""
-    @State private var highlighted = 0
+    /// The row the keyboard picked, by id. `nil` means the default row (see
+    /// `selection(in:)`), and so does an id the list no longer holds, so a list
+    /// that shrinks under the selection never leaves it pointing at nothing.
+    @State private var selectedID: String?
+    /// The row under the pointer. Kept apart from `selectedID`: rows scrolling
+    /// under a resting pointer must not move the keyboard's row or preview a theme.
+    @State private var hoveredID: String?
     @State private var keyMonitor: Any?
     @State private var projectFiles: [ProjectFile] = []
-    /// The slot theme in use when theme browsing began, restored on Esc/dismiss so
-    /// arrow-key preview is no-risk. `nil` whenever the palette isn't browsing themes.
+    /// The project `projectFiles` lists, so a tab switch to another project
+    /// while the palette stays up (⌘↩) lists that project's files.
+    @State private var projectFilesRoot: String?
+    /// The slot theme to fall back to: the one in use when theme browsing began,
+    /// or the last one applied with ⌘↩. Restored on Esc/dismiss so arrow-key
+    /// preview is no-risk. `nil` whenever the palette isn't browsing themes.
     @State private var themeSnapshot: String?
-    /// Set once the user commits a theme (Return/click) so leaving the mode keeps it
-    /// instead of reverting to the snapshot.
+    /// Set once the user commits a theme with Return or a click, so leaving the
+    /// mode keeps it instead of reverting to the snapshot.
     @State private var themeCommitted = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
+        let items = filtered
+        let current = selection(in: items)
         VStack(spacing: 0) {
             searchField
             Divider()
-            itemList
+            itemList(items, current: current)
         }
         // No background here: SwiftUI materials only sample within their own
         // window, and this panel contains nothing but the palette — they'd
@@ -82,26 +94,57 @@ struct CommandPaletteView: View {
             // clicking away) still needs reverting.
             endThemeBrowsing(commit: themeCommitted)
         }
-        .onChange(of: query) { _, _ in highlighted = 0 }
         // Pressing the other shortcut while open switches modes in place —
         // stale search text from the previous mode would just show "No matches".
+        // Typing resets the selection in the field's binding, not in an
+        // `onChange(of: query)`: that would also fire for this reset, one pass
+        // later, and move the selection off the theme browsing just landed on.
         .onChange(of: store.paletteMode) { old, new in
             // Leaving themes without committing restores the snapshot.
             if old == .themes, new != .themes { endThemeBrowsing(commit: themeCommitted) }
             query = ""
-            highlighted = 0
+            selectedID = nil
             if new == .themes { beginThemeBrowsing() }
             loadProjectFiles()
         }
-        // Live-preview the highlighted theme on the open terminals as the user
-        // arrows/hovers through the list (same recolor path as Settings).
-        .onChange(of: highlighted) { _, index in
-            guard mode == .themes, themeSnapshot != nil else { return }
-            let items = filtered
-            guard items.indices.contains(index),
-                  case .theme(let name) = items[index].kind else { return }
-            setCurrentSlotTheme(name)
+        .onChange(of: store.selectedSessionID) { _, _ in loadProjectFiles() }
+        // Live-preview the selected theme on the open terminals (same recolor
+        // path as Settings). Keyed on the resolved row, not `selectedID`, so
+        // filtering that puts another theme on the default row previews it too.
+        .onChange(of: current) { _, id in previewTheme(id, in: items) }
+    }
+
+    /// The row Return runs: the keyboard's pick while the list still holds it,
+    /// else the theme in use (so browsing starts from the current look), else
+    /// the first row.
+    private func selection(in items: [PaletteItem]) -> String? {
+        if let selectedID, items.contains(where: { $0.id == selectedID }) { return selectedID }
+        if mode == .themes, query.isEmpty, let snapshot = themeSnapshot,
+           items.contains(where: { $0.id == Self.themeID(snapshot) }) {
+            return Self.themeID(snapshot)
         }
+        return items.first?.id
+    }
+
+    private func moveSelection(by step: Int) {
+        let items = filtered
+        guard !items.isEmpty else { return }
+        let index = selection(in: items).flatMap { id in items.firstIndex { $0.id == id } } ?? 0
+        selectedID = items[min(max(index + step, 0), items.count - 1)].id
+    }
+
+    private func previewTheme(_ id: String?, in items: [PaletteItem]) {
+        guard mode == .themes, let snapshot = themeSnapshot else { return }
+        // Nothing picked and nothing typed: show the snapshot. This also covers
+        // a slot theme missing from the library, where the default row is
+        // "Default Theme" and previewing it would replace the user's theme.
+        if selectedID == nil, query.isEmpty {
+            setCurrentSlotTheme(snapshot)
+            return
+        }
+        guard let id, let item = items.first(where: { $0.id == id }),
+              case .theme(let name) = item.kind else { return }
+        setCurrentSlotTheme(name)
     }
 
     /// The presented mode. The store owns it so the View-menu shortcuts can
@@ -124,7 +167,10 @@ struct CommandPaletteView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 17))
                 .foregroundStyle(.secondary)
-            TextField(placeholder, text: $query)
+            TextField(placeholder, text: Binding(
+                get: { query },
+                set: { query = $0; selectedID = nil }
+            ))
             .textFieldStyle(.plain)
             .font(.system(size: 20))
             .focused($searchFocused)
@@ -133,11 +179,10 @@ struct CommandPaletteView: View {
         .padding(.vertical, 14)
     }
 
-    private var itemList: some View {
+    private func itemList(_ items: [PaletteItem], current: String?) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 1) {
-                    let items = filtered
                     // Headers only when the list actually spans sections —
                     // a lone "Tabs" banner over everything is noise.
                     let sectioned = Set(items.map(\.section)).count > 1
@@ -155,19 +200,22 @@ struct CommandPaletteView: View {
                         // override makes row 0 "the same view" across queries,
                         // and LazyVStack then reuses its cached content — the
                         // list freezes on stale rows while filtering.
-                        PaletteRow(item: item, isHighlighted: index == highlighted)
+                        PaletteRow(item: item, isHighlighted: item.id == current)
                             .id(item.id)
                             .onTapGesture { run(item) }
-                            .onHover { inside in if inside { highlighted = index } }
+                            .onHover { inside in
+                                if inside {
+                                    hoveredID = item.id
+                                } else if hoveredID == item.id {
+                                    hoveredID = nil
+                                }
+                            }
                     }
                 }
                 .padding(6)
             }
-            .onChange(of: highlighted) { _, index in
-                let items = filtered
-                if items.indices.contains(index) {
-                    proxy.scrollTo(items[index].id, anchor: nil)
-                }
+            .onChange(of: current) { _, id in
+                if let id { proxy.scrollTo(id, anchor: nil) }
             }
         }
     }
@@ -363,10 +411,13 @@ struct CommandPaletteView: View {
                              icon: .sidebarLeft, shortcut: nil) { _ in
             NSApp.sendAction(#selector(AppDelegate.toggleNavigator(_:)), to: nil, from: nil)
         })
-        actions.append(.init(id: "toggle-files", title: localized("Toggle Project Files"),
-                             icon: .sidebarRight, shortcut: keys.display(for: .toggleProjectFiles)) { _ in
-            NSApp.sendAction(#selector(AppDelegate.toggleFilesInspector(_:)), to: nil, from: nil)
-        })
+        // Project Files opens beside the selected tab, so it needs one.
+        if store.selectedSessionID != nil {
+            actions.append(.init(id: "toggle-files", title: localized("Toggle Project Files"),
+                                 icon: .sidebarRight, shortcut: keys.display(for: .toggleProjectFiles)) { _ in
+                NSApp.sendAction(#selector(AppDelegate.toggleFilesInspector(_:)), to: nil, from: nil)
+            })
+        }
         actions.append(.init(id: "change-theme", title: localized("Change Theme…"),
                              icon: nil, symbol: "paintpalette", shortcut: nil,
                              switchesMode: .themes) { _ in })
@@ -437,9 +488,13 @@ struct CommandPaletteView: View {
         return items
     }
 
+    private static func themeID(_ name: String) -> String {
+        "theme-\(name.isEmpty ? "__default__" : name)"
+    }
+
     private func themeItem(name: String, title: String? = nil,
                            section: PaletteSection = .themes) -> PaletteItem {
-        .init(id: "theme-\(name.isEmpty ? "__default__" : name)",
+        .init(id: Self.themeID(name),
               kind: .theme(name: name), section: section,
               title: title ?? name, subtitle: nil)
     }
@@ -469,19 +524,12 @@ struct CommandPaletteView: View {
         }
     }
 
+    /// The default row then lands on the theme in use (see `selection(in:)`),
+    /// so browsing starts from the current look.
     private func beginThemeBrowsing() {
         themeSnapshot = currentSlotThemeName
         themeCommitted = false
-        // Land the highlight on the theme already in use so browsing starts from the
-        // current look and the seed-preview is a no-op. A miss means the slot points
-        // at a theme that is no longer in the library; moving the highlight to row 0
-        // would then live-apply "Terminal default" over it, so leave it alone.
-        let current = currentSlotThemeName
-        guard let index = themeItems.firstIndex(where: {
-            if case .theme(let name) = $0.kind { return name == current }
-            return false
-        }) else { return }
-        highlighted = index
+        selectedID = nil
     }
 
     private func endThemeBrowsing(commit: Bool) {
@@ -528,9 +576,11 @@ struct CommandPaletteView: View {
         }
         // Commit a theme before dismissing, so leaving the mode keeps it instead
         // of reverting to the snapshot.
+        // ⌘↩ applies and keeps browsing: the applied theme becomes the one Esc
+        // returns to, not a commit of whatever is previewed when the palette closes.
         if case .theme(let name) = item.kind {
             setCurrentSlotTheme(name)
-            themeCommitted = true
+            if keepOpen { themeSnapshot = name } else { themeCommitted = true }
         }
         if !keepOpen { onClose() }
         switch item.kind {
@@ -564,12 +614,18 @@ struct CommandPaletteView: View {
     /// palette presentation — the working tree won't meaningfully change in
     /// the seconds a palette is up.
     private func loadProjectFiles() {
-        guard mode == .openQuickly, projectFiles.isEmpty,
-              let root = currentProject.map({ URL(fileURLWithPath: $0.path) }) else { return }
+        guard mode == .openQuickly, let path = currentProject?.path,
+              path != projectFilesRoot else { return }
+        projectFilesRoot = path
+        projectFiles = []
+        let root = URL(fileURLWithPath: path)
         let limit = Self.fileLimit
         Task.detached(priority: .userInitiated) {
             let files = FuzzySearch.listFiles(under: root, limit: limit)
-            await MainActor.run { projectFiles = files }
+            await MainActor.run {
+                // A newer listing for another project may have started meanwhile.
+                if projectFilesRoot == path { projectFiles = files }
+            }
         }
     }
 
@@ -577,20 +633,28 @@ struct CommandPaletteView: View {
 
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // While an input method composes text, these keys are its own:
+            // Return commits the candidate, arrows pick one, Esc cancels it.
+            if let editor = event.window?.firstResponder as? NSTextView, editor.hasMarkedText() {
+                return event
+            }
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             switch event.keyCode {
-            case 53: // Esc
+            case 53 where modifiers.isEmpty: // Esc
                 onClose()
                 return nil
-            case 125: // ↓
-                highlighted = min(highlighted + 1, max(filtered.count - 1, 0))
+            case 125 where modifiers.isEmpty: // ↓
+                moveSelection(by: 1)
                 return nil
-            case 126: // ↑
-                highlighted = max(highlighted - 1, 0)
+            case 126 where modifiers.isEmpty: // ↑
+                moveSelection(by: -1)
                 return nil
-            case 36, 76: // Return / keypad Enter; ⌘↩ chains (palette stays up)
+            case 36 where modifiers.isEmpty || modifiers == .command,
+                 76 where modifiers.isEmpty || modifiers == .command:
+                // Return / keypad Enter; ⌘↩ chains (palette stays up).
                 let items = filtered
-                if items.indices.contains(highlighted) {
-                    run(items[highlighted], keepOpen: event.modifierFlags.contains(.command))
+                if let id = selection(in: items), let item = items.first(where: { $0.id == id }) {
+                    run(item, keepOpen: modifiers == .command)
                 }
                 return nil
             default:
