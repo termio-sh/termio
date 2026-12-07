@@ -1860,6 +1860,12 @@ final class TermioStore: ObservableObject {
     /// these two methods (rather than assigning `openFileURL` directly) keeps the read-only flag and
     /// the URL in step.
     func openFileInEditor(_ url: URL, at line: Int? = nil) {
+        // A tool tab shows its own files: Open Quickly and links land in it, not in a
+        // panel it does not carry.
+        if let id = selectedSessionID, session(id)?.isTool == true {
+            openFile(url, inTool: id)
+            return
+        }
         filePresentationGeneration &+= 1
         remotePreviewLease = nil
         openFileRemote = nil
