@@ -61,7 +61,8 @@ struct ToolTabView: View {
         }
         .background(Color(nsColor: settings.terminalBackgroundColor))
         .background(ToolTabAnchor(sessionID: session.id,
-                                  isSelected: store.selectedSessionID == session.id))
+                                  isSelected: store.selectedSessionID == session.id,
+                                  isVisible: isVisible))
         .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
         .environment(\.detailClose, close)
         .environment(\.detailShowsListToggle, false)
@@ -168,33 +169,38 @@ struct ToolTabView: View {
 struct ToolTabAnchor: NSViewRepresentable {
     let sessionID: Session.ID
     let isSelected: Bool
+    /// A hidden group's tabs keep their frames, under the cards on screen: only a
+    /// visible tab can own a view by where it sits.
+    let isVisible: Bool
 
     @MainActor private static var views: [Session.ID: WeakView] = [:]
 
     private final class WeakView {
         weak var view: NSView?
-        var isSelected: Bool
-        init(_ view: NSView, isSelected: Bool) {
+        let isSelected: Bool
+        let isVisible: Bool
+        init(_ view: NSView, isSelected: Bool, isVisible: Bool) {
             self.view = view
             self.isSelected = isSelected
+            self.isVisible = isVisible
         }
     }
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        Self.views[sessionID] = WeakView(view, isSelected: isSelected)
+        Self.views[sessionID] = WeakView(view, isSelected: isSelected, isVisible: isVisible)
         return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        Self.views[sessionID] = WeakView(view, isSelected: isSelected)
+        Self.views[sessionID] = WeakView(view, isSelected: isSelected, isVisible: isVisible)
     }
 
     /// Whether a view that wants the keyboard on its own, once it has loaded, may
     /// take it: anywhere but inside a tool tab that is no longer selected.
     @MainActor static func mayTakeFocus(_ view: NSView) -> Bool {
         let inside = views.values.filter { entry in
-            guard let anchor = entry.view, anchor.window === view.window else { return false }
+            guard entry.isVisible, let anchor = entry.view, anchor.window === view.window else { return false }
             return contains(view, anchor: anchor)
         }
         return inside.isEmpty || inside.contains(where: \.isSelected)

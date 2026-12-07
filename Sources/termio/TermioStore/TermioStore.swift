@@ -558,6 +558,12 @@ final class TermioStore: ObservableObject {
         return state
     }
 
+    /// Whether a tool tab holds `url` in an editable buffer.
+    func isEditedInTool(_ url: URL?) -> Bool {
+        guard let path = url?.standardizedFileURL.path else { return false }
+        return toolDetails.values.contains { !$0.readOnly && $0.file?.standardizedFileURL.path == path }
+    }
+
     func forgetTool(_ id: Session.ID) {
         toolDetails[id] = nil
         toolBrowserStates[id] = nil
@@ -967,7 +973,7 @@ final class TermioStore: ObservableObject {
         inspectorTab = state.tab
         openFileURL = nil; openDiff = nil; openIssueDetail = nil
         openIssueDetail = state.openIssueDetail
-        openFileReadOnly = state.openFileReadOnly
+        openFileReadOnly = state.openFileReadOnly || isEditedInTool(state.openFileURL)
         openFileLine = state.openFileLine
         openFileURL = state.openFileURL
         openDiff = state.openDiff
@@ -1031,6 +1037,8 @@ final class TermioStore: ObservableObject {
         let closedPanels = openPanels.subtracting(live)
         if !closedPanels.isEmpty { openPanels.subtract(closedPanels) }
         for id in panelSnapshots.keys where !live.contains(id) { panelSnapshots.removeValue(forKey: id) }
+        // A tool tab removed with its project, not through Close Tab, lets go of its file too.
+        for id in toolDetails.keys where !live.contains(id) { forgetTool(id) }
     }
 
     /// Sets a session's status, no-op-guarded so a redundant same-value write (the hook
@@ -1857,10 +1865,7 @@ final class TermioStore: ObservableObject {
         openFileRemote = nil
         openFileDisplayName = nil
         // Read-only while a tool tab edits the same file, so neither saves over the other.
-        let path = url.standardizedFileURL.path
-        openFileReadOnly = toolDetails.values.contains {
-            !$0.readOnly && $0.file?.standardizedFileURL.path == path
-        }
+        openFileReadOnly = isEditedInTool(url)
         openFileAllowsActiveWebContent = true
         openFileLine = line
         openFileURL = url
