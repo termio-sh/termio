@@ -111,6 +111,20 @@ final class WorkspaceProjectFilingTests: XCTestCase {
         XCTAssertTrue(store.currentWorkspace.device.isThisMac)
     }
 
+    /// A launch that ended on a box with nothing to show opens on This Mac, so ⌘T
+    /// and ⌘O do not reach for a machine nothing on screen is on.
+    func testALaunchOnAnEmptyBoxOpensOnThisMac() {
+        let box = Workspace(name: "vps", deviceAlias: "vps")
+        let defaults = UserDefaults(suiteName: "workspace-filing-\(UUID().uuidString)")
+            ?? UserDefaults.standard
+        let settings = AppSettings(defaults: defaults)
+        settings.currentWorkspaceID = box.id
+
+        let store = TermioStore(workspaces: [Workspace(name: "Sessions"), box], settings: settings)
+
+        XCTAssertTrue(store.currentWorkspace.device.isThisMac)
+    }
+
     // MARK: - What a checkout that names no machine means
 
     /// A checkout filed in a box's workspace and recording no machine of its own

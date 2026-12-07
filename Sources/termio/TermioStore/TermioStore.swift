@@ -1285,9 +1285,16 @@ final class TermioStore: ObservableObject {
         self.settings = settings
         let reconciled = WorkspaceMigration.reconcile(workspaces: workspaces, projects: projects)
         // The machine the app opens on: the one the last run ended on, or this Mac
-        // when that id no longer names anything.
-        let opening = reconciled.workspaces.first { $0.id == settings.currentWorkspaceID }
-            ?? reconciled.workspaces.first { $0.device.isThisMac }
+        // when that id no longer names anything or the machine has nothing to show
+        // (nothing selected is no machine in particular, as in `selectedSessionID`).
+        let thisMac = reconciled.workspaces.first { $0.device.isThisMac }
+        let stored = reconciled.workspaces.first { $0.id == settings.currentWorkspaceID }
+        let storedHasRows = stored.map { workspace in
+            !workspace.looseSessions.isEmpty
+                || reconciled.projects.contains { $0.workspaceID == workspace.id && !$0.sessions.isEmpty }
+        } ?? false
+        let opening = (storedHasRows ? stored : nil)
+            ?? thisMac
             ?? reconciled.workspaces.first
             ?? Workspace(name: Workspace.defaultName)
         self.workspaces = reconciled.workspaces.isEmpty ? [opening] : reconciled.workspaces
