@@ -26,7 +26,9 @@ struct DiffWebView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         context.coordinator.update(from: self)
-        return context.coordinator.makeWebView()
+        let view = context.coordinator.makeWebView()
+        ToolTabAnchor.own(view, by: context.environment.detailOwner)
+        return view
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {

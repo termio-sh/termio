@@ -606,6 +606,7 @@ private struct PDFDocumentView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> PDFView {
         let view = model.pdfView
+        ToolTabAnchor.own(view, by: context.environment.detailOwner)
         // Takes first responder off the terminal surface beneath the overlay, so space,
         // the arrow keys and ⌘C act on the document (the Markdown reader's move).
         DispatchQueue.main.async { [weak view] in

@@ -452,6 +452,10 @@ private struct DetailCloseKey: EnvironmentKey {
     nonisolated(unsafe) static let defaultValue: (() -> Void)? = nil
 }
 
+private struct DetailOwnerKey: EnvironmentKey {
+    static let defaultValue: Session.ID? = nil
+}
+
 private struct DetailShowsCloseKey: EnvironmentKey {
     static let defaultValue = true
 }
@@ -469,6 +473,12 @@ extension EnvironmentValues {
     var detailClose: (() -> Void)? {
         get { self[DetailCloseKey.self] }
         set { self[DetailCloseKey.self] = newValue }
+    }
+
+    /// The tool tab a detail is drawn in, or nil for the panel.
+    var detailOwner: Session.ID? {
+        get { self[DetailOwnerKey.self] }
+        set { self[DetailOwnerKey.self] = newValue }
     }
 
     /// Whether the detail's header draws its own ×.

@@ -148,6 +148,7 @@ struct HighlightedTextView: NSViewRepresentable {
 
         scrollView.isHidden = !isActive
         context.coordinator.wasActive = isActive
+        ToolTabAnchor.own(textView, by: context.environment.detailOwner)
         if isActive { Self.claimFocus(textView) }
 
         // Reveal the requested line once the view has a real frame — at make time it hasn't been

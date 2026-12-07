@@ -67,6 +67,7 @@ struct ToolTabView: View {
         .environment(\.detailClose, close)
         .environment(\.detailShowsListToggle, false)
         .environment(\.detailShowsClose, false)
+        .environment(\.detailOwner, session.id)
         .environment(\.detailTakesFind, store.selectedSessionID == session.id)
     }
 
@@ -197,14 +198,20 @@ struct ToolTabAnchor: NSViewRepresentable {
         Self.views[sessionID] = WeakView(view, isSelected: isSelected, isVisible: isVisible)
     }
 
-    /// Whether a view that wants the keyboard on its own, once it has loaded, may
-    /// take it: anywhere but inside a tool tab that is no longer selected.
+    /// The tool tab each detail view was made in, recorded when it is made: where a
+    /// view sits on screen cannot say which tab owns it, since hidden groups overlap.
+    @MainActor private static let owners = NSMapTable<NSView, NSUUID>.weakToStrongObjects()
+
+    @MainActor static func own(_ view: NSView, by owner: Session.ID?) {
+        if let owner { owners.setObject(owner as NSUUID, forKey: view) } else { owners.removeObject(forKey: view) }
+    }
+
+    /// Whether a view that wants the keyboard once it has loaded may take it: a
+    /// view made in a tool tab only while that tab is selected and on screen.
     @MainActor static func mayTakeFocus(_ view: NSView) -> Bool {
-        let inside = views.values.filter { entry in
-            guard entry.isVisible, let anchor = entry.view, anchor.window === view.window else { return false }
-            return contains(view, anchor: anchor)
-        }
-        return inside.isEmpty || inside.contains(where: \.isSelected)
+        guard let owner = owners.object(forKey: view) as UUID? else { return true }
+        guard let entry = views[owner] else { return false }
+        return entry.isSelected && entry.isVisible
     }
 
     @MainActor private static func contains(_ view: NSView, anchor: NSView) -> Bool {

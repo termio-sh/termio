@@ -148,6 +148,7 @@ private struct MarkdownReaderWebView: NSViewRepresentable {
         view.isHidden = !isActive
         context.coordinator.wasActive = isActive
         view.loadHTMLString(html, baseURL: schemeBaseURL)
+        ToolTabAnchor.own(view, by: context.environment.detailOwner)
         if isActive { claimFocus(view) }
         return view
     }
