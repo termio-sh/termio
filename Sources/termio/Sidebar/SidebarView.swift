@@ -29,8 +29,25 @@ extension AppSettings {
 /// section label pulls back by this much so the column starts on the traffic lights' line: the
 /// window's own left margin (`WindowChrome.trafficLightsLeading`). The hover chip stays outside that line rather than on it — a highlight whose edge
 /// touches the glyph it lifts reads as a crop, so it keeps the 6pt gutter Finder's own selection
-/// pill carries around its items.
-private let sidebarLeadingTrim: CGFloat = 7.5
+/// pill carries around its items. The value is measured, not derived: at 7.5 a screenshot put
+/// the tab tiles' left edge 5pt right of the close button's, so the trim is 5pt larger.
+///
+/// Full screen has no traffic lights; the line there is the navigator toggle's glyph, which
+/// starts 3pt further left (10pt inset + 6pt of its 32pt frame around a 20pt glyph).
+private struct SidebarLeadingTrimKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 12.5
+}
+
+private extension EnvironmentValues {
+    var sidebarLeadingTrim: CGFloat {
+        get { self[SidebarLeadingTrimKey.self] }
+        set { self[SidebarLeadingTrimKey.self] = newValue }
+    }
+}
+
+private extension CGFloat {
+    static let sidebarLeadingTrimFullScreen: CGFloat = 15.5
+}
 
 
 /// Left column: projects, each a section containing its sessions. Hovering a
@@ -48,6 +65,7 @@ private struct PinnedSessionEntry: Identifiable {
 /// an optional right-click menu (a host's New/Close actions).
 /// Deliberately distinct from `ProjectHeader` so a section never reads as a folder.
 private struct SidebarSectionHeader: View {
+    @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
     @EnvironmentObject var settings: AppSettings
     let title: String
     let chrome: ChromeTheme?
@@ -235,6 +253,8 @@ struct SidebarView: View {
         // the gap between projects still lands in the gap the rows opened, instead of being
         // refused and sliding back.
         .onDrop(of: [.text], delegate: SidebarListDropDelegate(store: store))
+        .environment(\.sidebarLeadingTrim,
+                     window.isFullScreen ? .sidebarLeadingTrimFullScreen : SidebarLeadingTrimKey.defaultValue)
         .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
     }
 
@@ -452,6 +472,7 @@ private struct SplitLinkGlyph: View {
 /// A project's folder-container header: its collapse gesture, quick-add cluster,
 /// hover treatment, and context menu.
 private struct ProjectHeader: View {
+    @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var settings: AppSettings
     let project: Project
@@ -938,6 +959,7 @@ private struct PressShrinkStyle: ButtonStyle {
 /// A session row. Hovering reveals a close button on the trailing edge (same
 /// opacity-reveal pattern as the project header).
 private struct SessionRow: View {
+    @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject private var window: WindowContext
     @EnvironmentObject var settings: AppSettings
@@ -1206,6 +1228,7 @@ private struct SessionRow: View {
 /// It stays clickable: opening it spawns the session again under the same name,
 /// which is what the user means by clicking a row that used to work.
 private struct EndedSessionRow: View {
+    @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject private var window: WindowContext
     @EnvironmentObject var settings: AppSettings
