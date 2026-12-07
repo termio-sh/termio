@@ -334,6 +334,9 @@ final class PaneDragRearrange {
             }
             stack.append(contentsOf: view.subviews)
         }
+        // A tool tab has no surface; its body's anchor stands in, so it drags and
+        // takes drops like any card.
+        found += ToolTabAnchor.anchors(in: root.window)
         return found
     }
 

@@ -204,6 +204,14 @@ struct ToolTabAnchor: NSViewRepresentable {
         Self.views[sessionID] = WeakView(view, isSelected: isSelected, isVisible: isVisible)
     }
 
+    /// Every tool tab's body in `window`, as drag and drop reads cards.
+    @MainActor static func anchors(in window: NSWindow?) -> [(view: NSView, id: Session.ID)] {
+        views.compactMap { id, entry in
+            guard let anchor = entry.view, anchor.window === window, window != nil else { return nil }
+            return (anchor, id)
+        }
+    }
+
     /// The visible tool tab whose body holds `point`, in window coordinates.
     @MainActor static func visibleTab(at point: NSPoint, in window: NSWindow) -> Session.ID? {
         views.first { _, entry in
