@@ -564,8 +564,8 @@ final class TermioStore: ObservableObject {
 
     /// Whether a tool tab holds `url` in an editable buffer.
     func isEditedInTool(_ url: URL?) -> Bool {
-        guard let path = url?.standardizedFileURL.path else { return false }
-        return toolDetails.values.contains { !$0.readOnly && $0.file?.standardizedFileURL.path == path }
+        guard let path = url?.resolvingSymlinksInPath().path else { return false }
+        return toolDetails.values.contains { !$0.readOnly && $0.file?.resolvingSymlinksInPath().path == path }
     }
 
     func forgetTool(_ id: Session.ID) {
@@ -586,10 +586,10 @@ final class TermioStore: ObservableObject {
     /// buffers of one file would each save over the other's edits.
     func openFile(_ url: URL, inTool id: Session.ID) {
         toolReads[id] = nil
-        let path = url.standardizedFileURL.path
+        let path = url.resolvingSymlinksInPath().path
         let editedElsewhere = toolDetails.contains { other, detail in
-            other != id && !detail.readOnly && detail.file?.standardizedFileURL.path == path
-        } || (openFileURL?.standardizedFileURL.path == path && !openFileReadOnly)
+            other != id && !detail.readOnly && detail.file?.resolvingSymlinksInPath().path == path
+        } || (openFileURL?.resolvingSymlinksInPath().path == path && !openFileReadOnly)
         toolDetails[id] = ToolDetail(file: url, readOnly: editedElsewhere)
     }
 

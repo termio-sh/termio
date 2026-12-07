@@ -228,11 +228,6 @@ struct TerminalPane: View {
                         .position(x: rect.midX, y: rect.midY)
                         .opacity(isVisible ? fade : 0)
                         .allowsHitTesting(isVisible)
-                        .simultaneousGesture(TapGesture().onEnded {
-                            guard store.selectedSessionID != id else { return }
-                            store.toolSelectedByClick = id
-                            store.selectedSessionID = id
-                        })
                 } else if let link = store.runtime(for: id).streamLink {
                     // Stays mounted while the view comes and goes, so the link
                     // hears a hidden pane stop counting toward the session's size.

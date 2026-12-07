@@ -204,6 +204,14 @@ struct ToolTabAnchor: NSViewRepresentable {
         Self.views[sessionID] = WeakView(view, isSelected: isSelected, isVisible: isVisible)
     }
 
+    /// The visible tool tab whose body holds `point`, in window coordinates.
+    @MainActor static func visibleTab(at point: NSPoint, in window: NSWindow) -> Session.ID? {
+        views.first { _, entry in
+            guard entry.isVisible, let anchor = entry.view, anchor.window === window else { return false }
+            return anchor.convert(anchor.bounds, to: nil).contains(point)
+        }?.key
+    }
+
     /// The tool tab each detail view was made in, recorded when it is made: where a
     /// view sits on screen cannot say which tab owns it, since hidden groups overlap.
     @MainActor private static let owners = NSMapTable<NSView, NSUUID>.weakToStrongObjects()
