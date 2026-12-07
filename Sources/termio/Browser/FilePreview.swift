@@ -156,6 +156,7 @@ struct VideoPreview: NSViewRepresentable {
         view.controlsStyle = .floating
         view.showsFullScreenToggleButton = true
         view.player = AVPlayer(url: url)
+        ToolTabAnchor.own(view, by: context.environment.detailOwner)
         return view
     }
 
@@ -212,6 +213,7 @@ struct WebPreview: NSViewRepresentable {
         let view = PreviewWebView()
         view.setValue(false, forKey: "drawsBackground")
         view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        ToolTabAnchor.own(view, by: context.environment.detailOwner)
         return view
     }
 
