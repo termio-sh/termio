@@ -100,6 +100,8 @@
 	<string>%lldm</string>
 	<key>%lldw</key>
 	<string>%lldw</string>
+	<key>1 result</key>
+	<string>1 result</string>
 	<key>9:41</key>
 	<string>9:41</string>
 	<key>9:41, Full Signal and Battery</key>
@@ -154,6 +156,8 @@
 	<string>Adds a Host block to ~/.ssh/config.</string>
 	<key>Add…</key>
 	<string>Add…</string>
+	<key>Adjust interface font family, text size, and row density.</key>
+	<string>Adjust interface font family, text size, and row density.</string>
 	<key>Advanced Customization</key>
 	<string>Advanced Customization</string>
 	<key>Advanced Font Settings</key>
@@ -174,6 +178,8 @@
 	<string>Agents on %@ can run, and report their status back here.</string>
 	<key>Agents on %@ can run.</key>
 	<string>Agents on %@ can run.</string>
+	<key>Agents roster &amp; permissions</key>
+	<string>Agents roster &amp; permissions</string>
 	<key>Agents won’t show as working.</key>
 	<string>Agents won’t show as working.</string>
 	<key>Alias</key>
@@ -210,6 +216,8 @@
 	<string>App language</string>
 	<key>Appearance</key>
 	<string>Appearance</string>
+	<key>Appearance mode</key>
+	<string>Appearance mode</string>
 	<key>Appends a Host block to ~/.ssh/config, so the alias works in plain `ssh %@` too.</key>
 	<string>Appends a Host block to ~/.ssh/config, so the alias works in plain `ssh %@` too.</string>
 	<key>Applies to the file editor and diffs. The terminal’s line height is under Terminal.</key>
@@ -364,12 +372,20 @@
 	<string>Choose an App</string>
 	<key>Choose another branch to compare with.</key>
 	<string>Choose another branch to compare with.</string>
+	<key>Choose the display language for Termio.</key>
+	<string>Choose the display language for Termio.</string>
+	<key>Choose which coding agent New Chat (⌘N) starts.</key>
+	<string>Choose which coding agent New Chat (⌘N) starts.</string>
 	<key>Choose which repository’s issues to show</key>
 	<string>Choose which repository’s issues to show</string>
 	<key>Choose…</key>
 	<string>Choose…</string>
 	<key>Clear</key>
 	<string>Clear</string>
+	<key>Clear filter</key>
+	<string>Clear filter</string>
+	<key>Clear search</key>
+	<string>Clear search</string>
 	<key>Click to show it here</key>
 	<string>Click to show it here</string>
 	<key>Clone</key>
@@ -428,6 +444,8 @@
 	<string>Commits</string>
 	<key>Community</key>
 	<string>Community</string>
+	<key>Community &amp; feedback</key>
+	<string>Community &amp; feedback</string>
 	<key>Compare</key>
 	<string>Compare</string>
 	<key>Compare this branch with the branch it would merge into.</key>
@@ -436,12 +454,16 @@
 	<string>Compare to branch</string>
 	<key>Config file</key>
 	<string>Config file</string>
+	<key>Configure scrollback memory limit and auto-copy selection.</key>
+	<string>Configure scrollback memory limit and auto-copy selection.</string>
 	<key>Connect</key>
 	<string>Connect</string>
 	<key>Connect GitHub</key>
 	<string>Connect GitHub</string>
 	<key>Connect Over</key>
 	<string>Connect Over</string>
+	<key>Connect the iOS companion over local network or Tailscale.</key>
+	<string>Connect the iOS companion over local network or Tailscale.</string>
 	<key>Connect to…</key>
 	<string>Connect to…</string>
 	<key>Connect your GitHub account to read this project’s issues and pull requests here.</key>
@@ -536,6 +558,8 @@
 	<string>Couldn’t write ~/.ssh/config: %@</string>
 	<key>Create</key>
 	<string>Create</string>
+	<key>Create, rename, or remove workspaces across your machines.</key>
+	<string>Create, rename, or remove workspaces across your machines.</string>
 	<key>Credentials</key>
 	<string>Credentials</string>
 	<key>Current</key>
@@ -544,6 +568,8 @@
 	<string>Current workspace</string>
 	<key>Cursor</key>
 	<string>Cursor</string>
+	<key>Cursor style &amp; blink</key>
+	<string>Cursor style &amp; blink</string>
 	<key>Custom</key>
 	<string>Custom</string>
 	<key>Custom Agent…</key>
@@ -564,6 +590,8 @@
 	<string>Default Light Theme</string>
 	<key>Default agent</key>
 	<string>Default agent</string>
+	<key>Default chat agent</key>
+	<string>Default chat agent</string>
 	<key>Default keys</key>
 	<string>Default keys</string>
 	<key>Delete</key>
@@ -642,6 +670,8 @@
 	<string>Edit…</string>
 	<key>Enable</key>
 	<string>Enable</string>
+	<key>Enable, reorder, add custom agents, or skip permission prompts.</key>
+	<string>Enable, reorder, add custom agents, or skip permission prompts.</string>
 	<key>Ended</key>
 	<string>Ended</string>
 	<key>Enter Code on GitHub</key>
@@ -686,6 +716,8 @@
 	<string>Files changed</string>
 	<key>Filter</key>
 	<string>Filter</string>
+	<key>Filter commands</key>
+	<string>Filter commands</string>
 	<key>Find</key>
 	<string>Find</string>
 	<key>Find Next</key>
@@ -708,6 +740,8 @@
 	<string>Focus Pane Right</string>
 	<key>Focus Pane Up</key>
 	<string>Focus Pane Up</string>
+	<key>Follow System, or pin Termio to Light or Dark mode.</key>
+	<string>Follow System, or pin Termio to Light or Dark mode.</string>
 	<key>Font</key>
 	<string>Font</string>
 	<key>Font and theme values you haven’t set here follow your Ghostty config.</key>
@@ -736,6 +770,8 @@
 	<string>GitHub</string>
 	<key>GitHub Issues</key>
 	<string>GitHub Issues</string>
+	<key>GitHub integration</key>
+	<string>GitHub integration</string>
 	<key>Grant Org Access…</key>
 	<string>Grant Org Access…</string>
 	<key>Green</key>
@@ -812,6 +848,8 @@
 	<string>Install Page</string>
 	<key>Install Xcode</key>
 	<string>Install Xcode</string>
+	<key>Install hooks to show sidebar spinners and menu-bar pulses.</key>
+	<string>Install hooks to show sidebar spinners and menu-bar pulses.</string>
 	<key>Install on %@</key>
 	<string>Install on %@</string>
 	<key>Installed</key>
@@ -844,6 +882,8 @@
 	<string>Its apps, data and settings are removed, as on a new device. It restarts when the erase is done.</string>
 	<key>Join</key>
 	<string>Join</string>
+	<key>Join Discord, open GitHub, or scan the WeChat group QR.</key>
+	<string>Join Discord, open GitHub, or scan the WeChat group QR.</string>
 	<key>Jump to tab, project, or file…</key>
 	<string>Jump to tab, project, or file…</string>
 	<key>Key</key>
@@ -870,6 +910,8 @@
 	<string>Leave a path empty to launch the agent the way %@’s login shell would. Which agents appear at all is Settings ▸ Agents.</string>
 	<key>Left Option sends Alt</key>
 	<string>Left Option sends Alt</string>
+	<key>Let agents inspect and drive sibling tabs via the termio tab command.</key>
+	<string>Let agents inspect and drive sibling tabs via the termio tab command.</string>
 	<key>Let your agents coordinate?</key>
 	<string>Let your agents coordinate?</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</key>
@@ -880,6 +922,8 @@
 	<string>Ligatures</string>
 	<key>Light</key>
 	<string>Light</string>
+	<key>Light &amp; Dark themes</key>
+	<string>Light &amp; Dark themes</string>
 	<key>Line height</key>
 	<string>Line height</string>
 	<key>Line height applies to the file editor and diffs; the terminal keeps the font’s own.</key>
@@ -906,6 +950,8 @@
 	<string>Local</string>
 	<key>Local Network</key>
 	<string>Local Network</string>
+	<key>Local server &amp; daemon</key>
+	<string>Local server &amp; daemon</string>
 	<key>Lock</key>
 	<string>Lock</string>
 	<key>Login shell</key>
@@ -920,6 +966,8 @@
 	<string>Machines</string>
 	<key>Machines signed in to Tailscale. Choose one to fill in its address.</key>
 	<string>Machines signed in to Tailscale. Choose one to fill in its address.</string>
+	<key>Manage SSH hosts from ~/.ssh/config and public keys.</key>
+	<string>Manage SSH hosts from ~/.ssh/config and public keys.</string>
 	<key>Match Case</key>
 	<string>Match Case</string>
 	<key>Match Whole Word</key>
@@ -1072,6 +1120,8 @@
 	<string>No issues found.</string>
 	<key>No matches</key>
 	<string>No matches</string>
+	<key>No matching settings</key>
+	<string>No matching settings</string>
 	<key>No network address found. Join a network, then reopen this pane.</key>
 	<string>No network address found. Join a network, then reopen this pane.</string>
 	<key>No open issues right now.</key>
@@ -1216,6 +1266,8 @@
 %@</string>
 	<key>Opens the ~/.ssh/config entry this machine is defined in.</key>
 	<string>Opens the ~/.ssh/config entry this machine is defined in.</string>
+	<key>Opt in or out of anonymous daily install counts.</key>
+	<string>Opt in or out of anonymous daily install counts.</string>
 	<key>Option key</key>
 	<string>Option key</string>
 	<key>Other machines</key>
@@ -1260,6 +1312,8 @@
 	<string>Physical Size</string>
 	<key>Pick a file on the left to see its changes.</key>
 	<string>Pick a file on the left to see its changes.</string>
+	<key>Pick built-in or custom Ghostty color themes.</key>
+	<string>Pick built-in or custom Ghostty color themes.</string>
 	<key>Pick how %@ is reached from outside. Termio runs it there over SSH and reads the address back — you never type one.</key>
 	<string>Pick how %@ is reached from outside. Termio runs it there over SSH and reads the address back — you never type one.</string>
 	<key>Pick the branch this one would merge into.</key>
@@ -1374,6 +1428,8 @@
 	<string>Remote</string>
 	<key>Remote Hosts</key>
 	<string>Remote Hosts</string>
+	<key>Remote hosts &amp; SSH</key>
+	<string>Remote hosts &amp; SSH</string>
 	<key>Remove</key>
 	<string>Remove</string>
 	<key>Remove Highlight</key>
@@ -1444,6 +1500,8 @@
 	<string>Run Termio from the built app to install its command-line tool.</string>
 	<key>Run a command…</key>
 	<string>Run a command…</string>
+	<key>Running</key>
+	<string>Running</string>
 	<key>Running terminal sessions will end. You can relaunch later instead.</key>
 	<string>Running terminal sessions will end. You can relaunch later instead.</string>
 	<key>Runs</key>
@@ -1476,6 +1534,8 @@
 	<string>Screenshot Saved</string>
 	<key>Scrollback</key>
 	<string>Scrollback</string>
+	<key>Scrollback &amp; copy on select</key>
+	<string>Scrollback &amp; copy on select</string>
 	<key>Scrolling</key>
 	<string>Scrolling</string>
 	<key>Search</key>
@@ -1486,6 +1546,8 @@
 	<string>Search Files</string>
 	<key>Search Project</key>
 	<string>Search Project</string>
+	<key>Search Settings</key>
+	<string>Search Settings</string>
 	<key>Search commands</key>
 	<string>Search commands</string>
 	<key>Search themes…</key>
@@ -1540,6 +1602,8 @@
 	<string>Show All</string>
 	<key>Show Frame Rate</key>
 	<string>Show Frame Rate</string>
+	<key>Show Git-ignored files and folders in a muted color.</key>
+	<string>Show Git-ignored files and folders in a muted color.</string>
 	<key>Show On-Screen Keyboard</key>
 	<string>Show On-Screen Keyboard</string>
 	<key>Show Original</key>
@@ -1556,6 +1620,8 @@
 	<string>Show in Finder</string>
 	<key>Show one column (inline diff)</key>
 	<string>Show one column (inline diff)</string>
+	<key>Show the Issues pane in the inspector for GitHub repos.</key>
+	<string>Show the Issues pane in the inspector for GitHub repos.</string>
 	<key>Show two columns (side-by-side diff)</key>
 	<string>Show two columns (side-by-side diff)</string>
 	<key>Showing in another window</key>
@@ -1576,6 +1642,8 @@
 	<string>Sidebar</string>
 	<key>Sidebar font</key>
 	<string>Sidebar font</string>
+	<key>Sidebar font &amp; spacing</key>
+	<string>Sidebar font &amp; spacing</string>
 	<key>Sidebar row spacing</key>
 	<string>Sidebar row spacing</string>
 	<key>Sidebar text size</key>
@@ -1662,6 +1730,8 @@
 	<string>Style</string>
 	<key>Switch between project files, search, changes, and info</key>
 	<string>Switch between project files, search, changes, and info</string>
+	<key>Switch between vertical sidebar list and horizontal tabs.</key>
+	<string>Switch between vertical sidebar list and horizontal tabs.</string>
 	<key>Synthesize missing styles</key>
 	<string>Synthesize missing styles</string>
 	<key>System</key>
@@ -1674,6 +1744,8 @@
 	<string>Tab</string>
 	<key>Tab control</key>
 	<string>Tab control</string>
+	<key>Tab layout</key>
+	<string>Tab layout</string>
 	<key>Tabs</key>
 	<string>Tabs</string>
 	<key>Tailscale Account</key>
@@ -1686,6 +1758,8 @@
 	<string>Takes effect after Termio relaunches.</string>
 	<key>Task completion</key>
 	<string>Task completion</string>
+	<key>Task completion notifications</key>
+	<string>Task completion notifications</string>
 	<key>Teaches agents the termio tab commands.</key>
 	<string>Teaches agents the termio tab commands.</string>
 	<key>Terminal</key>
@@ -1806,6 +1880,8 @@
 	<string>This Mac joins your tailnet as a device of its own. It doesn’t need the Tailscale app.</string>
 	<key>This Mac uses the Command Line Tools, which have no simulator. Switch to Xcode in Terminal.</key>
 	<string>This Mac uses the Command Line Tools, which have no simulator. Switch to Xcode in Terminal.</string>
+	<key>This Mac’s termiod daemon, CLI, and iPhone pairing.</key>
+	<string>This Mac’s termiod daemon, CLI, and iPhone pairing.</string>
 	<key>This Mac…</key>
 	<string>This Mac…</string>
 	<key>This PDF carries no table of contents.</key>
@@ -1896,6 +1972,8 @@
 	<string>Try Again</string>
 	<key>Try another search term.</key>
 	<string>Try another search term.</string>
+	<key>Try searching for theme, font, notification, ssh, or a shortcut.</key>
+	<string>Try searching for theme, font, notification, ssh, or a shortcut.</string>
 	<key>Tunnel</key>
 	<string>Tunnel</string>
 	<key>Turn On</key>
@@ -2066,6 +2144,8 @@
 	<string>iPhones paired over the tailnet can’t connect until you sign in again.</string>
 	<key>issue.state.open</key>
 	<string>Open</string>
+	<key>macOS alerts and sound when an agent finishes or needs input.</key>
+	<string>macOS alerts and sound when an agent finishes or needs input.</string>
 	<key>macOS hasn’t been asked to allow Termio’s notifications yet.</key>
 	<string>macOS hasn’t been asked to allow Termio’s notifications yet.</string>
 	<key>machines</key>
