@@ -279,70 +279,99 @@ private struct SelectedTabGlass: ViewModifier {
     }
 }
 
-/// A session's mark in a rounded tile — the tab's icon. A split group fans its members' tiles out
-/// behind the first, like a hand of cards, so a tab that opens several cards says so at a glance.
+/// A tab's icon. A lone session is its square tile. A split group stacks its members' cards the
+/// way Rex does: the first session's card in front, the others straight up behind it, each a step
+/// smaller, so only a band of each shows — enough to read which agents the group holds by colour.
 private struct TabIconStack: View {
     @EnvironmentObject var store: TermioStore
     let ids: [Session.ID]
     let status: SessionStatus
+    /// Bumped when a session behind the front card starts needing you, to make the stack jump.
+    @State private var attentionPulse = 0
 
     private static let tile: CGFloat = 20
-    /// Each tile behind the first sits this much further right and turns this much further,
-    /// pivoting on its bottom edge.
-    private static let fanOffset: CGFloat = 5
-    private static let fanAngle: Double = 10
+    /// A stacked card, landscape like Rex's: 20 by 16.
+    private static let cardHeight: CGFloat = 16
+    /// Scale and how far the card's top rises above the front card's, by depth. Measured off
+    /// Rex's group icon: 17pt and 16pt wide behind a 20pt card, bands of about 3 and 2.5pt.
+    private static let depthScale: [CGFloat] = [1, 0.85, 0.78]
+    private static let depthRise: [CGFloat] = [0, 3.25, 5.75]
 
-    /// One fanned tile: which session, and how far back in the fan it sits (0 is the front).
-    private struct Fanned: Identifiable {
+    private struct Card: Identifiable {
         let id: Session.ID
         let depth: Int
     }
 
-    /// Back to front, so the first session's tile is drawn last — on top, upright.
-    private var fanned: [Fanned] {
-        let shown = Array(ids.prefix(3))
-        return shown.indices.reversed().map { Fanned(id: shown[$0], depth: $0) }
+    /// Back to front, so the first session's card is drawn last, on top.
+    private var cards: [Card] {
+        let shown = Array(ids.prefix(Self.depthScale.count))
+        return shown.indices.reversed().map { Card(id: shown[$0], depth: $0) }
     }
 
-    private var width: CGFloat {
-        let behind = CGFloat(min(ids.count, 3) - 1)
-        return Self.tile + behind * Self.fanOffset + (behind > 0 ? 3 : 0)
+    private var isStack: Bool { ids.count > 1 }
+    private var height: CGFloat {
+        isStack ? Self.cardHeight + Self.depthRise[min(ids.count, Self.depthRise.count) - 1] : Self.tile
+    }
+
+    /// How many sessions behind the front card need you.
+    private var waitingBehind: Int {
+        ids.dropFirst().prefix(Self.depthScale.count - 1)
+            .filter { store.status(for: $0) == .needsAttention }.count
     }
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            ForEach(fanned) { tile in
-                fannedTile(tile)
+        ZStack(alignment: .bottom) {
+            ForEach(cards) { card in
+                placed(card)
             }
         }
-        .frame(width: width, height: Self.tile, alignment: .leading)
-        .overlay(alignment: .leading) {
-            StatusDot(status: status).frame(width: Self.tile, height: Self.tile)
+        .frame(width: Self.tile, height: height, alignment: .bottom)
+        .overlay(alignment: .bottom) {
+            StatusDot(status: status).frame(width: Self.tile, height: isStack ? Self.cardHeight : Self.tile)
+        }
+        // A session behind the front starting to wait is news the front card hides, so the
+        // stack hops once — Rex's attention animation — and settles.
+        .keyframeAnimator(initialValue: CGFloat(0), trigger: attentionPulse) { content, lift in
+            content.offset(y: lift)
+        } keyframes: { _ in
+            SpringKeyframe(-3, duration: 0.14, spring: .snappy)
+            SpringKeyframe(0, duration: 0.36, spring: .bouncy)
+        }
+        .onChange(of: waitingBehind) { before, after in
+            if after > before { attentionPulse += 1 }
         }
     }
 
-    private func fannedTile(_ fanned: Fanned) -> some View {
-        let depth = CGFloat(fanned.depth)
-        return tile(for: fanned.id, isLead: fanned.depth == 0)
-            .rotationEffect(.degrees(Double(fanned.depth) * Self.fanAngle), anchor: .bottom)
-            .offset(x: depth * Self.fanOffset)
+    private func placed(_ card: Card) -> some View {
+        let scale = Self.depthScale[card.depth]
+        // A card's bottom sits on the front card's bottom less its rise, so the band above the
+        // card in front of it is exactly the step.
+        let cardHeight = Self.cardHeight * scale
+        let lift = Self.depthRise[card.depth] + Self.cardHeight - cardHeight
+        return tile(for: card.id, isLead: card.depth == 0)
+            .frame(width: Self.tile * scale, height: isStack ? cardHeight : Self.tile)
+            .offset(y: isStack ? -lift : 0)
     }
 
     @ViewBuilder
     private func tile(for id: Session.ID, isLead: Bool) -> some View {
+        let scale = Self.depthScale[isLead ? 0 : min(ids.firstIndex(of: id) ?? 0, Self.depthScale.count - 1)]
+        let width = Self.tile * scale
+        let height = isStack ? Self.cardHeight * scale : Self.tile
         ZStack {
             if isLead, status == .working {
                 GlassTile()
                 WorkingIndicator(tint: .sidebarWorkingInk)
                     .frame(width: 12, height: 12)
             } else if let session = store.session(id) {
-                TabIconTile(session: session, agent: store.effectiveAgent(for: session),
-                        foreground: store.foregroundCommand(for: session.id), size: Self.tile)
+                let icon = TabIconTile(session: session, agent: store.effectiveAgent(for: session),
+                                       foreground: store.foregroundCommand(for: session.id), size: width)
+                if isStack { icon.card(height: height, showsGlyph: isLead) } else { icon }
             } else {
                 GlassTile()
             }
         }
-        .frame(width: Self.tile, height: Self.tile)
+        .frame(width: width, height: height)
     }
 }
 
