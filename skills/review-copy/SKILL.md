@@ -96,7 +96,7 @@ because the result reads fine.
 4. Honest: says what the control won't do or what it costs
 5. Empty states and errors name the next action
 6. Rhythm: do the sentences vary in length, or all run the same?
-7. Fixed vocabulary (Group with / Ungroup / Close Session, lowercase `termio`)
+7. Fixed vocabulary (Group with / Ungroup / Close Tab, tab not session, lowercase `termio`)
 8. Sentence case for sentences, Title Case for feature names; curly
    apostrophes; `Couldn't` over `Could not`
 9. Remaining AI tells (hollow importance, rule of three, promotional
