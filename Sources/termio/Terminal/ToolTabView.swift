@@ -128,17 +128,21 @@ struct ToolTabView: View {
                         onNavigate: { request in update { $0.diff = request } }, roomForTwoColumns: roomForTwoColumns)
                 .id(request)
         } else if let url = openFile {
+            // The panel's rule: a local file may preview as web content, a copy from
+            // another machine is shown as source.
+            let allowsActive = store.toolDetails[session.id]?.isRemoteCopy != true
             if FileActivation.isPreviewable(url), !FileActivation.isWebPage(url),
-               !FileActivation.isActiveWebContent(url) {
+               allowsActive || !FileActivation.isActiveWebContent(url) {
                 FilePreviewView(url: url, settings: settings,
                                 displayName: store.toolDetails[session.id]?.displayName,
-                                allowsWebFallback: false, addToChat: nil, canAddToChat: nil,
+                                allowsWebFallback: allowsActive, addToChat: nil, canAddToChat: nil,
                                 onClose: close)
                     .id(url)
             } else {
                 FileEditorView(url: url, settings: settings,
                                readOnly: store.toolDetails[session.id]?.readOnly ?? false,
                                displayName: store.toolDetails[session.id]?.displayName,
+                               allowsWebPreview: allowsActive,
                                onClose: close)
                     .id(url)
             }

@@ -608,7 +608,8 @@ final class TermioStore: ObservableObject {
                 let lease = try RemotePreviewStorage.stage(file.data, named: name)
                 guard session(id) != nil else { return }
                 toolPreviews[id] = lease
-                toolDetails[id] = ToolDetail(file: lease.fileURL, readOnly: true, displayName: name)
+                toolDetails[id] = ToolDetail(file: lease.fileURL, readOnly: true, displayName: name,
+                                             isRemoteCopy: true)
             } catch {
                 Log.files.error("tool tab read \(path, privacy: .public): \(String(describing: error), privacy: .public)")
             }

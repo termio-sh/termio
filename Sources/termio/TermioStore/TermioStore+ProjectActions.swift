@@ -125,6 +125,8 @@ extension TermioStore {
         return Self.existingDirectory(termiodLinks[id]?.latestInformation?.childCwd)
             ?? Self.existingDirectory(workingDirectory(for: id))
             ?? Self.existingDirectory(session.lastWorkingDirectory)
+            // A tool tab has no shell; the folder it reads is where a split of it starts.
+            ?? (session.isTool ? Self.existingDirectory(session.spawnDirectory) : nil)
     }
 
     /// The same question for a session hosted on another machine: where the daemon

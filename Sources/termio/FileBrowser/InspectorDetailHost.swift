@@ -441,6 +441,8 @@ struct ToolDetail: Equatable {
     /// A copy of a file on another machine: shown, never saved back.
     var readOnly = false
     var displayName: String?
+    /// A copy staged from another machine: never run as live web content.
+    var isRemoteCopy = false
 
     /// Closes the top layer: the diff first, then the file.
     mutating func close() {
