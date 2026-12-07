@@ -491,30 +491,56 @@ struct TabIconTile: View {
     let ink: Color
     /// The glyph's side as a share of the tile's, chosen per glyph so all read the same size.
     let scale: CGFloat
+    /// The tile's width, and its height unless `height` makes it a card.
     let size: CGFloat
+    /// A card's height, shorter than its width, for a tab in a group's stack (`TabIconStack`).
+    /// Nil draws the square.
+    var height: CGFloat? = nil
+    /// False for a card behind the front of a stack: only a band of it shows, and a glyph cut by
+    /// the card in front reads as noise. Its plate alone says which agent it is.
+    var showsGlyph = true
 
     /// The square's corner, in the proportion of a macOS app icon.
     static let cornerRatio: CGFloat = 0.25
 
+    /// The same icon as a landscape card, the shape Rex stacks a group's tabs in.
+    func card(height: CGFloat, showsGlyph: Bool = true) -> TabIconTile {
+        var card = self
+        card.height = height
+        card.showsGlyph = showsGlyph
+        return card
+    }
+
     var body: some View {
+        let tall = height ?? size
         let shape = RoundedRectangle(cornerRadius: size * Self.cornerRatio, style: .continuous)
         Group {
             if case .image(let url) = glyph {
                 // Some vendor icons are a transparent mark with no plate of their own
-                // (Amp's); white under them keeps every tile a solid square.
+                // (Amp's); white under them keeps every tile solid. A card crops the
+                // square icon top and bottom rather than shrinking it.
                 AgentImageView(url: url, size: size)
                     .background(Color.white)
             } else {
                 shape
                     .fill(LinearGradient(colors: plate.count > 1 ? plate : plate + plate,
                                          startPoint: .top, endPoint: .bottom))
-                    .overlay { mark.frame(width: size * scale, height: size * scale) }
+                    .overlay {
+                        if showsGlyph {
+                            let side = min(size, tall) * scale
+                            mark.frame(width: side, height: side)
+                        }
+                    }
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: size, height: tall)
         .clipShape(shape)
-        // A faint lit rim, so a dark plate still has an edge on a dark sidebar.
-        .overlay(shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+        // A rim lit at the top edge and faint below, so a dark plate keeps its edge on a dark
+        // sidebar and a card's band in a stack reads as the top of its own card.
+        .overlay(shape.strokeBorder(
+            LinearGradient(colors: [.white.opacity(0.32), .white.opacity(0.10)],
+                           startPoint: .top, endPoint: .bottom),
+            lineWidth: 0.5))
     }
 
     @ViewBuilder
