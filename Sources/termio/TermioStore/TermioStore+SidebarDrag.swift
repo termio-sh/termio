@@ -243,18 +243,20 @@ extension TermioStore {
     /// tab swaps only past the middle.
     func sessionRowDropAnswer(_ candidate: SessionRowDrop) -> RowDropAnswer {
         guard let moved = draggingSessionID, let slot = locate(moved) else { return .rest }
-        if isInSplitGroup(candidate.row), canGroup(moved, with: candidate.row),
-           !sharesSplitGroup(moved, candidate.row) {
-            return .join
-        }
+        // A split group is one row in the sidebar, so a gap at its edge is a gap between
+        // rows, never a place inside a group: joining one is the hold gesture alone.
         let rows = roster(at: slot).filter { $0.id == moved || canReorder(moved, relativeTo: $0.id) }
         let plain = droppedOrder(rows, moved: moved, drop: candidate, joining: nil)
         // The edge of what moves, which is the whole group the row stands for.
         let block = Set(splitGroups.first { $0.contains(moved) }?.leafIDs ?? []).union([moved])
+        // And the edge of the row it lands beside, which may be a group too.
+        let targetBlock = Set(splitGroups.first { $0.contains(candidate.row) }?.leafIDs ?? [])
+            .union([candidate.row])
         guard let first = plain.firstIndex(where: { block.contains($0.id) }),
               let last = plain.lastIndex(where: { block.contains($0.id) }),
-              let beside = plain.firstIndex(where: { $0.id == candidate.row }),
-              candidate.insert == .above ? last == beside - 1 : first == beside + 1
+              let top = plain.firstIndex(where: { targetBlock.contains($0.id) }),
+              let bottom = plain.lastIndex(where: { targetBlock.contains($0.id) }),
+              candidate.insert == .above ? last == top - 1 : first == bottom + 1
         else {
             return canGroup(moved, with: candidate.row) && !sharesSplitGroup(moved, candidate.row)
                 ? .join : .rest
