@@ -67,11 +67,11 @@ final class PaneDragRearrange {
 
     /// The handle's rect in a card of `size`, top-left origin — the space both
     /// this hit test and `TerminalPane`'s overlay work in. Centred, but only in the header's
-    /// free run between the leading close and the trailing buttons: on a narrow card, or one
+    /// free run between the leading icon and the trailing buttons: on a narrow card, or one
     /// notched for the window's controls, a full-width handle would sit under a control and
     /// take its press. It narrows to fit, and a run too short for a grip has none.
     static func handleRect(in size: CGSize, notchWidth: CGFloat, controlsMinX: CGFloat?) -> CGRect? {
-        let start = PaneCard.closeSlotEnd(notchWidth: notchWidth)
+        let start = PaneCard.iconSlotEnd(notchWidth: notchWidth)
         let end = controlsMinX ?? size.width
         let width = min(handleSize.width, end - start)
         guard width >= minimumHandleWidth else { return nil }

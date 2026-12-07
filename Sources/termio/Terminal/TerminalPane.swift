@@ -1773,10 +1773,10 @@ enum PaneCard {
     /// The room between the navigator toggle and the notch's edge.
     static let notchGap: CGFloat = 4
 
-    /// Where a header's leading close ends, from the card's edge: past the notch, the header's
-    /// 10pt inset, and the 18pt button centred in the 14pt icon slot. A narrow card's grab handle
-    /// can reach this far, and the press there belongs to the close.
-    static func closeSlotEnd(notchWidth: CGFloat) -> CGFloat { notchWidth + 10 + 16 }
+    /// Where a header's leading icon slot ends, from the card's edge: past the notch, the
+    /// header's 10pt inset, and the 14pt slot with room around it. A narrow card's grab handle
+    /// starts past it.
+    static func iconSlotEnd(notchWidth: CGFloat) -> CGFloat { notchWidth + 10 + 16 }
 
     /// The card's own coordinate space, top-left origin: where its header measures its
     /// trailing buttons for the grab handle to keep clear of.
@@ -1956,21 +1956,7 @@ private struct PaneCardChrome: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Group {
-                        // Close swaps in for the icon under the pointer, as on a Safari tab: at the
-                        // leading edge, where macOS closes things, and away from the trailing buttons.
-                        // Swapping costs the title no width, so a narrow card's buttons stay clear
-                        // of the grab handle. Not over the panel's run, which has its own close.
-                        if isHeaderHovering && !isPanelHeaderHovering {
-                            Button { store.requestCloseSession(session.id) } label: {
-                                HugeIconView(icon: .close, size: 10, color: .secondary)
-                                    .frame(width: 18, height: 18)
-                                    .background(CloseHoverDisc(isHovering: isOverClose, diameter: 18))
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .onHover { isOverClose = $0 }
-                            .help(localized("Close Tab"))
-                        } else if session.isSSH {
+                        if session.isSSH {
                             HugeIconView(icon: .serverStack, size: 13, color: .secondary)
                         } else {
                             AgentIconView(agent: store.effectiveAgent(for: session), size: 13)
@@ -2002,25 +1988,30 @@ private struct PaneCardChrome: View {
                 // Only the focused card's: the buttons act on the card you are in, and a row of
                 // them on every card — or on whichever one the pointer crosses — is noise.
                 // Gone while the panel covers the terminal they act on.
-                if !panelCovers {
-                    buttons.opacity(isSelected ? 1 : 0)
-                        .allowsHitTesting(isSelected)
-                        .fixedSize()
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).minX } action: {
-                            publishControlsMinX($0)
-                        }
+                HStack(spacing: 2) {
+                    if !panelCovers {
+                        buttons.opacity(isSelected ? 1 : 0)
+                            .allowsHitTesting(isSelected)
+                    }
+                    // At the trailing end and under the pointer only, as on a tab. Not while the
+                    // pointer is over the panel's run, which shows its own: one × at a time.
+                    closeButton
+                        .opacity(isOverCardRun ? 1 : 0)
+                        .allowsHitTesting(isOverCardRun)
+                }
+                .fixedSize()
+                // Measured, not summed: where the controls start ends the grab handle's run.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).minX } action: {
+                    publishControlsMinX($0)
                 }
             }
             // The card's own run stops at the panel's edge; the run past it is the panel's.
             .frame(maxWidth: panelEdgeX.map { max(0, $0 - leadingPadding - 8) } ?? .infinity, alignment: .leading)
             .layoutPriority(1)
             if isPanelOpen {
-                PanelHeader(sessionID: session.id)
+                PanelHeader(sessionID: session.id, showsClose: isPanelHeaderHovering)
                     .padding(.leading, panelEdgeX == nil ? 0 : 12)
                     .background(WindowDragArea(onHover: { isPanelHeaderHovering = $0 }, menu: sessionMenu))
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).minX } action: {
-                        if panelCovers { publishControlsMinX($0) }
-                    }
             }
         }
         .padding(.leading, leadingPadding)
@@ -2035,6 +2026,21 @@ private struct PaneCardChrome: View {
             if !open { isPanelHeaderHovering = false }
         }
         .modifier(PanelAvailabilityProbe(sessionID: session.id))
+    }
+
+    /// The pointer is on the header, and not on the run above the open panel.
+    private var isOverCardRun: Bool { isHeaderHovering && !isPanelHeaderHovering }
+
+    private var closeButton: some View {
+        Button { store.requestCloseSession(session.id) } label: {
+            HugeIconView(icon: .close, size: 10, color: .secondary)
+                .frame(width: 18, height: 18)
+                .background(CloseHoverDisc(isHovering: isOverClose, diameter: 18))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isOverClose = $0 }
+        .help(localized("Close Tab"))
     }
 
     /// The panel lies over the terminal: a card too narrow for both, or a maximized panel.
