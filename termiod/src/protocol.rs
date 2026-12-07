@@ -1168,6 +1168,9 @@ pub enum Control {
         pane: String,
         #[serde(flatten)]
         target: crate::view::MoveTarget,
+        /// As `group_arrange`'s: a view that has moved past it refuses with `conflict`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
     },
@@ -1189,10 +1192,15 @@ pub enum Control {
     /// moves a divider, swaps two panes or evens out a group. Capability `arrange`.
     GroupArrange {
         group: String,
-        root: crate::view::Node,
+        root: crate::view::ArrangementInput,
         focused: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         zoomed: Option<String>,
+        /// The view's revision the client planned against. When present, a
+        /// view that has moved since refuses the arrangement with `conflict`,
+        /// so a stale focus or zoom never overwrites a newer one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
     },

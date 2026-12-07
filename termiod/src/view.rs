@@ -41,6 +41,14 @@ pub struct View {
     /// that those ids say nothing about what was removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<String>,
+    /// Whether a client has arranged panes here. Until one has, a client may
+    /// push the whole arrangement it kept before hosts held arrangements; after,
+    /// a client pushes only what it changes, so a second client never undoes
+    /// what the first arranged.
+    /// Always written, false included: a client reads its absence as a host
+    /// from before the flag, which it never seeds.
+    #[serde(default)]
+    pub arranged: bool,
 }
 
 /// A directory registered on this host.
@@ -653,6 +661,95 @@ pub enum MoveTarget {
     NewGroup,
 }
 
+/// A client's arrangement of a group's panes, for `group_arrange`: the shape
+/// only, each pane named by its id. What each pane is stays the host's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Arrangement {
+    Pane(String),
+    Split(ArrangedSplit),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArrangedSplit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub direction: Direction,
+    pub ratio: f64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pinned: bool,
+    pub before: Box<Arrangement>,
+    pub after: Box<Arrangement>,
+}
+
+/// What `group_arrange` takes: a tree of pane ids, or the view's own nodes
+/// with each pane spelled out, as the first hosts with `arrange` read it. A
+/// pane's kind and session are ignored either way.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ArrangementInput {
+    Ids(Arrangement),
+    Nodes(Node),
+}
+
+impl ArrangementInput {
+    pub fn into_arrangement(self) -> Arrangement {
+        fn from_node(node: Node) -> Arrangement {
+            match node {
+                Node::Pane(pane) => Arrangement::Pane(pane.id),
+                Node::Split(split) => Arrangement::Split(ArrangedSplit {
+                    id: split.id,
+                    direction: split.direction,
+                    ratio: split.ratio,
+                    pinned: split.pinned,
+                    before: Box::new(from_node(*split.before)),
+                    after: Box::new(from_node(*split.after)),
+                }),
+            }
+        }
+        match self {
+            ArrangementInput::Ids(arrangement) => arrangement,
+            ArrangementInput::Nodes(node) => from_node(node),
+        }
+    }
+}
+
+impl Arrangement {
+    fn depth(&self) -> usize {
+        match self {
+            Arrangement::Pane(_) => 1,
+            Arrangement::Split(split) => 1 + split.before.depth().max(split.after.depth()),
+        }
+    }
+
+    /// The tree with the host's own record of each pane. Fails on a pane the
+    /// group does not hold, a pane named twice, or a share that leaves a side
+    /// nothing.
+    fn build(self, held: &mut std::collections::HashMap<String, Pane>) -> Result<Node> {
+        match self {
+            Arrangement::Pane(id) => held
+                .remove(&id)
+                .map(Node::Pane)
+                .ok_or_else(|| anyhow!("the group has no pane {id} to place, or it is named twice")),
+            Arrangement::Split(split) => {
+                // Only a share that leaves one side nothing is refused: the
+                // host itself makes thin shares when it lays many panes out.
+                if !(split.ratio > 0.0 && split.ratio < 1.0) {
+                    return Err(anyhow!("a divider's ratio must be between 0 and 1"));
+                }
+                Ok(Node::Split(Split {
+                    id: split.id,
+                    direction: split.direction,
+                    ratio: split.ratio,
+                    pinned: split.pinned,
+                    before: Box::new(split.before.build(held)?),
+                    after: Box::new(split.after.build(held)?),
+                }))
+            }
+        }
+    }
+}
+
 /// The smallest share either side of a divider may hold.
 const RATIO_FLOOR: f64 = 0.05;
 
@@ -740,30 +837,6 @@ impl Node {
                     (None, None) => None,
                 };
                 (node, taken)
-            }
-        }
-    }
-
-    /// Put the host's own record of each pane back into a client's tree: the
-    /// client arranges panes, it never changes what a pane is. Fails on a pane
-    /// the group does not hold, a pane named twice, or a ratio out of range.
-    fn restore_panes(&mut self, held: &mut std::collections::HashMap<String, Pane>) -> Result<()> {
-        match self {
-            Node::Pane(pane) => {
-                let stored = held
-                    .remove(&pane.id)
-                    .ok_or_else(|| anyhow!("the group has no pane {} to place, or it is named twice", pane.id))?;
-                *pane = stored;
-                Ok(())
-            }
-            Node::Split(split) => {
-                // Only a share that leaves one side nothing is refused: the
-                // host itself makes thin shares when it lays many panes out.
-                if !(split.ratio > 0.0 && split.ratio < 1.0) {
-                    return Err(anyhow!("a divider's ratio must be between 0 and 1"));
-                }
-                split.before.restore_panes(held)?;
-                split.after.restore_panes(held)
             }
         }
     }
@@ -988,20 +1061,32 @@ impl View {
     }
 
     /// Replace a group's arrangement with `root`, which must hold exactly the
-    /// group's panes. A client moves dividers, swaps panes and evens out a
-    /// group this way; what each pane is stays the host's.
+    /// group's panes, each named once. A client moves dividers, swaps panes and
+    /// evens out a group this way; what each pane is stays the host's.
     pub fn arrange_group(
         &mut self,
         group: &str,
-        mut root: Node,
+        arrangement: Arrangement,
         focused: &str,
         zoomed: Option<&str>,
     ) -> Result<bool> {
-        if root.depth() > MAX_DEPTH {
+        if arrangement.depth() > MAX_DEPTH {
             return Err(anyhow!("the arrangement nests deeper than a group may"));
         }
         // A divider keeps the id the client gave it unless that id is in use:
         // elsewhere in the view, or twice in this tree.
+        let mut held: std::collections::HashMap<String, Pane> = self
+            .groups()
+            .find(|shown| shown.id == group)
+            .ok_or_else(|| anyhow!("no such group: {group}"))?
+            .panes()
+            .into_iter()
+            .map(|pane| (pane.id.clone(), pane.clone()))
+            .collect();
+        let mut root = arrangement.build(&mut held)?;
+        if let Some(missing) = held.keys().next() {
+            return Err(anyhow!("the arrangement leaves out pane {missing}"));
+        }
         let mut taken = self.ids_outside(group);
         // This group's own panes and id too: a divider never shares one.
         if let Some(existing) = self.groups().find(|shown| shown.id == group) {
@@ -1022,15 +1107,6 @@ impl View {
         let existing = self
             .group_by_id_mut(group)
             .ok_or_else(|| anyhow!("no such group: {group}"))?;
-        let mut held: std::collections::HashMap<String, Pane> = existing
-            .panes()
-            .into_iter()
-            .map(|pane| (pane.id.clone(), pane.clone()))
-            .collect();
-        root.restore_panes(&mut held)?;
-        if let Some(missing) = held.keys().next() {
-            return Err(anyhow!("the arrangement leaves out pane {missing}"));
-        }
         let ids: Vec<String> = {
             let mut out = Vec::new();
             root.panes(&mut out);
@@ -1348,17 +1424,14 @@ mod tests {
             .split_pane(&a, Direction::Right, false, None, PaneKind::Terminal { session: "b".into() })
             .unwrap();
         let group = view.loose[0].id.clone();
-        // A client swaps the two, drags the divider, and claims b shows another session.
-        let pane = |id: &str, session: &str| {
-            Node::Pane(Pane { id: id.into(), label: None, kind: PaneKind::Terminal { session: session.into() } })
-        };
-        let root = Node::Split(Split {
+        // A client swaps the two and drags the divider.
+        let root = Arrangement::Split(ArrangedSplit {
             id: Some("split:mine".into()),
             direction: Direction::Down,
             ratio: 0.7,
             pinned: true,
-            before: Box::new(pane(&b, "forged")),
-            after: Box::new(pane(&a, "a")),
+            before: Box::new(Arrangement::Pane(b.clone())),
+            after: Box::new(Arrangement::Pane(a.clone())),
         });
         assert!(view.arrange_group(&group, root, &b, None).unwrap());
         let arranged = &view.loose[0];
@@ -1398,8 +1471,8 @@ mod tests {
             .split_pane(&b, Direction::Down, false, None, PaneKind::Terminal { session: "c".into() })
             .unwrap();
         let group = view.loose[0].id.clone();
-        let pane = |id: &str| Node::Pane(Pane { id: id.into(), label: None, kind: PaneKind::Terminal { session: String::new() } });
-        let split = |before: Node, after: Node| Node::Split(Split {
+        let pane = |id: &str| Arrangement::Pane(id.into());
+        let split = |before: Arrangement, after: Arrangement| Arrangement::Split(ArrangedSplit {
             id: Some("split:same".into()),
             direction: Direction::Right,
             ratio: 0.5,
@@ -1421,9 +1494,9 @@ mod tests {
         let mut view = View::default();
         let (a, b) = two_loose(&mut view);
         let group = view.loose[0].id.clone();
-        let pane = |id: &str| Node::Pane(Pane { id: id.into(), label: None, kind: PaneKind::Terminal { session: String::new() } });
+        let pane = |id: &str| Arrangement::Pane(id.into());
         // A pane from another group.
-        let stolen = Node::Split(Split {
+        let stolen = Arrangement::Split(ArrangedSplit {
             id: None,
             direction: Direction::Right,
             ratio: 0.5,
@@ -1433,7 +1506,7 @@ mod tests {
         });
         assert!(view.arrange_group(&group, stolen, &a, None).is_err());
         // Named twice.
-        let twice = Node::Split(Split {
+        let twice = Arrangement::Split(ArrangedSplit {
             id: None,
             direction: Direction::Right,
             ratio: 0.5,

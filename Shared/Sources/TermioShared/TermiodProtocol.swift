@@ -111,6 +111,9 @@ public enum Termiod {
     /// sessions `attach` creates, and places every one of them. A client draws
     /// its sidebar from the view only on a host that offers this.
     public static let viewImportCapability = "view_import"
+    /// `pane_split`, `pane_move`, `pane_focus`, `pane_zoom` and `group_arrange`:
+    /// a client that arranges panes on the host.
+    public static let arrangeCapability = "arrange"
 
     /// What a plain control channel (`list`, `kill`) offers: nothing. Both verbs
     /// are unconditional, and tombstones ride the `sessions` reply un-gated.
@@ -539,6 +542,62 @@ public enum Termiod {
         let op = "project_set"
         let project: String
         let pinned: Bool?
+        let seq: UInt64
+    }
+
+    /// A group's shape for `group_arrange`: each divider with its direction
+    /// (`right` or `down`) and the share `before` takes. Each pane is spelled
+    /// out as the view spells it, with its kind and session, because the
+    /// first hosts with `arrange` read only that; later ones ignore all but
+    /// the id. Externally tagged on the wire, as the view's own nodes are.
+    public indirect enum Arrangement: Encodable, Equatable, Sendable {
+        case pane(id: String, kind: String, session: String?)
+        case split(id: String?, direction: String, ratio: Double, pinned: Bool,
+                   before: Arrangement, after: Arrangement)
+
+        private enum CodingKeys: String, CodingKey { case pane, split }
+        private enum PaneKeys: String, CodingKey { case id, kind, session }
+        private enum SplitKeys: String, CodingKey { case id, direction, ratio, pinned, before, after }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            switch self {
+            case let .pane(id, kind, session):
+                var pane = container.nestedContainer(keyedBy: PaneKeys.self, forKey: .pane)
+                try pane.encode(id, forKey: .id)
+                try pane.encode(kind, forKey: .kind)
+                try pane.encodeIfPresent(session, forKey: .session)
+            case let .split(id, direction, ratio, pinned, before, after):
+                var split = container.nestedContainer(keyedBy: SplitKeys.self, forKey: .split)
+                try split.encodeIfPresent(id, forKey: .id)
+                try split.encode(direction, forKey: .direction)
+                try split.encode(ratio, forKey: .ratio)
+                if pinned { try split.encode(true, forKey: .pinned) }
+                try split.encode(before, forKey: .before)
+                try split.encode(after, forKey: .after)
+            }
+        }
+    }
+
+    private struct PaneMoveOperation: Encodable {
+        let op = "pane_move"
+        let pane: String
+        /// `beside` or `new_group`.
+        let to: String
+        let anchor: String?
+        let direction: String?
+        let before: Bool?
+        let revision: UInt64?
+        let seq: UInt64
+    }
+
+    private struct GroupArrangeOperation: Encodable {
+        let op = "group_arrange"
+        let group: String
+        let root: Arrangement
+        let focused: String
+        let zoomed: String?
+        let revision: UInt64?
         let seq: UInt64
     }
 
@@ -1107,6 +1166,10 @@ public enum Termiod {
         /// A fresh id for each seeding. Project ids from another seed say
         /// nothing about this view.
         public let seed: String?
+        /// Whether a client has arranged panes on this host. Until one has, a
+        /// client may push its whole arrangement; after, only what it changes.
+        /// `nil` from a host that predates the flag, which cannot say.
+        public let arranged: Bool?
         /// Whether the host that sent it offers `view_import`. Set by the
         /// client that read it, never on the wire.
         public var offersImport = false
@@ -1177,10 +1240,28 @@ public enum Termiod {
         }
 
         public struct Split: Decodable, Sendable, Equatable {
+            /// The divider's name, absent from a view saved before arrangement.
+            public let id: String?
             public let direction: String
             public let ratio: Double
+            /// Whether the ratio was set on purpose: a drag, or a share a spawn asked for.
+            public let pinned: Bool
             public let before: Node
             public let after: Node
+
+            private enum CodingKeys: String, CodingKey {
+                case id, direction, ratio, pinned, before, after
+            }
+
+            public init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                id = try container.decodeIfPresent(String.self, forKey: .id)
+                direction = try container.decode(String.self, forKey: .direction)
+                ratio = try container.decode(Double.self, forKey: .ratio)
+                pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+                before = try container.decode(Node.self, forKey: .before)
+                after = try container.decode(Node.self, forKey: .after)
+            }
         }
 
         public struct Pane: Decodable, Sendable, Equatable {
@@ -1193,7 +1274,7 @@ public enum Termiod {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case revision, projects, loose, seeded, seed
+            case revision, projects, loose, seeded, seed, arranged
         }
 
         public init(from decoder: Decoder) throws {
@@ -1203,6 +1284,8 @@ public enum Termiod {
             loose = try container.decodeIfPresent([Group].self, forKey: .loose) ?? []
             seeded = try container.decodeIfPresent(Bool.self, forKey: .seeded) ?? false
             seed = try container.decodeIfPresent(String.self, forKey: .seed)
+            // A host that knows the flag always sends it, false included.
+            arranged = try container.decodeIfPresent(Bool.self, forKey: .arranged)
         }
 
         /// The daemon ids of the sessions a loose group's panes show.
@@ -2152,6 +2235,32 @@ public enum Termiod {
 
     public static func projectSetPayload(project: String, pinned: Bool?, seq: UInt64 = 1) throws -> Data {
         try encodeControl(ProjectSetOperation(project: project, pinned: pinned, seq: seq))
+    }
+
+    /// Moves `pane` beside `anchor` (`direction` is `right` or `down`), or into a
+    /// group of its own when `anchor` is nil.
+    public static func paneMovePayload(
+        pane: String, anchor: String?, direction: String = "right", before: Bool = false,
+        revision: UInt64? = nil, seq: UInt64 = 1
+    ) throws -> Data {
+        guard let anchor else {
+            return try encodeControl(PaneMoveOperation(
+                pane: pane, to: "new_group", anchor: nil, direction: nil, before: nil,
+                revision: revision, seq: seq))
+        }
+        return try encodeControl(PaneMoveOperation(
+            pane: pane, to: "beside", anchor: anchor, direction: direction,
+            before: before ? true : nil, revision: revision, seq: seq))
+    }
+
+    /// `revision`: the view's revision the arrangement was planned against. A
+    /// host whose view has moved since refuses it with `conflict`.
+    public static func groupArrangePayload(
+        group: String, root: Arrangement, focused: String, zoomed: String?,
+        revision: UInt64? = nil, seq: UInt64 = 1
+    ) throws -> Data {
+        try encodeControl(GroupArrangeOperation(
+            group: group, root: root, focused: focused, zoomed: zoomed, revision: revision, seq: seq))
     }
 
     public static func projectAddPayload(path: String, label: String?, seq: UInt64 = 1) throws -> Data {

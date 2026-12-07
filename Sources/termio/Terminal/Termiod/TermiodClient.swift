@@ -1277,6 +1277,76 @@ extension Termiod {
         }
     }
 
+    /// Arranges a host's panes, over one connection: it reads the roster and
+    /// the view, lets `plan` work out the steps against them, sends each in
+    /// order, and returns the roster and view after. `nil` from a host that
+    /// does not arrange. A step the host refuses ends the push (`stopped`); the
+    /// view that comes back shows how far it got, and the next push starts
+    /// from there. Each arrangement carries the revision it was planned
+    /// against, so a view another client changed meanwhile refuses it.
+    static func arrangeHost(
+        route: TermiodRoute,
+        plan: (SessionsPayload, HostView) -> [ArrangeStep]
+    ) throws -> (sessions: SessionsPayload, view: HostView, stopped: Bool)? {
+        try withControlChannel(
+            route: route, caps: [viewCapability, viewImportCapability, arrangeCapability]
+        ) { transport, handshake in
+            guard handshake.capabilities.contains(arrangeCapability) else { return nil }
+            func read() throws -> (SessionsPayload, HostView) {
+                let sessions = try readReply(transport) { reply -> SessionsPayload? in
+                    if case .sessions(let payload) = reply { return payload }
+                    return nil
+                }
+                var view = try readReply(transport) { reply -> HostView? in
+                    if case .viewState(let payload) = reply { return payload.view }
+                    return nil
+                }
+                view.offersImport = handshake.capabilities.contains(viewImportCapability)
+                return (sessions, view)
+            }
+            var seq: UInt64 = 1
+            func next() -> UInt64 {
+                defer { seq += 1 }
+                return seq
+            }
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: listPayload(seq: next()))
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: viewPayload(seq: next()))
+            let (sessions, view) = try read()
+            let steps = plan(sessions, view)
+            if steps.isEmpty { return (sessions, view, false) }
+            var revision = view.revision
+            var stopped = false
+            do {
+                for step in steps {
+                    let payload: Data
+                    switch step {
+                    case let .move(pane, anchor):
+                        payload = try paneMovePayload(
+                            pane: pane, anchor: anchor, revision: revision, seq: next())
+                    case let .arrange(group, root, focused, zoomed):
+                        payload = try groupArrangePayload(
+                            group: group, root: root, focused: focused, zoomed: zoomed,
+                            revision: revision, seq: next())
+                    }
+                    try writeFrame(transport.writeDescriptor, kind: .control, payload: payload)
+                    revision = try readReply(transport) { reply -> UInt64? in
+                        if case .revised(let payload) = reply { return payload.revision }
+                        return nil
+                    }
+                }
+            } catch TermiodClientError.requestFailed(let message) {
+                stopped = true
+                Log.termiod.error("""
+                arranging \(route.description, privacy: .public) stopped: \(message, privacy: .public)
+                """)
+            }
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: listPayload(seq: next()))
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: viewPayload(seq: next()))
+            let (after, viewAfter) = try read()
+            return (after, viewAfter, stopped)
+        }
+    }
+
     /// The host refused to remove a project because other live sessions are
     /// placed in it.
     struct HostProjectConflict: Error {}
