@@ -1086,20 +1086,21 @@ private struct SessionRow: View {
             // its own color, or the server glyph for an SSH terminal. The working
             // spinner rides the trailing edge instead, so the mark never swaps out.
             // The tile is the icon, as in Rex: a square plate and a one-colour glyph.
-            TabIconTile(session: session, agent: store.effectiveAgent(for: session),
-                        foreground: store.foregroundCommand(for: session.id), size: 20)
-            // A group's tile sits on a second one peeking out above it, Rex's mark for
-            // a tab that holds more than one pane.
-            .background {
+            Group {
                 if isGroup {
-                    // Fanned out behind the front tile from its bottom edge, the way the
-                    // sidebar fans rows held over a group.
-                    GlassTile()
-                        .frame(width: 20, height: 20)
-                        .rotationEffect(.degrees(-12), anchor: .bottom)
-                        .opacity(0.75)
+                    // A group stacks its panes' cards straight up, as Rex does: the shown
+                    // pane in front, a band of each other one above it. The front card is
+                    // centred where a lone tile sits; the bands rise past the slot's top.
+                    TabIconStack(ids: [session.id] + groupMembers.map(\.id).filter { $0 != session.id },
+                                 status: .idle, showsStatus: false)
+                        .frame(width: TabIconStack.tile, height: TabIconStack.tile, alignment: .bottom)
+                        .offset(y: -(TabIconStack.tile - TabIconStack.cardHeight) / 2)
+                } else {
+                    TabIconTile(session: session, agent: store.effectiveAgent(for: session),
+                                foreground: store.foregroundCommand(for: session.id), size: 20)
                 }
             }
+            .frame(width: TabIconStack.tile, height: TabIconStack.tile)
             .help(store.statusDescription(for: session.id))
             VStack(alignment: .leading, spacing: 0) {
                 Text(store.displayTitle(for: session))

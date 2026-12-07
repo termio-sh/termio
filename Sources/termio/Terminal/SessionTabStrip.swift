@@ -282,20 +282,22 @@ private struct SelectedTabGlass: ViewModifier {
 /// A tab's icon. A lone session is its square tile. A split group stacks its members' cards the
 /// way Rex does: the first session's card in front, the others straight up behind it, each a step
 /// smaller, so only a band of each shows — enough to read which agents the group holds by colour.
-private struct TabIconStack: View {
+struct TabIconStack: View {
     @EnvironmentObject var store: TermioStore
     let ids: [Session.ID]
     let status: SessionStatus
+    /// False in the sidebar, whose rows carry status at their trailing edge and keep the mark.
+    var showsStatus = true
     /// Bumped when a session behind the front card starts needing you, to make the stack jump.
     @State private var attentionPulse = 0
 
-    private static let tile: CGFloat = 20
+    static let tile: CGFloat = 20
     /// A stacked card, landscape like Rex's: 20 by 16.
-    private static let cardHeight: CGFloat = 16
+    static let cardHeight: CGFloat = 16
     /// Scale and how far the card's top rises above the front card's, by depth. Measured off
     /// Rex's group icon: 17pt and 16pt wide behind a 20pt card, bands of about 3 and 2.5pt.
-    private static let depthScale: [CGFloat] = [1, 0.85, 0.78]
-    private static let depthRise: [CGFloat] = [0, 3.25, 5.75]
+    static let depthScale: [CGFloat] = [1, 0.85, 0.78]
+    static let depthRise: [CGFloat] = [0, 3.25, 5.75]
 
     private struct Card: Identifiable {
         let id: Session.ID
@@ -327,7 +329,9 @@ private struct TabIconStack: View {
         }
         .frame(width: Self.tile, height: height, alignment: .bottom)
         .overlay(alignment: .bottom) {
-            StatusDot(status: status).frame(width: Self.tile, height: isStack ? Self.cardHeight : Self.tile)
+            if showsStatus {
+                StatusDot(status: status).frame(width: Self.tile, height: isStack ? Self.cardHeight : Self.tile)
+            }
         }
         // A session behind the front starting to wait is news the front card hides, so the
         // stack hops once — Rex's attention animation — and settles.
@@ -359,7 +363,7 @@ private struct TabIconStack: View {
         let width = Self.tile * scale
         let height = isStack ? Self.cardHeight * scale : Self.tile
         ZStack {
-            if isLead, status == .working {
+            if isLead, showsStatus, status == .working {
                 GlassTile()
                 WorkingIndicator(tint: .sidebarWorkingInk)
                     .frame(width: 12, height: 12)
