@@ -315,21 +315,30 @@ locate_termiod() {
         printf '%s\n' "$HOME/.local/bin/termiod"
         return 0
     fi
+    if [ -x "$HOME/.local/bin/termio" ] && [ "$(head -c 2 "$HOME/.local/bin/termio")" != "#!" ]; then
+        printf '%s\n' "$HOME/.local/bin/termio"
+        return 0
+    fi
     command -v termiod 2>/dev/null || true
 }
 
-# The Rust `termio` that ships beside the located daemon. The daemon answers
-# only `serve`; everything this script cannot do itself — reporting to a
-# session, the daemon's own verbs — goes to that client. Never this script:
-# a bundle built without Rust holds no daemon, but a copy of this script
-# could still sit beside one.
+# The Rust `termio` that ships beside (or is) the located server. Never this
+# script or any `#!` copy of it, which would recurse.
 locate_client() {
     daemon=$(locate_termiod)
     [ -n "$daemon" ] || return 0
+    case "$(basename "$daemon")" in
+        termiod*) ;;
+        *)
+            if [ -x "$daemon" ] && [ "$(head -c 2 "$daemon")" != "#!" ] && ! [ "$daemon" -ef "$0" ]; then
+                printf '%s\n' "$daemon"
+                return 0
+            fi ;;
+    esac
     directory=$(dirname "$daemon")
     for name in termio termio-dev; do
         candidate="$directory/$name"
-        if [ -x "$candidate" ] && ! [ "$candidate" -ef "$0" ]; then
+        if [ -x "$candidate" ] && [ "$(head -c 2 "$candidate")" != "#!" ] && ! [ "$candidate" -ef "$0" ]; then
             printf '%s\n' "$candidate"
             return 0
         fi

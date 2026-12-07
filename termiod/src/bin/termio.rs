@@ -1033,6 +1033,10 @@ fn main() -> Result<()> {
             Some(Verb::Pair(args)) => return termiod::server::pair(args),
             Some(Verb::Notify(args)) => return notify(&channel, args),
             Some(Verb::Sim { verb }) => return simulator(&channel, verb),
+            Some(Verb::Server(termiod::server::ServerArgs {
+                cmd: termiod::server::ServerCmd::Run(args),
+                ..
+            })) => return termiod::server_mode::run_serve(args),
             _ => {}
         }
     }

@@ -40,7 +40,7 @@ note "collect.sh $STAMP  minutes=$MINUTES channel=$CHANNEL sample=$DO_SAMPLE"
 pids_matching() { ps -Ao pid=,comm= | awk -v pattern="$1" '$2 ~ pattern { print $1 }'; }
 release_app_pids=$(pids_matching '/termio\.app/Contents/MacOS/termio$')
 dev_app_pids=$(pids_matching 'termio-dev\.app/Contents/MacOS/termio$')
-daemon_pids=$(pids_matching '/termiod$|^termiod$')
+daemon_pids=$(ps -Ao pid=,command= | awk '$0 ~ /(^|\/)(termiod( |$)|termio(-[^ \/]+)? (server run|serve)( |$))/ && $0 !~ /Contents\/MacOS\/termio/ && $0 !~ /awk/ { print $1 }')
 
 case "$CHANNEL" in
     release) app_pids="$release_app_pids" ;;
@@ -82,7 +82,9 @@ fi
     ps -Ao pid,ppid,%cpu,%mem,etime,command | grep -i 'termio' | grep -v ' grep ' || echo "(none running)"
     echo
     echo "## Daemon"
-    for candidate in /Applications/termio.app/Contents/Resources/termiod \
+    for candidate in /Applications/termio.app/Contents/Resources/termio \
+                     ./termio-dev.app/Contents/Resources/termio-dev \
+                     /Applications/termio.app/Contents/Resources/termiod \
                      ./termio-dev.app/Contents/Resources/termiod \
                      "$(command -v termiod 2>/dev/null)"; do
         [ -x "$candidate" ] || continue
@@ -110,7 +112,7 @@ note "unified-log-termio.txt: $(wc -l <"$OUT/unified-log-termio.txt" | tr -d ' '
 # death. runningboardd is deliberately excluded: it emits thousands of assertion
 # lines per half hour that bury the couple hundred that matter.
 /usr/bin/log show --last "${MINUTES}m" --info --style compact \
-    --predicate 'process == "termio" OR process == "termiod" OR (eventMessage CONTAINS[c] "termio" AND (process == "WindowServer" OR process == "symptomsd" OR process == "kernel"))' \
+    --predicate 'process == "termio" OR process == "termio-dev" OR process == "termiod" OR (eventMessage CONTAINS[c] "termio" AND (process == "WindowServer" OR process == "symptomsd" OR process == "kernel"))' \
     >"$OUT/unified-log-system.txt" 2>&1
 note "unified-log-system.txt: $(wc -l <"$OUT/unified-log-system.txt" | tr -d ' ') lines"
 

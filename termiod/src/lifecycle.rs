@@ -443,12 +443,23 @@ pub(crate) fn paired_client() -> Option<PathBuf> {
         .next()
         .map(PathBuf::from)
         .filter(|path| path.is_absolute());
-    let directory = match invoked {
-        Some(path) => path.parent().map(Path::to_path_buf)?,
-        None => std::env::current_exe().ok()?.parent().map(Path::to_path_buf)?,
-    };
+    let own = invoked.or_else(|| std::env::current_exe().ok())?;
+    paired_client_for(&own)
+}
+
+fn paired_client_for(own: &Path) -> Option<PathBuf> {
+    let directory = own.parent()?;
     let candidate = directory.join("termio");
-    candidate.is_file().then_some(candidate)
+    if candidate.is_file() {
+        return Some(candidate);
+    }
+    // A channel-named one-binary build (such as `termio-dev` in a dev bundle or
+    // support copy) has no sibling named `termio` — it is the client itself.
+    let name = own.file_name().and_then(|name| name.to_str())?;
+    if !crate::server_mode::is_legacy_name(own.as_os_str()) && name.starts_with("termio") && own.is_file() {
+        return Some(own.to_path_buf());
+    }
+    None
 }
 
 /// The server binary this process operates: `TERMIOD_BIN`, this process when
@@ -3942,5 +3953,27 @@ mod tests {
             ),
             "'/Users/u/Library/Application Support/termio-dev/bin/termio-dev' server status --json"
         );
+    }
+
+    #[test]
+    fn paired_client_finds_termio_dev_when_no_termio_sibling_exists() {
+        let dir = std::env::temp_dir().join(format!("termio-paired-client-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let legacy = dir.join("termiod");
+        std::fs::write(&legacy, b"x").unwrap();
+        assert_eq!(paired_client_for(&legacy), None);
+
+        let dev = dir.join("termio-dev");
+        std::fs::write(&dev, b"x").unwrap();
+        assert_eq!(paired_client_for(&dev), Some(dev.clone()));
+
+        let release = dir.join("termio");
+        std::fs::write(&release, b"x").unwrap();
+        assert_eq!(paired_client_for(&legacy), Some(release.clone()));
+        assert_eq!(paired_client_for(&dev), Some(release));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -582,10 +582,12 @@ fn shipped_binary(target: &str) -> Option<String> {
     if target.contains("apple-darwin") {
         return daemon.to_str().map(str::to_owned);
     }
-    let candidate = daemon.parent()?.join(format!("termiod-{target}"));
-    candidate
-        .is_file()
-        .then(|| candidate.to_string_lossy().into_owned())
+    let parent = daemon.parent()?;
+    [format!("termiod-{target}"), format!("termio-{target}")]
+        .into_iter()
+        .map(|name| parent.join(name))
+        .find(|candidate| candidate.is_file())
+        .map(|candidate| candidate.to_string_lossy().into_owned())
 }
 
 /// The `termio` client that ships with the daemon for `target`, mirroring
@@ -615,24 +617,28 @@ fn shipped_client(target: &str, daemon: &Path) -> Result<PathBuf> {
     Ok(candidate)
 }
 
-/// The client that pairs with a developer-supplied `--bin` daemon: the
-/// `termio` beside it, of the same build.
+/// The client that pairs with a developer-supplied `--bin` daemon: the same
+/// file when it is the one binary, or the `termio` beside a legacy `termiod*`
+/// file of the same build.
 ///
-/// Absent is an error: the daemon answers only `serve`, so a box sent one
-/// without its client cannot be reached or upgraded. A client that is
-/// there and answers `--version` as another build is refused here, before a
-/// byte ships: sending it would fail verification on the box and bounce the
-/// daemon over a skew a local check already saw. A pair that cannot answer
-/// locally — cross-built for another machine — ships as found, and the box's
-/// own verify judges it.
+/// Absent is an error for a legacy `termiod*` build: it answers only `serve`,
+/// so a box sent one without its client cannot be reached or upgraded. A
+/// sibling client that answers `--version` as another build is refused here,
+/// before a byte ships: sending it would fail verification on the box and
+/// bounce the daemon over a skew a local check already saw. A pair that cannot
+/// answer locally — cross-built for another machine — ships as found, and the
+/// box's own verify judges it.
 async fn client_beside(daemon: &Path) -> Result<PathBuf> {
+    if !crate::server_mode::is_legacy_name(daemon.as_os_str()) {
+        return Ok(daemon.to_path_buf());
+    }
     let candidate = daemon
         .parent()
         .map(|directory| directory.join("termio"))
         .filter(|path| path.is_file());
     let Some(client) = candidate else {
         bail!(
-            "no termio client beside {}; build both binaries (`cargo build --bins`)",
+            "no termio client beside {}; pass the one-binary `termio` instead, or place `termio` beside `termiod`",
             daemon.display()
         );
     };
@@ -946,5 +952,25 @@ mod tests {
         let stamp = iso8601_utc_now();
         assert_eq!(stamp.len(), 20, "{stamp}");
         assert!(stamp.ends_with('Z'), "{stamp}");
+    }
+
+    /// A one-binary `--bin` (even renamed, like `termio-aarch64-unknown-linux-musl`
+    /// or `termio-dev`) is its own client; only a legacy `termiod*` file needs a
+    /// sibling `termio`.
+    #[tokio::test]
+    async fn client_beside_reuses_one_binary_and_requires_sibling_for_legacy_termiod() {
+        let dir = std::env::temp_dir().join(format!("termiod-client-beside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let one_binary = dir.join("termio-x86_64-unknown-linux-musl");
+        std::fs::write(&one_binary, b"not-runnable-elf").unwrap();
+        assert_eq!(client_beside(&one_binary).await.unwrap(), one_binary);
+
+        let legacy = dir.join("termiod");
+        std::fs::write(&legacy, b"not-runnable-elf").unwrap();
+        assert!(client_beside(&legacy).await.is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

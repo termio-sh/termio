@@ -61,6 +61,11 @@ pub struct ServeArgs {
     pub no_keep_awake: bool,
 }
 
+/// Runs the session host on its multi-threaded Tokio runtime.
+pub fn run_serve(args: ServeArgs) -> Result<()> {
+    runtime()?.block_on(serve(args))
+}
+
 /// Runs the session host in the foreground until it is stopped.
 pub async fn serve(args: ServeArgs) -> Result<()> {
     let keep_awake = !args.no_keep_awake
@@ -107,7 +112,7 @@ pub fn route(arguments: &[OsString]) -> Route {
     Route::Client
 }
 
-fn is_legacy_name(program: &std::ffi::OsStr) -> bool {
+pub fn is_legacy_name(program: &std::ffi::OsStr) -> bool {
     std::path::Path::new(program)
         .file_name()
         .and_then(|name| name.to_str())

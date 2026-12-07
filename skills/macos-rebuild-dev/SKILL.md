@@ -84,7 +84,7 @@ When invoked, execute these steps sequentially:
    ```
 
 5. **Upgrade the running dev daemon.** `build-app.sh` already rebuilt the
-   daemon into `Resources/termiod`, but a **running** dev daemon keeps its old
+   server into `Resources/termio-dev`, but a **running** dev daemon keeps its old
    image: a dev app's launch-time reconcile deliberately refuses to stage
    (its bundle stamp is a placeholder, and that guard is what keeps a dev
    build from ever deploying itself over a release daemon). Without this

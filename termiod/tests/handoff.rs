@@ -709,3 +709,67 @@ fn a_second_handoff_is_refused_while_one_is_under_way() {
 
     drop(daemon);
 }
+
+/// The one-binary entrypoint (`termio server run`) starts the session host,
+/// preserves `TERMIO_CHANNEL`, and normalizes its argv to `serve` across an
+/// execve handoff so live PTYs survive without losing their pid.
+#[test]
+fn server_run_starts_and_hands_off_preserving_ptys() {
+    let dir = TestDir::new();
+    let socket = dir.0.join("s");
+    let tally = dir.0.join("tally");
+    let mut child = Command::new(BIN)
+        .args(["server", "run", "--no-keep-awake"])
+        .env("TERMIOD_SOCK", &socket)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn termio server run");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !socket.exists() {
+        if let Some(status) = child.try_wait().expect("poll server run startup") {
+            let mut stderr = String::new();
+            if let Some(mut stream) = child.stderr.take() {
+                let _ = stream.read_to_string(&mut stderr);
+            }
+            panic!("termio server run exited {status} before binding: {stderr}");
+        }
+        assert!(Instant::now() < deadline, "termio server run never bound its socket");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let daemon = Daemon { child };
+
+    let created = termio(&socket, &["server", "create", "--name", "one-bin", "--", "sh"]);
+    assert!(created.status.success(), "create failed: {created:?}");
+    let before = status(&socket);
+    let daemon_pid = before["daemon"]["pid"].as_i64().expect("daemon pid");
+    let session_id = before["sessions"].as_array().expect("sessions")[0]["id"]
+        .as_str()
+        .expect("session id")
+        .to_string();
+
+    let ticker = format!(
+        "(n=0; while :; do n=$((n+1)); echo $n > {}; sleep 0.1; done) &",
+        tally.display()
+    );
+    let sent = termio(&socket, &["server", "send", &session_id, &ticker]);
+    assert!(sent.status.success(), "send failed: {sent:?}");
+    let ticks = wait_for_counter(&tally, 3);
+
+    let handed = termio(&socket, &["server", "handoff", "--json"]);
+    assert!(
+        handed.status.success(),
+        "handoff from `server run` failed: {}",
+        String::from_utf8_lossy(&handed.stderr)
+    );
+    let outcome: Value = serde_json::from_slice(&handed.stdout).expect("handoff json");
+    assert_eq!(outcome["pid"].as_i64(), Some(daemon_pid), "{outcome}");
+    assert_eq!(outcome["sessions"].as_u64(), Some(1), "{outcome}");
+
+    let after = status(&socket);
+    assert_eq!(after["daemon"]["pid"].as_i64(), Some(daemon_pid), "{after}");
+    assert_eq!(after["sessions"].as_array().expect("sessions").len(), 1, "{after}");
+    wait_for_counter(&tally, ticks + 3);
+
+    drop(daemon);
+}
