@@ -1210,6 +1210,11 @@ final class TermioStore: ObservableObject {
     /// `termiodEndReason(for:)`.
     var termiodTombstones: [String: Termiod.SessionTombstone] = [:]
 
+    /// Tabs being started again because the host lost their session, until the
+    /// attach lands. A refusal for one of these closes the tab instead of
+    /// parking it, because nobody asked for it to start.
+    var restartingSessionIDs: Set<Session.ID> = []
+
     /// Daemon sessions this app has destroyed, remembered by daemon name — the
     /// closed-session journal (RFC 20260830). Written **before** every
     /// name-addressed kill so a close survives an unreachable route or a crash:

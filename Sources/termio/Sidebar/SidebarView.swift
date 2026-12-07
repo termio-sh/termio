@@ -49,11 +49,24 @@ private extension CGFloat {
     static let sidebarLeadingTrimFullScreen: CGFloat = 15.5
 }
 
+/// How far a row's icon and a project's title sit in from the column's edge. With the
+/// trim above, this puts the tab tiles on the close button's left edge (measured, 908dbbdf).
+private let sidebarRowInset: CGFloat = 16
+
 
 /// Left column: projects, each a section containing its sessions. Hovering a
 /// project header reveals VSCode-style quick-add buttons (one per agent preset).
 /// One pinned session lifted into the sidebar's top working set, paired with its parent
 /// project for the origin breadcrumb. A loose session has no project, so it carries none.
+/// One sidebar row: a session alone, or a split group drawn as one row.
+private struct SidebarGroupRow: Identifiable {
+    let id: Session.ID
+    /// The session the row names and acts on: the group's member in focus, or its first.
+    let shown: Session
+    /// Every member, in sidebar order, when the row is a group; empty for a session alone.
+    let members: [Session]
+}
+
 private struct PinnedSessionEntry: Identifiable {
     let project: Project?
     let session: Session
@@ -287,10 +300,9 @@ struct SidebarView: View {
         }
         if !isCollapsed {
             let loose = store.sidebarOrder(host.looseSessions).filter(matches)
-            let marks = splitLinkMarks(for: loose)
-            ForEach(loose) { session in
-                SessionRow(session: session, chrome: chrome, splitLink: marks[session.id],
-                           marksDevice: marksDevice(session, in: host))
+            ForEach(groupedRows(loose)) { row in
+                SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
+                           marksDevice: marksDevice(row.shown, in: host), groupMembers: row.members)
             }
             ForEach(store.projects(inWorkspace: host.id).filter {
                 !$0.pinned && (!sessionsShown(in: $0).isEmpty || projectMatches($0))
@@ -312,7 +324,7 @@ struct SidebarView: View {
             chrome: chrome,
             // On the rows' icon column, so the title and the rows under it share one
             // left edge.
-            leadingIndent: 16,
+            leadingIndent: sidebarRowInset,
             marksDevice: section?.device.isThisMac ?? true
         )
         if !collapsedProjects.contains(project.id) || isFiltering {
@@ -320,11 +332,9 @@ struct SidebarView: View {
             // opened from this row with "New Terminal ▸ <device>" belongs to the row
             // that opened it; the device mark on the row is what says it is elsewhere.
             let sessions = store.sidebarOrder(sessionsShown(in: project))
-            let splitMarks = splitLinkMarks(for: sessions)
-            ForEach(sessions) { session in
-                SessionRow(session: session, chrome: chrome,
-                           splitLink: splitMarks[session.id],
-                           marksDevice: marksDevice(session, in: section))
+            ForEach(groupedRows(sessions)) { row in
+                SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
+                           marksDevice: marksDevice(row.shown, in: section), groupMembers: row.members)
             }
         }
     }
@@ -349,6 +359,42 @@ struct SidebarView: View {
         projectMatches(project) ? project.sessions : project.sessions.filter(matches)
     }
 
+    /// The rows a list of sessions draws, as Rex draws them: a split group is one row,
+    /// keyed by its first member and showing the member in focus, with every member
+    /// listed when the pointer rests on it. A session outside any group is a row alone.
+    private func groupedRows(_ sessions: [Session]) -> [SidebarGroupRow] {
+        let here = Set(sessions.map(\.id))
+        var seen: Set<Session.ID> = []
+        var rows: [SidebarGroupRow] = []
+        for session in sessions where !seen.contains(session.id) {
+            guard let group = store.splitGroups.first(where: { $0.contains(session.id) }) else {
+                rows.append(SidebarGroupRow(id: session.id, shown: session, members: []))
+                continue
+            }
+            let members = sessions.filter { group.contains($0.id) }
+            seen.formUnion(members.map(\.id))
+            guard members.count > 1 else {
+                rows.append(SidebarGroupRow(id: session.id, shown: session, members: []))
+                continue
+            }
+            let focused = window.selectedSessionID.flatMap { id in
+                here.contains(id) && group.contains(id) ? members.first { $0.id == id } : nil
+            }
+            // Never a member whose process ended while another runs: that row would draw
+            // as ended and hide the live ones behind it.
+            let live = members.first { store.termiodEndReason(for: $0) == nil }
+            // The row in your hand stays the one you picked up, whatever the preview
+            // reorders under it.
+            let dragged = store.draggingSessionID.flatMap { id in members.first { $0.id == id } }
+            // Keyed by the group, not by whichever member a preview sorts first, so the
+            // row keeps its view (and the drag its source) while rows move around it.
+            let key = members.map(\.id).min { $0.uuidString < $1.uuidString } ?? session.id
+            rows.append(SidebarGroupRow(id: key, shown: dragged ?? focused ?? live ?? session,
+                                        members: members))
+        }
+        return rows
+    }
+
     /// Whether a row carries its machine's mark. Pinned and This Mac's section mark
     /// every row that runs elsewhere; a remote host's section names its machine, so
     /// only a row that runs on yet another machine is marked there.
@@ -365,53 +411,6 @@ struct SidebarView: View {
                 collapsedProjects.insert(id)
             }
         }
-    }
-
-    /// Which sessions of `project` get a split-group bracket, and which segment of
-    /// it (VS Code's ┌/├/└ decoration on grouped terminal tabs). Every split group
-    /// gets its bracket — visible on screen or not — because groups are persistent:
-    /// the bracket is what tells you which sessions will come up together when you
-    /// select one of them. A bracket joins a *run* of adjacent same-group rows —
-    /// `splitSelectedPane` inserts its companion right below the session it splits,
-    /// so groups always start out as such runs. A member whose row sits alone
-    /// (its group mates live in another project) gets no bracket: a floating
-    /// corner with nothing to connect to would just be noise.
-    private func splitLinkMarks(for sessions: [Session]) -> [Session.ID: SplitLinkMark] {
-        let joining = store.draggingSessionID.flatMap { moved in
-            sidebarDrag.groupTarget.map { (moved: moved, target: $0) }
-        }
-        guard !store.splitGroups.isEmpty || joining != nil else { return [:] }
-        var groupOf: [Session.ID: Int] = [:]
-        for (index, group) in store.splitGroups.enumerated() {
-            for id in group.leafIDs { groupOf[id] = index }
-        }
-        // A held drag that armed draws the bracket it will make, joining the gap under the
-        // target to the target's group, or to a new one.
-        if let joining {
-            let group = groupOf[joining.target] ?? store.splitGroups.count
-            groupOf[joining.target] = group
-            groupOf[joining.moved] = group
-        }
-        var marks: [Session.ID: SplitLinkMark] = [:]
-        var run: [Session.ID] = []
-        var runGroup: Int?
-        func closeRun() {
-            if run.count > 1, let first = run.first, let last = run.last {
-                marks[first] = .top
-                for id in run.dropFirst().dropLast() { marks[id] = .middle }
-                marks[last] = .bottom
-            }
-            run.removeAll()
-        }
-        for session in sessions {
-            let group = groupOf[session.id]
-            // Two different groups' rows may touch; the bracket must not fuse them.
-            if group != runGroup { closeRun() }
-            runGroup = group
-            if group != nil { run.append(session.id) }
-        }
-        closeRun()
-        return marks
     }
 }
 
@@ -980,7 +979,37 @@ private struct SessionRow: View {
     /// question is about the workspace on screen, not about this row — asking it
     /// per row scanned the workspaces once per row.
     var marksDevice: Bool = true
+    /// Every member when this row stands for a split group, as Rex draws one; empty
+    /// for a session alone.
+    var groupMembers: [Session] = []
     @State private var isHovering = false
+    /// The group's member list, shown while the pointer rests on the row or the list.
+    @State private var showsMembers = false
+    @State private var isOverMembers = false
+
+    private var isGroup: Bool { groupMembers.count > 1 }
+
+    /// The status the row shows: a group's most urgent member's, so a pane that needs
+    /// you is never hidden behind the one in focus.
+    private func rowStatus() -> SessionStatus {
+        guard isGroup else { return store.status(for: session.id) }
+        let all = groupMembers.map { store.status(for: $0.id) }
+        for status in [SessionStatus.needsAttention, .working, .done] where all.contains(status) {
+            return status
+        }
+        return .idle
+    }
+
+    /// Shows the member list once the pointer has rested, and takes it down once it has
+    /// left both the row and the list.
+    private func updateMembers() {
+        guard isGroup else { return }
+        let wanted = isHovering || isOverMembers
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(wanted ? 350 : 200))
+            if (isHovering || isOverMembers) == wanted, showsMembers != wanted { showsMembers = wanted }
+        }
+    }
 
     /// How far the close button reaches past the row's content into the highlight's end.
     private static let closeButtonOutset: CGFloat = 6
@@ -1011,7 +1040,10 @@ private struct SessionRow: View {
         return group.contains(session.id)
     }
 
-    private var isSelected: Bool { window.selectedSessionID == session.id }
+    private var isSelected: Bool {
+        guard let selected = window.selectedSessionID else { return false }
+        return selected == session.id || groupMembers.contains { $0.id == selected }
+    }
 
     /// The machine this row runs on, or `nil` when it runs here — or when the
     /// workspace *is* that machine, since its name is already in the toolbar band.
@@ -1047,7 +1079,7 @@ private struct SessionRow: View {
     private var liveBody: some View {
         // Read once: the glyph, the ring and the tooltip all present the same
         // status, and reading it three times is three lookups for one fact.
-        let status = store.status(for: session.id)
+        let status = rowStatus()
         return HStack(spacing: 6) {
             // The leading mark is always the row's identity: the vendor's brand mark in
             // its own color, or the server glyph for an SSH terminal. The working
@@ -1055,6 +1087,18 @@ private struct SessionRow: View {
             // The tile is the icon, as in Rex: a square plate and a one-colour glyph.
             TabIconTile(session: session, agent: store.effectiveAgent(for: session),
                         foreground: store.foregroundCommand(for: session.id), size: 20)
+            // A group's tile sits on a second one peeking out above it, Rex's mark for
+            // a tab that holds more than one pane.
+            .background {
+                if isGroup {
+                    // Fanned out behind the front tile from its bottom edge, the way the
+                    // sidebar fans rows held over a group.
+                    GlassTile()
+                        .frame(width: 20, height: 20)
+                        .rotationEffect(.degrees(-12), anchor: .bottom)
+                        .opacity(0.75)
+                }
+            }
             .help(store.statusDescription(for: session.id))
             VStack(alignment: .leading, spacing: 0) {
                 Text(store.displayTitle(for: session))
@@ -1166,7 +1210,14 @@ private struct SessionRow: View {
         }
         .modifier(SessionRowDragAndDrop(session: session,
                                          leading: leadingIndent - sidebarLeadingTrim))
-        .onHover { isHovering = $0 }
+        .onHover { isHovering = $0; updateMembers() }
+        .popover(isPresented: $showsMembers, arrowEdge: .trailing) {
+            SidebarGroupMembers(members: groupMembers) { id in
+                showsMembers = false
+                store.selectedSessionID = id
+            }
+            .onHover { isOverMembers = $0; updateMembers() }
+        }
         // Click-to-select rides a *simultaneous* tap, not `.onTapGesture`: an
         // exclusive tap gesture preempts the row drag (it never starts), while a
         // simultaneous one fires only when the mouse goes down and up in place, so
@@ -1222,8 +1273,9 @@ private struct SessionRow: View {
 }
 
 /// A row whose session the device buried. The reason is the host's word
-/// (`exited` · `killed` · `daemon_stopped` · `daemon_lost`) turned into something
-/// a person reads — the host describes state and never decides presentation.
+/// (`exited` · `killed`) turned into something a person reads — the host
+/// describes state and never decides presentation. A session the host lost is
+/// restarted instead (`restartLostSessions`), so it never reaches this row.
 ///
 /// It stays clickable: opening it spawns the session again under the same name,
 /// which is what the user means by clicking a row that used to work.
@@ -1254,11 +1306,9 @@ private struct EndedSessionRow: View {
             guard let status = tombstone.exitStatus else { return localized("Ended") }
             return status == 0 ? localized("Ended") : localized("Ended — exit \(status)")
         case "killed": return localized("Closed")
-        case "daemon_lost": return localized("The session host went away")
-        case "daemon_stopped": return localized("The session host stopped")
         // A reason a newer daemon added and this build has no words for. The
         // fallback is the plainest true thing, never the wire word: the daemon's
-        // vocabulary is protocol, and printing it puts `daemon_stopped` on screen.
+        // vocabulary is protocol, and printing it puts a wire word on screen.
         default: return localized("Ended")
         }
     }
@@ -1472,3 +1522,78 @@ private struct AgentHooksOffBanner: View {
     }
 }
 
+/// The panes a split-group row stands for, as Rex lists them under the pointer: each
+/// member's mark, title, status and folder. A click focuses that member.
+private struct SidebarGroupMembers: View {
+    let members: [Session]
+    let select: (Session.ID) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(members) { member in
+                SidebarGroupMemberRow(member: member, select: select)
+            }
+        }
+        .padding(6)
+        .frame(width: 300)
+    }
+}
+
+private struct SidebarGroupMemberRow: View {
+    @EnvironmentObject var store: TermioStore
+    @EnvironmentObject var settings: AppSettings
+    let member: Session
+    let select: (Session.ID) -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button { select(member.id) } label: {
+            HStack(alignment: .top, spacing: 8) {
+                Group {
+                    if let tool = member.tool {
+                        HugeIconView(icon: tool.icon, size: 12, color: .secondary)
+                    } else {
+                        AgentIconView(agent: store.effectiveAgent(for: member), size: 12)
+                    }
+                }
+                .frame(width: 16, height: 16)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack {
+                        Text(store.displayTitle(for: member))
+                            .font(settings.interfaceFont)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 8)
+                        if store.status(for: member.id) != .idle {
+                            Text(store.statusDescription(for: member.id))
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    if let folder = store.titleFolder(for: member.id) {
+                        Text(Self.abbreviatingHome(folder))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ChromeHoverChip(isHovering: isHovering, isOn: store.selectedSessionID == member.id))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+    }
+
+    private static func abbreviatingHome(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
+        return path
+    }
+}

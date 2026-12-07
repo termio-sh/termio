@@ -3819,6 +3819,16 @@
         }
       }
     },
+    "Keep Open": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持打开"
+          }
+        }
+      }
+    },
     "Key": {
       "localizations": {
         "zh-Hans": {
@@ -5970,6 +5980,16 @@
         }
       }
     },
+    "Run": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行"
+          }
+        }
+      }
+    },
     "Run Termio from the built app to install its command-line tool.": {
       "localizations": {
         "zh-Hans": {
@@ -7087,26 +7107,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 上的 Termio server。断开连接后，会话仍在那里继续运行。"
-          }
-        }
-      }
-    },
-    "The session host stopped": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Termio server 已停止"
-          }
-        }
-      }
-    },
-    "The session host went away": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Termio server 消失了"
           }
         }
       }
@@ -8686,6 +8686,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "新建模拟器"
+          }
+        }
+      }
+    },
+    "No Results": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无结果"
           }
         }
       }

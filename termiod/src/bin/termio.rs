@@ -56,6 +56,7 @@ Machines:
   update      Update this machine's termio to the newest release
   pair        Print the link that pairs a phone or a browser
   view        This machine's projects and how their tabs are grouped
+  events      Stream live status, roster and view events
 
 App:
   open        Open DIR (default: the current directory) as a project
@@ -64,6 +65,7 @@ App:
 Other:
   whoami      Show the tab, channel and host this shell runs in
   version     Show the versions of this client, the app and termiod
+  api         Inspect and call termiod's control protocol directly
   completion  Print a shell completion script
   help        Print help for a command
 

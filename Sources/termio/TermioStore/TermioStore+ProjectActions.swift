@@ -71,11 +71,16 @@ extension TermioStore {
         else { return }
 
         var sessions = roster(at: movedSlot)
-        let row = sessions.remove(at: movedSlot.sessionIndex)
+        // The sidebar draws a split group as one row, so dragging it moves every member
+        // in this list, as one block in their order.
+        let group = splitGroups.first { $0.contains(moved) }
+        let block = sessions.filter { $0.id == moved || group?.contains($0.id) == true }
+        guard !block.contains(where: { $0.id == target }) else { return }
+        sessions.removeAll { member in block.contains { $0.id == member.id } }
         // Re-find the target after the removal so its index stays valid regardless of
         // which row came first.
         let newTarget = sessions.firstIndex(where: { $0.id == target }) ?? sessions.count - 1
-        sessions.insert(row, at: side == .above ? newTarget : newTarget + 1)
+        sessions.insert(contentsOf: block, at: side == .above ? newTarget : newTarget + 1)
         setRoster(sessions, at: movedSlot)
         // A drop that lands between a group's rows would split its bracket in two;
         // rows only join or leave a group through "Group with" / "Ungroup", so the
