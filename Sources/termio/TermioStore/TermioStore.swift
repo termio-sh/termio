@@ -545,6 +545,43 @@ final class TermioStore: ObservableObject {
 
     /// Whether the selected session is running a coding agent (not a plain shell) —
     /// gates the file tree's "Add to Chat" row action.
+    /// What each tool tab has open. Kept here, not in the tab's view, so a tab keeps
+    /// it while its window is in the back and its cards are torn down.
+    @Published var toolDetails: [Session.ID: ToolDetail] = [:]
+    /// Each Files tab's tree selection and bridge, kept for the same reason.
+    private(set) var toolBrowserStates: [Session.ID: FileBrowserState] = [:]
+
+    func toolBrowserState(for id: Session.ID) -> FileBrowserState {
+        if let state = toolBrowserStates[id] { return state }
+        let state = FileBrowserState()
+        toolBrowserStates[id] = state
+        return state
+    }
+
+    func forgetTool(_ id: Session.ID) {
+        toolDetails[id] = nil
+        toolBrowserStates[id] = nil
+        toolPreviews[id] = nil
+    }
+
+    /// The staged copies tool tabs show, held so each lives as long as its tab shows it.
+    private var toolPreviews: [Session.ID: RemotePreviewLease] = [:]
+
+    /// Opens a file on another machine in a Files tab, as a read-only copy.
+    func openRemoteFile(inTool id: Session.ID, path: String, name: String, provider: DeviceFileProvider) {
+        Task { @MainActor in
+            do {
+                let file = try await provider.read(path, limit: Termiod.filePreviewByteLimit)
+                let lease = try RemotePreviewStorage.stage(file.data, named: name)
+                guard session(id) != nil else { return }
+                toolPreviews[id] = lease
+                toolDetails[id] = ToolDetail(file: lease.fileURL, readOnly: true, displayName: name)
+            } catch {
+                Log.files.error("tool tab read \(path, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
     var selectedSessionRunsAgent: Bool {
         guard let id = selectedSessionID, let session = session(id) else { return false }
         return !session.agent.isShell

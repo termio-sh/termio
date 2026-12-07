@@ -1195,11 +1195,16 @@ extension TermioStore {
     /// group that is new, gone, or reshaped.
     func noteArrangementChange(from old: [SplitNode]) {
         arrangementGeneration += 1
+        // A tool tab has no pane on a host, so no push would ever clear its stamp.
         for tree in old where !splitGroups.contains(tree) {
-            for id in tree.leafIDs { pendingArrangement[id] = arrangementGeneration }
+            for id in tree.leafIDs where session(id)?.isTool != true {
+                pendingArrangement[id] = arrangementGeneration
+            }
         }
         for tree in splitGroups where !old.contains(tree) {
-            for id in tree.leafIDs { pendingArrangement[id] = arrangementGeneration }
+            for id in tree.leafIDs where session(id)?.isTool != true {
+                pendingArrangement[id] = arrangementGeneration
+            }
         }
     }
 

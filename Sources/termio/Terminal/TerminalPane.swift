@@ -135,6 +135,11 @@ struct TerminalPane: View {
         // The toolbar's close button posts this; tear the overlay down the same way the overlay's
         // own Esc / close does (clear the store, return focus to the selected session's terminal).
         .onReceive(NotificationCenter.default.publisher(for: .termioCloseContentOverlay)) { _ in
+            // An Esc in a tool tab closes that tab's own detail, diff first.
+            if let id = store.selectedSessionID, store.session(id)?.isTool == true {
+                store.toolDetails[id]?.close()
+                return
+            }
             // Tear down top-down: a stacked PR file diff closes first, revealing the detail;
             // a second press then closes the detail (matching the overlay's own Esc handling).
             if store.openDiff != nil {

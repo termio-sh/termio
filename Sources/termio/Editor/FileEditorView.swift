@@ -10,6 +10,7 @@ import SwiftUI
 /// "Close" (terminal-style), or Escape — all dismiss back to the terminal.
 /// Non-text files that can't be decoded as UTF-8 show a short notice rather than a wall of mojibake.
 struct FileEditorView: View {
+    @Environment(\.detailTakesFind) private var takesFind
     let url: URL
     @ObservedObject var settings: AppSettings
     /// When true the buffer is shown but cannot be edited or saved — the cmd-click-from-terminal
@@ -261,17 +262,21 @@ struct FileEditorView: View {
         .onChange(of: mode, initial: true) { activateMode() }
         .onChange(of: loaded) { activateMode() }
         .onReceive(NotificationCenter.default.publisher(for: .termioShowFindBar)) { _ in
+            guard takesFind else { return }
             openFindBar()
         }
         .onReceive(NotificationCenter.default.publisher(for: .termioFindNext)) { _ in
+            guard takesFind else { return }
             guard findBarVisible else { return }
             advanceFind(by: 1)
         }
         .onReceive(NotificationCenter.default.publisher(for: .termioFindPrevious)) { _ in
+            guard takesFind else { return }
             guard findBarVisible else { return }
             advanceFind(by: -1)
         }
         .onReceive(NotificationCenter.default.publisher(for: .termioUseSelectionForFind)) { _ in
+            guard takesFind else { return }
             useSelectionForFind()
         }
         // Auto-save: debounce a write after each edit; Escape closes (flushing first). A read-only

@@ -299,6 +299,7 @@ struct DetailListColumnToggle: View {
 /// glyphs, matching the inspector's other pane-header buttons.
 struct InspectorDetailChromeButtons: View {
     @EnvironmentObject var store: TermioStore
+    @Environment(\.detailClose) private var detailClose
 
     var body: some View {
         HStack(spacing: 6) {
@@ -307,7 +308,11 @@ struct InspectorDetailChromeButtons: View {
             // The X is optically heavy (two full-width diagonals), so it's drawn a touch smaller to
             // sit even with the others.
             DetailChromeButton(icon: .close, help: "Close (Esc)") {
-                NotificationCenter.default.post(name: .termioCloseContentOverlay, object: nil)
+                if let detailClose {
+                    detailClose()
+                } else {
+                    NotificationCenter.default.post(name: .termioCloseContentOverlay, object: nil)
+                }
             }
         }
     }
@@ -350,6 +355,8 @@ struct InspectorDetailContent: View {
 
     var body: some View {
         detail
+            // With a tool tab selected, the panel is not on screen and takes no ⌘F.
+            .environment(\.detailTakesFind, store.selectedSessionID.flatMap(store.session)?.isTool != true)
             // Opaque so the inspector's list (a transparent tree over the sidebar material) never
             // shows through the detail beneath it.
             .background(Color(nsColor: .windowBackgroundColor))
@@ -415,5 +422,41 @@ struct InspectorDetailContent: View {
                     .id(url)
             }
         }
+    }
+}
+
+/// What a tool tab has open: a diff over the list, or a file.
+struct ToolDetail: Equatable {
+    var file: URL?
+    var diff: GitDiffRequest?
+    /// A copy of a file on another machine: shown, never saved back.
+    var readOnly = false
+    var displayName: String?
+
+    /// Closes the top layer: the diff first, then the file.
+    mutating func close() {
+        if diff != nil { diff = nil } else { self = ToolDetail() }
+    }
+}
+
+private struct DetailCloseKey: EnvironmentKey {
+    nonisolated(unsafe) static let defaultValue: (() -> Void)? = nil
+}
+
+private struct DetailTakesFindKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// The close a detail's × runs. Unset, it closes the panel's detail.
+    var detailClose: (() -> Void)? {
+        get { self[DetailCloseKey.self] }
+        set { self[DetailCloseKey.self] = newValue }
+    }
+
+    /// Whether ⌘F and Find Next reach this detail: only the one in the focused card.
+    var detailTakesFind: Bool {
+        get { self[DetailTakesFindKey.self] }
+        set { self[DetailTakesFindKey.self] = newValue }
     }
 }

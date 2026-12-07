@@ -13,9 +13,14 @@ struct ToolTabView: View {
     let session: Session
     let kind: ToolKind
 
-    @StateObject private var browserState = FileBrowserState()
-    @State private var openFile: URL?
-    @State private var openDiff: GitDiffRequest?
+    private var openFile: URL? { store.toolDetails[session.id]?.file }
+    private var openDiff: GitDiffRequest? { store.toolDetails[session.id]?.diff }
+
+    private func update(_ change: (inout ToolDetail) -> Void) {
+        var detail = store.toolDetails[session.id] ?? ToolDetail()
+        change(&detail)
+        store.toolDetails[session.id] = detail
+    }
     /// Lifted out of the Changes list, which reports its count through a binding.
     @State private var changeCount = 0
     @AppStorage("toolTabListWidth") private var listWidth: Double = 280
@@ -48,6 +53,8 @@ struct ToolTabView: View {
         }
         .background(Color(nsColor: settings.terminalBackgroundColor))
         .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
+        .environment(\.detailClose, close)
+        .environment(\.detailTakesFind, store.selectedSessionID == session.id)
     }
 
     @ViewBuilder
@@ -55,8 +62,12 @@ struct ToolTabView: View {
         switch kind {
         case .files:
             FileBrowserView(onQuickLook: {}, onActivate: { open($0) },
-                            tile: FilesTile(checkout: checkout, openFile: openFile))
-                .environmentObject(browserState)
+                            tile: FilesTile(checkout: checkout, openFile: openFile,
+                                            openRemote: { path, name, provider in
+                                                store.openRemoteFile(inTool: session.id, path: path,
+                                                                     name: name, provider: provider)
+                                            }))
+                .environmentObject(store.toolBrowserState(for: session.id))
         case .changes:
             changes
         }
@@ -77,37 +88,41 @@ struct ToolTabView: View {
     private var gitDetail: GitDetail {
         GitDetail(diff: openDiff, file: openFile,
                   setDiff: { request in
-                      openDiff = request
-                      if request != nil { openFile = nil }
+                      update {
+                          $0.diff = request
+                          if request != nil { $0.file = nil }
+                      }
                   },
                   openFile: { open($0) })
     }
 
     private func open(_ url: URL) {
-        openDiff = nil
-        openFile = url
+        store.toolDetails[session.id] = ToolDetail(file: url)
     }
 
     private func close() {
-        openFile = nil
-        openDiff = nil
+        update { $0.close() }
     }
 
     @ViewBuilder
     private func detail(roomForTwoColumns: Bool) -> some View {
         if let request = openDiff {
             GitDiffView(request: request, settings: settings, onClose: close,
-                        onNavigate: { openDiff = $0 }, roomForTwoColumns: roomForTwoColumns)
+                        onNavigate: { request in update { $0.diff = request } }, roomForTwoColumns: roomForTwoColumns)
                 .id(request)
         } else if let url = openFile {
             if FileActivation.isPreviewable(url), !FileActivation.isWebPage(url),
                !FileActivation.isActiveWebContent(url) {
-                FilePreviewView(url: url, settings: settings, displayName: nil,
+                FilePreviewView(url: url, settings: settings,
+                                displayName: store.toolDetails[session.id]?.displayName,
                                 allowsWebFallback: false, addToChat: nil, canAddToChat: nil,
                                 onClose: close)
                     .id(url)
             } else {
-                FileEditorView(url: url, settings: settings, onClose: close)
+                FileEditorView(url: url, settings: settings,
+                               readOnly: store.toolDetails[session.id]?.readOnly ?? false,
+                               displayName: store.toolDetails[session.id]?.displayName,
+                               onClose: close)
                     .id(url)
             }
         }

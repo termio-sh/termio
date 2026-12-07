@@ -921,7 +921,11 @@ extension TermioStore {
         // killed in the daemon too — unlike quit/detach, which keeps it alive.
         // By name, not through the link: a link exists only while a pane has
         // rendered, and a close must land whether or not one ever did (#528).
-        if !session.isTool { destroyDaemonSession(for: session, rememberClosed: true) }
+        if session.isTool {
+            forgetTool(id)
+        } else {
+            destroyDaemonSession(for: session, rememberClosed: true)
+        }
         surfaces[id] = nil
         monitors[id] = nil
         removeRuntime(for: id)

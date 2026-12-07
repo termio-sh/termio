@@ -201,11 +201,11 @@ extension TermioStore {
     @discardableResult
     func openTool(_ kind: ToolKind, beside anchorID: Session.ID) -> Session.ID? {
         guard let anchor = session(anchorID), let home = locate(anchorID) else { return nil }
-        let root = checkout(forSession: anchorID)?.root
+        let place = checkout(forSession: anchorID)
         if let group = groupIndex(containing: anchorID),
            let existing = splitGroups[group].leafIDs.first(where: { id in
                guard let other = session(id), other.tool == kind else { return false }
-               return checkout(forSession: id)?.root == root
+               return checkout(forSession: id) == place
            }) {
             selectedSessionID = existing
             isPaneZoomed = false
@@ -214,6 +214,8 @@ extension TermioStore {
         var tool = Session(title: kind.title)
         tool.tool = kind
         tool.inheritDevice(from: anchor)
+        // A plain `ssh` terminal names its machine here, not in the device fields.
+        tool.sshHost = anchor.sshHost
         if anchor.isTool {
             tool.spawnDirectory = anchor.spawnDirectory
         } else {

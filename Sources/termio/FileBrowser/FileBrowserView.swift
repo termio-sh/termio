@@ -152,7 +152,7 @@ struct FileBrowserView: View {
             guard let store, store.inspectorTab != .changes else { return }
             Self.seedChangeCount(into: store)
         } }
-        tree.startWarming()
+        tree.startWarming(for: ObjectIdentifier(browserState))
         tree.refresh()
     }
 
@@ -162,7 +162,7 @@ struct FileBrowserView: View {
             return store.fileTrees.existing(for: checkout, root: root)
         } ?? tree
         if tile == nil { model?.onCheckoutChanged = nil }
-        model?.stopWarming()
+        model?.stopWarming(for: ObjectIdentifier(browserState))
     }
 
     /// A row became the selection, by click or by keyboard, or the selected row
@@ -200,8 +200,11 @@ struct FileBrowserView: View {
             onActivate(url)
             return
         }
-        // A tab opens only files on this Mac: the remote stage lands in the panel's detail.
-        guard tile == nil, node.canPreview, let tree else { return }
+        guard node.canPreview, let tree else { return }
+        if let tile {
+            tile.openRemote(node.path, node.name, tree.files)
+            return
+        }
         store.openRemoteFile(
             path: node.path, name: node.name, provider: tree.files, host: tree.host)
     }
@@ -416,6 +419,11 @@ struct FileBrowserView: View {
         .padding(.vertical, 3)
     }
 
+    /// A tab reveals in its own tree; the panel's request goes through the store.
+    private func requestReveal(_ path: String) {
+        if tile == nil { store.pendingFileReveal = path } else { Task { await reveal(path) } }
+    }
+
     private func seedChangeCount() {
         if tile == nil { Self.seedChangeCount(into: store) }
     }
@@ -523,7 +531,7 @@ struct FileBrowserView: View {
         tree?.refresh()
         browserState.selection = target.path
         browserState.selectedLocalURL = target
-        store.pendingFileReveal = target.path
+        requestReveal(target.path)
         onActivate(target)
     }
 
@@ -536,7 +544,7 @@ struct FileBrowserView: View {
             tree?.refresh()
             browserState.selection = target.path
             browserState.selectedLocalURL = target
-            store.pendingFileReveal = target.path
+            requestReveal(target.path)
         } catch {
             Log.files.error("failed to create folder at \(target.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
@@ -566,7 +574,7 @@ struct FileBrowserView: View {
             if wasSelected {
                 browserState.selection = target.path
                 browserState.selectedLocalURL = target
-                store.pendingFileReveal = target.path
+                requestReveal(target.path)
                 if !wasDirectory { onActivate(target) }
             }
         } catch {
@@ -715,4 +723,6 @@ struct FilesTile {
     let checkout: Checkout?
     /// The file the tab has open, so a click on it does not reopen it.
     let openFile: URL?
+    /// Opens a row on another machine in the tab: path, name, and the device's files.
+    let openRemote: (String, String, DeviceFileProvider) -> Void
 }
