@@ -101,11 +101,9 @@ final class TerminalListViewController: UIViewController {
         ])
     }
 
-    /// The compose menu: New Terminal (a plain login shell the Mac gathers into
-    /// the loose `.terminals` funnel) and New SSH. Deferred as a whole because
-    /// both entries read the live roster — New SSH is a read-only pick from the
-    /// Mac's `~/.ssh/config` aliases (the phone never types a host), and New
-    /// Terminal names the workspace it will land in.
+    /// The compose menu: New Terminal, a plain login shell the device gathers
+    /// into its loose terminals. Deferred because the entry reads the live
+    /// roster: it names the workspace it will land in.
     private func configureNewTerminalButton() {
         newTerminalButton.applyGlassIcon(.add, boxSize: 24)
         newTerminalButton.accessibilityLabel = localized("New Terminal")
@@ -123,7 +121,6 @@ final class TerminalListViewController: UIViewController {
                 title: newTerminalTitle,
                 image: HugeIcon.terminal.strokeImage(boxSize: 22)
             ) { [weak self] _ in self?.store.startNewTerminal() },
-            sshMenu(),
         ]
         if let destinations = store.destinationPickerMenu() { items.append(destinations) }
         return items
@@ -138,27 +135,6 @@ final class TerminalListViewController: UIViewController {
               let name = store.destinationWorkspace?.name, !name.isEmpty
         else { return localized("New Terminal") }
         return localized("New Terminal in \(name)")
-    }
-
-    /// The "New SSH" submenu: one entry per `~/.ssh/config` host the Mac knows.
-    /// Read-only by design — the phone chooses a known alias, it never authors a
-    /// host. An empty config shows a disabled hint pointing back to the Mac, so
-    /// the item never dead-ends on a tap.
-    private func sshMenu() -> UIMenu {
-        let icon = HugeIcon.network.strokeImage(boxSize: 22)
-        let hosts = store.sshHosts
-        guard !hosts.isEmpty else {
-            let hint = UIAction(title: localized("Add hosts in ~/.ssh/config on your Mac")) { _ in }
-            hint.attributes = .disabled
-            return UIMenu(title: localized("New SSH"), image: icon, children: [hint])
-        }
-        let items = hosts.map { host in
-            UIAction(
-                title: host.alias,
-                subtitle: host.user.isEmpty ? host.hostName : "\(host.user)@\(host.hostName)"
-            ) { [weak self] _ in self?.store.startSSH(host: host.alias) }
-        }
-        return UIMenu(title: localized("New SSH"), image: icon, children: items)
     }
 
     // MARK: - Table

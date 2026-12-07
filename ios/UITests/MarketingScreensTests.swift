@@ -1,10 +1,10 @@
 import XCTest
 
 /// Not a test of behavior — a screenshot harness for App Store material.
-/// Drives the app against the REAL Mac companion roster (passed via the
-/// `ROSTER_URL` runner environment variable) and attaches a named screenshot
+/// Drives the app against a REAL device's roster (its `termio://device` invite
+/// passed via the `DEVICE_INVITE` runner environment variable) and attaches a named screenshot
 /// of each marketing state; `xcresulttool export attachments` pulls them out.
-/// Skips itself when no roster URL is provided, so CI never runs it.
+/// Skips itself when no invite is provided, so CI never runs it.
 final class MarketingScreensTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -42,15 +42,15 @@ final class MarketingScreensTests: XCTestCase {
     /// Keyboard-up shots of a few named agent sessions — the terminal opens
     /// with the keyboard presented, so the shot is straight after the push.
     func testAgentKeyboardShots() throws {
-        let fileURL = (try? String(contentsOfFile: "/tmp/marketing-roster-url", encoding: .utf8))?
+        let fileInvite = (try? String(contentsOfFile: "/tmp/marketing-device-invite", encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let rosterURL = ProcessInfo.processInfo.environment["ROSTER_URL"] ?? fileURL,
-              !rosterURL.isEmpty
+        guard let invite = ProcessInfo.processInfo.environment["DEVICE_INVITE"] ?? fileInvite,
+              !invite.isEmpty
         else {
-            throw XCTSkip("ROSTER_URL not set — marketing capture is manual-only")
+            throw XCTSkip("DEVICE_INVITE not set — marketing capture is manual-only")
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-roster-url", rosterURL]
+        app.launchArguments = ["-device-invite", invite]
         app.launch()
 
         let shots: [(project: String, row: String, slug: String)] = [
@@ -76,15 +76,15 @@ final class MarketingScreensTests: XCTestCase {
         // Runner env when it propagates, else a host-side file — simulator
         // processes share the host filesystem, and TEST_RUNNER_ vars don't
         // reliably reach the UI-test runner from xcodebuild.
-        let fileURL = (try? String(contentsOfFile: "/tmp/marketing-roster-url", encoding: .utf8))?
+        let fileInvite = (try? String(contentsOfFile: "/tmp/marketing-device-invite", encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let rosterURL = ProcessInfo.processInfo.environment["ROSTER_URL"] ?? fileURL,
-              !rosterURL.isEmpty
+        guard let invite = ProcessInfo.processInfo.environment["DEVICE_INVITE"] ?? fileInvite,
+              !invite.isEmpty
         else {
-            throw XCTSkip("ROSTER_URL not set — marketing capture is manual-only")
+            throw XCTSkip("DEVICE_INVITE not set — marketing capture is manual-only")
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-roster-url", rosterURL]
+        app.launchArguments = ["-device-invite", invite]
         app.launch()
 
         // Projects root.

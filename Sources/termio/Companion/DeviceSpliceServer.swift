@@ -2,24 +2,98 @@ import Foundation
 import Network
 import TermioShared
 
-/// Which server a phone reaches this Mac through, readable from anywhere.
+/// The master switch for phone access, Allow Paired Devices in Settings.
 ///
-/// The switch itself is `MobileAccess.attachesDirectly`, which is what the
-/// Settings pane binds and what the app observes; this is the same fact read
-/// straight from defaults, for the places that need it outside the main actor —
-/// the tunnel's provider specs, which are built while deciding what to spawn.
-enum PhoneServing {
-    static let defaultsKey = "companion.directAttach"
+/// Off is a true stop: the splice server stops listening, the tunnel is torn
+/// down, and any live phone drops. The daemon's pairing token is left alone, so
+/// turning it back on reconnects a paired phone with no new QR scan, which is
+/// what separates this from Rotate Token. Defaults on. AppDelegate owns the
+/// wiring; this is the observable, persisted state the Settings toggle drives.
+@MainActor
+final class MobileAccess: ObservableObject {
+    static let shared = MobileAccess()
+    private static let defaultsKey = "companion.mobileEnabled"
 
-    /// Absent key → the companion wire, so an upgrade changes nothing about how
-    /// a paired phone reaches this Mac.
-    nonisolated static var isDirect: Bool {
-        UserDefaults.standard.bool(forKey: defaultsKey)
+    @Published var isEnabled: Bool {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            UserDefaults.standard.set(isEnabled, forKey: Self.defaultsKey)
+        }
     }
 
-    /// The port the phone dials, and therefore the one a tunnel has to front.
-    nonisolated static var port: UInt16 {
-        isDirect ? AppChannel.devicePort : AppChannel.companionPort
+    private init() {
+        // Absent key → on, so an install that never touched the switch serves.
+        isEnabled = UserDefaults.standard.object(forKey: Self.defaultsKey) as? Bool ?? true
+    }
+}
+
+/// The port a phone dials on this Mac, and therefore the one a tunnel fronts.
+/// Readable off the main actor: the tunnel's provider specs are built while
+/// deciding what to spawn.
+enum PhoneServing {
+    nonisolated static var port: UInt16 { AppChannel.devicePort }
+}
+
+/// Which phone links are still answering, by the only signal that crosses
+/// the whole path: the pong to the server's own ping.
+///
+/// A phone that leaves coverage or sleeps mid-session never sends a FIN, so its
+/// socket stays on the books for minutes — and that is not a harmless ghost,
+/// because the bridge on it still owns the PTY's winsize, leaving the Mac's own
+/// window sized to a phone that is gone. Nothing underneath reports this in
+/// time: TCP keepalive only proves the *next hop* answers, which over a tunnel
+/// is a daemon on this very machine.
+///
+/// A pure value with an injected clock, because this arithmetic is the whole
+/// decision to tear down a live session's bridge and deserves to be tested
+/// without a socket.
+struct LinkLiveness {
+    /// Two and a half missed pings. Under this a phone on a slow cellular hop
+    /// gets reaped mid-session; far over it, a dead phone keeps the winsize.
+    static let silenceLimit: TimeInterval = 50
+    /// A sweep this far behind the previous one means nobody was *reading*
+    /// pongs for the gap: the receive handlers hop through the main queue, so a
+    /// block there leaves proof of life sitting in a backlog rather than
+    /// missing. The silence is ours, not the phones'.
+    ///
+    /// Measured sweep-to-sweep, which makes `silentLinks` a per-tick call by
+    /// contract — sweep it on a cadence slower than this and every round looks
+    /// like a stall, so nothing is ever reaped.
+    static let stallGrace: TimeInterval = 5
+
+    private var lastHeard: [ObjectIdentifier: TimeInterval] = [:]
+    private var sweptAt: TimeInterval?
+
+    /// Any frame is proof of life, and a pong counts: an attached phone that is
+    /// only reading sends nothing else for minutes at a stretch.
+    mutating func heard(_ id: ObjectIdentifier, at now: TimeInterval) {
+        lastHeard[id] = now
+    }
+
+    mutating func forget(_ id: ObjectIdentifier) {
+        lastHeard[id] = nil
+    }
+
+    mutating func forgetAll() {
+        lastHeard.removeAll()
+        sweptAt = nil
+    }
+
+    /// The links that have answered nothing for `silenceLimit`, and how long
+    /// each has been silent. Uses a monotonic clock (`systemUptime`), so a
+    /// clock change can never reap a healthy phone.
+    mutating func silentLinks(at now: TimeInterval) -> [(id: ObjectIdentifier, silence: TimeInterval)] {
+        defer { sweptAt = now }
+        // A late sweep — the main runloop was blocked — means the pongs went
+        // unheard rather than unanswered. Forgive the gap and restart every
+        // clock, or one beachball reaps every phone at once.
+        if let sweptAt, now - sweptAt > Self.stallGrace {
+            for id in lastHeard.keys { lastHeard[id] = now }
+            return []
+        }
+        return lastHeard.compactMap { id, heard in
+            now - heard > Self.silenceLimit ? (id, now - heard) : nil
+        }
     }
 }
 
@@ -34,14 +108,35 @@ struct DaemonSocket: Sendable {
     /// The pairing secret a phone must present, read per handshake so a
     /// rotation lands on the next dial.
     let token: @Sendable () -> String?
+    /// Directory holding `pair.token`. Watched so `termio pair --rotate` drops
+    /// live splices immediately, matching `termiod`'s own `wss.rs` watcher.
+    let tokenDirectory: (@Sendable () -> String)?
+    /// Whether this server reacts to in-app `pairingTokenDidRotate` broadcasts.
+    let observesRotationNotification: Bool
     /// Bring the daemon up when nothing answers, the way the CLI and the attach
     /// path do. nil for a socket this app does not own and must not start.
     let autostart: (@Sendable () throws -> Void)?
+
+    init(
+        path: @escaping @Sendable () -> String,
+        token: @escaping @Sendable () -> String?,
+        tokenDirectory: (@Sendable () -> String)? = nil,
+        observesRotationNotification: Bool = false,
+        autostart: (@Sendable () throws -> Void)?
+    ) {
+        self.path = path
+        self.token = token
+        self.tokenDirectory = tokenDirectory
+        self.observesRotationNotification = observesRotationNotification
+        self.autostart = autostart
+    }
 
     /// The daemon this app ships and runs.
     static let local = DaemonSocket(
         path: { Termiod.socketPath() },
         token: { Termiod.pairToken() },
+        tokenDirectory: { Termiod.durableStateDirectory() },
+        observesRotationNotification: true,
         autostart: {
             // Connect-and-close: `connectWithAutostart` is the whole start
             // sequence, and the descriptor it hands back is not the one the
@@ -70,13 +165,17 @@ struct DaemonSocket: Sendable {
 /// daemon is doing the copying.
 @MainActor
 final class DeviceSpliceServer {
+    /// Posted by `PairingModel` after `termio pair --rotate` succeeds so live
+    /// splices drop immediately even if the token directory did not exist yet
+    /// when the listener started.
+    nonisolated static let pairingTokenDidRotate = Notification.Name("termio.deviceSplice.pairingTokenDidRotate")
+
     /// Where a phone dials this Mac: 8795 for release, 8796 for dev, both clear
-    /// of the companion port and of the daemon's own 8790.
+    /// of the daemon's own 8790.
     nonisolated static var defaultPort: UInt16 { AppChannel.devicePort }
 
-    /// The port is held by someone else, or the listener died. Same contract as
-    /// `CompanionServer.onListenerFailed`: whoever owns the wiring takes the
-    /// public URL down, because a server that cannot bind must not leave one
+    /// The port is held by someone else, or the listener died. Whoever owns
+    /// the wiring takes the public URL down, because a server that cannot bind must not leave one
     /// pointing at it.
     var onListenerFailed: (() -> Void)?
 
@@ -86,6 +185,10 @@ final class DeviceSpliceServer {
     private var splices: [ObjectIdentifier: Splice] = [:]
     /// The handshake runs off the main queue: it reads the token from disk.
     private let handshakeQueue = DispatchQueue(label: "sh.termio.device.handshake")
+    private var tokenWatcher: DispatchSourceFileSystemObject?
+    private var rotationObserver: NSObjectProtocol?
+    /// Last token read by the rotation watcher. Confined to `handshakeQueue`.
+    private let watchedToken = WatchedToken()
 
     init(port: UInt16 = DeviceSpliceServer.defaultPort, daemon: DaemonSocket = .local) {
         self.port = port
@@ -150,22 +253,98 @@ final class DeviceSpliceServer {
         }
         listener.start(queue: .main)
         self.listener = listener
+        startRotationWatch()
     }
 
     func stop() {
+        stopRotationWatch()
         listener?.cancel()
         listener = nil
+        revokeClients()
+    }
+
+    /// Drops every live phone splice while keeping the listener up, so a
+    /// rotated pairing token revokes existing connections immediately rather
+    /// than waiting for their next dial.
+    func revokeClients() {
         for splice in splices.values { splice.finish() }
         splices.removeAll()
     }
 
     private func accept(_ connection: NWConnection) {
+        if tokenWatcher == nil { startTokenDirectoryWatcher() }
         let identifier = ObjectIdentifier(connection)
         let splice = Splice(phone: connection, daemon: daemon) { [weak self] in
             Task { @MainActor in self?.splices[identifier] = nil }
         }
         splices[identifier] = splice
         splice.start()
+    }
+
+    private func startRotationWatch() {
+        startTokenDirectoryWatcher()
+        guard daemon.observesRotationNotification, rotationObserver == nil else { return }
+        rotationObserver = NotificationCenter.default.addObserver(
+            forName: Self.pairingTokenDidRotate, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.revokeClients() }
+        }
+    }
+
+    private func startTokenDirectoryWatcher() {
+        guard tokenWatcher == nil, let directory = daemon.tokenDirectory?() else { return }
+        tokenWatcher = Self.makeTokenDirectoryWatcher(
+            directory: directory,
+            token: daemon.token,
+            queue: handshakeQueue,
+            state: watchedToken
+        ) { [weak self] in
+            Task { @MainActor in self?.revokeClients() }
+        }
+    }
+
+    /// Built off the main actor so the `DispatchSource` event and cancel
+    /// handlers do not inherit `@MainActor` isolation when invoked on `queue`.
+    nonisolated private static func makeTokenDirectoryWatcher(
+        directory: String,
+        token: @escaping @Sendable () -> String?,
+        queue: DispatchQueue,
+        state: WatchedToken,
+        onRotation: @escaping @Sendable () -> Void
+    ) -> DispatchSourceFileSystemObject? {
+        let descriptor = open(directory, O_EVTONLY)
+        guard descriptor >= 0 else { return nil }
+        queue.async {
+            state.value = token()
+        }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: descriptor,
+            eventMask: [.write, .rename, .delete],
+            queue: queue
+        )
+        source.setEventHandler {
+            let latest = token()
+            guard latest != state.value else { return }
+            let hadToken = state.value != nil
+            state.value = latest
+            guard hadToken else { return }
+            Log.companion.notice("pairing token rotated — closing live device splices")
+            onRotation()
+        }
+        source.setCancelHandler {
+            close(descriptor)
+        }
+        source.resume()
+        return source
+    }
+
+    private func stopRotationWatch() {
+        tokenWatcher?.cancel()
+        tokenWatcher = nil
+        if let rotationObserver {
+            NotificationCenter.default.removeObserver(rotationObserver)
+            self.rotationObserver = nil
+        }
     }
 
     /// Constant-time in the length that matters. Not crypto — a loop and an OR —
@@ -182,6 +361,11 @@ final class DeviceSpliceServer {
         for (left, right) in zip(candidate, wanted) { difference |= left ^ right }
         return difference == 0
     }
+}
+
+/// Queue-confined box for the last pairing token read by the directory watcher.
+private final class WatchedToken: @unchecked Sendable {
+    var value: String?
 }
 
 /// One phone's WebSocket and the daemon socket it is copying onto.

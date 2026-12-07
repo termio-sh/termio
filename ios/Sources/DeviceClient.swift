@@ -3,15 +3,13 @@ import TermioShared
 import TermioStream
 
 /// The port the app's screens talk to, so they render *a machine* rather than a
-/// transport. `CompanionBackend` implements it over the Mac companion wire; the
-/// point of the seam is that a second implementation over the Session Protocol
-/// can attach the phone straight to a Linux box with no Mac in the path — see
+/// transport. `TermiodBackend` implements it over the termiod Session Protocol,
+/// which is how the phone reaches a Mac and a Linux box alike — see
 /// `docs/design/20260824-ios-as-device-client.md` D1.
 ///
 /// It covers exactly what the UI asks for today and nothing more: the roster
-/// push, the four session verbs, the file plane, the git plane, and the SSH
-/// host list. Everything crossing it is a model of this app's, never a wire
-/// type, so a backend change is a backend change.
+/// push, the session verbs, the file plane and the git plane. Everything
+/// crossing it is a model of this app's, never a wire type.
 protocol DeviceClient: AnyObject {
     /// A fresh roster arrived — the whole tree, pushed, never polled.
     var onRoster: ((DeviceRoster) -> Void)? { get set }
@@ -48,8 +46,6 @@ protocol DeviceClient: AnyObject {
     var onChanges: (([DeviceChange]) -> Void)? { get set }
     /// One file's unified diff.
     var onDiff: ((DeviceDiff) -> Void)? { get set }
-    /// The device's `~/.ssh/config` host blocks.
-    var onSSHHosts: (([DeviceSSHHost]) -> Void)? { get set }
 
     func start()
     func stop()
@@ -63,15 +59,10 @@ protocol DeviceClient: AnyObject {
     /// showing, so the destination is never decided by what the Mac's own
     /// window happens to be pointed at. nil leaves the choice to the device.
     func startTerminal(workspaceID: String?)
-    /// `ssh <host>`, where `host` is always an alias the device already knows.
-    /// `workspaceID` as above, honoured only when that workspace is on `host`.
-    func startSSH(host: String, workspaceID: String?)
     func stopSession(id: String)
-    func requestSSHHosts()
     /// The id to address a workspace's loose agent-session container by before
-    /// it has one — how the phone seeds the very first chat there. Each backend
-    /// has its own convention (the companion wire's `Wire.looseSectionID`, a
-    /// device's home directory), so the caller does not carry one. nil when the
+    /// it has one — how the phone seeds the very first chat there. The backend
+    /// owns the convention, so the caller does not carry one. nil when the
     /// backend cannot seed a container it has not been told about.
     func looseChatsContainerID(workspaceID: String) -> String?
 
@@ -133,35 +124,25 @@ protocol DeviceSession: AnyObject {
     func reassertGrid()
 }
 
-/// Which backend a peer needs, decided in one place so no screen has to know
-/// there is more than one protocol behind the port.
+/// Where a client or a session for a device is made, so no screen names the
+/// backend behind the port.
 enum DeviceBackends {
     /// `sessionID` scopes the client to one session, which only the upload plane
     /// needs: a transfer to a device lands in that session's scratch directory.
     static func client(for endpoint: DeviceEndpoint, sessionID: String? = nil) -> DeviceClient {
-        switch endpoint.kind {
-        case .companion: CompanionBackend(url: endpoint.url)
-        case .termiod: TermiodBackend(endpoint: endpoint, sessionID: sessionID)
-        }
+        TermiodBackend(endpoint: endpoint, sessionID: sessionID)
     }
 
-    /// `sessionID` is the session to attach to; nil connects to a peer that
-    /// streams without one (the standalone companion proof of concept).
-    @MainActor static func session(for endpoint: DeviceEndpoint, sessionID: String?) -> DeviceSession? {
-        switch endpoint.kind {
-        case .companion:
-            return CompanionDeviceSession(url: endpoint.url, attachSessionID: sessionID)
-        case .termiod:
-            // A device attaches to a session by name, and there is no
-            // sessionless stream to fall back to.
-            guard let sessionID else { return nil }
-            if MobileSettings.shared.streamTerminal, let reason = TermiodStreamRenderer.unavailableReason {
-                Log.device.error("stream pane unavailable: \(reason, privacy: .public)")
-            }
-            return TermiodSession(
-                endpoint: endpoint, sessionName: sessionID,
-                offersStream: MobileSettings.shared.streamTerminal && TermiodStreamRenderer.isAvailable)
+    /// A device attaches to a session by name, and there is no sessionless
+    /// stream to fall back to — hence nil without one.
+    @MainActor static func session(for endpoint: DeviceEndpoint, sessionID: String?) -> TermiodSession? {
+        guard let sessionID else { return nil }
+        if MobileSettings.shared.streamTerminal, let reason = TermiodStreamRenderer.unavailableReason {
+            Log.device.error("stream pane unavailable: \(reason, privacy: .public)")
         }
+        return TermiodSession(
+            endpoint: endpoint, sessionName: sessionID,
+            offersStream: MobileSettings.shared.streamTerminal && TermiodStreamRenderer.isAvailable)
     }
 }
 
@@ -294,13 +275,4 @@ struct DeviceDiff: Equatable {
         self.text = text
         self.isBinary = isBinary
     }
-}
-
-/// One `Host` block from the device's `~/.ssh/config`: the alias the user
-/// typed, the resolved `HostName`, and the `User`/`Port` if the config set them.
-struct DeviceSSHHost: Equatable {
-    let alias: String
-    let hostName: String
-    let user: String
-    let port: Int
 }

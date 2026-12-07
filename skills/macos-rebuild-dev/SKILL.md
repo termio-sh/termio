@@ -22,7 +22,7 @@ release one, so both can run at the same time:
 | User config | `~/.termio` | `~/.termio-dev` |
 | Daemon socket | `$TMPDIR/termiod-<uid>` | `…-dev` |
 | Daemon launchd job | `sh.termio.termiod` | `sh.termio.termiod.dev` |
-| Companion port | 8787 | 8788 |
+| Device port | 8795 | 8796 |
 | CLI on PATH | `termio` | `termio-dev` |
 | Sparkle auto-update | on | **no update feed** (dev never self-updates) |
 
@@ -52,12 +52,11 @@ When invoked, execute these steps sequentially:
 1. **Kill only the running dev app + its tunnel.** Both channels' inner binary is
    named `termio` (`CFBundleExecutable`), so `pkill -x termio` would kill the release
    app too. Match the dev bundle **path** instead. SIGKILL skips the app's
-   `willTerminate` cleanup, so also reap the companion tunnel it spawned on the dev
-   port (8788):
+   `willTerminate` cleanup, so also reap the tunnel it spawned on the dev
+   port (8796):
    ```bash
    pkill -9 -f "termio-dev.app/Contents/MacOS/termio" || true
-   pkill -9 -f "cloudflared tunnel --url http://127.0.0.1:8788" || true
-   pkill -9 -f "tunelo port 8788" || true
+   pkill -9 -f "cloudflared tunnel --url http://127.0.0.1:8796" || true
    ```
 
 2. **Build the dev bundle** from the committed `packaging/AppIcon.png` — do *not*
@@ -137,7 +136,7 @@ change:
   iteration without a bundle, run `swift build` and launch
   `"$(swift build --show-bin-path)/termio"` directly — but that has no Dock icon and,
   running unbundled, uses `AppChannel.suffix == ""` (i.e. the *release* state dir and
-  port 8787), so it is **not** isolated. Use the bundle when you need isolation.
+  port 8795), so it is **not** isolated. Use the bundle when you need isolation.
 - A concurrent SwiftPM process holding the `.build` lock can make a build emit
   spurious errors mid-write; if that happens, just rerun.
 - Do NOT modify `Package.swift` or sources during a rebuild.

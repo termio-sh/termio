@@ -39,6 +39,94 @@ final class TermiodRosterSynthesisTests: XCTestCase {
         TermiodRoster.projects(from: sessions, homeDirectory: Self.home)
     }
 
+    private func view(
+        _ projects: [(path: String, label: String)], placing placed: [String: String] = [:],
+        loose: [String] = []
+    ) throws -> Termiod.HostView {
+        let looseGroups = loose.map { session in
+            #"{"id":"g-\#(session)","root":{"pane":{"id":"n-\#(session)","kind":"terminal","session":"\#(session)"}},"focused":"n-\#(session)"}"#
+        }
+        let rows = projects.enumerated().map { index, project in
+            let groups = placed.filter { $0.value == project.path }.keys.sorted().map { session in
+                #"{"id":"g-\#(session)","root":{"pane":{"id":"n-\#(session)","kind":"terminal","session":"\#(session)"}},"focused":"n-\#(session)"}"#
+            }
+            return #"{"id":"p\#(index)","path":"\#(project.path)","label":"\#(project.label)","groups":[\#(groups.joined(separator: ","))]}"#
+        }
+        let event = #"{"ev":"view_changed","resource":"view:host","seq":7,"view":{"revision":7,"projects":[\#(rows.joined(separator: ","))],"loose":[\#(looseGroups.joined(separator: ","))],"seeded":true}}"#
+        guard case .viewChanged(let payload) = try Termiod.decodeEvent(Data(event.utf8)) else {
+            XCTFail("view_changed did not decode as a view change")
+            throw CocoaError(.coderInvalidValue)
+        }
+        XCTAssertEqual(payload.seq, 7)
+        XCTAssertEqual(payload.resource, Termiod.viewResource)
+        return payload.view
+    }
+
+    // MARK: - The host's view
+
+    /// The row a list of sessions alone cannot show: a project the host has registered
+    /// and nothing is running in.
+    func testARegisteredProjectAppearsWithNothingRunning() throws {
+        let tree = TermiodRoster.projects(
+            from: [], homeDirectory: Self.home,
+            view: try view([(path: "/srv/empty", label: "Empty")])
+        )
+        XCTAssertEqual(tree.map(\.path), ["/srv/empty"])
+        XCTAssertEqual(tree.first?.name, "Empty")
+        XCTAssertEqual(tree.first?.kind, .folder)
+        XCTAssertEqual(tree.first?.sessions.count, 0)
+    }
+
+    /// The view's order is the one the user arranged, so it wins over the
+    /// path sort; a folder only a session names follows the registered ones.
+    func testFoldersFollowTheViewThenThePath() throws {
+        let tree = TermiodRoster.projects(
+            from: [
+                try session(id: "a", cwd: "/srv/zeta", project: "/srv/zeta"),
+                try session(id: "b", cwd: "/srv/alpha", project: "/srv/alpha"),
+                try session(id: "c", cwd: "/srv/beta", project: "/srv/beta"),
+            ],
+            homeDirectory: Self.home,
+            view: try view([(path: "/srv/zeta", label: ""), (path: "/srv/empty", label: "Empty")])
+        )
+        XCTAssertEqual(tree.map(\.path), ["/srv/zeta", "/srv/empty", "/srv/alpha", "/srv/beta"])
+        XCTAssertEqual(tree.first?.name, "zeta")
+        XCTAssertEqual(tree.first?.sessions.map(\.id), ["a"])
+    }
+
+    /// A terminal in a registered folder that is no checkout reports no
+    /// project of its own. The host placed it, so it shows under the folder.
+    func testTheViewsPlacementOutranksTheSessionsOwnProject() throws {
+        let tree = TermiodRoster.projects(
+            from: [
+                try session(id: "plain", cwd: "/srv/notes"),
+                try session(id: "moved", cwd: "/srv/repo", project: "/srv/repo"),
+                try session(id: "loose", cwd: "/tmp"),
+            ],
+            homeDirectory: Self.home,
+            view: try view(
+                [(path: "/srv/notes", label: "Notes")],
+                placing: ["plain": "/srv/notes", "moved": "/srv/notes"]
+            )
+        )
+        XCTAssertEqual(tree.map(\.kind), [.terminals, .folder])
+        XCTAssertEqual(tree.first?.sessions.map(\.id), ["loose"])
+        XCTAssertEqual(tree.last?.path, "/srv/notes")
+        XCTAssertEqual(tree.last?.sessions.map(\.id).sorted(), ["moved", "plain"])
+    }
+
+    /// A loose shell walked into a checkout reports that checkout. The host
+    /// still shows it loose, so the phone does too.
+    func testLooseInTheViewStaysLoose() throws {
+        let tree = TermiodRoster.projects(
+            from: [try session(id: "shell", cwd: "/srv/repo", project: "/srv/repo")],
+            homeDirectory: Self.home,
+            view: try view([], loose: ["shell"])
+        )
+        XCTAssertEqual(tree.map(\.kind), [.terminals])
+        XCTAssertEqual(tree.first?.sessions.map(\.id), ["shell"])
+    }
+
     // MARK: - Classification
 
     /// P0.3's field is what makes this possible: the workstream's project is the
@@ -111,8 +199,7 @@ final class TermiodRosterSynthesisTests: XCTestCase {
     }
 
     /// An empty funnel is not shown: a box with no loose sessions has no
-    /// Terminals or Chats container at all, the same rule
-    /// `CompanionServer.companionRoster` follows.
+    /// Terminals or Chats container at all.
     func testAnEmptyLooseContainerIsNotEmitted() throws {
         let tree = projects([try session(id: "a", cwd: "/srv/repo", project: "/srv/repo")])
         XCTAssertEqual(tree.map(\.kind), [.folder])

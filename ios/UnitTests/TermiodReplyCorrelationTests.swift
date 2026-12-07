@@ -19,7 +19,7 @@ final class TermiodReplyCorrelationTests: XCTestCase {
             fatalError("a literal URL that does not parse")
         }
         return TermiodBackend(
-            endpoint: DeviceEndpoint(kind: .termiod, url: url), sessionID: sessionID)
+            endpoint: DeviceEndpoint(url: url), sessionID: sessionID)
     }
 
     private let project = TermiodRoster.projectID(forRoot: "/srv/repo")

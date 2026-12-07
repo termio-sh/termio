@@ -79,7 +79,7 @@ struct DevicePane: View {
             commandLineSection
             // A phone attaches to a port the machine serves, so pairing is a fact
             // about the machine and sits in its pane. This Mac's card drives the
-            // companion port here; a box's card mints its invite over SSH.
+            // device port here; a box's card mints its invite over SSH.
             if machine.isLocal {
                 DeviceServingSection()
             } else if pairsPhones {
@@ -618,6 +618,7 @@ private struct MachineAgentsPane: View {
         }
         .formStyle(.grouped)
         .navigationTitle(localized("Agents on \(machine.name)"))
+        .settingsPageTitle(localized("Agents on \(machine.name)"))
     }
 
     /// Writes both halves as the switches ask, then stamps the machine when the

@@ -60,16 +60,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var menuBar: MenuBarController?
     /// Rebuilds the main menu when the user rebinds a shortcut in Settings.
     private var keybindingsObserver: NSObjectProtocol?
-    private var companionServer: CompanionServer?
-    /// The other half of what this Mac serves a phone: the session protocol,
-    /// spliced onto the daemon. Exactly one of the two ever runs — see
-    /// `MobileAccess.attachesDirectly`.
+    /// What this Mac serves a phone on the same Wi-Fi: the session protocol,
+    /// spliced onto the daemon.
     private var deviceSpliceServer: DeviceSpliceServer?
     private var settingsWindow: NSWindow?
+    private var settingsController: SettingsController?
+    private var settingsTrafficLights: TrafficLights?
     private var settingsObserver: AnyCancellable?
-    /// Starts/stops the companion server + tunnel as the Mobile Access toggle flips.
+    /// Starts/stops the splice server + tunnel as Allow Paired Devices flips.
     private var mobileAccessObserver: AnyCancellable?
-    private var attachModeObserver: AnyCancellable?
     // Drives in-app auto-update. Started only in release builds — a debug build has
     // no Developer-ID signature for Sparkle to validate the appcast's EdDSA against,
     // and we don't want dev runs phoning the update feed. The feed URL and public
@@ -258,50 +257,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.store.revealSession(id)
         }
 
-        // Serve the iOS companion app: the live roster, plus PTY bridging for
-        // any session the phone attaches to. Bound to localhost; a tunnel
-        // fronts it for remote use.
-        let companion = CompanionServer(
-            rosterProvider: { [weak store] in
-                store?.companionRoster() ?? CompanionRoster(projects: [])
-            },
-            attachSession: { [weak store] id in
-                store?.companionAttachment(for: id)
-            },
-            startSession: { [weak store] projectID, agent in
-                store?.companionStartSession(projectID: projectID, agent: agent)
-            },
-            stopSession: { [weak store] sessionID in
-                store?.companionStopSession(sessionID: sessionID) ?? false
-            },
-            startScratchTerminal: { [weak store] workspaceID in
-                store?.companionStartScratchTerminal(workspaceID: workspaceID)
-            },
-            startSSHSession: { [weak store] host, workspaceID in
-                store?.companionStartSSHSession(host: host, workspaceID: workspaceID)
-            }
-        )
-        companionServer = companion
+        // Serve a phone on the same Wi-Fi. Allow Paired Devices is the master
+        // switch: only serve (and resume the public tunnel) when it's on. The
+        // token gate in the splice's handshake is what makes fronting it with
+        // a tunnel safe.
+        let splice = DeviceSpliceServer()
+        deviceSpliceServer = splice
         // Serving and publishing are one decision, so they fail as one: a
         // second instance that loses the race for the port must not leave a
         // public URL pointing at it.
-        companion.onListenerFailed = {
-            Log.companion.error("not serving — taking the public tunnel down")
-            TunnelManager.shared.suspend()
-        }
-        // Mobile Access is the master switch: only serve (and resume the public
-        // tunnel) when it's on. The token gate in the server is what makes
-        // fronting it with a tunnel safe.
-        let splice = DeviceSpliceServer()
-        deviceSpliceServer = splice
         splice.onListenerFailed = {
             Log.companion.error("device splice not serving — taking the public tunnel down")
             TunnelManager.shared.suspend()
         }
 
-        // Built-in Tailscale follows Allow Paired Devices and Direct Attach from
-        // launch, not from the first time Pairing is opened: a node turned on
-        // from a terminal while either is off would otherwise stay reachable.
+        // Built-in Tailscale follows Allow Paired Devices from launch, not from
+        // the first time Pairing is opened: a node turned on from a terminal
+        // while it is off would otherwise stay reachable.
         _ = PairingModel.shared
         BuiltInTailscale.shared.refresh()
         if MobileAccess.shared.isEnabled {
@@ -323,20 +295,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     TunnelManager.shared.suspend()
                 }
             }
-        // Which server answers is one decision with two consequences — the port
-        // the phone dials and the port the tunnel fronts — so the swap and the
-        // tunnel restart happen together or the published URL points at a port
-        // nothing answers on.
-        attachModeObserver = MobileAccess.shared.$attachesDirectly
-            .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] _ in
-                guard MobileAccess.shared.isEnabled else { return }
-                self?.stopServing()
-                self?.startServing()
-                TunnelManager.shared.restartIfRunning()
-            }
-
         if !pendingOpenURLs.isEmpty {
             let urls = pendingOpenURLs
             pendingOpenURLs = []
@@ -348,22 +306,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         LaunchTrace.whenLaunchSettles {}
     }
 
-    /// Start whichever server the Mobile pane's Direct Attach switch selects.
-    /// Exactly one: a Mac answering on both ports would be telling a phone two
-    /// different stories about where its sessions live.
     private func startServing() {
-        if MobileAccess.shared.attachesDirectly {
-            deviceSpliceServer?.start()
-        } else {
-            companionServer?.start()
-        }
+        deviceSpliceServer?.start()
     }
 
-    /// Stop both, unconditionally. The switch may already have moved by the time
-    /// this runs, and stopping only the server the *current* value names would
-    /// leave the other one holding its port.
     private func stopServing() {
-        companionServer?.stop()
         deviceSpliceServer?.stop()
     }
 
@@ -577,10 +524,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private static let settingsMinSize = NSSize(width: 720, height: 540)
     private static let settingsMaxSize = NSSize(width: 900, height: 750)
 
-    /// Opens (or refocuses) the preferences window on a specific tab. The content
-    /// view is rebuilt each call so the requested tab takes effect even when the
-    /// window is reused — harmless because every control binds straight to
-    /// `AppSettings`, so there is no transient UI state to preserve.
+    /// Opens (or refocuses) the preferences window on a specific tab. The window
+    /// and its SwiftUI tree are created once and reused across opens, so ⌘, lands
+    /// on the requested tab immediately without rebuilding the view graph.
     func openSettings(initialTab: SettingsTab) {
         if settingsWindow == nil {
             let window = NSWindow(
@@ -590,15 +536,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 defer: false
             )
             window.title = localized("Settings")
-            // System Settings–style chrome: a unified toolbar carries the sidebar
-            // separator and the detail pane's title/subtitle. The window is
-            // resizable so short panes don't force a fixed slab of empty space.
-            window.toolbarStyle = .unified
-            // No band or rule of its own: each surface runs up behind the title.
+            // No toolbar band: `TrafficLights` positions the window buttons inside
+            // the floating sidebar card, matching the main window's chrome.
             window.titlebarAppearsTransparent = true
             window.titlebarSeparatorStyle = .none
-            // The header draws the page's name itself, after the Back and Forward
-            // buttons. The window keeps its title for the Window menu and VoiceOver.
             window.titleVisibility = .hidden
             window.isReleasedWhenClosed = false
 
@@ -626,32 +567,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             if !restored { window.center() }
             window.backgroundColor = settings.terminalBackgroundColor
+
+            let controller = SettingsController(initialTab: initialTab)
+            window.contentView = NSHostingView(rootView: SettingsView(
+                settings: settings,
+                controller: controller,
+                store: store,
+                onSSHConnect: { [weak self] host in
+                    guard let self else { return }
+                    self.store.addSSHSession(host: host)
+                    self.revealSelection()
+                },
+                onSetUpKey: { [weak self] host, publicKey in
+                    guard let self else { return }
+                    self.store.addKeyInstallSession(host: host, publicKey: publicKey)
+                    self.revealSelection()
+                }
+            ).frame(minWidth: Self.settingsMinSize.width, maxWidth: Self.settingsMaxSize.width,
+                     minHeight: Self.settingsMinSize.height, maxHeight: Self.settingsMaxSize.height))
+            settingsTrafficLights = TrafficLights(window: window)
+            settingsController = controller
             settingsWindow = window
+        } else {
+            settingsController?.open(tab: initialTab)
         }
-        // The same bounds on the root: NSHostingView writes the SwiftUI tree's
-        // minimum and maximum into the window's content limits, replacing the
-        // ones set above.
-        settingsWindow?.contentView = NSHostingView(rootView: SettingsView(
-            settings: settings,
-            store: store,
-            initialTab: initialTab,
-            onSSHConnect: { [weak self] host in
-                guard let self else { return }
-                self.store.addSSHSession(host: host)
-                // The new session is selected in the store; surface the main
-                // window over Settings so the connection is immediately visible.
-                self.revealSelection()
-            },
-            onSetUpKey: { [weak self] host, publicKey in
-                guard let self else { return }
-                self.store.addKeyInstallSession(host: host, publicKey: publicKey)
-                // Same reason as above, and more so: this session opens on a
-                // password prompt waiting to be answered.
-                self.revealSelection()
-            }
-        ).frame(minWidth: Self.settingsMinSize.width, maxWidth: Self.settingsMaxSize.width,
-                 minHeight: Self.settingsMinSize.height, maxHeight: Self.settingsMaxSize.height))
         settingsWindow?.makeKeyAndOrderFront(nil)
+        settingsTrafficLights?.place()
         NSApp.activate(ignoringOtherApps: true)
     }
 

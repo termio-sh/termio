@@ -7,7 +7,7 @@ import UIKit
 /// straight from the Mac's git, and a tap opens the full-screen reader. Files is one tap
 /// away and drills in one directory per screen (see `FileListViewController`).
 ///
-/// On a live companion session both panes are the Mac's real project. Offline (mock
+/// On a live device session both panes are the device's real project. Offline (mock
 /// sessions) they fall back to the bundled sample tree and sample diff, which run
 /// through exactly the same UI.
 final class InspectorViewController: UIViewController {
@@ -54,7 +54,7 @@ final class InspectorViewController: UIViewController {
     private var searchTruncated = false
     private var searchDebounce: DispatchWorkItem?
 
-    /// The file and changes planes need a companion link and a project to scope to.
+    /// The file and changes planes need a device link and a project to scope to.
     private var isLive: Bool { endpoint != nil && session.projectRosterID != nil }
 
     init(session: MockSession, endpoint: DeviceEndpoint? = nil) {
@@ -221,7 +221,7 @@ final class InspectorViewController: UIViewController {
             .filter { ($0 as NSString).lastPathComponent.lowercased().contains(query) }
     }
 
-    // MARK: - Live planes (companion file + changes)
+    // MARK: - Live planes (file + changes)
 
     /// A dedicated control connection for browsing — the terminal's own socket is a raw
     /// PTY byte stream once attached, so it can't carry these.

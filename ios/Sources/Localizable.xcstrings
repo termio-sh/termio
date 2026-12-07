@@ -51,16 +51,6 @@
         }
       }
     },
-    "Add hosts in ~/.ssh/config on your Mac": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Mac 的 ~/.ssh/config 中添加主机"
-          }
-        }
-      }
-    },
     "Address": {
       "localizations": {
         "zh-Hans": {
@@ -237,16 +227,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭标签页"
-          }
-        }
-      }
-    },
-    "Companion connection failed": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连接 Mac 失败"
           }
         }
       }
@@ -591,16 +571,6 @@
         }
       }
     },
-    "Enter Address Manually": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "手动输入地址"
-          }
-        }
-      }
-    },
     "File changed on the Mac": {
       "localizations": {
         "zh-Hans": {
@@ -777,16 +747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 %@ 中新建聊天"
-          }
-        }
-      }
-    },
-    "New SSH": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建 SSH"
           }
         }
       }
@@ -1151,12 +1111,12 @@
         }
       }
     },
-    "Reaching your Mac over the companion link.": {
+    "Recent Activity": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在通过配套连接接入你的 Mac。"
+            "value": "最近活动"
           }
         }
       }
@@ -1421,16 +1381,6 @@
         }
       }
     },
-    "Termio can't open an SSH session on %@ from a device connection.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Termio 无法通过设备连接在 %@ 上打开 SSH 会话。"
-          }
-        }
-      }
-    },
     "Termio couldn't attach to that tab.": {
       "localizations": {
         "zh-Hans": {
@@ -1451,32 +1401,12 @@
         }
       }
     },
-    "That isn't an address Termio can pair with.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这不是 Termio 可以配对的地址。"
-          }
-        }
-      }
-    },
     "That project isn't on this device.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "该项目不在这台设备上。"
-          }
-        }
-      }
-    },
-    "The address your Mac is serving, or the link `termio pair` prints.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你的 Mac 正在提供服务的地址，或 `termio pair` 打印出的链接。"
           }
         }
       }
@@ -1497,16 +1427,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "该设备发送了 Termio 无法读取的内容。"
-          }
-        }
-      }
-    },
-    "This device doesn't report its SSH hosts.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "该设备不提供其 SSH 主机列表。"
           }
         }
       }
@@ -1931,32 +1851,52 @@
         }
       }
     },
-    "This Mac didn't recognize this phone. Scan its QR code again in Settings ▸ Mobile.": {
+    "Reaching your device.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这台 Mac 无法识别此 iPhone。请重新扫描 Mac 上“设置 ▸ 移动设备”中的二维码。"
+            "value": "正在连接你的设备。"
           }
         }
       }
     },
-    "Update Termio on this phone to connect to this Mac.": {
+    "That isn't a code Termio can pair with.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请更新这台 iPhone 上的 Termio 以连接这台 Mac。"
+            "value": "这不是 Termio 可以配对的二维码。"
           }
         }
       }
     },
-    "That Mac didn't answer.": {
+    "This is an old pairing code, so scan the QR code in Settings ▸ Mobile on the Mac again.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "该 Mac 没有响应。"
+            "value": "这是旧版的配对码，请重新扫描 Mac 上“设置 ▸ 移动设备”中的二维码。"
+          }
+        }
+      }
+    },
+    "Enter Link Manually": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动输入链接"
+          }
+        }
+      }
+    },
+    "The link `termio pair` prints.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`termio pair` 打印出的链接。"
           }
         }
       }

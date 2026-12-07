@@ -381,27 +381,69 @@ extension LabeledContentStyle where Self == SettingsCenteredLabeledContentStyle 
     }
 }
 
+/// Carries the active detail page's title up to `SettingsView`'s custom header
+/// bar synchronously — replacing AppKit window-title KVO so pushed panes update
+/// the header on the exact frame they land.
+struct SettingsPageTitleKey: PreferenceKey {
+    static let defaultValue: String = ""
+    static func reduce(value: inout String, nextValue: () -> String) {
+        let next = nextValue()
+        if !next.isEmpty { value = next }
+    }
+}
+
+extension View {
+    func settingsPageTitle(_ title: String) -> some View {
+        preference(key: SettingsPageTitleKey.self, value: title)
+    }
+}
+
+/// The font families installed on this Mac, enumerated off the main thread so
+/// opening Appearance or Terminal never stalls the UI waiting on ~300 `NSFont`
+/// probes. Call `warmUp()` when Settings opens so both lists are already ready
+/// before the user clicks a font-bearing tab.
+@MainActor
+final class InstalledFontCatalog: ObservableObject {
+    static let shared = InstalledFontCatalog()
+
+    @Published private(set) var monospaced: [String] = []
+    @Published private(set) var all: [String] = []
+
+    private var loadingTask: Task<Void, Never>?
+    private var loaded = false
+
+    func warmUp() {
+        guard !loaded, loadingTask == nil else { return }
+        loadingTask = Task.detached(priority: .userInitiated) {
+            let result = InstalledFonts.enumerateFamilies()
+            await MainActor.run {
+                self.all = result.all
+                self.monospaced = result.monospaced
+                self.loaded = true
+                self.loadingTask = nil
+            }
+        }
+    }
+}
+
 /// The font families installed on this Mac, used to populate the font pickers.
-/// Enumerating the font manager is not free, so each list is computed once and
-/// reused for the lifetime of the process.
 enum InstalledFonts {
-    /// Fixed-pitch families, for the terminal where a proportional font would
-    /// break column alignment.
-    static let monospaced: [String] = families(fixedPitchOnly: true)
+    enum Kind {
+        case monospaced
+        case all
+    }
 
-    /// All families, for the app's own chrome where proportional fonts are fine.
-    static let all: [String] = families(fixedPitchOnly: false)
-
-    private static func families(fixedPitchOnly: Bool) -> [String] {
+    nonisolated fileprivate static func enumerateFamilies() -> (all: [String], monospaced: [String]) {
         // Drop the dot-prefixed hidden system faces; they are not meant to be
         // selected by name and only clutter the menu.
         let visible = NSFontManager.shared.availableFontFamilies
             .filter { !$0.hasPrefix(".") }
-        guard fixedPitchOnly else { return visible.sorted() }
-        return visible.filter { family in
+            .sorted()
+        let fixed = visible.filter { family in
             guard let font = NSFont(name: family, size: 12) else { return false }
             return font.isFixedPitch
-        }.sorted()
+        }
+        return (all: visible, monospaced: fixed)
     }
 
     /// Dual-width CJK monospace faces users commonly install, in preference order —
@@ -457,7 +499,7 @@ enum InstalledFonts {
 struct FontFamilyField: View {
     let title: String
     let prompt: String
-    let families: [String]
+    let kind: InstalledFonts.Kind
     /// Size to render the preview at, mirroring the live setting so the preview
     /// reflects what the terminal or sidebar will actually show.
     let previewSize: CGFloat
@@ -470,10 +512,19 @@ struct FontFamilyField: View {
     var showsSample = true
     @Binding var family: String
 
+    @ObservedObject private var catalog = InstalledFontCatalog.shared
+
     /// Set when the user picks "Custom…" so the text field stays open even while
     /// its value is still empty (which on its own would read as the default).
     @State private var editingCustom = false
     @FocusState private var customFieldFocused: Bool
+
+    private var families: [String] {
+        switch kind {
+        case .monospaced: catalog.monospaced
+        case .all: catalog.all
+        }
+    }
 
     private static let sample = "The quick brown fox 0Oo1Il|·{}[]() => != <= ->"
 
@@ -484,7 +535,7 @@ struct FontFamilyField: View {
     /// True when the current value is a custom name (non-empty and not one of the
     /// installed families the pop-up lists).
     private var hasCustomValue: Bool {
-        !family.isEmpty && !families.contains(family)
+        !family.isEmpty && !families.isEmpty && !families.contains(family)
     }
 
     /// Whether the inline custom field should be shown.
@@ -529,13 +580,19 @@ struct FontFamilyField: View {
         VStack(alignment: .leading, spacing: 6) {
             Picker(title, selection: selection) {
                 Text(prompt).tag("")
-                Divider()
-                ForEach(families, id: \.self) { name in
-                    Text(name).tag(name)
+                if families.isEmpty && !family.isEmpty {
+                    Divider()
+                    Text(family).tag(family)
+                } else if !families.isEmpty {
+                    Divider()
+                    ForEach(families, id: \.self) { name in
+                        Text(name).tag(name)
+                    }
                 }
                 Divider()
                 Text(localized("Custom…")).tag(Self.customTag)
             }
+            .onAppear { catalog.warmUp() }
             if showingCustomField {
                 TextField(localized("Font name"), text: $family, prompt: Text(localized("e.g. JetBrains Mono")))
                     .textFieldStyle(.roundedBorder)

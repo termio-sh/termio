@@ -171,7 +171,7 @@ final class RootContainerViewController: UIViewController {
         // one's socket and session ids belong to the previous link. Drop them
         // all; the new roster repopulates the lists.
         pairingObserver = NotificationCenter.default.addObserver(
-            forName: CompanionLink.pairingDidChange, object: nil, queue: .main
+            forName: DeviceLink.pairingDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.dropTerminalsForPairingChange() }
         }

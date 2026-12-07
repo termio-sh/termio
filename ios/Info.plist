@@ -4,9 +4,9 @@
 <dict>
 	<!--
 	  Partial Info.plist merged into the generated one (GENERATE_INFOPLIST_FILE
-	  stays on). Allows cleartext ws:// to a companion server on the LAN /
-	  loopback; a tunnel gives wss:// in production, but the local PoC and
-	  direct-LAN connections need this exception.
+	  stays on). Allows cleartext ws:// to a Termio server on the LAN /
+	  loopback; a tunnel gives wss:// in production, but direct-LAN
+	  connections need this exception.
 	-->
 	<key>CFBundleDisplayName</key>
 	<string>Termio</string>
@@ -15,7 +15,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Termio connects to the companion server running on your Mac over the local network.</string>
+	<string>Termio connects to the Termio server running on your Mac over the local network.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Termio uses the camera to scan the pairing QR code on your Mac and to attach photos you capture to your prompt.</string>
 	<key>NSMicrophoneUsageDescription</key>

@@ -2456,9 +2456,7 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// moment it was measured, which decides the cadence below. Sampled by the
     /// caller rather than read from `GeometryDragTracker` here: this runs on
     /// `workQueue`, a drag is an AppKit fact, and the two are not the same
-    /// instant. It also keeps the answer *per declaration* — the phone bridge
-    /// declares through this same door (`CompanionServer.applyClientViewport`)
-    /// and a divider being dragged on the Mac says nothing about the phone.
+    /// instant.
     func setViewport(rows: Int, cols: Int, userDriven: Bool = false) {
         let size = TerminalGrid(rows: UInt16(clamping: rows), cols: UInt16(clamping: cols))
         workQueue.async { [self] in
@@ -2898,16 +2896,6 @@ final class TermiodSessionLink: @unchecked Sendable {
         }
     }
 
-    /// Asks the daemon to repaint this attachment.
-    ///
-    /// For a relay that lost bytes on its *own* downstream socket — the phone
-    /// bridge dropping frames a slow link could not take — the daemon has no
-    /// way to know the screen is wrong, so it has to be told. The repaint
-    /// arrives as an ordinary snapshot on the reader.
-    func requestResync() {
-        workQueue.async { [self] in requestResyncLocked() }
-    }
-
     /// Must run on `workQueue`.
     /// Trace only: a repaint was asked for because the surface reached the
     /// session's grid with bytes parsed at another one behind it.
@@ -3272,6 +3260,11 @@ final class TermiodSessionLink: @unchecked Sendable {
             // Addressed to a request, not to a session: the files channel that
             // asked reads its own hits (`Termiod.searchContents`). Nothing on a
             // session's channel can have asked, so there is nobody to give it to.
+            break
+        case .viewChanged:
+            // The `view:host` resource, which a session's channel never
+            // subscribes to: this app reads the view with `view` on its own
+            // channel.
             break
         case .fsChanged, .statusChanged:
             // Addressed to a *channel*, not to a session: only a channel

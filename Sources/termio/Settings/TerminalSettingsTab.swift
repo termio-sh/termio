@@ -17,7 +17,7 @@ struct TerminalSettingsTab: View {
                 FontFamilyField(
                     title: localized("Family"),
                     prompt: localized("System monospace"),
-                    families: InstalledFonts.monospaced,
+                    kind: .monospaced,
                     previewSize: settings.fontSize,
                     monospacedDefault: true,
                     family: $settings.fontFamily

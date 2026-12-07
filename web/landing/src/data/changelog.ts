@@ -17,6 +17,29 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.78.0",
+    date: "2026-12-07",
+    title: "Tabs, and panels from the tab menu",
+    changes: {
+      new: [
+        "Panels: right-click a tab, or its card's header, to open Files, Search, Changes, Issues, Info or the iOS Simulator. The panel's header has maximize and close.",
+        "Tabs: each sidebar row is now a tab, with links like `termio:tab_…`. The CLI is `termio tab`; `termio session` and `termio://session/…` links no longer work.",
+        "iPhone: Termio for iPhone connects straight to the Termio server and shows the projects and tabs the Mac shows.",
+      ],
+      improved: [
+        "Settings: a redesigned sidebar and instant search. Switching tabs is faster.",
+        "A card's close button sits at its top right and shows under the pointer, as on a tab.",
+        "The working spinner and status dot sit at the end of a tab's row.",
+        "Projects in the sidebar sort by name.",
+        "Worktree management is removed. Create a worktree with `git worktree add` and open its folder as a project.",
+      ],
+      fixed: [
+        "Block characters in the terminal draw as solid blocks, with no seams.",
+        "Rotating the pairing token disconnects a paired iPhone at once.",
+      ],
+    },
+  },
+  {
     version: "0.77.0",
     date: "2026-11-18",
     title: "See what changed, word by word",

@@ -1,7 +1,7 @@
 import TermioShared
 import UIKit
 
-/// The app's single source of truth for the Mac roster: owns the companion
+/// The app's single source of truth for the device roster: owns the device
 /// socket, the decoded project list, and the enabled-agent list, and fans
 /// changes out to every screen that renders them (the Projects root, a pushed
 /// project page). Extracted from the old inbox controller when the home
@@ -13,7 +13,7 @@ final class RosterStore {
     /// Screens reload their tables on it; no payload — read the store.
     static let didChange = Notification.Name("RosterStoreDidChange")
 
-    /// Live roster from the Mac when a companion URL is configured. Empty when
+    /// Live roster from the active device once one is paired. Empty when
     /// unpaired/connecting — zero states fill the screens instead of fake
     /// rows. The bundled mock only appears under `-demo` (screenshots / tests).
     private(set) var projects: [MockProject] = []
@@ -21,12 +21,6 @@ final class RosterStore {
     /// roster. New-session menus mirror this so the phone never offers an
     /// agent the desktop has turned off.
     private(set) var enabledAgents: [RosterAgent] = []
-    /// The Mac's `~/.ssh/config` host aliases, requested on connect. The
-    /// Terminals ＋ → New SSH menu is a read-only pick from these — the phone
-    /// never types a host, it only chooses one the Mac already knows (the SSH
-    /// twin of Projects ＋ reopening a known folder). Empty until the Mac
-    /// answers, or when the config has no hosts.
-    private(set) var sshHosts: [DeviceSSHHost] = []
     /// Where and how the app reaches the active peer — nil when unpaired. The
     /// screens read it as "is this live"; only the backends care which protocol
     /// it names.
@@ -53,7 +47,7 @@ final class RosterStore {
 
     private var client: DeviceClient?
     /// True when the current connection came from the paired-Mac list (not a
-    /// `-roster-url` dev launch arg) — only then may a roster's identity be
+    /// `-device-invite` dev launch arg) — only then may a roster's identity be
     /// adopted into that list.
     private var connectionIsPersisted = false
     /// The project+agent of an in-flight `start`, so the `.started` reply
@@ -156,18 +150,17 @@ final class RosterStore {
         // The Devices settings page edits the pairing; the socket's
         // owner follows it.
         pairingObserver = NotificationCenter.default.addObserver(
-            forName: CompanionLink.pairingDidChange, object: nil, queue: .main
+            forName: DeviceLink.pairingDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if let endpoint = CompanionLink.savedEndpoint {
+                if let endpoint = DeviceLink.savedEndpoint {
                     self.client?.stop()
                     self.client = nil
                     // Switching peers must not leave the old one's projects on
                     // screen while the new socket dials.
                     self.projects = []
                     self.enabledAgents = []
-                    self.sshHosts = []
                     NotificationCenter.default.post(name: Self.didChange, object: nil)
                     self.connect(to: endpoint)
                 } else {
@@ -203,7 +196,7 @@ final class RosterStore {
     func reconnectNow() {
         if let client {
             client.reconnectNow()
-        } else if let endpoint = CompanionLink.savedEndpoint {
+        } else if let endpoint = DeviceLink.savedEndpoint {
             connect(to: endpoint)
         }
     }
@@ -264,20 +257,6 @@ final class RosterStore {
         client?.startTerminal(workspaceID: destinationWorkspace?.id)
     }
 
-    /// The Terminals tab's ＋ → "New SSH": an `ssh <host>` terminal in that same
-    /// funnel. `host` is always a `~/.ssh/config` alias the Mac handed us (see
-    /// `sshHosts`) — the phone only picks a host the Mac already knows, it never
-    /// authors one. Lands project-less like New Terminal.
-    func startSSH(host: String) {
-        let host = host.trimmingCharacters(in: .whitespaces)
-        guard !host.isEmpty else { return }
-        pendingStart = (terminalsProject ?? .terminalsPlaceholder, nil)
-        // The raw current workspace, not the local destination: an `ssh` shell
-        // is filed on the box it reaches, so the workspace worth naming is the
-        // one the user is looking at even when that one is over there.
-        client?.startSSH(host: host, workspaceID: currentWorkspace?.id)
-    }
-
     /// Close on the Mac; the next roster push drops the row everywhere.
     func stopSession(_ sessionID: String) {
         client?.stopSession(id: sessionID)
@@ -285,59 +264,57 @@ final class RosterStore {
 
     // MARK: - Socket
 
-    /// A companion roster URL comes from a launch arg (`-roster-url ws://…`) or
-    /// UserDefaults; when present the store carries the Mac's live roster.
+    /// The device to reach comes from a launch argument (`-device-invite
+    /// termio://device?…`) or the paired list; when there is one the store
+    /// carries its live roster.
     private func connectIfConfigured() {
         // Demo modes (UI tests, screenshots) are hermetic: they show the
         // bundled mock roster, not whatever Mac this device paired with last.
         // This is the ONLY path that surfaces the sample sessions.
-        guard !ProcessInfo.processInfo.arguments.contains("-demo") else {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard !arguments.contains("-demo") else {
             projects = MockProject.samples
             NotificationCenter.default.post(name: Self.didChange, object: nil)
             return
         }
-        let arg = ProcessInfo.processInfo.arguments
-            .firstIndex(of: "-roster-url")
-            .flatMap { idx -> String? in
-                let next = idx + 1
-                return ProcessInfo.processInfo.arguments.indices.contains(next)
-                    ? ProcessInfo.processInfo.arguments[next] : nil
-            }
-        if let arg, let url = URL(string: arg) {
-            // The dev launch arg is a companion URL by construction: a device is
-            // paired from an invite, which carries a token a bare URL cannot.
-            connect(to: DeviceEndpoint(kind: .companion, url: url), persisted: false)
+        if let endpoint = Self.launchEndpoint(in: arguments) {
+            connect(to: endpoint, persisted: false)
             return
         }
-        guard let endpoint = CompanionLink.savedEndpoint else { return }
+        guard let endpoint = DeviceLink.savedEndpoint else { return }
         connect(to: endpoint)
     }
 
-    /// Open (or replace) the link to the active peer: one socket, whole roster.
-    /// Which backend answers is the endpoint's to say — the store below this
-    /// line is the same either way.
+    /// The device a dev run was pointed at with `-device-invite`, the same
+    /// link `termio pair` prints and the Mac's QR encodes. It is dialled
+    /// without being saved, so a dev run never edits the paired list. nil when
+    /// the argument is absent or is not a whole invite.
+    nonisolated static func launchEndpoint(in arguments: [String]) -> DeviceEndpoint? {
+        guard let index = arguments.firstIndex(of: "-device-invite"),
+              arguments.indices.contains(index + 1)
+        else { return nil }
+        guard let invite = DeviceLink.parseDeviceInvite(arguments[index + 1]) else {
+            Log.device.error("-device-invite is not a termio://device invite; ignoring it")
+            return nil
+        }
+        return DeviceEndpoint(url: invite.url, token: invite.token, origin: invite.origin)
+    }
+
+    /// Open (or replace) the link to the active device: one socket, whole roster.
     private func connect(to endpoint: DeviceEndpoint, persisted: Bool = true) {
         connectionIsPersisted = persisted
         deviceEndpoint = endpoint
-        CompanionLink.state = .connecting
+        DeviceLink.state = .connecting
         let client = DeviceBackends.client(for: endpoint)
-        client.onConnected = { [weak self] connected in
-            CompanionLink.state = connected ? .connected : .connecting
-            // Refresh the SSH host list on every (re)connect so New SSH reflects
-            // the Mac's current ~/.ssh/config without a manual pull.
-            if connected { self?.client?.requestSSHHosts() }
-        }
-        client.onSSHHosts = { [weak self] hosts in
-            guard let self else { return }
-            sshHosts = hosts
-            NotificationCenter.default.post(name: Self.didChange, object: nil)
+        client.onConnected = { connected in
+            DeviceLink.state = connected ? .connected : .connecting
         }
         client.onRoster = { [weak self] roster in
             guard let self else { return }
             // The roster names its Mac; key the pairing list by that identity
             // (first roster after a fresh pairing, or a rename on the Mac).
             if connectionIsPersisted, let deviceID = roster.deviceID {
-                CompanionLink.adoptIdentity(macID: deviceID, name: roster.deviceName)
+                DeviceLink.adoptIdentity(macID: deviceID, name: roster.deviceName)
             }
             enabledAgents = roster.agents
             projects = roster.projects
@@ -372,8 +349,7 @@ final class RosterStore {
             self.client?.stop()
             projects = []
             enabledAgents = []
-            sshHosts = []
-            CompanionLink.state = .failed(reason)
+            DeviceLink.state = .failed(reason)
             NotificationCenter.default.post(name: Self.didChange, object: nil)
         }
         // A new backend inherits whatever is on screen: a reconnect while a
@@ -388,10 +364,9 @@ final class RosterStore {
         client?.stop()
         client = nil
         deviceEndpoint = nil
-        CompanionLink.state = .unpaired
+        DeviceLink.state = .unpaired
         projects = []
         enabledAgents = []
-        sshHosts = []
         NotificationCenter.default.post(name: Self.didChange, object: nil)
     }
 

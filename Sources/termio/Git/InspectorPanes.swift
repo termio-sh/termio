@@ -169,6 +169,9 @@ struct PanelAvailabilityProbe: ViewModifier {
 struct PanelHeader: View {
     @EnvironmentObject var store: TermioStore
     let sessionID: Session.ID
+    /// Close shows under the pointer only, as the card's does: a header never
+    /// shows two.
+    let showsClose: Bool
 
     var body: some View {
         let pane = InspectorPane.entry(store.panelTab(for: sessionID))
@@ -191,6 +194,8 @@ struct PanelHeader: View {
                 ChromeIconButton(icon: .close, help: localized("Close Panel")) {
                     store.closePanel(for: sessionID)
                 }
+                .opacity(showsClose ? 1 : 0)
+                .allowsHitTesting(showsClose)
             }
             .fixedSize()
         }
