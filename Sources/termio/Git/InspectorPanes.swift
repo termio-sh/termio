@@ -193,12 +193,14 @@ struct PanelHeader: View {
                 .fixedSize()
             Spacer(minLength: 8)
             HStack(spacing: 2) {
-                ChromeIconButton(icon: isMaximized ? .collapse : .expand,
-                                 help: isMaximized ? localized("Restore Panel") : localized("Maximize Panel"),
-                                 isOn: isMaximized) {
+                ChromeSymbolButton(systemName: isMaximized
+                                       ? "arrow.down.right.and.arrow.up.left"
+                                       : "arrow.up.left.and.arrow.down.right",
+                                   help: isMaximized ? localized("Restore Panel") : localized("Maximize Panel"),
+                                   isOn: isMaximized) {
                     store.togglePanelMaximized(for: sessionID)
                 }
-                ChromeIconButton(icon: .close, help: localized("Close Panel")) {
+                ChromeSymbolButton(systemName: "xmark", help: localized("Close Panel")) {
                     store.closePanel(for: sessionID)
                 }
                 .opacity(showsClose ? 1 : 0)
