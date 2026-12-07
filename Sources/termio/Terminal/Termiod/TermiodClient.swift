@@ -1804,8 +1804,15 @@ final class TermiodSessionLink: @unchecked Sendable {
     private var streamRefused = false
     /// termiod granted `vt_answers` on this connection.
     private var hostAnswersGranted = false
-    /// Whether termiod sends Option as Alt itself; see `optionAsAltBytes`.
+    /// Whether termiod sends Option as Alt itself (`option_as_alt`); see
+    /// `optionAsAltBytes`. Under `inputLock`: the pane reads it on the main thread.
     private var hostEncodesOptionAsAlt = false
+
+    var encodesOptionAsAlt: Bool {
+        inputLock.lock()
+        defer { inputLock.unlock() }
+        return hostEncodesOptionAsAlt
+    }
     /// termiod answers this session's queries with this pane's answers on
     /// this connection, so the surface's own replies are dropped, until
     /// `vt_stale` hands answering back. Only once answers have gone out: a
@@ -2153,7 +2160,10 @@ final class TermiodSessionLink: @unchecked Sendable {
             let streamGranted = offering && handshake.capabilities.contains(Termiod.streamCapability)
             hostSizesByPolicy = handshake.capabilities.contains(Termiod.viewportCapability)
             hostAnswersGranted = handshake.capabilities.contains(Termiod.answersCapability)
-            hostEncodesOptionAsAlt = handshake.capabilities.contains(Termiod.optionAsAltCapability)
+            let encodesOptionAsAlt = handshake.capabilities.contains(Termiod.optionAsAltCapability)
+            inputLock.lock()
+            hostEncodesOptionAsAlt = encodesOptionAsAlt
+            inputLock.unlock()
             hostAnswers = false
             hostAnswersStale = false
             let sizesByPolicy = hostSizesByPolicy
@@ -2352,9 +2362,10 @@ final class TermiodSessionLink: @unchecked Sendable {
         sendInputEvent(event)
     }
 
-    /// What a key Option sends as Alt types, for a host that cannot encode it:
-    /// ESC then the text on a press or repeat, nothing on the release. Nil for
-    /// any other key. Alt left unconsumed is how the pane marks such a key.
+    /// What a key Option sends as Alt types, for a host that cannot encode it
+    /// and a program on legacy keys: ESC then the text on a press or repeat,
+    /// nothing on the release. Nil for any other key. Alt left unconsumed is
+    /// how the pane marks such a key.
     static func optionAsAltBytes(_ key: Termiod.InputEvent.Key) -> Data? {
         let alt: UInt16 = 1 << 2
         guard key.mods & alt != 0, key.consumedMods & alt == 0 else { return nil }
@@ -2382,21 +2393,6 @@ final class TermiodSessionLink: @unchecked Sendable {
                 return
             }
             guard streamingNow else { return }
-            // An older termiod drops Alt from a key that types text, so Option
-            // as Alt goes to it as the bytes it means, and its release as nothing.
-            if !hostEncodesOptionAsAlt, case .key(let key) = event, let bytes = Self.optionAsAltBytes(key) {
-                guard !bytes.isEmpty else { return }
-                do {
-                    if !isWriter { try claimWriterLocked() }
-                    try sendDataLocked(bytes)
-                } catch {
-                    Log.termiod.error("""
-                    option-as-alt bytes to \(self.sessionName, privacy: .public) failed: \
-                    \(error.localizedDescription, privacy: .public)
-                    """)
-                }
-                return
-            }
             do {
                 // As `send` claims only for bytes: a modifier pressed on its
                 // way to a shortcut, a release or a composing key moves

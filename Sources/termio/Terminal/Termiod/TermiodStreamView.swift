@@ -30,6 +30,8 @@ final class TermiodStreamView: NSView {
     /// Sends a key, paste, mouse, wheel or focus event, which termiod encodes
     /// against its own VT's modes (`Termiod.InputEvent`).
     var sendInput: (Termiod.InputEvent) -> Void = { _ in }
+    /// Whether the host encodes Option as Alt (`option_as_alt`).
+    var hostEncodesOptionAsAlt: () -> Bool = { true }
     /// The session this pane shows, for app code that acts on the focused
     /// terminal (the paste interceptor).
     var sessionID: Session.ID?
@@ -314,8 +316,20 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
            let key = TermiodStreamKeyboard.optionAsAlt(
                event, action: action, left: appearance.leftOptionAsAlt, right: appearance.rightOptionAsAlt) {
             // Not through the input method: it would type ∫ for ⌥B.
-            pressKey(key, keyCode: event.keyCode)
-            return
+            if hostEncodesOptionAsAlt() {
+                pressKey(key, keyCode: event.keyCode)
+                return
+            }
+            // An older host types Alt keys as plain text. A program on legacy
+            // keys gets the bytes Alt means; one on the Kitty protocol must get
+            // events, so Option types as it does without the setting.
+            if terminal()?.usesKittyKeyboard == false,
+               let bytes = TermiodSessionLink.optionAsAltBytes(key), !bytes.isEmpty {
+                consumedKeys.insert(event.keyCode)
+                terminal()?.scrollViewportToBottom()
+                send(bytes)
+                return
+            }
         }
         let composingBefore = markedText.length > 0
         let layoutBefore = composingBefore ? nil : Self.keyboardLayoutID
@@ -1061,6 +1075,7 @@ struct TermiodStreamPane: NSViewRepresentable {
             view.send = { link.send($0) }
             view.sendInput = { link.sendInput($0) }
         }
+        view.hostEncodesOptionAsAlt = { link.encodesOptionAsAlt }
         view.copyOnSelect = copyOnSelect
         view.sessionID = sessionID
         view.onViewport = onViewport
