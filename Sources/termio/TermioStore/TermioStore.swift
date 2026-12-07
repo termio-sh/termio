@@ -1220,7 +1220,14 @@ final class TermioStore: ObservableObject {
     /// The sessions whose grouping or arrangement changed here and has not
     /// reached their host yet. Only these are pushed: a host keeps what other
     /// clients arranged.
-    var pendingArrangement: Set<Session.ID> = []
+    var pendingArrangement: [Session.ID: UInt64] = [:]
+    /// Stamps each change in `pendingArrangement`, so a push clears only the
+    /// changes it carried and never a newer one made while it ran.
+    var arrangementGeneration: UInt64 = 0
+    /// The hosts whose first drawn view this run has asked for a push. Asked
+    /// once: a push's own reply draws a view, and asking again from there
+    /// would retry without end.
+    var arrangementAsked: Set<String> = []
     /// The hosts this run has pushed its arrangement to at least once.
     var arrangedHosts: Set<String> = []
     /// The hosts that answered without `arrange` this run. Not asked again until
@@ -1571,6 +1578,10 @@ final class TermioStore: ObservableObject {
         // whose rows a since-ungrouped session still sits between; heal it on load
         // rather than waiting for the next group edit.
         store.gatherSplitRuns()
+        // Restoring is not an edit: a host another client arranged since keeps
+        // what it has. Only a whole-layout seed, on a host nobody arranged yet,
+        // sends what was saved here.
+        store.pendingArrangement = [:]
         // Closes made while a route was offline (or right before a crash) come
         // back as pending kills; the first roster refresh per route settles them.
         store.closedSessionJournal = snapshot.closedDaemonSessions ?? []

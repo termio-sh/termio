@@ -1168,7 +1168,8 @@ public enum Termiod {
         public let seed: String?
         /// Whether a client has arranged panes on this host. Until one has, a
         /// client may push its whole arrangement; after, only what it changes.
-        public let arranged: Bool
+        /// `nil` from a host that predates the flag, which cannot say.
+        public let arranged: Bool?
         /// Whether the host that sent it offers `view_import`. Set by the
         /// client that read it, never on the wire.
         public var offersImport = false
@@ -1283,7 +1284,8 @@ public enum Termiod {
             loose = try container.decodeIfPresent([Group].self, forKey: .loose) ?? []
             seeded = try container.decodeIfPresent(Bool.self, forKey: .seeded) ?? false
             seed = try container.decodeIfPresent(String.self, forKey: .seed)
-            arranged = try container.decodeIfPresent(Bool.self, forKey: .arranged) ?? false
+            // A host that knows the flag always sends it, false included.
+            arranged = try container.decodeIfPresent(Bool.self, forKey: .arranged)
         }
 
         /// The daemon ids of the sessions a loose group's panes show.

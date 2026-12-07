@@ -1023,7 +1023,10 @@ extension TermioStore {
                 drawFromHostView(view, on: known, live: live)
                 // Once a run: splits made before the host kept arrangements, or
                 // by a build that did not push them, reach it now.
-                if !arrangedHosts.contains(device.id) { scheduleArrangementPush() }
+                if !arrangementAsked.contains(device.id) {
+                    arrangementAsked.insert(device.id)
+                    scheduleArrangementPush()
+                }
             } else {
                 importTree(to: known)
             }
@@ -1088,7 +1091,8 @@ extension TermioStore {
             leaves[device.id, default: [:]][session.id] = ArrangedLeaf(
                 id: session.termiodDaemonID, name: daemonSessionName(for: session))
         }
-        let pending = pendingArrangement
+        let pending = Set(pendingArrangement.keys)
+        let stamps = pendingArrangement
         for (key, device) in devices {
             guard let onDevice = leaves[key] else { continue }
             var grouped: Set<Session.ID> = []
@@ -1108,7 +1112,7 @@ extension TermioStore {
             let alone = onDevice.keys.filter { !grouped.contains($0) && pending.contains($0) }
                 .map(\.uuidString)
             let byKey = Dictionary(uniqueKeysWithValues: onDevice.map { ($0.key.uuidString, $0.value) })
-            let touched = Set(onDevice.keys).intersection(pending)
+            let touched = stamps.filter { onDevice[$0.key] != nil }
             let route = device.route
             let (everyTree, changedTrees) = (every, changed)
             Self.arrangeQueue.async { [weak self] in
@@ -1118,7 +1122,8 @@ extension TermioStore {
                         let resolve = ArrangedLeaf.resolver(byKey, live: sessions.sessions)
                         // Before any client arranged here, this app's whole
                         // arrangement seeds the host; after, only its changes.
-                        let migrating = !view.arranged
+                        // A host from before the flag cannot say, and is never seeded.
+                        let migrating = view.arranged == false
                         let wanted = migrating ? everyTree : changedTrees
                         let resolved = wanted.compactMap { $0.renamed(resolve) }
                         let plan = HostArrangement.plan(
@@ -1139,7 +1144,9 @@ extension TermioStore {
                         }
                         if !incomplete, !failed {
                             self.arrangedHosts.insert(device.id)
-                            self.pendingArrangement.subtract(touched)
+                            for (session, stamp) in touched where self.pendingArrangement[session] == stamp {
+                                self.pendingArrangement[session] = nil
+                            }
                         } else if retry < Self.arrangementRetries, self.arrangementPush == nil {
                             // Only when no newer push is waiting: that one asks again anyway.
                             self.scheduleArrangementPush(after: Double(retry + 1), retry: retry + 1)
@@ -1165,8 +1172,13 @@ extension TermioStore {
     /// Records the sessions a change to `splitGroups` touched: every leaf of a
     /// group that is new, gone, or reshaped.
     func noteArrangementChange(from old: [SplitNode]) {
-        for tree in old where !splitGroups.contains(tree) { pendingArrangement.formUnion(tree.leafIDs) }
-        for tree in splitGroups where !old.contains(tree) { pendingArrangement.formUnion(tree.leafIDs) }
+        arrangementGeneration += 1
+        for tree in old where !splitGroups.contains(tree) {
+            for id in tree.leafIDs { pendingArrangement[id] = arrangementGeneration }
+        }
+        for tree in splitGroups where !old.contains(tree) {
+            for id in tree.leafIDs { pendingArrangement[id] = arrangementGeneration }
+        }
     }
 
     /// One queue: two pushes reach a host in the order they were made, so the

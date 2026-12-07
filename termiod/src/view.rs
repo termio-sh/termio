@@ -45,7 +45,9 @@ pub struct View {
     /// push the whole arrangement it kept before hosts held arrangements; after,
     /// a client pushes only what it changes, so a second client never undoes
     /// what the first arranged.
-    #[serde(default, skip_serializing_if = "is_false")]
+    /// Always written, false included: a client reads its absence as a host
+    /// from before the flag, which it never seeds.
+    #[serde(default)]
     pub arranged: bool,
 }
 
