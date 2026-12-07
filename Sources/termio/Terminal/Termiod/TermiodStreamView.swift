@@ -134,10 +134,12 @@ final class TermiodStreamView: NSView {
 
     func setAppearance(_ appearance: TermiodStreamRenderer.Appearance) {
         guard let renderer else { return }
+        let scale = currentScale
+        guard appearance != renderer.appearance || scale != renderer.scale else { return }
         do {
             metalLayer.isOpaque = appearance.backgroundOpacity >= 1
             metalLayer.colorspace = Self.colorSpace(appearance)
-            if try renderer.update(appearance: appearance, scale: currentScale) {
+            if try renderer.update(appearance: appearance, scale: scale) {
                 declareViewport()
             }
             // Text blending picks the drawable: a linear one blends in linear light.

@@ -11,6 +11,15 @@ extension AppSettings {
             ? .system(size: interfaceFontSize)
             : .custom(interfaceFontFamily, size: interfaceFontSize)
     }
+
+    /// A project's title over its rows, as Rex sets it: the interface family, a step
+    /// smaller than the rows and heavier, in grey.
+    var interfaceHeaderFont: Font {
+        let size = (interfaceFontSize * 0.88).rounded()
+        return interfaceFontFamily.isEmpty
+            ? .system(size: size, weight: .semibold)
+            : .custom(interfaceFontFamily, size: size).weight(.semibold)
+    }
 }
 
 /// SwiftUI's `.sidebar` list style hands every row an inset the column can't set: the list's own
@@ -232,8 +241,11 @@ struct SidebarView: View {
     /// drawn once, in Pinned.
     @ViewBuilder
     private func hostSection(_ host: Workspace, namesHost: Bool, isFirstSection: Bool) -> some View {
-        let isCollapsed = namesHost && collapsedHosts.contains(host.id)
-        if namesHost {
+        // This Mac's rows lead without a header, as in Rex: the machine you sit at needs
+        // no name. Another machine keeps its header, which carries its menu.
+        let showsHeader = namesHost && !host.device.isThisMac
+        let isCollapsed = showsHeader && collapsedHosts.contains(host.id)
+        if showsHeader {
             SidebarSectionHeader(
                 title: host.device.displayName,
                 chrome: chrome,
@@ -274,6 +286,9 @@ struct SidebarView: View {
             isCollapsed: collapsedProjects.contains(project.id),
             toggleCollapsed: { toggleCollapsed(project.id) },
             chrome: chrome,
+            // On the rows' icon column, so the title and the rows under it share one
+            // left edge.
+            leadingIndent: 16,
             marksDevice: section?.device.isThisMac ?? true
         )
         if !collapsedProjects.contains(project.id) {
@@ -428,11 +443,6 @@ private struct ProjectHeader: View {
     /// lift marking it as the menu's target.
     @State private var isMenuOpen = false
 
-    /// A project header swaps closed/open folders as its collapse cue.
-    private var headerIcon: HugeIcon {
-        isCollapsed ? .folder : .folderOpen
-    }
-
     /// The machine this project's checkout lives on, when that is not this Mac.
     /// It is the machine of the workspace the project is filed under — a checkout
     /// records none of its own.
@@ -470,25 +480,18 @@ private struct ProjectHeader: View {
         HStack(spacing: 6) {
             // Same 16-wide icon slot and spacing as SessionRow, so the container mark
             // and child icons share a column. Terminals keeps its own terminal glyph.
-            HugeIconView(
-                // Match the session row's icon size: with `HugeIconShape` normalizing
-                // every mark to one ink width, an equal `size` makes the folder header
-                // and the child terminal icons render at the same width down the shared
-                // 16-wide column.
-                icon: headerIcon,
-                size: 15,
-                color: chrome?.foreground ?? .primary
-            )
-            .frame(width: 16)
-            // A folder container header, at the standard text color and the same size
-            // and regular weight as its child session rows (both track the interface
-            // font, so they scale together). The container reads as the parent of its
-            // rows through the folder glyph and indent, not by weight or size. The name
-            // shows verbatim, no uppercasing.
+            // Rex's project title: no folder glyph, a smaller semibold grey name on the
+            // rows' left edge. The name shows verbatim, no uppercasing. The chevron says
+            // the rows are folded, and shows under the pointer what a click will do.
             Text(project.name)
-                .font(settings.interfaceFont)
-                .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary))
+                .font(settings.interfaceHeaderFont)
+                .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground.opacity(0.55)) }
+                    ?? AnyShapeStyle(.secondary))
+                .lineLimit(1)
                 .help(project.path)
+            HugeIconView(icon: .chevronRight, size: 7.5, color: .secondary, lineWidthOverride: 1.75)
+                .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                .opacity(isCollapsed || isHovering ? 1 : 0)
             Spacer(minLength: 4)
             // A project's pinned state carries no per-row badge: sitting under the
             // "Pinned" group label is the cue.
@@ -536,7 +539,8 @@ private struct ProjectHeader: View {
             .opacity(isHovering ? 1 : 0)
             .allowsHitTesting(isHovering)
         }
-        .padding(.vertical, 3)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
         .padding(.leading, leadingIndent - sidebarLeadingTrim)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
