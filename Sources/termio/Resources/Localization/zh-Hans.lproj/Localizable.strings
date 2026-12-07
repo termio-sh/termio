@@ -1032,6 +1032,8 @@
 	<string>未选择文件</string>
 	<key>No Files</key>
 	<string>没有文件</string>
+	<key>No Folder</key>
+	<string>无文件夹</string>
 	<key>No GitHub Repository</key>
 	<string>没有 GitHub 仓库</string>
 	<key>No History</key>
@@ -1174,6 +1176,8 @@
 	<string>不透明度</string>
 	<key>Open</key>
 	<string>打开</string>
+	<key>Open Beside</key>
+	<string>在旁边打开</string>
 	<key>Open Link</key>
 	<string>打开链接</string>
 	<key>Open Project</key>
@@ -1890,6 +1894,8 @@
 	<string>这个中转没有有效的 URL 正则，它的地址永远读不回来。</string>
 	<key>This tab couldn’t be started.</key>
 	<string>这个标签页没能启动。</string>
+	<key>This tab has no folder to read.</key>
+	<string>此标签页没有可读取的文件夹。</string>
 	<key>This tab has no running terminal.</key>
 	<string>此标签页没有正在运行的终端。</string>
 	<key>Timed out</key>
