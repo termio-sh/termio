@@ -137,4 +137,55 @@ final class TermioStoreSelectionTests: XCTestCase {
         store.settings.cursorBlink.toggle()
         XCTAssertNotEqual(store.streamTheme(dark: true)?.cursorBlink, darkTheme?.cursorBlink)
     }
+
+    func testSessionControlResolvesLooseHomeTabsByLegacyEnvDaemonIdCwdAndDaemonLink() async throws {
+        var caller = Session(title: "Claude Code", agent: .claudeCode)
+        caller.termiodDaemonID = "bcb2cd4d"
+        var sibling = Session(title: "Terminal 1", agent: .terminal)
+        let adoptedUUID = UUID()
+        sibling.termiodSessionName = adoptedUUID.uuidString
+        sibling.termiodDaemonID = "366d22d6"
+        let store = makeStore(sessions: [caller, sibling])
+        store.settings.sessionControlEnabled = true
+
+        func send(_ json: [String: Any]) async throws -> [String: Any] {
+            let data = try JSONSerialization.data(withJSONObject: json)
+            let request = try JSONDecoder().decode(ControlRequest.self, from: data)
+            let reply = await store.handleSessionControl(request)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: reply) as? [String: Any])
+        }
+
+        // 1. Legacy TERMIO_SESSION raw UUID resolves loose scope.
+        let byUUID = try await send([
+            "op": "list", "format": "json",
+            "caller_session": caller.id.uuidString, "caller_cwd": "/tmp",
+        ])
+        XCTAssertEqual(byUUID["ok"] as? Bool, true)
+        XCTAssertEqual((byUUID["sessions"] as? [[String: Any]])?.count, 2)
+
+        // 2. TERMIOD_SESSION_ID hex id resolves loose scope.
+        let byDaemonID = try await send([
+            "op": "list", "format": "json",
+            "caller_session": "bcb2cd4d", "caller_cwd": "/tmp",
+        ])
+        XCTAssertEqual(byDaemonID["ok"] as? Bool, true)
+
+        // 3. Plain shell directly in $HOME resolves this Mac's loose scope.
+        let byHomeCwd = try await send([
+            "op": "list", "format": "json",
+            "caller_session": "", "caller_cwd": TermioStore.looseTerminalRoot,
+        ])
+        XCTAssertEqual(byHomeCwd["ok"] as? Bool, true)
+
+        // 4. Closing a loose tab by the link `termio tab ls --all` prints
+        //    (encoded from `termiodSessionName`) succeeds and removes the row.
+        let daemonLink = "\(AppChannel.urlScheme):\(TabID.encode(adoptedUUID))"
+        let closed = try await send([
+            "op": "close", "format": "json",
+            "caller_session": "", "caller_cwd": TermioStore.looseTerminalRoot,
+            "target": daemonLink,
+        ])
+        XCTAssertEqual(closed["ok"] as? Bool, true)
+        XCTAssertNil(store.session(sibling.id))
+    }
 }

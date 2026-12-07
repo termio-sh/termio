@@ -1364,8 +1364,22 @@ async fn sessions(channel: &Channel, verb: SessionVerb) -> Result<()> {
                 );
                 let outcome = match on_termiod(&reply, target).await {
                     Err((code, message)) => {
-                        control_error_reply(format, &code, &message);
-                        Outcome::Error
+                        if code == "not_found" {
+                            match termiod::server::close_dead_pane(target, args.output.json).await {
+                                Ok(true) => Outcome::Ok,
+                                Ok(false) => {
+                                    control_error_reply(format, &code, &message);
+                                    Outcome::Error
+                                }
+                                Err(error) => {
+                                    control_error_reply(format, "daemon", &format!("{error:#}"));
+                                    Outcome::Error
+                                }
+                            }
+                        } else {
+                            control_error_reply(format, &code, &message);
+                            Outcome::Error
+                        }
                     }
                     Ok(Some(info)) => {
                         match termiod::server::close_session(&info.id, args.output.json).await {

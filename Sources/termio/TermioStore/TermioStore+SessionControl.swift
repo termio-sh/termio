@@ -72,9 +72,7 @@ extension TermioStore {
         }
         // The calling session, when there is one, makes the banner clickable back to
         // the agent that posted it. A plain-shell caller simply posts an unlinked one.
-        let caller = request.callerSession
-            .flatMap(TabID.decode)
-            .flatMap { session($0) }
+        let caller = locateCallerSession(request.callerSession).map { self[$0] }
         let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedTitle = (title?.isEmpty == false)
             ? title!
@@ -298,9 +296,9 @@ extension TermioStore {
         // Who is asking, resolved against this project's roster: a sibling agent
         // spawning from inside termio, or nil for a spawn from an outside shell.
         // Drives both defaults below — the new agent's kind and where its pane lands.
-        let caller = request.callerSession
-            .flatMap(TabID.decode)
-            .flatMap { id in scope.sessions.first { $0.id == id } }
+        let caller = locateCallerSession(request.callerSession)
+            .map { self[$0] }
+            .flatMap { candidate in scope.sessions.first { $0.id == candidate.id } }
 
         let preset: AgentDefinition
         if let name = request.agent, !name.isEmpty {
@@ -414,8 +412,8 @@ extension TermioStore {
     /// transcript-as-truth (the supervisor's `watch`/transcript path remains the
     /// reliable backstop). A plain-shell caller resolves no session → no envelope.
     private func callerEnvelope(for request: ControlRequest) -> String? {
-        guard let callerID = request.callerSession, let uuid = TabID.decode(callerID),
-              let caller = session(uuid) else { return nil }
+        guard let slot = locateCallerSession(request.callerSession) else { return nil }
+        let caller = self[slot]
         let callerLink = sessionLink(for: caller)
         return """
         [termio] You were spawned by the sibling agent tab \(callerLink). \
@@ -1059,11 +1057,36 @@ extension TermioStore {
         }
     }
 
-    /// Resolves the calling agent to its project: by the `TERMIO_TAB` the PTY
-    /// carries (exact), else by a working directory that sits inside a project's
-    /// directory (the fallback for a plain shell).
+    /// Resolves a caller session token (`TERMIO_TAB`, legacy `TERMIO_SESSION`
+    /// UUID, or `TERMIOD_SESSION_ID` daemon hex id) to its slot in the tree.
+    private func locateCallerSession(_ raw: String?) -> SessionSlot? {
+        guard let token = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
+            return nil
+        }
+        if let uuid = TabID.decode(token) ?? UUID(uuidString: token) {
+            if let direct = locate(uuid) { return direct }
+            let uuidString = uuid.uuidString.lowercased()
+            if let matched = allSessions.first(where: { $0.termiodSessionName?.lowercased() == uuidString }),
+               let slot = locate(matched.id) {
+                return slot
+            }
+        }
+        let lowered = token.lowercased()
+        if let matched = allSessions.first(where: {
+            $0.termiodDaemonID?.lowercased() == lowered
+                || $0.termiodSessionName?.lowercased() == lowered
+        }) {
+            return locate(matched.id)
+        }
+        return nil
+    }
+
+    /// Resolves the calling agent to its project or loose-terminal roster: by
+    /// the caller's session identity (`TERMIO_TAB`, legacy `TERMIO_SESSION`, or
+    /// `TERMIOD_SESSION_ID`), else by a working directory inside an open project
+    /// or one of this Mac's loose roots (`looseChatRoot` or exact `$HOME`).
     private func callerScope(session id: String?, cwd: String?) -> ControlScope? {
-        if let id, let uuid = TabID.decode(id), let home = locate(uuid) {
+        if let home = locateCallerSession(id) {
             return scope(at: home)
         }
         guard let cwd else { return nil }
@@ -1075,10 +1098,10 @@ extension TermioStore {
         if let index = projects.firstIndex(where: { contains($0.path) }) {
             return scope(at: .project(project: index, session: 0))
         }
-        // A shell started inside the loose-chat directory is one of the loose
-        // agents, or something the user ran there by hand; either way its
-        // siblings are this Mac's loose sessions.
-        guard contains(Self.looseChatRoot),
+        // A shell started inside the loose-chat directory or directly in the
+        // loose-terminal root ($HOME) belongs to this Mac's loose sessions.
+        let looseHome = URL(fileURLWithPath: Self.looseTerminalRoot).standardizedFileURL.path
+        guard contains(Self.looseChatRoot) || target == looseHome,
               let index = workspaces.firstIndex(where: { $0.id == workspaceForThisMac.id })
         else { return nil }
         return scope(at: .loose(workspace: index, session: 0))
@@ -1135,7 +1158,17 @@ extension TermioStore {
         if let tabToken {
             let suffix = tabToken.dropFirst(TabID.prefix.count)
             guard suffix.count >= 8, suffix.count <= TabID.suffixLength else { return .notFound }
-            let matches = scope.sessions.filter { TabID.encode($0.id).hasPrefix(tabToken) }
+            let matches = scope.sessions.filter { session in
+                if TabID.encode(session.id).hasPrefix(tabToken) { return true }
+                // `termio tab ls --all` encodes `termiodSessionName` when it
+                // differs from the app's own row UUID (adopted/carried tabs).
+                if let name = session.termiodSessionName,
+                   let uuid = UUID(uuidString: name),
+                   TabID.encode(uuid).hasPrefix(tabToken) {
+                    return true
+                }
+                return false
+            }
             return Self.resolution(matches)
         }
         // Match the *displayed* title only, never the stored one: `list` shows the

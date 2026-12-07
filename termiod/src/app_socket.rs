@@ -126,8 +126,13 @@ pub fn is_address(token: &str) -> bool {
 /// doesn't earn a slot in every request.
 pub fn build_request(op: &str, format: &str, target: &str, agent: &str, text: &str, extra: &str) -> String {
     // The wire field keeps its name; its value is the caller's tab id,
-    // `TERMIO_TAB`, passed as it is for the app to decode.
-    let caller_session = std::env::var("TERMIO_TAB").unwrap_or_default();
+    // `TERMIO_TAB`, passed as it is for the app to decode. Tabs carried from
+    // pre-#887 releases or started directly on termiod may only carry
+    // `TERMIO_SESSION` (raw UUID) or `TERMIOD_SESSION_ID` (daemon hex id).
+    let caller_session = ["TERMIO_TAB", "TERMIO_SESSION", "TERMIOD_SESSION_ID"]
+        .into_iter()
+        .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
+        .unwrap_or_default();
     // $PWD the way a shell provides it: the inherited logical path when it
     // still names the current directory (sh validates this at startup), the
     // physical path otherwise.
@@ -525,6 +530,8 @@ mod tests {
     #[test]
     fn requests_carry_the_shell_clients_field_order() {
         std::env::remove_var("TERMIO_TAB");
+        std::env::remove_var("TERMIO_SESSION");
+        std::env::remove_var("TERMIOD_SESSION_ID");
         // A PWD that does not name the actual cwd is distrusted, sh-style,
         // so the physical directory is what lands in caller_cwd.
         std::env::set_var("PWD", "/tmp/not-the-cwd");
@@ -537,5 +544,24 @@ mod tests {
                 json_escape(&physical)
             )
         );
+
+        std::env::set_var("TERMIOD_SESSION_ID", "bcb2cd4d");
+        let with_daemon = build_request("list", "json", "", "", "", "");
+        assert!(with_daemon.contains("\"caller_session\":\"bcb2cd4d\""), "{with_daemon}");
+        std::env::set_var("TERMIO_SESSION", "1779E110-1244-4273-8B64-0423F766CC7D");
+        let with_legacy = build_request("list", "json", "", "", "", "");
+        assert!(
+            with_legacy.contains("\"caller_session\":\"1779E110-1244-4273-8B64-0423F766CC7D\""),
+            "{with_legacy}"
+        );
+        std::env::set_var("TERMIO_TAB", "tab_0qf7gh04j489srps044fvpdk3x");
+        let with_tab = build_request("list", "json", "", "", "", "");
+        assert!(
+            with_tab.contains("\"caller_session\":\"tab_0qf7gh04j489srps044fvpdk3x\""),
+            "{with_tab}"
+        );
+        std::env::remove_var("TERMIO_TAB");
+        std::env::remove_var("TERMIO_SESSION");
+        std::env::remove_var("TERMIOD_SESSION_ID");
     }
 }

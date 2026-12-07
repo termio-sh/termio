@@ -438,6 +438,21 @@ pub async fn kill(id: &str) -> Result<()> {
     }
 }
 
+pub async fn close_pane(pane: &str) -> Result<()> {
+    let mut conn = ControlConn::connect(&["view"]).await?;
+    match conn
+        .request(&Control::PaneClose {
+            pane: pane.to_string(),
+            seq: Some(1),
+        })
+        .await?
+    {
+        Control::Revised { .. } | Control::Ok { .. } => Ok(()),
+        Control::Error { message, .. } => bail!(message),
+        other => bail!("unexpected reply: {other:?}"),
+    }
+}
+
 pub async fn send(id: &str, data: Vec<u8>) -> Result<()> {
     match request(&Control::Send {
         id: id.to_string(),

@@ -1424,6 +1424,7 @@ extension Termiod {
     /// for the roster before the kill lands would put the row straight back.
     static func killSession(
         target: String,
+        daemonID: String? = nil,
         route: TermiodRoute = .local,
         completion: (@Sendable @MainActor () -> Void)? = nil
     ) {
@@ -1434,12 +1435,30 @@ extension Termiod {
                 }
             }
             do {
-                try withControlChannel(route: route) { transport, _ in
+                try withControlChannel(route: route, caps: [viewCapability]) { transport, handshake in
                     try writeFrame(transport.writeDescriptor, kind: .control,
                                    payload: killPayload(target: target))
-                    // One reply either way; "no such session" just means the
-                    // process already exited, which is fine for a destroy.
-                    _ = try readFrame(transport.readDescriptor)
+                    let replyFrame = try readFrame(transport.readDescriptor)
+                    // An already-exited session keeps its pane in `view` until
+                    // `pane_close` removes it (`kill` replies `no_such_session`).
+                    if replyFrame.kind == .control,
+                       case .error(let error) = try? decodeControl(replyFrame.payload),
+                       error.code == "no_such_session",
+                       handshake.capabilities.contains(viewCapability) {
+                        try writeFrame(transport.writeDescriptor, kind: .control,
+                                       payload: viewPayload(seq: 2))
+                        let view = try readReply(transport) { reply -> HostView? in
+                            if case .viewState(let payload) = reply { return payload.view }
+                            return nil
+                        }
+                        let paneID = daemonID.flatMap { view.paneID(forSession: $0) }
+                            ?? view.paneID(forSession: target)
+                        if let paneID {
+                            try writeFrame(transport.writeDescriptor, kind: .control,
+                                           payload: paneClosePayload(pane: paneID, seq: 3))
+                            _ = try readFrame(transport.readDescriptor)
+                        }
+                    }
                 }
             } catch {
                 Log.termiod.error("""
@@ -2995,9 +3014,9 @@ final class TermiodSessionLink: @unchecked Sendable {
     }
 
     /// The destroy verb: asks the daemon to kill the session, then closes.
-    func killAndClose() {
+    func killAndClose(daemonID: String? = nil) {
         retire()
-        Termiod.killSession(target: sessionName, route: route)
+        Termiod.killSession(target: sessionName, daemonID: daemonID, route: route)
         workQueue.async { [self] in
             teardownLocked()
         }

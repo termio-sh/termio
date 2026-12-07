@@ -2024,10 +2024,12 @@ extension TermioStore {
                 daemonID: session.termiodDaemonID)
         }
         if let link = termiodLinks[session.id] {
-            link.killAndClose()
+            link.killAndClose(daemonID: session.termiodDaemonID)
         } else {
             Termiod.killSession(
-                target: name, route: TermiodRoute(sshAlias: session.termiodRemoteHost))
+                target: name,
+                daemonID: session.termiodDaemonID,
+                route: TermiodRoute(sshAlias: session.termiodRemoteHost))
         }
         termiodLinks[session.id] = nil
     }

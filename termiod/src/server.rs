@@ -675,6 +675,46 @@ pub async fn close_session(target: &str, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// Closes an ended session's lingering pane in the host view when `target`
+/// names its pane id (`pane:...`) or daemon session id. Returns `Ok(true)` if
+/// a pane was found and closed, `Ok(false)` when no pane matches.
+pub async fn close_dead_pane(target: &str, json: bool) -> Result<bool> {
+    let Some(view) = client::running_view().await? else {
+        return Ok(false);
+    };
+    let groups = view
+        .projects
+        .iter()
+        .flat_map(|project| project.groups.iter())
+        .chain(view.loose.iter());
+    let mut matched: Option<(String, String)> = None;
+    for group in groups {
+        for pane in group.panes() {
+            let crate::view::PaneKind::Terminal { session } = &pane.kind;
+            if pane.id == target || session == target {
+                matched = Some((pane.id.clone(), session.clone()));
+                break;
+            }
+        }
+        if matched.is_some() {
+            break;
+        }
+    }
+    let Some((pane_id, session_id)) = matched else {
+        return Ok(false);
+    };
+    client::close_pane(&pane_id).await?;
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({ "ok": true, "schema_version": 1, "id": session_id, "closed": pane_id })
+        );
+    } else {
+        println!("closed {pane_id} ({session_id})");
+    }
+    Ok(true)
+}
+
 /// Types `text` into a session, with a Return after it when `enter` is set.
 /// When `submit` is true, wraps `text` (stripping one trailing `\n`) in
 /// bracketed-paste delimiters followed by Return so multiline prompts submit

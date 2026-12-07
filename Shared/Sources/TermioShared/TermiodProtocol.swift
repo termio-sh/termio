@@ -683,6 +683,12 @@ public enum Termiod {
         }
     }
 
+    private struct PaneCloseOperation: Encodable {
+        let op = "pane_close"
+        let pane: String
+        let seq: UInt64
+    }
+
     private struct PaneMoveOperation: Encodable {
         let op = "pane_move"
         let pane: String
@@ -1334,6 +1340,15 @@ public enum Termiod {
                 }
             }
 
+            public func paneID(forSession id: String) -> String? {
+                switch self {
+                case .pane(let pane): return pane.session == id ? pane.id : nil
+                case .split(let split):
+                    return split.before.paneID(forSession: id) ?? split.after.paneID(forSession: id)
+                case .unknown: return nil
+                }
+            }
+
             public var sessions: [String] {
                 switch self {
                 case .pane(let pane): return pane.session.map { [$0] } ?? []
@@ -1390,6 +1405,19 @@ public enum Termiod {
             seed = try container.decodeIfPresent(String.self, forKey: .seed)
             // A host that knows the flag always sends it, false included.
             arranged = try container.decodeIfPresent(Bool.self, forKey: .arranged)
+        }
+
+        /// The pane id displaying `sessionID`, searching both projects and loose groups.
+        public func paneID(forSession sessionID: String) -> String? {
+            for project in projects {
+                for group in project.groups {
+                    if let pane = group.root.paneID(forSession: sessionID) { return pane }
+                }
+            }
+            for group in loose {
+                if let pane = group.root.paneID(forSession: sessionID) { return pane }
+            }
+            return nil
         }
 
         /// The daemon ids of the sessions a loose group's panes show.
@@ -2339,6 +2367,10 @@ public enum Termiod {
 
     public static func projectSetPayload(project: String, pinned: Bool?, seq: UInt64 = 1) throws -> Data {
         try encodeControl(ProjectSetOperation(project: project, pinned: pinned, seq: seq))
+    }
+
+    public static func paneClosePayload(pane: String, seq: UInt64 = 1) throws -> Data {
+        try encodeControl(PaneCloseOperation(pane: pane, seq: seq))
     }
 
     /// Moves `pane` beside `anchor` (`direction` is `right` or `down`), or into a
