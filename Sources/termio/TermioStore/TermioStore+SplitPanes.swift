@@ -1,5 +1,26 @@
 import AppKit
 import Foundation
+import SwiftUI
+
+/// How the panes move when a split, a close, a zoom or an ungroup changes the layout. Rex animates
+/// these on one setting with its sidebar; termio puts them on the sidebar slide's own curve, so a
+/// card that moves always moves the same way.
+///
+/// Only boxes move. Each terminal keeps its grid while its card travels (clipped, never reflowed):
+/// a viewport that changes without a drag waits out a debounce, and `withPaneMotion` declares the
+/// final one as the motion lands. One resize per change, never one per frame.
+enum PaneMotion {
+    static let duration: TimeInterval = 0.25
+    // Ease-out, not ease-in-out: the cards answer on the first frame and settle at the end.
+    // Ease-in-out held still for its first frames, which read as a slow, late response.
+    static let curve = (x1: 0.23, y1: 1.0, x2: 0.32, y2: 1.0)
+
+    /// `nil` under Reduce Motion: the layout changes in one frame.
+    static var animation: Animation? {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
+        return .timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: duration)
+    }
+}
 
 /// Split-pane actions. The groups themselves live on the store as `splitGroups`
 /// and the on-screen layout is the derived `splitRoot` (see `TermioStore.swift`);
@@ -22,6 +43,17 @@ extension TermioStore {
     func isPaneOnScreen(_ id: Session.ID) -> Bool {
         guard visiblePaneIDs.contains(id) else { return false }
         return !isPaneZoomed || selectedSessionID == id
+    }
+
+    /// Runs a layout change as one pane motion, then declares each pane's landed size at once
+    /// instead of after the debounce.
+    @discardableResult
+    func withPaneMotion<Result>(_ change: () -> Result) -> Result {
+        guard let animation = PaneMotion.animation else { return change() }
+        return withAnimation(animation, completionCriteria: .logicallyComplete, change) { [weak self] in
+            // Next turn, once SwiftUI has laid the panes out at their final size.
+            DispatchQueue.main.async { self?.flushViewports() }
+        }
     }
 
     /// The group `id` belongs to, as an index into `splitGroups` — a session is
@@ -47,47 +79,49 @@ extension TermioStore {
     /// Down, `.first` is Split Left / Split Up. Either way the new pane takes
     /// focus — the direction says where the pane lands, not where attention goes.
     func splitSelectedPane(_ direction: SplitDirection, slot: SplitSlot = .second) {
-        guard let focusedID = selectedSessionID, let home = locate(focusedID) else { return }
+        withPaneMotion {
+            guard let focusedID = selectedSessionID, let home = locate(focusedID) else { return }
 
-        let siblings = roster(at: home)
-        let terminalCount = siblings.filter { $0.agent == .terminal }.count
-        var newSession = Session(title: "Terminal \(terminalCount + 1)")
-        // The companion shell lands where the focused session's shell *is*: a pane split off one sitting in `packages/web` opens in
-        // `packages/web`, so the split costs no `cd` (#497). Ghostty states the
-        // same rule as `split-inherit-working-directory`, on by default.
-        newSession.spawnDirectory = liveWorkingDirectory(for: focusedID)
-        // …and "where it works" includes *which machine*. Splitting a session
-        // that runs on another device must not silently hand back a shell on
-        // this Mac: the pane sits beside its origin and reads as the same
-        // place, so it has to be the same place.
-        newSession.inheritDevice(from: session(focusedID))
-        // The directory rule holds over there too. `inheritDevice` carried the
-        // directory the origin was *started* in; the daemon on that box says
-        // where its shell has since walked to.
-        if let remote = remoteWorkingDirectory(for: focusedID) {
-            newSession.termiodRemoteCwd = remote
-        }
-        // Beside the session it splits, not at the end of the project — the
-        // sidebar then reads the split group as adjacent rows, which is what lets
-        // it draw the VS Code-style ┌/└ group bracket (see `splitLinkMarks`). The
-        // row order follows the layout, so a leading split lists above its origin.
-        let sessionIndex = home.sessionIndex
-        insertSession(newSession, at: home.atSession(slot == .first ? sessionIndex : sessionIndex + 1))
+            let siblings = roster(at: home)
+            let terminalCount = siblings.filter { $0.agent == .terminal }.count
+            var newSession = Session(title: "Terminal \(terminalCount + 1)")
+            // The companion shell lands where the focused session's shell *is*: a pane split off one sitting in `packages/web` opens in
+            // `packages/web`, so the split costs no `cd` (#497). Ghostty states the
+            // same rule as `split-inherit-working-directory`, on by default.
+            newSession.spawnDirectory = liveWorkingDirectory(for: focusedID)
+            // …and "where it works" includes *which machine*. Splitting a session
+            // that runs on another device must not silently hand back a shell on
+            // this Mac: the pane sits beside its origin and reads as the same
+            // place, so it has to be the same place.
+            newSession.inheritDevice(from: session(focusedID))
+            // The directory rule holds over there too. `inheritDevice` carried the
+            // directory the origin was *started* in; the daemon on that box says
+            // where its shell has since walked to.
+            if let remote = remoteWorkingDirectory(for: focusedID) {
+                newSession.termiodRemoteCwd = remote
+            }
+            // Beside the session it splits, not at the end of the project — the
+            // sidebar then reads the split group as adjacent rows, which is what lets
+            // it draw the VS Code-style ┌/└ group bracket (see `splitLinkMarks`). The
+            // row order follows the layout, so a leading split lists above its origin.
+            let sessionIndex = home.sessionIndex
+            insertSession(newSession, at: home.atSession(slot == .first ? sessionIndex : sessionIndex + 1))
 
-        if let group = groupIndex(containing: focusedID) {
-            splitGroups[group] = splitGroups[group]
-                .splitting(leaf: focusedID, direction: direction, adding: newSession.id, slot: slot)
-                .equalized()
-        } else {
-            splitGroups.append(.split(SplitBranch(
-                direction: direction, ratio: 0.5,
-                first: .leaf(slot == .first ? newSession.id : focusedID),
-                second: .leaf(slot == .first ? focusedID : newSession.id))))
+            if let group = groupIndex(containing: focusedID) {
+                splitGroups[group] = splitGroups[group]
+                    .splitting(leaf: focusedID, direction: direction, adding: newSession.id, slot: slot)
+                    .equalized()
+            } else {
+                splitGroups.append(.split(SplitBranch(
+                    direction: direction, ratio: 0.5,
+                    first: .leaf(slot == .first ? newSession.id : focusedID),
+                    second: .leaf(slot == .first ? focusedID : newSession.id))))
+            }
+            // The new pane takes focus; it is a member of the (possibly new) group,
+            // so the derived `splitRoot` keeps showing this layout.
+            selectedSessionID = newSession.id
+            isPaneZoomed = false
         }
-        // The new pane takes focus; it is a member of the (possibly new) group,
-        // so the derived `splitRoot` keeps showing this layout.
-        selectedSessionID = newSession.id
-        isPaneZoomed = false
     }
 
     /// Adds a session to a project and drops it in **beside** a visible pane as a
@@ -124,6 +158,16 @@ extension TermioStore {
         in scope: ControlScope, agent: AgentPreset = .terminal,
         anchor: Session.ID? = nil, takeFocus: Bool = true,
         direction: SplitDirection? = nil, ratio: Double? = nil
+    ) -> Session.ID? {
+        withPaneMotion {
+            addSplitSessionNow(in: scope, agent: agent, anchor: anchor, takeFocus: takeFocus,
+                               direction: direction, ratio: ratio)
+        }
+    }
+
+    private func addSplitSessionNow(
+        in scope: ControlScope, agent: AgentPreset, anchor: Session.ID?, takeFocus: Bool,
+        direction: SplitDirection?, ratio: Double?
     ) -> Session.ID? {
         let inScope = Set(scope.sessions.map(\.id))
         let anchorID = anchor.flatMap { inScope.contains($0) ? $0 : nil }
@@ -423,21 +467,25 @@ extension TermioStore {
     /// layout neighbour. Killing the session outright remains "Close Tab",
     /// which prunes the groups through `pruneSessionsFromSplit`.
     func ungroupSelectedPane() {
-        guard let focusedID = selectedSessionID,
-              let group = groupIndex(containing: focusedID) else { return }
-        let neighbor = neighborPane(of: focusedID, in: splitGroups[group])
-        setGroup(at: group, to: splitGroups[group].removing(leaf: focusedID))
-        gatherSplitRuns()
-        if let neighbor { selectedSessionID = neighbor }
-        isPaneZoomed = false
+        withPaneMotion {
+            guard let focusedID = selectedSessionID,
+                  let group = groupIndex(containing: focusedID) else { return }
+            let neighbor = neighborPane(of: focusedID, in: splitGroups[group])
+            setGroup(at: group, to: splitGroups[group].removing(leaf: focusedID))
+            gatherSplitRuns()
+            if let neighbor { selectedSessionID = neighbor }
+            isPaneZoomed = false
+        }
     }
 
     /// Toggles zoom on the focused pane (⌘⇧↩) — maximise it to fill the terminal
     /// area, or restore the split. A no-op with no split on screen, matching
     /// tmux/iTerm2 where zoom only means something inside a group.
     func toggleSelectedPaneZoom() {
-        guard splitRoot != nil else { return }
-        isPaneZoomed.toggle()
+        withPaneMotion {
+            guard splitRoot != nil else { return }
+            isPaneZoomed.toggle()
+        }
     }
 
     /// Lands a dragged pane on `target` (issue #183). An edge zone

@@ -58,10 +58,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private var navigatorAnimating = false
     private var navigatorToggle: NavigatorToggleOverlay?
     private let navigatorGeometry = NavigatorGeometry()
-    private static let navigatorDuration: TimeInterval = 0.25
-    // Ease-out, not ease-in-out: the column answers the click on the first frame and settles at
-    // the end. Ease-in-out held still for its first frames, which read as a slow, late toggle.
-    private static let navigatorCurve = (x1: 0.23, y1: 1.0, x2: 0.32, y2: 1.0)
+    // The panes' own motion (`PaneMotion`): the slide and a split move cards on one clock.
+    private static let navigatorDuration = PaneMotion.duration
+    private static let navigatorCurve = PaneMotion.curve
     // KVO on the window's effective appearance, so a *system-driven* light↔dark flip (macOS auto
     // day/night, Control Center) re-resolves the window background. In `.system` appearance mode
     // nothing else re-runs `applyWindowTransparency` on an OS flip — the settings never change —
