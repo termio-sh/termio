@@ -3,20 +3,25 @@ import Foundation
 /// One block of the Session menu's roster: the rows under a single header.
 struct SessionGroup {
     /// Which tier of the sidebar this block comes from. The menu draws a divider
-    /// wherever the tier changes, so the loose sections and the real projects read
+    /// wherever the tier changes, so a host's loose sessions and its projects read
     /// apart the way they do in the column.
     enum Tier {
-        case terminals, chats, project
+        case loose, project
     }
 
-    /// The header: a section's name for a loose block, the project's for a project.
-    let name: String
-    /// The workspace the block belongs to, shown beside the header once there is
-    /// more than one — a bare "Terminals" in a list with three of them says
-    /// nothing about which one you are about to jump into.
-    let workspace: String
+    /// The project's name, or `nil` for a host's loose sessions.
+    let project: String?
+    /// The machine the block is on, as its sidebar section names it.
+    let host: String
     let tier: Tier
     let sessions: [Session]
+
+    /// The block's header. The host is named on a loose block always, and on a
+    /// project only when `namesHost` is set: with one machine it says nothing.
+    func header(namesHost: Bool) -> String {
+        guard let project else { return host }
+        return namesHost ? "\(host) — \(project)" : project
+    }
 }
 
 /// Menu-bar session navigation: the Session menu's live roster and the ⌘⇧]/⌘⇧[
@@ -24,27 +29,19 @@ struct SessionGroup {
 /// what "next" means always agree.
 extension TermioStore {
     /// Every session in the app, grouped the way the sidebar groups it: for each
-    /// workspace, its Terminals, then its Chats, then its projects in sidebar
-    /// order. Blocks with no sessions are
-    /// skipped — the menu is a jump list, not a browser.
-    ///
-    /// It spans every workspace on purpose. A menu that only listed the current
-    /// scope would hide an agent waiting on the user behind a switch they would
-    /// have to think to make; the scope belongs to the panes, not to the roster.
+    /// host, its loose sessions, then its projects in sidebar order. Blocks with
+    /// no sessions are skipped — the menu is a jump list, not a browser.
     var sidebarSessionGroups: [SessionGroup] {
         var groups: [SessionGroup] = []
-        for workspace in workspaces {
-            if !workspace.terminals.isEmpty {
-                groups.append(SessionGroup(name: localized("Terminals"), workspace: workspace.name,
-                                           tier: .terminals, sessions: workspace.terminals))
-            }
-            if !workspace.chats.isEmpty {
-                groups.append(SessionGroup(name: localized("Chats"), workspace: workspace.name,
-                                           tier: .chats, sessions: workspace.chats))
+        for workspace in orderedWorkspaces {
+            let host = workspace.device.displayName
+            if !workspace.looseSessions.isEmpty {
+                groups.append(SessionGroup(project: nil, host: host, tier: .loose,
+                                           sessions: workspace.looseSessions))
             }
             for project in projects(inWorkspace: workspace.id) where !project.sessions.isEmpty {
-                groups.append(SessionGroup(name: project.name, workspace: workspace.name,
-                                           tier: .project, sessions: project.sessions))
+                groups.append(SessionGroup(project: project.name, host: host, tier: .project,
+                                           sessions: project.sessions))
             }
         }
         return groups

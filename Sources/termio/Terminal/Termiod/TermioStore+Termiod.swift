@@ -695,10 +695,10 @@ extension TermioStore {
             if workspaces[index].deviceAlias == alias, workspaces[index].deviceID != device.id {
                 workspaces[index].deviceID = device.id
             }
-            for sessionIndex in workspaces[index].terminals.indices
-            where workspaces[index].terminals[sessionIndex].termiodRemoteHost == alias
-                && workspaces[index].terminals[sessionIndex].deviceID != device.id {
-                workspaces[index].terminals[sessionIndex].deviceID = device.id
+            for sessionIndex in workspaces[index].looseSessions.indices
+            where workspaces[index].looseSessions[sessionIndex].termiodRemoteHost == alias
+                && workspaces[index].looseSessions[sessionIndex].deviceID != device.id {
+                workspaces[index].looseSessions[sessionIndex].deviceID = device.id
             }
         }
     }
@@ -728,9 +728,7 @@ extension TermioStore {
         let route = device.route
         let key = route.description
 
-        // One workspace switch asks this device the same question twice: moving
-        // the selection follows the session onto its machine, and then the switch
-        // enters the machine's own fallback workspace. Both are right, and
+        // Two paths can ask this device the same question back to back, and
         // neither can see the other, so the second ask is dropped here — the one
         // already in flight is for this same route and its reply is still
         // wanted, which is why the generation is deliberately not bumped.
@@ -980,7 +978,7 @@ extension TermioStore {
             """)
             return
         }
-        workspaces[index].terminals.append(session)
+        workspaces[index].looseSessions.append(session)
     }
 
     // MARK: - The host's view
@@ -1515,11 +1513,8 @@ extension TermioStore {
             }
         }
         for index in workspaces.indices {
-            if let at = workspaces[index].terminals.firstIndex(where: { $0.id == id }) {
-                moved = workspaces[index].terminals.remove(at: at)
-            }
-            if let at = workspaces[index].chats.firstIndex(where: { $0.id == id }) {
-                moved = workspaces[index].chats.remove(at: at)
+            if let at = workspaces[index].looseSessions.firstIndex(where: { $0.id == id }) {
+                moved = workspaces[index].looseSessions.remove(at: at)
             }
         }
         guard let moved, let index = projects.firstIndex(where: { $0.id == target }) else { return }
@@ -1527,7 +1522,7 @@ extension TermioStore {
     }
 
     /// Takes a session out of a project row into its workspace's loose
-    /// terminals, or chats for an agent.
+    /// sessions.
     /// A session on another machine goes to a workspace on that machine.
     private func moveSessionLoose(_ id: Session.ID, from project: Project) {
         guard let row = projects.firstIndex(where: { $0.id == project.id }),
@@ -1538,12 +1533,7 @@ extension TermioStore {
             workspace(forDevice: $0, deviceID: moving.deviceID)
         } ?? project.workspaceID
         guard let workspace = workspaces.firstIndex(where: { $0.id == owner }) else { return }
-        let session = projects[row].sessions.remove(at: at)
-        if session.agent == .terminal {
-            workspaces[workspace].terminals.append(session)
-        } else {
-            workspaces[workspace].chats.append(session)
-        }
+        workspaces[workspace].looseSessions.append(projects[row].sessions.remove(at: at))
     }
 
     /// Puts the rows of one machine's workspaces in the host's order, in the
@@ -2350,10 +2340,10 @@ extension TermioStore {
         // numbers itself like any other terminal instead of repeating the machine
         // name down the column (`ukvps ▸ ukvps`).
         if title == nil {
-            let count = workspaces[index].terminals.filter { $0.agent == .terminal }.count
+            let count = workspaces[index].looseSessions.filter { $0.agent == .terminal }.count
             session.title = agent == .terminal ? "Terminal \(count + 1)" : agent.displayName
         }
-        workspaces[index].terminals.append(session)
+        workspaces[index].looseSessions.append(session)
         selectedSessionID = session.id
     }
 

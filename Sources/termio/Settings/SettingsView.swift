@@ -409,7 +409,6 @@ struct SettingsView: View {
         case .general: GeneralSettingsTab(settings: settings)
         case .appearance: AppearanceSettingsTab(settings: settings)
         case .terminal: TerminalSettingsTab(settings: settings)
-        case .workspaces: WorkspaceSettingsTab(store: store)
         case .server: ServerSettingsTab(settings: settings)
         case .remoteHosts:
             RemoteHostsSettingsTab(
@@ -727,20 +726,7 @@ enum SettingsSearchCatalog {
             detail: localized("Configure scrollback memory limit and auto-copy selection."),
             keywords: "history buffer megabytes clipboard copy on select"
         ),
-        // Workspaces
-        SettingsSearchItem(
-            id: "workspaces.list", tab: .workspaces,
-            title: localized("Workspaces"),
-            detail: localized("Create, rename, or remove workspaces across your machines."),
-            keywords: "workspace scope projects sidebar organize"
-        ),
         // Agents & Notifications
-        SettingsSearchItem(
-            id: "agents.default", tab: .agents,
-            title: localized("Default chat agent"),
-            detail: localized("Choose which coding agent New Chat (⌘N) starts."),
-            keywords: "claude codex new chat default agent"
-        ),
         SettingsSearchItem(
             id: "agents.hooks", tab: .agents,
             title: localized("Live agent status"),

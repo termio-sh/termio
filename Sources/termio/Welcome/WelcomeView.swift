@@ -6,13 +6,12 @@ import SwiftUI
 /// first-run `home` project means this is never the very first launch). It replaces
 /// the old dead-end `ContentUnavailableView("No session selected")` with a start
 /// page: one left-aligned column, centred in the pane, holding a small header, the
-/// two general actions, a compact grid of agents, and a one-click **Recent** list.
-/// Only the two general actions wear a fill, so they read first and a long roster
-/// of agents cannot push Recent off the screen.
+/// two general actions, and a one-click **Recent** list. An agent starts in a
+/// project, so the page offers projects rather than agents.
 ///
 /// Everything here reuses existing store entry points — `presentOpenProjectPanel`,
-/// `addScratchTerminal`/`addScratchSession`, `addProject` — so the welcome adds no
-/// new session machinery, only a front door onto it.
+/// `addTerminalHere`, `addProject` — so the welcome adds no new session machinery,
+/// only a front door onto it.
 struct WelcomeView: View {
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var settings: AppSettings
@@ -25,7 +24,6 @@ struct WelcomeView: View {
                 VStack(alignment: .leading, spacing: 28) {
                     header
                     primaryActions
-                    agentSection
                     recentSection
                 }
                 .frame(maxWidth: columnWidth, alignment: .leading)
@@ -66,29 +64,7 @@ struct WelcomeView: View {
             store.presentOpenProjectPanel()
         }
         WelcomePrimaryButton(icon: .terminal, title: localized("New Terminal"), shortcut: "⌘T") {
-            store.addScratchTerminal()
-        }
-    }
-
-    // MARK: Agents
-
-    /// A plain terminal is left out: it already has New Terminal above.
-    @ViewBuilder
-    private var agentSection: some View {
-        let agents = enabledAgentPresets(settings).filter { $0 != .terminal }
-        if !agents.isEmpty {
-            WelcomeSection(title: localized("Agents")) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 2)], spacing: 2) {
-                    ForEach(agents) { preset in
-                        WelcomeRow(action: { store.addScratchSession(agent: preset) }) {
-                            AgentIconView(agent: preset, size: 16)
-                            Text(preset.displayName)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                    }
-                }
-            }
+            store.addTerminalHere()
         }
     }
 

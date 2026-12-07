@@ -209,7 +209,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 }
             guard !agentSessions.isEmpty else { continue }
 
-            let header = NSMenuItem(title: group.name, action: nil, keyEquivalent: "")
+            let header = NSMenuItem(title: group.header(namesHost: store.hasMultipleWorkspaces),
+                                    action: nil, keyEquivalent: "")
             header.isEnabled = false
             menu.addItem(header)
 

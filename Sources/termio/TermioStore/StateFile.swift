@@ -43,11 +43,11 @@ struct ClosedDaemonSession: Codable, Hashable {
 /// shells restart fresh, so only the tree and the current selection persist.
 struct StateFile {
     struct Snapshot: Codable {
-        /// The workspaces the sidebar scopes by. Absent in every state file
+        /// One workspace per machine, each a sidebar section. Absent in every state file
         /// written before workspaces existed, which is what `legacyProjects`
         /// below is decoded for.
         var workspaces: [Workspace]?
-        /// The workspace the sidebar was showing when the app closed.
+        /// The machine the selection was on when the app closed.
         var currentWorkspaceID: Workspace.ID?
         var projects: [Project]
         /// The same `projects` key read through the pre-workspace shape, filled
@@ -68,10 +68,6 @@ struct StateFile {
         /// trace is a snapshot of data that gets re-fetched (see `TermioStore.InspectorState`).
         /// Optional so older state files still decode.
         var inspectorLayouts: [String: InspectorLayout]?
-        /// The session each workspace was last left on, keyed by workspace
-        /// `id.uuidString` (see `TermioStore.workspaceSelections`). Optional so older
-        /// state files still decode.
-        var workspaceSelections: [String: Session.ID]?
         /// The closed-session journal (see `ClosedDaemonSession`). Persisted so a
         /// close made while a route was offline — or right before a crash — is
         /// still honored by the next launch's roster sweep. Optional so older
@@ -86,7 +82,6 @@ struct StateFile {
             splitRoot: SplitNode? = nil,
             splitGroups: [SplitNode]?,
             inspectorLayouts: [String: InspectorLayout]?,
-            workspaceSelections: [String: Session.ID]? = nil,
             closedDaemonSessions: [ClosedDaemonSession]? = nil
         ) {
             self.workspaces = workspaces
@@ -96,13 +91,12 @@ struct StateFile {
             self.splitRoot = splitRoot
             self.splitGroups = splitGroups
             self.inspectorLayouts = inspectorLayouts
-            self.workspaceSelections = workspaceSelections
             self.closedDaemonSessions = closedDaemonSessions
         }
 
         private enum CodingKeys: String, CodingKey {
             case workspaces, currentWorkspaceID, projects, selectedSessionID, splitRoot,
-                 splitGroups, inspectorLayouts, workspaceSelections, closedDaemonSessions
+                 splitGroups, inspectorLayouts, closedDaemonSessions
         }
 
         /// `projects` is decoded twice on an upgrade — once as the live shape, once
@@ -122,8 +116,6 @@ struct StateFile {
             splitGroups = try c.decodeIfPresent([SplitNode].self, forKey: .splitGroups)
             inspectorLayouts = try c.decodeIfPresent(
                 [String: InspectorLayout].self, forKey: .inspectorLayouts)
-            workspaceSelections = try c.decodeIfPresent(
-                [String: UUID].self, forKey: .workspaceSelections)
             closedDaemonSessions = try c.decodeIfPresent(
                 [ClosedDaemonSession].self, forKey: .closedDaemonSessions)
         }
@@ -138,7 +130,6 @@ struct StateFile {
             try c.encodeIfPresent(selectedSessionID, forKey: .selectedSessionID)
             try c.encodeIfPresent(splitGroups, forKey: .splitGroups)
             try c.encodeIfPresent(inspectorLayouts, forKey: .inspectorLayouts)
-            try c.encodeIfPresent(workspaceSelections, forKey: .workspaceSelections)
             try c.encodeIfPresent(closedDaemonSessions, forKey: .closedDaemonSessions)
         }
     }

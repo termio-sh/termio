@@ -15,7 +15,7 @@ enum DeviceRoster {
     /// registry, or a session in the tree says it runs there. The second source
     /// matters on the launch after an upgrade — a state file can name a host the
     /// registry has not re-learned yet, and a device the user can see sessions on
-    /// must not be missing from the switcher.
+    /// must not be missing from the menus.
     static func known(in store: TermioStore) -> [KnownDevice] {
         var deviceIDByAlias: [String: String] = [:]
         for device in TermiodDeviceRegistry.shared.all {
@@ -62,8 +62,7 @@ enum DeviceRoster {
 // A device has no "open" verb of its own. Reaching a machine is always the side
 // effect of putting something on it — New Terminal on that device, Clone to it,
 // or File ▸ Connect to… for a box in `~/.ssh/config` Termio has never worked on
-// — and each of those already lands the user in the right scope. A menu that
-// merely *travels* to a machine is the switcher the workspace replaced.
+// — and each of those adds the machine's section to the sidebar.
 
 // MARK: - The device mark
 
@@ -200,7 +199,7 @@ struct DeviceMarkView: View {
 /// The "New Terminal" verb, device-aware: a plain action while this Mac is the
 /// only machine, a device submenu once there is more than one. `local` is what
 /// the row for this Mac does, which differs per call site (a project's directory,
-/// the Terminals section, `$HOME`).
+/// a host's loose sessions, `$HOME`).
 ///
 /// `project` scopes the remote rows the way the row it hangs off is scoped: from a
 /// project it means "this repo, over there" and opens in the checkout that project
@@ -224,26 +223,6 @@ func newTerminalMenuItem(
         let cloned = project.map { store.remoteCheckout(for: $0, on: device) != nil } ?? false
         let label = project == nil || cloned ? device.name : "\(device.name) — not cloned yet"
         return .action(label) { store.addRemoteTerminal(host: alias, project: projectID) }
-    })
-}
-
-/// "Move to Workspace ▸": files a project under a different scope on the same
-/// machine. `nil` when nothing is left to offer — a submenu naming only the
-/// workspace the project is already in is a dead click, and one naming a
-/// workspace the move would refuse is worse.
-///
-/// Same machine only, because `moveProject` refuses the rest: a checkout is a
-/// directory on one box, and the move would not move the directory. Putting the
-/// repo on another machine is a clone, which is `Clone to <device>…`.
-@MainActor
-func moveToWorkspaceMenuItem(store: TermioStore, project: Project) -> SidebarMenuItem? {
-    guard let device = store.device(of: project) else { return nil }
-    let targets = store.orderedWorkspaces.filter {
-        $0.id != project.workspaceID && $0.device == device
-    }
-    guard !targets.isEmpty else { return nil }
-    return .submenu(localized("Move to Workspace"), targets.map { workspace in
-        .action(workspace.name) { store.moveProject(project.id, toWorkspace: workspace.id) }
     })
 }
 

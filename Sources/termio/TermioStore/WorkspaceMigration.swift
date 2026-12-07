@@ -92,19 +92,22 @@ enum WorkspaceMigration {
         for container in upgraded {
             switch container.kind {
             case .terminals:
-                home.terminals.append(contentsOf: container.sessions)
+                home.looseSessions.append(contentsOf: container.sessions)
             case .chats:
-                home.chats.append(contentsOf: container.sessions)
+                home.looseSessions.append(contentsOf: container.sessions.map { chat in
+                    var chat = chat
+                    if chat.spawnDirectory == nil { chat.spawnDirectory = Workspace.looseChatRoot }
+                    return chat
+                })
             case .host:
                 // A machine's container was never a folder: its `path` is a
                 // directory on that box and its sessions are loose shells there.
                 // As a workspace it keeps both facts and loses the disguise.
                 fallbacks.append(Workspace(
                     name: container.sshHost ?? container.name,
-                    terminals: container.sessions,
+                    looseSessions: container.sessions,
                     deviceAlias: container.sshHost ?? container.name,
-                    deviceID: container.deviceID,
-                    isAutoCreated: true
+                    deviceID: container.deviceID
                 ))
             case .folder:
                 projects.append(Project(
@@ -123,12 +126,11 @@ enum WorkspaceMigration {
     }
 
     /// Files any project whose owner no longer exists — a workspace deleted while
-    /// the app was closed, or a project written before workspaces — under the
-    /// first workspace, guarantees there is a first workspace to file it under,
-    /// and leaves every workspace naming exactly one machine. Runs on every load,
-    /// not just the upgrade: losing the sidebar to a dangling id is the failure
-    /// this rules out, and a workspace that spans two machines is the one this
-    /// stage adds.
+    /// the app was closed, or a project written before workspaces — under this
+    /// Mac, leaves every workspace naming exactly one machine, and then leaves
+    /// exactly one workspace per machine, This Mac always among them. Runs on
+    /// every load, not just the upgrade: losing the sidebar to a dangling id is the
+    /// failure this rules out.
     ///
     /// This is where the device invariant is established, rather than in the
     /// decoder, because a throwing decode is swallowed (`StateFile.load`) and
@@ -139,28 +141,10 @@ enum WorkspaceMigration {
         workspaces: [Workspace], projects: [Project]
     ) -> (workspaces: [Workspace], projects: [Project]) {
         var workspaces = workspaces
-        if workspaces.isEmpty { workspaces = [Workspace(name: Workspace.defaultName)] }
-        // Recover "Termio made this" for files written before the flag existed,
-        // and do it *before* the device pass below, which is the only moment the
-        // answer is still knowable: until then a named machine can only have come
-        // from `deviceWorkspace(for:)` or the pre-workspace migration, both of
-        // which create a workspace nobody asked for. Afterwards every workspace
-        // names a machine and the two are indistinguishable.
-        //
-        // Idempotent: a workspace already carrying the flag keeps it, and one the
-        // user renamed away from its alias is left alone — renaming it is how they
-        // claimed it.
-        for index in workspaces.indices where workspaces[index].isAutoCreated == nil {
-            // Only a workspace that names a machine *and* holds nothing can be one
-            // `deviceWorkspace(for:)` minted: it files loose sessions and is created
-            // empty, whereas a workspace the user filled is theirs however it was
-            // named. Recording the answer — including `false` — is what stops this
-            // running again next launch against a device this pass is about to
-            // stamp on.
-            let workspace = workspaces[index]
-            let unclaimed = workspace.deviceAlias.map { $0 == workspace.name } ?? false
-            workspaces[index].isAutoCreated =
-                unclaimed && projects.allSatisfy { $0.workspaceID != workspace.id }
+        // This Mac first, before anything is filed: an orphan below has to have a
+        // local home to land in, not a box's workspace.
+        if !workspaces.contains(where: { $0.device.isThisMac }) {
+            workspaces.insert(Workspace(name: Workspace.defaultName), at: 0)
         }
         // A workspace on this Mac: an orphan is the user's work, and burying it
         // under a box they may never open again hides it. An orphan that turns out
@@ -173,7 +157,64 @@ enum WorkspaceMigration {
             project.workspaceID = fallbackID
             return project
         }
-        return stampingDevices(workspaces: workspaces, projects: filed)
+        let stamped = stampingDevices(workspaces: workspaces, projects: filed)
+        return mergingByMachine(workspaces: stamped.workspaces, projects: stamped.projects)
+    }
+
+    /// Leaves one workspace per machine, because the sidebar draws one section per
+    /// machine. Builds before this one let a user keep several named workspaces on
+    /// one machine; those fold into the first one listed for it, which keeps its
+    /// id (wire ids and `ControlScope.id` embed it). Loose sessions keep their
+    /// order, workspace by workspace, and projects move by owner id only.
+    ///
+    /// Two workspaces under one alias that recorded different devices are two
+    /// machines the alias has pointed at, so they stay apart. Two aliases for one
+    /// device also stay apart: merging those waits on the cloned-VM case (§9.5 of
+    /// the device-architecture doc).
+    ///
+    /// A plain `ssh` shell is a PTY on this Mac, so one an older build filed under
+    /// a box moves to This Mac. This Mac always has a workspace.
+    ///
+    /// Idempotent: run over its own output, nothing moves.
+    static func mergingByMachine(
+        workspaces: [Workspace], projects: [Project]
+    ) -> (workspaces: [Workspace], projects: [Project]) {
+        var result: [Workspace] = []
+        var renamed: [Workspace.ID: Workspace.ID] = [:]
+        for workspace in workspaces {
+            let keeper = result.firstIndex { kept in
+                kept.device == workspace.device
+                    && (kept.deviceID == nil || workspace.deviceID == nil || kept.deviceID == workspace.deviceID)
+            }
+            guard let keeper else {
+                result.append(workspace)
+                continue
+            }
+            result[keeper].looseSessions.append(contentsOf: workspace.looseSessions)
+            if result[keeper].deviceID == nil { result[keeper].deviceID = workspace.deviceID }
+            renamed[workspace.id] = result[keeper].id
+        }
+        if !result.contains(where: { $0.device.isThisMac }) {
+            result.insert(Workspace(name: Workspace.defaultName), at: 0)
+        }
+        func isPlainSSH(_ session: Session) -> Bool {
+            session.sshHost != nil && session.termiodRemoteHost == nil
+        }
+        if let local = result.firstIndex(where: { $0.device.isThisMac }) {
+            for index in result.indices where !result[index].device.isThisMac {
+                let shells = result[index].looseSessions.filter(isPlainSSH)
+                guard !shells.isEmpty else { continue }
+                result[index].looseSessions.removeAll(where: isPlainSSH)
+                result[local].looseSessions.append(contentsOf: shells)
+            }
+        }
+        let projects = projects.map { project -> Project in
+            guard let owner = renamed[project.workspaceID] else { return project }
+            var project = project
+            project.workspaceID = owner
+            return project
+        }
+        return (result, projects)
     }
 
     /// Leaves every workspace belonging to exactly one machine — the rule the whole
@@ -320,13 +361,7 @@ enum WorkspaceMigration {
                 } else {
                     // Named after the machine, which is the only thing this half is
                     // known to have in common.
-                    // Termio's own: nobody asked for this half, it exists because
-                    // the workspace it came from held checkouts on two machines.
-                    // Set here rather than recovered later, so a second `reconcile`
-                    // over this output changes nothing.
-                    var half = Workspace(
-                        name: device.displayName, deviceAlias: device.alias,
-                        isAutoCreated: true)
+                    var half = Workspace(name: device.displayName, deviceAlias: device.alias)
                     half.deviceID = owned.first {
                         claimedDevice($0) == device
                     }?.legacyDevice?.deviceID
@@ -391,7 +426,7 @@ enum WorkspaceMigration {
     /// State files from before the loose-terminals entity existed (see
     /// docs/design/20260713-loose-terminal-entity.md) modeled scratch terminals as a plain
     /// project rooted at `$HOME`. Re-tag that container as `.terminals` so it folds
-    /// into the workspace's Terminals section rather than becoming a fake home
+    /// into the workspace's loose sessions rather than becoming a fake home
     /// project. Idempotent — an already-tagged container passes through unchanged.
     /// The pre-entity seed also called its one shell "shell", which isn't an auto
     /// `Terminal N` name and would block the cwd-basename label, so it is
@@ -421,7 +456,7 @@ enum WorkspaceMigration {
     /// State files from before the Chats funnel existed modeled scratch **agent**
     /// sessions as a plain `.folder` project named "default" at `~/.termio/default`.
     /// Re-tag that container as `.chats` so those sessions fold into the
-    /// workspace's Chats section rather than a fake "default" project folder.
+    /// workspace's loose sessions rather than a fake "default" project folder.
     /// Matched by its old scratch path; idempotent — an already-tagged `.chats`
     /// container, and any real project, pass through unchanged. Sessions restart
     /// fresh on relaunch anyway, so repointing the spawn path is free.
@@ -500,7 +535,7 @@ enum WorkspaceMigration {
                 ))
             }
         }
-        // A funnel emptied by the lift is dropped: an empty Terminals section is
+        // A funnel emptied by the lift is dropped: an empty loose list is
         // hidden in the sidebar anyway, and keeping it would resurrect on next launch.
         return result.filter { $0.kind != .terminals || !$0.sessions.isEmpty }
     }

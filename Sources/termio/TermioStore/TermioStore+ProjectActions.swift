@@ -172,29 +172,16 @@ extension TermioStore {
         addSession(to: projects[index].id, agent: .terminal, spawnDirectory: directory)
     }
 
-    /// The agent a bare **New Chat** launches, resolved in priority order:
-    /// 1. the agent the user pinned in Settings ▸ Agents (`defaultChatAgentID`),
-    /// 2. else "Last used" — the last agent a chat was started with,
-    /// 3. else the first enabled coding agent.
-    /// Every step is guarded by "still enabled", so a pinned or last-used agent that
-    /// is later disabled degrades gracefully instead of launching a hidden agent.
-    /// `nil` only when the user has disabled *every* agent — then New Chat is a no-op
-    /// and its menu entry hides. The per-agent picker (welcome page, command palette)
-    /// is where a *specific* agent is still chosen; the menus offer one New Chat.
+    /// The agent a caller that names none starts — `termio session` with no
+    /// `--agent`, the phone's start: the last agent a loose session was started
+    /// with, else the first enabled coding agent. Guarded by "still enabled", so a
+    /// last-used agent that is later disabled is never launched. `nil` only when
+    /// every agent is disabled.
     func defaultChatAgent() -> AgentPreset? {
         let enabled = enabledAgentPresets(settings).filter { $0 != .terminal }
-        if let id = settings.defaultChatAgentID,
-           let pinned = enabled.first(where: { $0.id == id }) { return pinned }
         if let id = settings.lastChatAgentID,
            let last = enabled.first(where: { $0.id == id }) { return last }
         return enabled.first
-    }
-
-    /// Starts one scratch chat with the default agent — the single action behind
-    /// File ▸ New Chat (⌘N), the `+` menu's New Chat, and the Chats section header.
-    func addDefaultChat() {
-        guard let agent = defaultChatAgent() else { return }
-        addScratchSession(agent: agent)
     }
 
     /// Opens a fresh scratch session that isn't tied to a real project — the welcome
@@ -208,9 +195,7 @@ extension TermioStore {
     /// scratch directory at `~/.termio/chats/` (created on first use), a clean folder that's safe to let an
     /// agent loose in.
     ///
-    /// The row lands in the current workspace's own collection — Terminals for a
-    /// shell, Chats for an agent — so a second click grows the section rather than
-    /// piling up duplicates.
+    /// The row lands in this Mac's loose sessions.
     ///
     /// `spawnDirectory` overrides where a scratch *terminal* starts, so ⌘T from a
     /// loose shell opens its sibling at the same cwd. Agents ignore it: being
@@ -222,46 +207,35 @@ extension TermioStore {
         // selection carries the scope over with it.
         let home = workspaceForThisMac
         guard let index = workspaces.firstIndex(where: { $0.id == home.id }) else { return }
-        // Remember the agent behind a bare "New Chat", so the single ⌘N / `+` / menu
-        // action relaunches whatever you actually use (see `defaultChatAgent`).
+        // Remember the agent, so a caller that names none starts whatever you
+        // actually use (see `defaultChatAgent`).
         if agent != .terminal { settings.lastChatAgentID = agent.rawValue }
         var session = Session(title: "", agent: agent)
         if agent == .terminal {
-            session.title = "Terminal \(workspaces[index].terminals.count + 1)"
+            let shells = workspaces[index].looseSessions.filter { $0.agent == .terminal }.count
+            session.title = "Terminal \(shells + 1)"
             session.spawnDirectory = spawnDirectory
-            workspaces[index].terminals.append(session)
         } else {
             // Creating the directory is what makes it safe to spawn in; the
             // guidance files seeded alongside tell the agent what it is.
-            _ = ensureLooseChatRoot()
+            session.spawnDirectory = ensureLooseChatRoot()
             session.title = agent.displayName
-            workspaces[index].chats.append(session)
         }
+        workspaces[index].looseSessions.append(session)
         selectedSessionID = session.id
     }
 
     /// Opens an **SSH terminal** to `host` — a terminal that launches `ssh <host>`
     /// in a local PTY instead of a local shell (see `Session.sshHost`). It lands
-    /// where the user is (see `sshShellWorkspace`). `host` is a `~/.ssh/config`
-    /// alias or a bare `user@host`.
-    ///
-    /// `preferring` names the workspace the caller is showing, for a caller whose
-    /// scope isn't the sidebar's — the phone names the workspace on its screen.
-    func addSSHSession(host: String, preferring preferred: Workspace.ID? = nil) {
+    /// under This Mac, where its PTY runs. `host` is a `~/.ssh/config` alias or a
+    /// bare `user@host`.
+    func addSSHSession(host: String) {
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else { return }
-        let workspaceID = sshShellWorkspace(for: host, preferring: preferred)
-        // Named for the box, unless the band above the column already names it —
-        // which is exactly when the row drops its device mark too (see
-        // `bandNamesTheMachine`). Filed among a workspace's own work, `SSH Shell`
-        // three rows running says nothing about which three machines; under a
-        // workspace Termio named after one, the host would be `ukvps ▸ ukvps`, and
-        // what the row has left to say is what kind of session it is — an `ssh`
-        // shell dies with the connection, a durable termiod row survives a detach.
-        let landing = workspaces.first { $0.id == workspaceID }
-        let bandNamesTheMachine =
-            landing?.isAutoCreated == true && landing?.isOn(alias: host, device: nil) == true
-        var session = Session(title: bandNamesTheMachine ? "SSH Shell" : host, agent: .terminal)
+        // A plain `ssh` shell is a PTY on this Mac, so it is filed under This Mac;
+        // its machine mark says where it reaches.
+        let workspaceID = workspaceForThisMac.id
+        var session = Session(title: host, agent: .terminal)
         // A name, not a placeholder: it is what makes an `ssh` shell legible next to
         // the durable rows, and nothing better is waiting behind it — the cwd a
         // loose terminal falls back to reports a directory on the far box, which is
@@ -270,36 +244,8 @@ extension TermioStore {
         session.sshHost = host
 
         guard let index = workspaces.firstIndex(where: { $0.id == workspaceID }) else { return }
-        workspaces[index].terminals.append(session)
+        workspaces[index].looseSessions.append(session)
         selectedSessionID = session.id
-    }
-
-    /// Where a plain `ssh` shell is filed: the workspace already on screen — the
-    /// sidebar's scope, or the one `preferred` names for a caller with a scope of
-    /// its own.
-    ///
-    /// Not the machine's own workspace, and nothing is created here. An `ssh`
-    /// shell is a *local* PTY running `ssh <host>`; the far box owes it no
-    /// workspace, and minting one moved the sidebar out from under someone who
-    /// only asked for a terminal — a scope switch as the side effect of opening a
-    /// shell, into a workspace they had never seen. The row wears its own machine
-    /// mark wherever it is filed, which is what says where it runs; a durable
-    /// termiod session is the one that really lives on the box, and it still files
-    /// by machine (`createRemoteTerminalSession`).
-    ///
-    /// The exception is a workspace Termio named after a *different* box: the band
-    /// above that column names the machine and its rows drop their marks in
-    /// exchange (see `bandNamesTheMachine`), so a shell to another host filed there
-    /// would read as one on that one.
-    private func sshShellWorkspace(
-        for host: String, preferring preferred: Workspace.ID? = nil
-    ) -> Workspace.ID {
-        let target = preferred.flatMap { id in workspaces.first { $0.id == id } } ?? currentWorkspace
-        guard target.isAutoCreated == true,
-              !target.device.isThisMac,
-              !target.isOn(alias: host, device: nil)
-        else { return target.id }
-        return deviceWorkspace(for: host)
     }
 
     /// Opens a terminal running `ssh-copy-id` against `host`, installing
@@ -315,12 +261,10 @@ extension TermioStore {
         session.sshHost = host
         session.sshKeyToInstall = publicKey
 
-        // Filed like the `ssh` shell it is: this one runs `ssh-copy-id` here and
-        // is gone as soon as the key is in place, so it has even less business
-        // conjuring a workspace for the machine it is reaching.
-        let workspaceID = sshShellWorkspace(for: host)
+        // Filed like the `ssh` shell it is: a PTY on this Mac.
+        let workspaceID = workspaceForThisMac.id
         guard let index = workspaces.firstIndex(where: { $0.id == workspaceID }) else { return }
-        workspaces[index].terminals.append(session)
+        workspaces[index].looseSessions.append(session)
         selectedSessionID = session.id
     }
 
@@ -357,11 +301,7 @@ extension TermioStore {
 
     /// Where a workspace's loose **agent** sessions spawn: a scoped scratch
     /// directory, never `$HOME`. See `addScratchSession` for why.
-    static var looseChatRoot: String {
-        FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
-            .appendingPathComponent(".termio/chats", isDirectory: true)
-            .standardizedFileURL.path
-    }
+    static var looseChatRoot: String { Workspace.looseChatRoot }
 
     /// Creates the loose-chat directory and seeds its agent guidance, returning the
     /// path. Called before an agent is turned loose in it, never on read.
@@ -415,28 +355,19 @@ extension TermioStore {
         updateSession(id) { $0.pinned.toggle() }
     }
 
-    /// Opens a project on the machine the current workspace belongs to.
+    /// Opens a project on one machine: `workspace`'s, or the machine the
+    /// selection is on when none is given (⌘O, the `+` menu).
     ///
     /// The device is inherited, never asked for. A checkout takes its machine from
-    /// the workspace that owns it, so the scope on screen has already answered
-    /// "which machine" — the same reason `New Terminal` opens on the device you
-    /// are looking at instead of growing a picker. Asking again turns one decision
-    /// into two, and it is what used to pin ⌘O to this Mac while the window was
-    /// showing a box: the folder landed in a workspace the user was not in, and
-    /// selecting it threw them out of the one they were.
-    ///
-    /// Opening a project on a *different* machine is therefore two steps now —
-    /// switch workspace, then open — which is what the hierarchy says anyway: you
-    /// switch workspaces, never machines. The single step was never one either;
-    /// `addRemoteProject` ends in `switchToWorkspace`, so the scope moved regardless
-    /// of which menu row was clicked.
-    func presentOpenProjectPanel() {
-        switch currentWorkspace.device {
+    /// the workspace that owns it, so ⌘O follows the session in front of you, and a
+    /// host section's own menu names its machine.
+    func presentOpenProjectPanel(on workspace: Workspace? = nil) {
+        let target = workspace ?? currentWorkspace
+        switch target.device {
         case .thisMac:
             presentLocalProjectPanel()
         case .ssh(let alias):
-            presentRemoteProjectPanel(
-                on: KnownDevice(alias: alias, deviceID: currentWorkspace.deviceID))
+            presentRemoteProjectPanel(on: KnownDevice(alias: alias, deviceID: target.deviceID))
         }
     }
 
@@ -601,11 +532,10 @@ extension TermioStore {
         if checkout(at: path, on: alias, device: device.deviceID) == nil, drawsFromHost(device) {
             addHostProject(path: path, name: name.isEmpty ? alias : name, on: device) { [weak self] id in
                 guard let self else { return }
-                guard let id, let project = self.projects.first(where: { $0.id == id }) else {
+                guard let id, self.projects.contains(where: { $0.id == id }) else {
                     self.openRemoteProjectRow(at: path, named: name, on: alias)
                     return
                 }
-                self.switchToWorkspace(project.workspaceID)
                 self.addRemoteTerminal(host: alias, project: id)
             }
             return
@@ -623,14 +553,12 @@ extension TermioStore {
     }
 
     /// Adds a project whose checkout is on another machine — a normal project row,
-    /// filed in a workspace on that machine. Reopening the same directory on the
+    /// filed in that machine's workspace. Reopening the same directory on the
     /// same machine selects the row that is already there.
     ///
     /// The workspace is not the caller's to choose: a checkout takes its machine
-    /// from the workspace that owns it, so one on `alias` goes to a workspace on
-    /// `alias` — the current one when it is already that machine's, and that
-    /// machine's own otherwise. The mirror of `addProject`, which redirects a local
-    /// folder to `workspaceForThisMac`.
+    /// from the workspace that owns it. The mirror of `addProject`, which files a
+    /// local folder under `workspaceForThisMac`.
     ///
     /// No branch probe and no recents entry: both read this Mac's disk, and this
     /// project's folder is not on it.
@@ -657,12 +585,6 @@ extension TermioStore {
         // promotes the alias key when the machine finally identifies itself.
         project.remoteCheckouts[deviceID ?? alias] = path
         projects.append(project)
-        // The row is filed on its machine, which need not be the workspace on
-        // screen, so the scope follows it there. Done here rather than left to the
-        // terminal that opens next: that terminal can fail — an unreachable box, a
-        // refused deploy — and a project the user just asked for must not land in a
-        // scope they are not looking at.
-        switchToWorkspace(project.workspaceID)
         return project.id
     }
 
@@ -1020,26 +942,17 @@ extension TermioStore {
                 selectedSessionID = remaining[min(sessionIndex, remaining.count - 1)].id
             }
         }
-        // A machine's fallback workspace exists only to hold the sessions nothing
-        // else accounts for. Emptied, it is bookkeeping: it goes, and the switcher
-        // stops offering a scope with nothing in it. A workspace the user made
-        // stays — they made it on purpose.
+        // Another machine's section with nothing left in it goes. This Mac's
+        // stays, and so does the machine the selection is on.
         pruneEmptyDeviceWorkspaces()
     }
 
-    /// Drops any workspace Termio made itself that is left holding nothing, except
-    /// the one the sidebar is currently showing — pulling the scope out from under
-    /// the user as they close the last row on a box is a jump they did not ask for.
-    ///
-    /// Gated on `isAutoCreated`, not on the workspace naming a machine. Those were
-    /// the same set until `reconcile` began stamping a device onto every workspace;
-    /// after it, a workspace the user named and filled with checkouts on one box
-    /// also names that box, and sweeping it would delete something they made. A
-    /// name someone chose is not Termio's to reclaim.
+    /// Drops every other machine's workspace that holds nothing, except the one
+    /// the selection is on.
     private func pruneEmptyDeviceWorkspaces() {
         let occupied = Set(projects.map(\.workspaceID))
         workspaces.removeAll { workspace in
-            workspace.isAutoCreated == true
+            !workspace.device.isThisMac
                 && workspace.looseSessions.isEmpty
                 && !occupied.contains(workspace.id)
                 && workspace.id != currentWorkspaceID

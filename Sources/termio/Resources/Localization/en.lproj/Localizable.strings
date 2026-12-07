@@ -124,8 +124,6 @@
 	<string>A phone can attach straight to one of these instead, and keep working when this Mac is asleep.</string>
 	<key>A port is a number from 1 to 65535.</key>
 	<string>A port is a number from 1 to 65535.</string>
-	<key>A workspace scopes the sidebar to the projects and tabs filed under it, on the machine it belongs to.</key>
-	<string>A workspace scopes the sidebar to the projects and tabs filed under it, on the machine it belongs to.</string>
 	<key>Accept the Xcode License</key>
 	<string>Accept the Xcode License</string>
 	<key>Access</key>
@@ -338,8 +336,6 @@
 	<string>Character spacing, ligatures, bold and italic, smoothing, text blending, and fallback fonts.</string>
 	<key>Chat with the developer and other users.</key>
 	<string>Chat with the developer and other users.</string>
-	<key>Chats</key>
-	<string>Chats</string>
 	<key>Check Again</key>
 	<string>Check Again</string>
 	<key>Check for Updates…</key>
@@ -362,8 +358,6 @@
 	<string>Choose a device above to boot it.</string>
 	<key>Choose a different name.</key>
 	<string>Choose a different name.</string>
-	<key>Choose a name for this workspace.</key>
-	<string>Choose a name for this workspace.</string>
 	<key>Choose a project folder on %@.</key>
 	<string>Choose a project folder on %@.</string>
 	<key>Choose a project folder to open in Termio.</key>
@@ -374,8 +368,6 @@
 	<string>Choose another branch to compare with.</string>
 	<key>Choose the display language for Termio.</key>
 	<string>Choose the display language for Termio.</string>
-	<key>Choose which coding agent New Chat (⌘N) starts.</key>
-	<string>Choose which coding agent New Chat (⌘N) starts.</string>
 	<key>Choose which repository’s issues to show</key>
 	<string>Choose which repository’s issues to show</string>
 	<key>Choose…</key>
@@ -406,10 +398,8 @@
 	<string>Close (Esc)</string>
 	<key>Close All</key>
 	<string>Close All</string>
-	<key>Close All Chats</key>
-	<string>Close All Chats</string>
-	<key>Close All Terminals</key>
-	<string>Close All Terminals</string>
+	<key>Close Loose Tabs</key>
+	<string>Close Loose Tabs</string>
 	<key>Close Panel</key>
 	<string>Close Panel</string>
 	<key>Close Tab</key>
@@ -420,8 +410,6 @@
 	<string>Close tab</string>
 	<key>Closed</key>
 	<string>Closed</string>
-	<key>Closes every tab in it. The folders on disk are left alone.</key>
-	<string>Closes every tab in it. The folders on disk are left alone.</string>
 	<key>Closing it stops %lld tab(s). The folders on disk are left alone.</key>
 	<string>Closing it stops %lld tab(s). The folders on disk are left alone.</string>
 	<key>Collapse All</key>
@@ -558,14 +546,10 @@
 	<string>Couldn’t write ~/.ssh/config: %@</string>
 	<key>Create</key>
 	<string>Create</string>
-	<key>Create, rename, or remove workspaces across your machines.</key>
-	<string>Create, rename, or remove workspaces across your machines.</string>
 	<key>Credentials</key>
 	<string>Credentials</string>
 	<key>Current</key>
 	<string>Current</string>
-	<key>Current workspace</key>
-	<string>Current workspace</string>
 	<key>Cursor</key>
 	<string>Cursor</string>
 	<key>Cursor style &amp; blink</key>
@@ -588,10 +572,6 @@
 	<string>Default Dark Theme</string>
 	<key>Default Light Theme</key>
 	<string>Default Light Theme</string>
-	<key>Default agent</key>
-	<string>Default agent</string>
-	<key>Default chat agent</key>
-	<string>Default chat agent</string>
 	<key>Default keys</key>
 	<string>Default keys</string>
 	<key>Delete</key>
@@ -898,8 +878,6 @@
 	<string>Language</string>
 	<key>Language, notifications, and GitHub</key>
 	<string>Language, notifications, and GitHub</string>
-	<key>Last used</key>
-	<string>Last used</string>
 	<key>Later</key>
 	<string>Later</string>
 	<key>Launch</key>
@@ -960,8 +938,6 @@
 	<string>Looking for agent CLIs…</string>
 	<key>Lost the connection to %@. The session is still running there — reconnecting…</key>
 	<string>Lost the connection to %@. The session is still running there — reconnecting…</string>
-	<key>Machine</key>
-	<string>Machine</string>
 	<key>Machines</key>
 	<string>Machines</string>
 	<key>Machines signed in to Tailscale. Choose one to fill in its address.</key>
@@ -990,8 +966,6 @@
 	<string>Move Up</string>
 	<key>Move to Trash</key>
 	<string>Move to Trash</string>
-	<key>Move to Workspace</key>
-	<string>Move to Workspace</string>
 	<key>Move “%@” to the Trash?</key>
 	<string>Move “%@” to the Trash?</string>
 	<key>My Agent</key>
@@ -1000,8 +974,6 @@
 	<string>Name</string>
 	<key>Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.</key>
 	<string>Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.</string>
-	<key>Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.</key>
-	<string>Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.</string>
 	<key>Navigation</key>
 	<string>Navigation</string>
 	<key>Navigator</key>
@@ -1024,8 +996,6 @@
 	<string>New Agent</string>
 	<key>New Agent Tab</key>
 	<string>New Agent Tab</string>
-	<key>New Chat</key>
-	<string>New Chat</string>
 	<key>New File</key>
 	<string>New File</string>
 	<key>New Folder</key>
@@ -1038,30 +1008,16 @@
 	<string>New SSH Connection…</string>
 	<key>New Simulator</key>
 	<string>New Simulator</string>
-	<key>New Tab</key>
-	<string>New Tab</string>
 	<key>New Terminal</key>
 	<string>New Terminal</string>
-	<key>New Terminal at Home</key>
-	<string>New Terminal at Home</string>
 	<key>New Window</key>
 	<string>New Window</string>
-	<key>New Workspace</key>
-	<string>New Workspace</string>
 	<key>New Workspace on %@</key>
 	<string>New Workspace on %@</string>
-	<key>New Workspace…</key>
-	<string>New Workspace…</string>
-	<key>New chat</key>
-	<string>New chat</string>
-	<key>New terminal or project</key>
-	<string>New terminal or project</string>
 	<key>Next Match</key>
 	<string>Next Match</string>
 	<key>Next Tab</key>
 	<string>Next Tab</string>
-	<key>No Agents Enabled</key>
-	<string>No Agents Enabled</string>
 	<key>No Base Branch</key>
 	<string>No Base Branch</string>
 	<key>No Changes</key>
@@ -1192,8 +1148,6 @@
 	<string>Off</string>
 	<key>Off — SSH only</key>
 	<string>Off — SSH only</string>
-	<key>Offline</key>
-	<string>Offline</string>
 	<key>Offline · %@</key>
 	<string>Offline · %@</string>
 	<key>On Your Tailnet</key>
@@ -1350,8 +1304,6 @@
 	<string>Privacy</string>
 	<key>Project Files</key>
 	<string>Project Files</string>
-	<key>Projects</key>
-	<string>Projects</string>
 	<key>Public address</key>
 	<string>Public address</string>
 	<key>Public keys</key>
@@ -1428,6 +1380,8 @@
 	<string>Remote</string>
 	<key>Remote Hosts</key>
 	<string>Remote Hosts</string>
+	<key>Remote Hosts…</key>
+	<string>Remote Hosts…</string>
 	<key>Remote hosts &amp; SSH</key>
 	<string>Remote hosts &amp; SSH</string>
 	<key>Remove</key>
@@ -1436,8 +1390,6 @@
 	<string>Remove Highlight</string>
 	<key>Remove Project</key>
 	<string>Remove Project</string>
-	<key>Remove Workspace</key>
-	<string>Remove Workspace</string>
 	<key>Remove from List</key>
 	<string>Remove from List</string>
 	<key>Remove “%@”?</key>
@@ -1446,16 +1398,12 @@
 	<string>Removed from PATH.</string>
 	<key>Removes this custom agent and its configuration file. Existing tabs keep running.</key>
 	<string>Removes this custom agent and its configuration file. Existing tabs keep running.</string>
-	<key>Remove…</key>
-	<string>Remove…</string>
 	<key>Rename</key>
 	<string>Rename</string>
 	<key>Rename Simulator</key>
 	<string>Rename Simulator</string>
 	<key>Rename Tab</key>
 	<string>Rename Tab</string>
-	<key>Rename Workspace</key>
-	<string>Rename Workspace</string>
 	<key>Rename “%@”</key>
 	<string>Rename “%@”</string>
 	<key>Rename…</key>
@@ -1768,8 +1716,6 @@
 	<string>Terminal default</string>
 	<key>Terminal font, size, style, weight, and line height.</key>
 	<string>Terminal font, size, style, weight, and line height.</string>
-	<key>Terminals</key>
-	<string>Terminals</string>
 	<key>Termio could not append to the repository’s .gitignore. Check its permissions and try again.</key>
 	<string>Termio could not append to the repository’s .gitignore. Check its permissions and try again.</string>
 	<key>Termio couldn’t open a channel for the simulator’s screen.</key>
@@ -1796,8 +1742,6 @@
 	<string>The Simulator pane needs a Mac with Apple silicon.</string>
 	<key>The Simulator pane needs macOS 15 or later.</key>
 	<string>The Simulator pane needs macOS 15 or later.</string>
-	<key>The agent New Chat (⌘N) starts. “Last used” follows whichever agent you most recently chatted with.</key>
-	<string>The agent New Chat (⌘N) starts. “Last used” follows whichever agent you most recently chatted with.</string>
 	<key>The base branch has commits this branch doesn’t have, as of the last fetch.</key>
 	<string>The base branch has commits this branch doesn’t have, as of the last fetch.</string>
 	<key>The clone runs on %@ and opens as a project there.</key>
@@ -1842,8 +1786,6 @@
 	<string>The session host stopped</string>
 	<key>The session host went away</key>
 	<string>The session host went away</string>
-	<key>The sidebar shows this workspace</key>
-	<string>The sidebar shows this workspace</string>
 	<key>The simulator and everything on it are removed from this Mac.</key>
 	<string>The simulator and everything on it are removed from this Mac.</string>
 	<key>The simulator didn’t finish booting.</key>
@@ -1864,8 +1806,6 @@
 	<string>The tunnel address works from any network, and terminates on the provider's servers. Pick Custom to run your own relay instead.</string>
 	<key>The working tree is clean.</key>
 	<string>The working tree is clean.</string>
-	<key>The workspace is empty. Projects and tabs you open later go to another workspace.</key>
-	<string>The workspace is empty. Projects and tabs you open later go to another workspace.</string>
 	<key>Theme</key>
 	<string>Theme</string>
 	<key>Themes</key>
@@ -1882,8 +1822,6 @@
 	<string>This Mac uses the Command Line Tools, which have no simulator. Switch to Xcode in Terminal.</string>
 	<key>This Mac’s termiod daemon, CLI, and iPhone pairing.</key>
 	<string>This Mac’s termiod daemon, CLI, and iPhone pairing.</string>
-	<key>This Mac…</key>
-	<string>This Mac…</string>
 	<key>This PDF carries no table of contents.</key>
 	<string>This PDF carries no table of contents.</string>
 	<key>This address changes when the tunnel restarts, and every paired iPhone must scan again.</key>
@@ -1954,8 +1892,6 @@
 	<string>This tab couldn’t be started.</string>
 	<key>This tab has no running terminal.</key>
 	<string>This tab has no running terminal.</string>
-	<key>This workspace is no longer on your list.</key>
-	<string>This workspace is no longer on your list.</string>
 	<key>Timed out</key>
 	<string>Timed out</string>
 	<key>Toggle Appearance</key>
@@ -2058,14 +1994,10 @@
 	<string>What Termio writes into each agent’s config on %@ so it can report. Reinstall after hand-editing one.</string>
 	<key>What the daemon said</key>
 	<string>What the daemon said</string>
-	<key>What this workspace is called in the sidebar.</key>
-	<string>What this workspace is called in the sidebar.</string>
 	<key>Where each device launches %@ from. Leave empty to use its default.</key>
 	<string>Where each device launches %@ from. Leave empty to use its default.</string>
 	<key>Where each machine launches %@ from. Leave empty to use its default.</key>
 	<string>Where each machine launches %@ from. Leave empty to use its default.</string>
-	<key>Where everything filed under this workspace lives.</key>
-	<string>Where everything filed under this workspace lives.</string>
 	<key>Whether you want these at all, and putting them on every device.</key>
 	<string>Whether you want these at all, and putting them on every device.</string>
 	<key>Whether you want these at all, and putting them on this Mac.</key>
@@ -2092,14 +2024,6 @@
 	<string>Works from any network while Tailscale is connected on both devices. Traffic stays on your tailnet.</string>
 	<key>Works from any network while Tailscale is connected on your iPhone. Traffic stays on your tailnet.</key>
 	<string>Works from any network while Tailscale is connected on your iPhone. Traffic stays on your tailnet.</string>
-	<key>Workspace</key>
-	<string>Workspace</string>
-	<key>Workspace Settings…</key>
-	<string>Workspace Settings…</string>
-	<key>Workspace Unavailable</key>
-	<string>Workspace Unavailable</string>
-	<key>Workspaces</key>
-	<string>Workspaces</string>
 	<key>Xcode hasn’t finished installing its components. Open Xcode once, or finish in Terminal.</key>
 	<string>Xcode hasn’t finished installing its components. Open Xcode once, or finish in Terminal.</string>
 	<key>Xcode needs its license accepted before the simulator runs. Open Xcode, or accept it in Terminal.</key>

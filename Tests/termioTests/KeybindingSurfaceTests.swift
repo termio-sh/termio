@@ -76,14 +76,14 @@ final class KeybindingSurfaceTests: XCTestCase {
             "super+d",              // new_split:right      → Split Right
             "super+shift+d",        // new_split:down       → Split Down
             "super+alt+arrow_left", // goto_split:left      → Focus Pane Left
-            "super+n",              // new_window           → New Chat
+            "super+n",              // new_window           → nothing to reach here
             "super+w",              // close_surface        → Ungroup
             "super+shift+w",        // close_window         → Close Window
             "super+t",              // new_tab              → New Terminal
             "super+,",              // open_config          → Settings…
             "super+q",              // quit                 → Quit Termio
             "super+ctrl+f",         // toggle_fullscreen    → Enter Full Screen
-        ] + (1...9).map { "super+\($0)" } {  // goto_tab:N → the workspace switcher's rows
+        ] + (1...9).map { "super+\($0)" } {  // goto_tab:N → nothing to reach here
             XCTAssertTrue(triggers.contains(trigger), "\(trigger) is still handled by the surface")
         }
     }

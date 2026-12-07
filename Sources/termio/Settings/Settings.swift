@@ -208,7 +208,7 @@ final class AppSettings: ObservableObject {
         Key.sessionControlEnabled, Key.githubIntegrationEnabled,
         Key.notifyTaskCompletion, Key.notificationSound,
         Key.analyticsEnabled,
-        Key.tabLayout, Key.defaultChatAgent, Key.dimIgnoredFiles,
+        Key.tabLayout, Key.dimIgnoredFiles,
         Key.diffSplitView,
     ]
 
@@ -284,7 +284,6 @@ final class AppSettings: ObservableObject {
         static let tabLayout = "sidebar.tabLayout"
         static let recentProjects = "welcome.recentProjects"
         static let lastChatAgent = "chats.lastAgent"
-        static let defaultChatAgent = "chats.defaultAgent"
         static let currentDevice = "devices.current"
         static let currentWorkspace = "workspaces.current"
     }
@@ -478,22 +477,14 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// The coding agent the last scratch **chat** was started with, so a bare
-    /// "New Chat" (the single File-menu / `+` action) relaunches the agent you
-    /// actually use rather than a fixed one. Stored by id; `nil` until the first
-    /// chat is started, and ignored if that agent is later disabled — both fall
+    /// The coding agent the last loose agent session was started with, so a caller
+    /// that names no agent starts the one you actually use. Stored by id; `nil`
+    /// until the first one, and ignored if that agent is later disabled — both fall
     /// back to the first enabled agent (see `TermioStore.defaultChatAgent`).
     @Published var lastChatAgentID: String? {
         didSet { defaults.set(lastChatAgentID, forKey: Key.lastChatAgent) }
     }
 
-    /// Which agent "New Chat" launches, chosen in Settings ▸ Agents. `nil` = the
-    /// adaptive "Last used" mode (see `lastChatAgentID`); a specific agent id pins
-    /// it so ⌘N always starts that one. Resolved by `TermioStore.defaultChatAgent`,
-    /// which also falls back gracefully when the pinned agent is later disabled.
-    @Published var defaultChatAgentID: String? {
-        didSet { store.set(defaultChatAgentID, forKey: Key.defaultChatAgent) }
-    }
 
     /// The device new terminals open on, held as the `~/.ssh/config` alias that
     /// reaches it — `nil` for this Mac. It is a route, not an identity: the stable
@@ -946,7 +937,6 @@ final class AppSettings: ObservableObject {
         recentProjects = defaults.data(forKey: Key.recentProjects)
             .flatMap { try? JSONDecoder().decode([RecentProject].self, from: $0) } ?? []
         lastChatAgentID = defaults.string(forKey: Key.lastChatAgent)
-        defaultChatAgentID = store.string(Key.defaultChatAgent)
         currentDeviceAlias = defaults.string(forKey: Key.currentDevice)
         currentWorkspaceID = defaults.string(forKey: Key.currentWorkspace).flatMap(UUID.init)
 

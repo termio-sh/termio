@@ -27,21 +27,24 @@ final class SessionDropTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func makeStore(sessions: [Session], chats: [Session] = []) -> TermioStore {
+    private func makeStore(sessions: [Session], projectSessions: [Session] = []) -> TermioStore {
         var workspace = Workspace(name: "Default")
-        workspace.terminals = sessions
-        workspace.chats = chats
+        workspace.looseSessions = sessions
+        let projects = projectSessions.isEmpty ? [] : [
+            Project(workspaceID: workspace.id, name: "termio", path: "/code/termio",
+                    branch: "main", sessions: projectSessions),
+        ]
         let settings = AppSettings(
             defaults: defaults,
             settingsStore: SettingsStore(
                 defaults: defaults,
                 fileURL: directory.appendingPathComponent("settings.json"),
                 domainName: suiteName))
-        return TermioStore(workspaces: [workspace], settings: settings)
+        return TermioStore(workspaces: [workspace], projects: projects, settings: settings)
     }
 
     private func rowOrder(_ store: TermioStore) -> [Session.ID] {
-        store.workspaces.first?.terminals.map(\.id) ?? []
+        store.workspaces.first?.looseSessions.map(\.id) ?? []
     }
 
     /// The half you drop on is the half you get: releasing on the anchor's left
@@ -170,14 +173,14 @@ final class SessionDropTests: XCTestCase {
     /// than offering a move that would not happen.
     func testReorderRefusesAcrossRosters() {
         let terminal = Session(title: "Terminal 1")
-        let chat = Session(title: "Chat 1")
-        let store = makeStore(sessions: [terminal], chats: [chat])
+        let filed = Session(title: "Terminal 2")
+        let store = makeStore(sessions: [terminal], projectSessions: [filed])
 
-        XCTAssertFalse(store.canReorder(chat.id, relativeTo: terminal.id))
-        store.reorderSession(chat.id, relativeTo: terminal.id, insert: .above)
+        XCTAssertFalse(store.canReorder(filed.id, relativeTo: terminal.id))
+        store.reorderSession(filed.id, relativeTo: terminal.id, insert: .above)
 
         XCTAssertEqual(rowOrder(store), [terminal.id])
-        XCTAssertEqual(store.workspaces.first?.chats.map(\.id), [chat.id])
+        XCTAssertEqual(store.projects.first?.sessions.map(\.id), [filed.id])
     }
 
     /// Dropping a row on its own pane is the degenerate case of the same gesture.

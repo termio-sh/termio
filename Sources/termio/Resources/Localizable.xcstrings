@@ -149,16 +149,6 @@
         }
       }
     },
-    "Offline": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "离线"
-          }
-        }
-      }
-    },
     "The token wasn’t rotated: %@": {
       "comment": "Settings ▸ Server ▸ Pairing, under Rotate Token; %@ is termiod's error message.",
       "localizations": {
@@ -1176,16 +1166,6 @@
         }
       }
     },
-    "A workspace scopes the sidebar to the projects and tabs filed under it, on the machine it belongs to.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "工作区把侧栏限定在归入它的项目和标签页上，都在它所属的那台机器上。"
-          }
-        }
-      }
-    },
     "Add": {
       "localizations": {
         "zh-Hans": {
@@ -1867,16 +1847,6 @@
         }
       }
     },
-    "Chats": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "聊天"
-          }
-        }
-      }
-    },
     "Check Again": {
       "localizations": {
         "zh-Hans": {
@@ -1943,16 +1913,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "请选取其他名称。"
-          }
-        }
-      }
-    },
-    "Choose a name for this workspace.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "为这个工作区取个名字。"
           }
         }
       }
@@ -2107,26 +2067,6 @@
         }
       }
     },
-    "Close All Chats": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭所有聊天"
-          }
-        }
-      }
-    },
-    "Close All Terminals": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭所有终端"
-          }
-        }
-      }
-    },
     "Close Tab": {
       "localizations": {
         "zh-Hans": {
@@ -2163,16 +2103,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已关闭"
-          }
-        }
-      }
-    },
-    "Closes every tab in it. The folders on disk are left alone.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会关闭其中的所有标签页。磁盘上的文件夹不受影响。"
           }
         }
       }
@@ -2707,16 +2637,6 @@
         }
       }
     },
-    "Current workspace": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前工作区"
-          }
-        }
-      }
-    },
     "Cursor": {
       "localizations": {
         "zh-Hans": {
@@ -2804,16 +2724,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "默认浅色主题"
-          }
-        }
-      }
-    },
-    "Default agent": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "默认 Agent"
           }
         }
       }
@@ -3969,16 +3879,6 @@
         }
       }
     },
-    "Last used": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上次使用"
-          }
-        }
-      }
-    },
     "Later": {
       "localizations": {
         "zh-Hans": {
@@ -4149,16 +4049,6 @@
         }
       }
     },
-    "Machine": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设备"
-          }
-        }
-      }
-    },
     "Machines": {
       "localizations": {
         "zh-Hans": {
@@ -4259,16 +4149,6 @@
         }
       }
     },
-    "Move to Workspace": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移到工作区"
-          }
-        }
-      }
-    },
     "Move “%@” to the Trash?": {
       "localizations": {
         "zh-Hans": {
@@ -4305,16 +4185,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "为工作区取个名字。它一开始是空的，此后你在 %@ 上打开的标签页和项目都归入其中。"
-          }
-        }
-      }
-    },
-    "Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "为工作区取个名字。它一开始是空的，此后你在这台 Mac 上打开的标签页和项目都归入其中。"
           }
         }
       }
@@ -4409,16 +4279,6 @@
         }
       }
     },
-    "New Chat": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建聊天"
-          }
-        }
-      }
-    },
     "New File": {
       "localizations": {
         "zh-Hans": {
@@ -4469,16 +4329,6 @@
         }
       }
     },
-    "New Tab": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建标签页"
-          }
-        }
-      }
-    },
     "New Terminal": {
       "localizations": {
         "zh-Hans": {
@@ -4489,62 +4339,12 @@
         }
       }
     },
-    "New Terminal at Home": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在个人文件夹新建终端"
-          }
-        }
-      }
-    },
-    "New Workspace": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建工作区"
-          }
-        }
-      }
-    },
     "New Workspace on %@": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "在 %@ 上新建工作区"
-          }
-        }
-      }
-    },
-    "New Workspace…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建工作区…"
-          }
-        }
-      }
-    },
-    "New chat": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建聊天"
-          }
-        }
-      }
-    },
-    "New terminal or project": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建终端或项目"
           }
         }
       }
@@ -4565,16 +4365,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "下一个标签页"
-          }
-        }
-      }
-    },
-    "No Agents Enabled": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未启用任何 Agent"
           }
         }
       }
@@ -5640,16 +5430,6 @@
         }
       }
     },
-    "Projects": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "项目"
-          }
-        }
-      }
-    },
     "Public address": {
       "localizations": {
         "zh-Hans": {
@@ -5990,16 +5770,6 @@
         }
       }
     },
-    "Remove Workspace": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除工作区"
-          }
-        }
-      }
-    },
     "Remove from List": {
       "localizations": {
         "zh-Hans": {
@@ -6040,16 +5810,6 @@
         }
       }
     },
-    "Remove…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除…"
-          }
-        }
-      }
-    },
     "Rename": {
       "localizations": {
         "zh-Hans": {
@@ -6066,16 +5826,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "重命名标签页"
-          }
-        }
-      }
-    },
-    "Rename Workspace": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重命名工作区"
           }
         }
       }
@@ -7091,16 +6841,6 @@
         }
       }
     },
-    "Terminals": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "终端"
-          }
-        }
-      }
-    },
     "Termio could not append to the repository’s .gitignore. Check its permissions and try again.": {
       "localizations": {
         "zh-Hans": {
@@ -7177,16 +6917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "测试连接"
-          }
-        }
-      }
-    },
-    "The agent New Chat (⌘N) starts. “Last used” follows whichever agent you most recently chatted with.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建聊天（⌘N）启动的 Agent。“上次使用”跟随你最近一次聊天所用的 Agent。"
           }
         }
       }
@@ -7381,16 +7111,6 @@
         }
       }
     },
-    "The sidebar shows this workspace": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "侧栏显示的是这个工作区"
-          }
-        }
-      }
-    },
     "The termio command-line tool, agent skill, and notifications": {
       "localizations": {
         "zh-Hans": {
@@ -7407,16 +7127,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "工作树中没有任何更改。"
-          }
-        }
-      }
-    },
-    "The workspace is empty. Projects and tabs you open later go to another workspace.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这个工作区是空的。之后打开的项目和标签页会归入别的工作区。"
           }
         }
       }
@@ -7467,16 +7177,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "本机以及你能连接的设备"
-          }
-        }
-      }
-    },
-    "This Mac…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本机…"
           }
         }
       }
@@ -7797,16 +7497,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个标签页没能启动。"
-          }
-        }
-      }
-    },
-    "This workspace is no longer on your list.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这个工作区已不在你的列表中。"
           }
         }
       }
@@ -8172,16 +7862,6 @@
         }
       }
     },
-    "What this workspace is called in the sidebar.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这个工作区在侧栏中显示的名称。"
-          }
-        }
-      }
-    },
     "Where each device launches %@ from. Leave empty to use its default.": {
       "localizations": {
         "zh-Hans": {
@@ -8198,16 +7878,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "每台设备从哪里启动 %@。留空则使用其默认值。"
-          }
-        }
-      }
-    },
-    "Where everything filed under this workspace lives.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "归入这个工作区的一切所在的位置。"
           }
         }
       }
@@ -8289,46 +7959,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "两台设备都连接 Tailscale 时，可在任意网络使用。流量只经过你的 tailnet。"
-          }
-        }
-      }
-    },
-    "Workspace": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "工作区"
-          }
-        }
-      }
-    },
-    "Workspace Settings…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "工作区设置…"
-          }
-        }
-      }
-    },
-    "Workspace Unavailable": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "工作区不可用"
-          }
-        }
-      }
-    },
-    "Workspaces": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "工作区"
           }
         }
       }
@@ -10543,16 +10173,6 @@
         }
       }
     },
-    "Choose which coding agent New Chat (⌘N) starts.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择“新建聊天”（⌘N）启动哪个编程 Agent。"
-          }
-        }
-      }
-    },
     "Clear filter": {
       "localizations": {
         "zh-Hans": {
@@ -10603,32 +10223,12 @@
         }
       }
     },
-    "Create, rename, or remove workspaces across your machines.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在你的各台机器上新建、重命名或移除工作区。"
-          }
-        }
-      }
-    },
     "Cursor style & blink": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "光标样式与闪烁"
-          }
-        }
-      }
-    },
-    "Default chat agent": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "默认聊天 Agent"
           }
         }
       }
@@ -10889,6 +10489,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agent 完成或需要你回应时，弹出 macOS 提醒并发出声音。"
+          }
+        }
+      }
+    },
+    "Close Loose Tabs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭项目外的标签页"
+          }
+        }
+      }
+    },
+    "Remote Hosts…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程主机…"
           }
         }
       }

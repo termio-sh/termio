@@ -27,7 +27,7 @@ enum WindowChrome {
     /// Where the traffic lights end, in window coordinates. The span comes from the live window,
     /// since the spacing between the buttons is the system's to change. The start does not:
     /// AppKit puts the buttons back at its own x on a titlebar layout until `TrafficLights` moves
-    /// them again, and a row reading that x jumps 12pt on every workspace switch.
+    /// them again, and a row reading that x jumps 12pt on every titlebar relayout.
     @MainActor
     static var trafficLightsEnd: CGFloat {
         guard let window = AppDelegate.mainWindow,
@@ -337,7 +337,7 @@ struct ChromeMenuButton: View {
 }
 
 /// The sidebar's own controls, in the titlebar strip above its list: the navigator toggle beside
-/// the traffic lights, the workspace name, then `+` at the trailing edge.
+/// the traffic lights, then `+` at the trailing edge.
 struct SidebarControlRow: View {
     @EnvironmentObject var geometry: NavigatorGeometry
     @EnvironmentObject var window: WindowContext
@@ -345,11 +345,13 @@ struct SidebarControlRow: View {
     var body: some View {
         HStack(spacing: 2) {
             NavigatorToggleButton.slot
-            WorkspaceSwitcherToolbarView()
-                .padding(.leading, 6)
             Spacer(minLength: 4)
-            ChromeMenuButton(icon: .add, help: localized("New terminal or project"),
-                             makeMenu: makeNewSessionMenu)
+            // As in Rex: a new terminal in the session you are in — its project, its
+            // directory, its machine — the same verb as ⌘T. The other ways in — a
+            // chat, an SSH host, a project — are in the File menu and the host bar.
+            ChromeIconButton(icon: .add, help: localized("New Terminal")) {
+                (NSApp.delegate as? AppDelegate)?.newTerminalHere(nil)
+            }
         }
         .padding(.leading, WindowChrome.leadingInset(isFullScreen: window.isFullScreen,
                                                      columnMinX: 0))

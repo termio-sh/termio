@@ -606,68 +606,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         store.presentOpenProjectPanel()
     }
 
-    /// File ▸ New Terminal (⌘T) — a shell in the focused session's directory, beside
-    /// that session (see `addTerminalHere`). Reached via the responder chain (the menu
+    /// File ▸ New Terminal (⌘T) and the sidebar's `+` — a shell in the focused
+    /// session's directory, beside that session (see `addTerminalHere`). Reached via the responder chain (the menu
     /// item targets `nil`), like the other app actions.
     @objc func newTerminalHere(_ sender: Any?) {
         store.addTerminalHere()
     }
 
-    /// New Terminal at Home — the same verb in the File menu and the sidebar's `+`,
-    /// always starting at `~` the way a new iTerm2 window does.
-    @objc func newScratchTerminal(_ sender: Any?) {
-        store.addScratchTerminal()
-    }
-
-    /// A row of the New Chat agents submenu (File menu and the sidebar `+` share it —
-    /// see `menuNeedsUpdate`) — starts one scratch chat with the picked agent, carried
-    /// in `representedObject` by id. The row for the resolved default also holds the
-    /// ⌘N binding, so the shortcut keeps opening your last-used agent.
-    @objc func newChatAgent(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String,
-              let agent = enabledAgentPresets(settings).first(where: { $0.id == id })
-        else { return }
-        store.addScratchSession(agent: agent)
-    }
-
-    /// A host row of the New SSH Connection submenu (File menu and the sidebar `+`
-    /// share it — see `menuNeedsUpdate`) — opens a terminal running `ssh` to the
-    /// picked alias, carried in `representedObject`, grouped under the same
-    /// Terminals section as loose shells.
+    /// A host row of the File menu's New SSH Connection submenu (see
+    /// `menuNeedsUpdate`) — opens a terminal running `ssh` to the
+    /// picked alias, carried in `representedObject`, filed among This Mac's loose
+    /// sessions.
     @objc func newSSHHost(_ sender: NSMenuItem) {
         guard let alias = sender.representedObject as? String else { return }
         store.addSSHSession(host: alias)
-    }
-
-    /// A row of the Workspace submenu — the scope the sidebar shows and the panes
-    /// follow.
-    @objc func switchToWorkspace(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let id = UUID(uuidString: raw)
-        else { return }
-        store.switchToWorkspace(id)
-    }
-
-    /// "New Workspace…" wherever it stands as a plain verb — the Workspace
-    /// submenu's row, the sidebar `+`'s last row — and the This Mac row of the
-    /// device submenu those grow on a second machine.
-    @objc func newWorkspace(_ sender: Any?) {
-        store.presentNewWorkspacePanel(on: .thisMac)
-    }
-
-    /// A device row of the New Workspace submenu (File ▸ Workspace and the toolbar
-    /// `+` share it — see `refreshNewWorkspaceItem`). Nothing is reached here: a
-    /// workspace is a filing scope, so it exists on that machine before anything
-    /// has connected to it.
-    @objc func newWorkspaceOnDevice(_ sender: NSMenuItem) {
-        guard let alias = sender.representedObject as? String else { return }
-        store.presentNewWorkspacePanel(on: .ssh(alias: alias))
-    }
-
-    /// "Workspace Settings…", from File ▸ Workspace and the sidebar switcher — the
-    /// one pane that shows every workspace at once, which is where renaming and
-    /// removing one live.
-    @objc func openWorkspaceSettings(_ sender: Any?) {
-        openSettings(initialTab: .workspaces)
     }
 
     /// A row of the Connect to… submenu — first contact with a machine from
@@ -677,7 +629,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// box is also saying that is where you are about to work.
     @objc func connectToDevice(_ sender: NSMenuItem) {
         guard let alias = sender.representedObject as? String else { return }
-        store.switchToWorkspace(store.deviceWorkspace(for: alias))
         store.addRemoteTerminal(host: alias)
     }
 
@@ -1021,46 +972,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
-/// The "New Chat ▸" parent item shared by the File menu and the sidebar `+`
-/// pull-down. Its submenu starts empty: the AppDelegate (as its delegate) fills it
-/// with the user's enabled agents on every open and on every key-equivalent search,
-/// so roster edits and the migrating ⌘N default never need change-notification
-/// plumbing.
-@MainActor
-private func makeNewChatItem() -> NSMenuItem {
-    let item = NSMenuItem(title: localized("New Chat"), action: nil, keyEquivalent: "")
-    let submenu = NSMenu(title: localized("New Chat"))
-    submenu.delegate = NSApp.delegate as? AppDelegate
-    item.submenu = submenu
-    return item
-}
-
 /// Items whose shape depends on how many devices exist are found by tag when
-/// their menu opens: the File menu and the sidebar `+` each own one, and
-/// everything around it has to survive the refresh, so the item is reconfigured
+/// the File menu opens, and everything around them has to survive the refresh, so the item is reconfigured
 /// in place rather than the menu rebuilt.
 enum DeviceMenuTag {
     static let newTerminal = 7301
-    static let newTerminalAtHome = 7302
     static let connectTo = 7303
-    static let newWorkspace = 7306
-}
-
-/// The "Workspace ▸" item — the scopes, with the current one checked, and where the
-/// switch gets a keyboard chord. The sidebar's switcher is the same menu in the chrome;
-/// this one exists because a key equivalent only fires from the main menu, and because
-/// a chord nobody can find is a chord nobody presses.
-///
-/// Always shown, including with a single workspace: the sidebar's switcher collapses
-/// then — with one scope there is nothing to switch — so this is where creating,
-/// renaming and removing a workspace has to stay reachable.
-@MainActor
-private func makeWorkspaceItem() -> NSMenuItem {
-    let item = NSMenuItem(title: localized("Workspace"), action: nil, keyEquivalent: "")
-    let submenu = NSMenu(title: localized("Workspace"))
-    submenu.delegate = NSApp.delegate as? AppDelegate
-    item.submenu = submenu
-    return item
 }
 
 /// The "Connect to… ▸" parent item — the verb that reaches a machine used before,
@@ -1077,7 +994,7 @@ private func makeConnectToItem() -> NSMenuItem {
     return item
 }
 
-/// The "New SSH Connection ▸" parent item, shared the same way as `makeNewChatItem`.
+/// The "New SSH Connection ▸" parent item, filled by the AppDelegate on open.
 /// Its submenu lists the connectable `Host` aliases from `~/.ssh/config`, filled on
 /// every open, so a config edit shows up without any change-notification plumbing.
 @MainActor
@@ -1091,16 +1008,14 @@ private func makeNewSSHItem() -> NSMenuItem {
 
 extension AppDelegate: NSMenuDelegate {
     /// Serves every menu this delegate is attached to, told apart by title. Most
-    /// are filled from scratch on each open — the Session menu, New Chat, New SSH
-    /// Connection, Connect to…. The File menu and the sidebar `+` instead hold a
-    /// few device-aware items among items this delegate does not own, so they are
-    /// refreshed in place.
+    /// are filled from scratch on each open — the Session menu, New SSH Connection,
+    /// Connect to…. The File menu instead holds a few device-aware items among items
+    /// this delegate does not own, so they are refreshed in place.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        // The two device-aware menus are refreshed in place: they hold items this
-        // delegate doesn't own, so emptying them would take the rest of the menu
-        // with it.
+        // The File menu is refreshed in place: it holds items this delegate
+        // doesn't own, so emptying it would take the rest of the menu with it.
         switch menu.title {
-        case localized("File"), localized("New Tab"):
+        case localized("File"):
             refreshDeviceItems(in: menu)
             return
         default:
@@ -1114,12 +1029,8 @@ extension AppDelegate: NSMenuDelegate {
             fillNewSSHMenu(menu)
         case localized("Connect to…"):
             fillConnectToMenu(menu)
-        case localized("New Workspace"):
-            fillNewWorkspaceMenu(menu)
-        case localized("Workspace"):
-            fillWorkspaceMenu(menu)
         default:
-            fillNewChatMenu(menu)
+            break
         }
     }
 
@@ -1131,20 +1042,12 @@ extension AppDelegate: NSMenuDelegate {
         // the roster is read once per pass rather than once per item — reading
         // `~/.ssh/config` for "Connect to…" is the expensive half.
         let known = DeviceRoster.known(in: store)
-        // The other machines are read once per pass for the same reason: the New
-        // Workspace row collapses on this list, and building it parses
-        // `~/.ssh/config`.
-        let others = otherDevices(known: known)
         for item in menu.items {
             switch item.tag {
             case DeviceMenuTag.newTerminal:
-                refreshNewTerminalItem(item, atHome: false, command: .newTerminal)
-            case DeviceMenuTag.newTerminalAtHome:
-                refreshNewTerminalItem(item, atHome: true, command: nil)
+                refreshNewTerminalItem(item, command: .newTerminal)
             case DeviceMenuTag.connectTo:
                 item.isHidden = DeviceRoster.unusedAliases(known: known).isEmpty
-            case DeviceMenuTag.newWorkspace:
-                refreshNewWorkspaceItem(item, others: others)
             default:
                 continue
             }
@@ -1152,90 +1055,15 @@ extension AppDelegate: NSMenuDelegate {
     }
 
     /// Points one "new terminal" item at the current device. Always a plain verb,
-    /// however many machines are known: New Terminal opens on the device you are
-    /// looking at — the switcher already made that choice, and asking again turns
+    /// however many machines are known: New Terminal opens on the device the
+    /// selection is on — that already made the choice, and asking again turns
     /// one decision into two. It also kept the count of known machines visible in a
     /// menu that is about starting a shell, not about picking a computer.
-    private func refreshNewTerminalItem(
-        _ item: NSMenuItem,
-        atHome: Bool,
-        command: KeyCommandID?
-    ) {
+    private func refreshNewTerminalItem(_ item: NSMenuItem, command: KeyCommandID?) {
         item.submenu = nil
-        item.action = atHome
-            ? #selector(newScratchTerminal(_:))
-            : #selector(newTerminalHere(_:))
+        item.action = #selector(newTerminalHere(_:))
         item.target = self
         if let command { item.applyShortcut(for: command) }
-    }
-
-    /// The machines other than this Mac something can be put on: one worked on
-    /// before, plus one from `~/.ssh/config` never reached. Putting a workspace on
-    /// a box is itself a first contact — `ensureRemoteReady` installs termiod on
-    /// the way — so the list is the same one `Clone to <device>…` offers.
-    ///
-    /// Empty is the single-machine install, which is what the New Workspace submenu
-    /// collapses on.
-    private func otherDevices(known: [KnownDevice]) -> [KnownDevice] {
-        known.filter { !$0.isLocal }
-            + DeviceRoster.unusedAliases(known: known).map { KnownDevice(alias: $0, deviceID: nil) }
-    }
-
-    /// The same single-device collapse applied to "New Workspace…": a plain verb
-    /// while this Mac is the only machine, a device submenu once there is a second
-    /// box to put a workspace on.
-    ///
-    /// A workspace belongs to exactly one machine, so the choice has to be made
-    /// somewhere. Making it here rather than in the name panel is what keeps the
-    /// device level invisible to someone who owns one machine — a pop-up inside the
-    /// panel would show every local-only user a one-item menu reading "This Mac",
-    /// which is a control for a decision they never took.
-    ///
-    /// No key equivalent travels with the shape: creating a workspace has no
-    /// shortcut, so unlike ⌘O there is nothing to move onto the This Mac row.
-    private func refreshNewWorkspaceItem(_ item: NSMenuItem, others: [KnownDevice]) {
-        guard !others.isEmpty else {
-            item.title = localized("New Workspace…")
-            item.submenu = nil
-            item.action = #selector(newWorkspace(_:))
-            item.target = self
-            return
-        }
-        // The ellipsis moves to the rows: each of those opens the name panel, and a
-        // parent that only reveals a submenu never carries one.
-        item.title = localized("New Workspace")
-        // Attached once and filled by the delegate on open — the File menu's copy is
-        // rebuilt per open, and so is the sidebar `+`'s.
-        //
-        // Everything below runs on the *first* reshape only. Once a submenu is
-        // attached AppKit owns both the action and the target — it installs its own
-        // `submenuAction:` aimed at the menu — and re-clearing them on a later pass
-        // strips that and leaves a submenu parent with no action, which dims the row
-        // permanently. This menu is refreshed on every open, so "later pass" means
-        // the second time the user pulls it down.
-        guard item.submenu?.title != localized("New Workspace") else { return }
-        item.action = nil
-        item.target = nil
-        let submenu = NSMenu(title: localized("New Workspace"))
-        submenu.delegate = self
-        item.submenu = submenu
-    }
-
-    private func fillNewWorkspaceMenu(_ menu: NSMenu) {
-        let local = menu.addItem(
-            withTitle: localized("This Mac…"), action: #selector(newWorkspace(_:)), keyEquivalent: "")
-        local.target = self
-        menu.addItem(.separator())
-        for device in otherDevices(known: DeviceRoster.known(in: store)) {
-            // The machine's own name, so nothing here is translated — it is the
-            // alias out of the user's `~/.ssh/config`.
-            let row = menu.addItem(
-                withTitle: "\(device.name)…",
-                action: #selector(newWorkspaceOnDevice(_:)),
-                keyEquivalent: "")
-            row.target = self
-            row.representedObject = device.alias
-        }
     }
 
     /// Fills the Session menu: the cycling and close verbs, then a live jump
@@ -1262,19 +1090,17 @@ extension AppDelegate: NSMenuDelegate {
         )
 
         let groups = store.sidebarSessionGroups
-        // Once there is more than one workspace a bare "Terminals" says nothing
-        // about which scope it belongs to, so each header carries its own.
-        let manyWorkspaces = store.hasMultipleWorkspaces
+        // With more than one machine, a project header names its machine too.
+        let manyHosts = store.hasMultipleWorkspaces
         var previousTier: SessionGroup.Tier?
         for group in groups {
             let sessions = group.sessions
-            // The loose Terminals/Chats sections and the real projects are
-            // different tiers, as in the sidebar — a divider at each tier change
-            // keeps them read apart (and the first one separates the whole list
-            // from the verbs above).
+            // A host's loose sessions and its projects are different tiers, as in
+            // the sidebar — a divider at each tier change keeps them read apart
+            // (and the first one separates the whole list from the verbs above).
             if group.tier != previousTier { menu.addItem(.separator()) }
             previousTier = group.tier
-            let header = manyWorkspaces ? "\(group.workspace) — \(group.name)" : group.name
+            let header = group.header(namesHost: manyHosts)
             let projectItem = NSMenuItem(title: header, action: nil, keyEquivalent: "")
             let submenu = NSMenu(title: header)
             for session in sessions {
@@ -1344,31 +1170,6 @@ extension AppDelegate: NSMenuDelegate {
         sessionMenuCometTimer = nil
     }
 
-    /// Fills a New Chat submenu with one row per enabled agent — the user's own
-    /// roster (built-ins plus any manifest in `~/.termio/config/agents/`), in
-    /// Settings order. The resolved default (pinned, else last-used, else first)
-    /// carries the ⌘N binding, so the menu always names what the shortcut opens
-    /// and the binding follows the default as it migrates.
-    private func fillNewChatMenu(_ menu: NSMenu) {
-        let agents = enabledAgentPresets(settings).filter { $0 != .terminal }
-        guard !agents.isEmpty else {
-            menu.addItem(withTitle: localized("No Agents Enabled"), action: nil, keyEquivalent: "")
-            return
-        }
-        let defaultID = store.defaultChatAgent()?.id
-        for agent in agents {
-            let item = menu.addItem(
-                withTitle: agent.displayName,
-                action: #selector(newChatAgent(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = agent.id
-            item.image = agentMenuImage(for: agent)
-            if agent.id == defaultID { item.applyShortcut(for: .newChat) }
-        }
-    }
-
     /// Fills a New SSH Connection submenu with one row per `~/.ssh/config` host —
     /// the same aliases Settings ▸ Devices lists — each connecting directly, plus a
     /// trailing "Add Host…" opening the same form as Settings' Add Host button
@@ -1398,33 +1199,6 @@ extension AppDelegate: NSMenuDelegate {
     /// opens a terminal there, which installs `termiod` on the way
     /// (`ensureRemoteReady`) and teaches the app which machine the alias reaches —
     /// after which it is a device and moves out of this menu.
-    /// The Workspace submenu: one row per workspace, the current one checked, the
-    /// first nine on ⌘1…9. This is the copy that *binds* those keys — the sidebar
-    /// switcher draws the same rows from `WorkspaceMenu.rows`, but AppKit resolves
-    /// a key equivalent against the main menu, so only this one claims them.
-    private func fillWorkspaceMenu(_ menu: NSMenu) {
-        for row in WorkspaceMenu.rows(in: store, target: self, action: #selector(switchToWorkspace(_:))) {
-            menu.addItem(row)
-        }
-        menu.addItem(.separator())
-        // The same row the sidebar `+` carries: a plain verb on one machine, a
-        // device submenu on two (`refreshNewWorkspaceItem`). This menu is rebuilt on
-        // every open rather than refreshed in place, so the row is shaped here
-        // instead of by tag.
-        let new = menu.addItem(withTitle: localized("New Workspace…"),
-                               action: #selector(newWorkspace(_:)), keyEquivalent: "")
-        new.target = self
-        refreshNewWorkspaceItem(new, others: otherDevices(known: DeviceRoster.known(in: store)))
-        menu.addItem(.separator())
-        // Renaming and removing are in Settings ▸ Workspaces rather than here.
-        // Both act on a workspace the user has to pick, and a menu that shows the
-        // list one checked row at a time can only offer them for the current one —
-        // which is why they read as "Rename Workspace" with no name in them.
-        let settingsItem = menu.addItem(withTitle: localized("Workspace Settings…"),
-                                        action: #selector(openWorkspaceSettings(_:)), keyEquivalent: "")
-        settingsItem.target = self
-    }
-
     private func fillConnectToMenu(_ menu: NSMenu) {
         let known = DeviceRoster.known(in: store)
         for alias in DeviceRoster.unusedAliases(known: known) {
@@ -1485,55 +1259,6 @@ private final class KeyBorderlessPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
-/// Builds the sidebar's `+` pull-down: the ways something
-/// new enters the sidebar without opening a folder — a loose terminal (Terminals
-/// section), a loose agent chat (Chats section), an SSH terminal, or a folder opened
-/// as a project. "New Chat" opens the user's agent roster and "New SSH Connection"
-/// the config's hosts as submenus (the same ones the File menu carries — see
-/// `makeNewChatItem` / `makeNewSSHItem`).
-///
-/// Every entry here is context-free: nothing reads the selection, so the terminal
-/// entry is the `$HOME` one. The `+` lives in the sidebar's control row, where "here"
-/// has no referent — the directory-following New Terminal is ⌘T, pressed with the
-/// terminal in front of you.
-@MainActor
-func makeNewSessionMenu() -> NSMenu {
-    // Titled and delegated so the AppDelegate can reshape the terminal item on
-    // open: one machine keeps it a plain verb, a second grows it into a device
-    // submenu (see `refreshNewTerminalItem`). Its rows target the AppDelegate,
-    // which is where both the local and the per-device actions live.
-    let menu = NSMenu(title: localized("New Tab"))
-    menu.delegate = NSApp.delegate as? AppDelegate
-    let terminal = NSMenuItem(title: localized("New Terminal at Home"),
-                              action: #selector(AppDelegate.newScratchTerminal(_:)),
-                              keyEquivalent: "")
-    terminal.target = NSApp.delegate as? AppDelegate
-    terminal.tag = DeviceMenuTag.newTerminalAtHome
-    menu.addItem(terminal)
-    menu.addItem(makeNewChatItem())
-    menu.addItem(makeNewSSHItem())
-    // A plain verb on every install, like the terminal row above: a project
-    // takes its machine from the workspace it is filed in, so the scope on
-    // screen has already made that choice (see `presentOpenProjectPanel`).
-    let folder = NSMenuItem(title: localized("Open Project…"),
-                            action: #selector(AppDelegate.openProject(_:)),
-                            keyEquivalent: "")
-    folder.target = NSApp.delegate as? AppDelegate
-    menu.addItem(folder)
-    // The one container verb that belongs in a context-free menu: a new
-    // workspace reads no selection and no focus. It sits last, after a
-    // separator, because starting a scope is rarer than starting a session —
-    // and it is reshaped into a device submenu on open like the rows above
-    // (`refreshNewWorkspaceItem`), since a workspace is on one machine.
-    menu.addItem(.separator())
-    let workspace = NSMenuItem(title: localized("New Workspace…"),
-                               action: #selector(AppDelegate.newWorkspace(_:)),
-                               keyEquivalent: "")
-    workspace.target = NSApp.delegate as? AppDelegate
-    workspace.tag = DeviceMenuTag.newWorkspace
-    menu.addItem(workspace)
-    return menu
-}
 
 
 @MainActor
@@ -1604,18 +1329,6 @@ private func buildMainMenu() -> NSMenu {
         action: #selector(AppDelegate.newTerminalHere(_:)),
         command: .newTerminal
     ).tag = DeviceMenuTag.newTerminal
-    // The always-`$HOME` terminal, kept as its own verb now that ⌘T follows the
-    // focused session's directory.
-    fileMenu.addItem(
-        withTitle: "New Terminal at Home",
-        action: #selector(AppDelegate.newScratchTerminal(_:)),
-        command: .newTerminalAtHome
-    )
-    // New Chat ▸ one row per enabled agent (the user's roster, filled on open by the
-    // AppDelegate — see `makeNewChatItem`). ⌘N (rebindable in Settings ▸ Keyboard)
-    // sits on the resolved default's row, so the shortcut stays one-press and the
-    // menu names the agent it will open.
-    fileMenu.addItem(makeNewChatItem())
     // New SSH Connection ▸ one row per `~/.ssh/config` host, plus Add Host… for
     // machines not in it yet (filled on open by the AppDelegate — see `makeNewSSHItem`).
     fileMenu.addItem(makeNewSSHItem())
@@ -1624,11 +1337,6 @@ private func buildMainMenu() -> NSMenu {
     // knows *about* a machine belongs in Settings. Hidden while there is nothing
     // left to reach.
     fileMenu.addItem(makeConnectToItem())
-    fileMenu.addItem(.separator())
-    // Workspace ▸ the scopes, with ⌃⌥⌘1…9 on the first nine rows. It sits with the
-    // other place verbs rather than in View, because which workspace you are in
-    // decides what the sidebar lists and which repo the panes read.
-    fileMenu.addItem(makeWorkspaceItem())
     fileMenu.addItem(.separator())
     // ⌘O opens a project on the machine the current workspace is on, so it stays a
     // plain verb however many machines are known (see `presentOpenProjectPanel`).

@@ -2,12 +2,11 @@ import Foundation
 import TermioShared
 
 /// The horizontal layout's top level: what the sidebar lists while a group's sessions sit as
-/// tabs above the cards (`TabLayout.horizontal`). Terminals and Chats are groups the way a
+/// tabs above the cards (`TabLayout.horizontal`). A host's loose sessions are a group the way a
 /// project is.
 enum TabGroup: Hashable {
     case project(Project.ID)
-    case terminals
-    case chats
+    case loose(Workspace.ID)
 }
 
 extension TermioStore {
@@ -15,41 +14,31 @@ extension TermioStore {
     func group(of id: Session.ID) -> TabGroup? {
         switch locate(id) {
         case .project(let index, _): return .project(projects[index].id)
-        case .terminals: return .terminals
-        case .chats: return .chats
+        case .loose(let index, _): return .loose(workspaces[index].id)
         case nil: return nil
         }
     }
 
-    /// The groups the sidebar lists in the horizontal layout: Terminals and Chats while they
-    /// hold anything, then the workspace's projects in the sidebar's own order.
-    var sessionGroups: [TabGroup] { sessionGroups(of: currentWorkspace) }
-
-    /// The same list for one window's workspace, which is the current one only in
-    /// the active window.
-    func sessionGroups(of workspace: Workspace) -> [TabGroup] {
-        var groups: [TabGroup] = []
-        if !workspace.terminals.isEmpty { groups.append(.terminals) }
-        if !workspace.chats.isEmpty { groups.append(.chats) }
-        groups += projects(inWorkspace: workspace.id).map { .project($0.id) }
-        return groups
+    /// The groups the sidebar lists in the horizontal layout, host by host: a host's loose
+    /// sessions while it has any, then its projects in the sidebar's own order.
+    var sessionGroups: [TabGroup] {
+        orderedWorkspaces.flatMap { workspace -> [TabGroup] in
+            let loose: [TabGroup] = workspace.looseSessions.isEmpty ? [] : [.loose(workspace.id)]
+            return loose + projects(inWorkspace: workspace.id).map { .project($0.id) }
+        }
     }
 
-    func sessions(in group: TabGroup) -> [Session] { sessions(in: group, of: currentWorkspace) }
-
-    func sessions(in group: TabGroup, of workspace: Workspace) -> [Session] {
+    func sessions(in group: TabGroup) -> [Session] {
         switch group {
         case .project(let id): return projects.first { $0.id == id }?.sessions ?? []
-        case .terminals: return workspace.terminals
-        case .chats: return workspace.chats
+        case .loose(let id): return workspaces.first { $0.id == id }?.looseSessions ?? []
         }
     }
 
     func title(of group: TabGroup) -> String {
         switch group {
         case .project(let id): return projects.first { $0.id == id }?.name ?? ""
-        case .terminals: return localized("Terminals")
-        case .chats: return localized("Chats")
+        case .loose(let id): return workspaces.first { $0.id == id }?.device.displayName ?? ""
         }
     }
 
@@ -86,12 +75,9 @@ extension TermioStore {
         case .project(let id):
             guard let index = projects.firstIndex(where: { $0.id == id }) else { return }
             projects[index].sessions = moved(projects[index].sessions)
-        case .terminals:
-            guard let index = workspaces.firstIndex(where: { $0.id == currentWorkspace.id }) else { return }
-            workspaces[index].terminals = moved(workspaces[index].terminals)
-        case .chats:
-            guard let index = workspaces.firstIndex(where: { $0.id == currentWorkspace.id }) else { return }
-            workspaces[index].chats = moved(workspaces[index].chats)
+        case .loose(let id):
+            guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+            workspaces[index].looseSessions = moved(workspaces[index].looseSessions)
         }
     }
 
@@ -109,7 +95,7 @@ extension TermioStore {
     /// it, else its first. A project with no sessions gets a terminal.
     func open(_ group: TabGroup) {
         let members = sessions(in: group)
-        if let last = lastGroupSelection[currentWorkspaceID]?[group], members.contains(where: { $0.id == last }) {
+        if let last = lastGroupSelection[group], members.contains(where: { $0.id == last }) {
             selectedSessionID = last
         } else if let first = members.first {
             selectedSessionID = first.id

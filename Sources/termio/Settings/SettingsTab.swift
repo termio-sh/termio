@@ -29,7 +29,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// Promoting it is what gives the local `termiod` a place to be looked at.
     ///
     /// First, in a group of its own, on a larger tile than the rows below. It
-    /// once opened the Workspaces / Agents group instead, on the worry
+    /// once opened the Agents group instead, on the worry
     /// that a group of one would read as a fifth kind of setting; the larger
     /// tile at the top is what answers that — it is the machine, not a
     /// preference.
@@ -38,7 +38,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case appearance
     case terminal
     case keyboard
-    case workspaces
     case agents
     /// Every other machine sessions can run on, one row apiece, drilling into how
     /// that machine is reached, what it runs, and how a phone pairs with it.
@@ -68,8 +67,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// Opens a new sidebar group. `server` stands alone at the top as the machine
-    /// itself; `general` opens how Termio behaves; `workspaces` opens what is
-    /// filed on and installed on this Mac; `remoteHosts` stands for the far end of
+    /// itself; `general` opens how Termio behaves; `agents` opens what is
+    /// installed on this Mac; `remoteHosts` stands for the far end of
     /// a connection; `community` stands alone because it leaves the app entirely.
     ///
     /// Grouped rather than run flat. Collapsing every local tab into one block
@@ -78,7 +77,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// set out to fix, and finding Agents among seven is worse than finding it
     /// among two. The gaps are cheap; the chunking is not.
     var startsGroup: Bool {
-        self == .general || self == .workspaces || self == .remoteHosts || self == .community
+        self == .general || self == .agents || self == .remoteHosts || self == .community
     }
 
     /// `allCases` cut into the sidebar's groups, which System Settings separates
@@ -104,7 +103,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return localized("General")
         case .appearance: return localized("Appearance")
         case .terminal: return localized("Terminal")
-        case .workspaces: return localized("Workspaces")
         case .server: return localized("Server")
         case .remoteHosts: return localized("Remote Hosts")
         case .keyboard: return localized("Keyboard")
@@ -120,7 +118,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return .settings
         case .appearance: return .paintBoard
         case .terminal: return .terminal
-        case .workspaces: return .copy
         case .server: return .serverStack
         case .remoteHosts: return .network
         case .keyboard: return .keyboard

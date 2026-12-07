@@ -55,35 +55,25 @@ enum WorkspaceDevice: Hashable {
     var displayName: String { alias ?? localized("This Mac") }
 }
 
-/// The scope the sidebar shows: one Pinned working set, one Terminals section,
-/// one Chats section, and the projects filed under it. Everything the sidebar
-/// drew before is here; what changed is that a workspace bounds it, where a
-/// machine used to.
+/// One machine's part of the sidebar: its loose sessions, and the projects filed
+/// under it. The sidebar draws every workspace at once, one section each, so a
+/// workspace is the machine's section, not a scope the user switches between.
+/// `WorkspaceMigration.reconcile` keeps exactly one per machine.
 ///
-/// A workspace owns its loose sessions outright. They used to be modeled as
-/// projects with a `kind` — `.terminals`, `.chats`, `.host` — which is a funnel
-/// wearing a folder's clothes: a project's path is its identity and it owns its
-/// sessions, while a loose terminal owns its *own* mutable path (the live cwd)
-/// and the container's path was only the spawn fallback. Two arrays here say the
-/// same thing without the disguise, and a project is a folder again.
-///
-/// The two collections stay separate rather than being one array split by agent:
-/// a plain shell that a user turns into an agent by typing its command
-/// (`noteForegroundAgent`) must not jump sections underneath them.
+/// A workspace owns its loose sessions outright: a loose session owns its *own*
+/// mutable path (the live cwd), while a project's path is its identity and it
+/// owns its sessions.
 struct Workspace: Identifiable, Hashable, Codable {
     var id = UUID()
     var name: String
 
-    /// Loose shells — sessions that answer to no folder. They spawn at `$HOME`
-    /// and each one carries its own cwd from there
+    /// Sessions that answer to no folder, shells and agents in one list. A shell
+    /// spawns at `$HOME`; an agent spawns in the scoped scratch directory
+    /// (`~/.termio/chats`, set as its `spawnDirectory`), because an autonomous
+    /// agent loose in a home directory can read and write `~/.ssh`. Each one
+    /// carries its own cwd from there
     /// (see docs/design/20260713-loose-terminal-entity.md).
-    var terminals: [Session] = []
-
-    /// Loose agent sessions, the agent-side twin of `terminals`. They spawn in
-    /// the scoped scratch directory (`~/.termio/chats`) rather than `$HOME`: an
-    /// autonomous agent turned loose in a home directory can read and write
-    /// `~/.ssh` and everything beside it.
-    var chats: [Session] = []
+    var looseSessions: [Session] = []
 
     /// The machine this workspace belongs to — the `~/.ssh/config` alias it is
     /// reached by — or `nil` for one on this Mac.
@@ -106,32 +96,6 @@ struct Workspace: Identifiable, Hashable, Codable {
     /// re-deriving that from whichever field is nearest.
     var device: WorkspaceDevice { WorkspaceDevice(alias: deviceAlias) }
 
-    /// Whether Termio created this workspace on the user's behalf, rather than the
-    /// user asking for it. Only these may be swept when they empty out.
-    ///
-    /// Declared at creation, never inferred. It used to be read off `deviceAlias`
-    /// — "named after a machine" standing in for "made automatically" — and the
-    /// device stamping in `WorkspaceMigration.reconcile` broke that proxy: a
-    /// workspace the user named and filled with checkouts on one box now carries
-    /// that box's alias too, and would have become sweepable. A workspace someone
-    /// named is theirs whichever machine it turned out to be on.
-    ///
-    /// Optional on purpose: **absent** means "written before this field existed,
-    /// so it is not yet known", and `false` means "asked and answered — this one
-    /// is the user's". Collapsing the two to `false` is what made an earlier
-    /// version of this wrong: `reconcile` recovers the answer for absent values,
-    /// so a stored `false` that decoded as absent would be re-derived on every
-    /// launch, and a workspace the user named after the box its checkouts sit on
-    /// would be claimed the second time the app opened. Recovery runs once and
-    /// then records what it decided.
-    ///
-    /// A missing value is never swept — `isAutoCreated == true` is the test, so
-    /// unknown stays safe.
-    var isAutoCreated: Bool?
-
-    /// Every session the workspace owns directly. Its projects' sessions are not
-    /// here — they belong to the project.
-    var looseSessions: [Session] { terminals + chats }
 
     /// The same machine as `device`, in the form the menus and row marks name it —
     /// the alias paired with the `host_id` a handshake revealed — and `nil` for
@@ -155,29 +119,52 @@ struct Workspace: Identifiable, Hashable, Codable {
 
 extension Workspace {
     private enum CodingKeys: String, CodingKey {
-        case id, name, terminals, chats, deviceAlias, deviceID, isAutoCreated
+        case id, name, terminals, chats, deviceAlias, deviceID
+    }
+
+    /// Where a loose agent that predates the merged list spawns. Older builds
+    /// kept agents in a separate `chats` list whose spawn directory was implied;
+    /// the merged list states it on the session.
+    static var looseChatRoot: String {
+        FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
+            .appendingPathComponent(".termio/chats", isDirectory: true)
+            .standardizedFileURL.path
     }
 
     /// Missing collections take their empty defaults so a workspace written by an
-    /// older build still loads. In an extension so the memberwise initializer
-    /// survives for the call sites that build workspaces directly; encoding stays
-    /// synthesized.
+    /// older build still loads, and its separate `chats` list joins the loose
+    /// sessions with its spawn directory stated. In an extension so the memberwise
+    /// initializer survives for the call sites that build workspaces directly.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
-        terminals = try c.decodeIfPresent(SavedSessions.self, forKey: .terminals)?.sessions ?? []
-        chats = try c.decodeIfPresent(SavedSessions.self, forKey: .chats)?.sessions ?? []
+        let terminals = try c.decodeIfPresent(SavedSessions.self, forKey: .terminals)?.sessions ?? []
+        let chats = try c.decodeIfPresent(SavedSessions.self, forKey: .chats)?.sessions ?? []
+        looseSessions = terminals + chats.map { chat in
+            var chat = chat
+            if chat.spawnDirectory == nil { chat.spawnDirectory = Self.looseChatRoot }
+            return chat
+        }
         deviceAlias = try c.decodeIfPresent(String.self, forKey: .deviceAlias)
         deviceID = try c.decodeIfPresent(String.self, forKey: .deviceID)
-        isAutoCreated = try c.decodeIfPresent(Bool.self, forKey: .isAutoCreated)
     }
 
-    /// First-run state for a fresh install: one workspace holding one shell, so a
-    /// new user lands in a working terminal rather than an empty column. The
-    /// switcher stays out of sight until they make a second workspace.
+    /// Written under `terminals`, the key older builds read, so a downgrade keeps
+    /// the rows.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(looseSessions, forKey: .terminals)
+        try c.encodeIfPresent(deviceAlias, forKey: .deviceAlias)
+        try c.encodeIfPresent(deviceID, forKey: .deviceID)
+    }
+
+    /// First-run state for a fresh install: This Mac's workspace holding one shell,
+    /// so a new user lands in a working terminal rather than an empty column.
     static func firstRun() -> [Workspace] {
-        [Workspace(name: defaultName, terminals: [Session(title: "Terminal 1")])]
+        [Workspace(name: defaultName, looseSessions: [Session(title: "Terminal 1")])]
     }
 
     /// What the one workspace every user starts with is called. It is the only

@@ -144,7 +144,7 @@ final class TermiodHostViewTests: XCTestCase {
         store.adoptDeviceSession(information, on: device)
 
         XCTAssertEqual(store.projects[0].sessions.map(\.termiodSessionName), ["build"])
-        XCTAssertTrue(store.workspaces[0].terminals.isEmpty)
+        XCTAssertTrue(store.workspaces[0].looseSessions.isEmpty)
     }
 
     func testAHostProjectIsRemovedWhenOnlyTheClosedSessionsAreLiveInIt() throws {

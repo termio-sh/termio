@@ -254,7 +254,7 @@ final class ExternalSessionSweepTests: XCTestCase {
         XCTAssertTrue(store.projects[0].sessions.isEmpty)
         let workspaceIndex = store.workspaces.firstIndex { $0.id == workspace.id }
         XCTAssertEqual(
-            workspaceIndex.map { store.workspaces[$0].terminals.count }, 1,
+            workspaceIndex.map { store.workspaces[$0].looseSessions.count }, 1,
             "the stranger belongs in the workspace's loose terminals")
     }
 

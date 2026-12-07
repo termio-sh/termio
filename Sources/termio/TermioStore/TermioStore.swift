@@ -26,9 +26,8 @@ final class TermioStore: ObservableObject {
         }
     }
 
-    /// The scopes the sidebar shows, and the loose sessions each one owns. There
-    /// is always at least one; a user who never makes a second never sees the
-    /// switcher.
+    /// One per machine, This Mac always among them, each with the loose sessions
+    /// it owns. The sidebar draws every one as a section.
     @Published var workspaces: [Workspace] {
         didSet {
             rebuildSessionSlots()
@@ -47,27 +46,11 @@ final class TermioStore: ObservableObject {
         sessionSlots = SessionSlotIndex(workspaces: workspaces, projects: projects)
     }
 
-    /// Counts arrivals in a workspace, so the work a switch defers can tell
-    /// whether it is still wanted. A user stepping through scopes passes through
-    /// ones they never stop on; only the last arrival settles (see
-    /// `finishArriving`).
-    var workspaceArrival: UInt64 = 0
-    /// The workspace a switch has shown and not yet picked a row in. Set for the one
-    /// turn between `switchToWorkspace` and `finishArriving`.
-    var workspaceAwaitingSelection: Workspace.ID?
-
-    /// Which workspace the sidebar is showing. Live state, like the selection —
-    /// `AppSettings` keeps a copy only so the next launch starts where this one
-    /// ended. Written through `switchToWorkspace(_:)`, which moves the selection
-    /// with it.
-    @Published var currentWorkspaceID: Workspace.ID {
-        // Here rather than in `switchToWorkspace`: creating a workspace and following a
-        // session into one change the scope too, and a machine reopens on all of them.
-        didSet {
-            guard let workspace = workspaces.first(where: { $0.id == currentWorkspaceID }) else { return }
-            MachineMemory.remember(workspace.id, on: workspace.device)
-        }
-    }
+    /// The machine the selection is on, as its workspace. It decides where a
+    /// verb with no row of its own lands — Open Project, a new remote terminal —
+    /// and never filters the sidebar, which shows every machine. Follows the
+    /// selection (`enterWorkspace(of:)`).
+    @Published var currentWorkspaceID: Workspace.ID
     @Published var selectedSessionID: Session.ID? {
         // Selecting a session means the user is now looking at it, so any pending
         // "needs attention" (or unseen "done") is, by definition, answered.
@@ -75,8 +58,6 @@ final class TermioStore: ObservableObject {
             guard oldValue != selectedSessionID else { return }
             // A maximized panel is a focus mode on one session: leaving it puts the panel back.
             if let maximized = maximizedPanel, maximized != selectedSessionID { restorePanel() }
-            // Half of what a workspace switch costs is here: the switch moves the
-            // selection, and everything below rides on that.
             let span = Trace.workspace.begin("selection change")
             defer { Trace.workspace.end(span) }
             // Save the inspector layout of the session we're leaving and restore the one
@@ -97,21 +78,10 @@ final class TermioStore: ObservableObject {
                 applyInspectorState(selectedSessionID.flatMap { inspectorStates[$0] } ?? InspectorState())
             }
             if let id = selectedSessionID {
-                // Looking at a session is being in its workspace. A global verb —
-                // a deep link, the palette, a notification, an SSH shell filed
-                // under a machine's fallback — can put the selection anywhere, and
-                // a window showing one scope while the terminal belongs to another
-                // is the same confusion the device context exists to prevent.
+                // Looking at a session is being on its machine, so the verbs
+                // with no row of their own land there.
                 enterWorkspace(of: id)
-                // Every selection is also the answer to "where was I in this
-                // scope", so the workspace it belongs to remembers it (see
-                // `workspaceSelections`). Filed under the session's *own*
-                // workspace rather than the current one, so a deep link that
-                // jumps scopes records the arrival where it landed.
-                if let owner = workspace(for: id)?.id { workspaceSelections[owner] = id }
-                if let group = group(of: id), let owner = workspace(for: id)?.id {
-                    lastGroupSelection[owner, default: [:]][group] = id
-                }
+                if let group = group(of: id) { lastGroupSelection[group] = id }
                 // Looking at a session is being on its machine. Every path that
                 // moves the selection — a deep link, the palette, a notification,
                 // a split, a freshly opened remote terminal — lands here, so this
@@ -121,13 +91,17 @@ final class TermioStore: ObservableObject {
                 // A mid-turn `.working` keeps its spinner; only the resting
                 // "your turn" states are answered by looking.
                 markSeen(id)
+            } else {
+                // Nothing selected is no machine in particular, so the verbs with
+                // no row of their own fall back to this Mac rather than to the
+                // machine another window left behind.
+                currentWorkspaceID = workspaceForThisMac.id
             }
             // The title bar's branch chip follows the selection onto whatever
             // machine its checkout lives on.
             syncDeviceBranchWatch()
             // Debounced, not inline: moving the selection is the most frequent
-            // edit in the app — every row click, every ⌘⇧], every workspace
-            // switch — and a synchronous encode-and-write of the whole tree on
+            // edit in the app — every row click, every ⌘⇧] — and a synchronous encode-and-write of the whole tree on
             // each one is a hitch the user feels as the switch being slow. The
             // quit path flushes whatever is still pending.
             persistSoon()
@@ -693,16 +667,13 @@ final class TermioStore: ObservableObject {
             project = projects[index]
             localRoot = projects[index].path
             followsWorkingDirectory = false
-        case .terminals:
+        case .loose:
             project = nil
             localRoot = workingDirectory(for: id)
                 ?? session.lastWorkingDirectory
-                ?? Self.looseTerminalRoot
+                ?? session.spawnDirectory
+                ?? (session.agent == .terminal ? Self.looseTerminalRoot : Self.looseChatRoot)
             followsWorkingDirectory = true
-        case .chats:
-            project = nil
-            localRoot = Self.looseChatRoot
-            followsWorkingDirectory = false
         }
         let alias = session.termiodRemoteHost ?? session.sshHost
         return Self.checkout(
@@ -861,21 +832,10 @@ final class TermioStore: ObservableObject {
     /// pruned alongside its runtime in `syncRuntimes`.
     var inspectorStates: [Session.ID: InspectorState] = [:]
 
-    /// The session each workspace was last left on, so switching back lands where the
-    /// user was rather than on whichever row sorts first. Written on every selection
-    /// change and read by `finishArriving`.
-    ///
-    /// Held here rather than on `Workspace` for the same reason `inspectorStates` is:
-    /// this is written on every row click, and `workspaces` is `@Published` — a write
-    /// there would rebuild the sidebar to record something the sidebar already shows.
-    /// Persisted, so the scope you return to after a relaunch is the scope you left.
-    /// Entries for closed sessions are pruned alongside their runtimes in `syncRuntimes`.
-    var workspaceSelections: [Workspace.ID: Session.ID] = [:]
-
-    /// The session each group was last left on, per workspace — Terminals and Chats are a group
-    /// in every workspace — so opening a group in the horizontal layout lands where the person
-    /// was (see `open(_:)`). In memory only: a relaunch opens a group on its first session.
-    var lastGroupSelection: [Workspace.ID: [TabGroup: Session.ID]] = [:]
+    /// The session each group was last left on, so opening a group in the horizontal layout lands
+    /// where the person was (see `open(_:)`). In memory only: a relaunch opens a group on its first
+    /// session.
+    var lastGroupSelection: [TabGroup: Session.ID] = [:]
 
     /// True only while `restored()` seeds the saved layouts and hand-applies the selected
     /// one — it suppresses the capture/restore in `selectedSessionID`'s didSet so a
@@ -1000,15 +960,11 @@ final class TermioStore: ObservableObject {
         let live = Set(sessionSlots.sessionIDs)
         for id in live where runtimes[id] == nil { runtimes[id] = SessionRuntime() }
         for id in runtimes.keys where !live.contains(id) { runtimes.removeValue(forKey: id) }
-        // A closed session's saved inspector layout goes with it, and so does its
-        // claim on being the row a workspace comes back to.
+        // A closed session's saved inspector layout goes with it.
         for id in inspectorStates.keys where !live.contains(id) { inspectorStates.removeValue(forKey: id) }
         let closedPanels = openPanels.subtracting(live)
         if !closedPanels.isEmpty { openPanels.subtract(closedPanels) }
         for id in panelSnapshots.keys where !live.contains(id) { panelSnapshots.removeValue(forKey: id) }
-        for (workspace, id) in workspaceSelections where !live.contains(id) {
-            workspaceSelections.removeValue(forKey: workspace)
-        }
     }
 
     /// Sets a session's status, no-op-guarded so a redundant same-value write (the hook
@@ -1351,9 +1307,17 @@ final class TermioStore: ObservableObject {
         BrokenPipe.ignore()
         self.settings = settings
         let reconciled = WorkspaceMigration.reconcile(workspaces: workspaces, projects: projects)
-        // The scope the app opens in: the one the last run ended in, or the first
-        // workspace when that id no longer names anything.
-        let opening = reconciled.workspaces.first { $0.id == settings.currentWorkspaceID }
+        // The machine the app opens on: the one the last run ended on, or this Mac
+        // when that id no longer names anything or the machine has nothing to show
+        // (nothing selected is no machine in particular, as in `selectedSessionID`).
+        let thisMac = reconciled.workspaces.first { $0.device.isThisMac }
+        let stored = reconciled.workspaces.first { $0.id == settings.currentWorkspaceID }
+        let storedHasRows = stored.map { workspace in
+            !workspace.looseSessions.isEmpty
+                || reconciled.projects.contains { $0.workspaceID == workspace.id && !$0.sessions.isEmpty }
+        } ?? false
+        let opening = (storedHasRows ? stored : nil)
+            ?? thisMac
             ?? reconciled.workspaces.first
             ?? Workspace(name: Workspace.defaultName)
         self.workspaces = reconciled.workspaces.isEmpty ? [opening] : reconciled.workspaces
@@ -1436,8 +1400,6 @@ final class TermioStore: ObservableObject {
             self.openTerminalLink(url, surfaceWorkingDirectory: nil)
             return nil
         }
-        // `currentWorkspaceID`'s didSet does not run for the restored value.
-        MachineMemory.remember(currentWorkspaceID, on: currentWorkspace.device)
         syncWatchedFolders()
         // The designated init set the selection without firing its didSet, so
         // the selected checkout's device watch has to be armed by hand once.
@@ -1547,16 +1509,6 @@ final class TermioStore: ObservableObject {
                 if layout.panelOpen == true { store.openPanels.insert(id) }
             }
         }
-        // Seed where each workspace was left. Validated against the live tree, since a
-        // session recorded before the quit may not have come back — a workspace whose
-        // row is gone falls back to its first session the way it always did.
-        if let selections = snapshot.workspaceSelections {
-            let live = Set(store.allSessions.map(\.id))
-            for (key, id) in selections {
-                guard let workspace = UUID(uuidString: key), live.contains(id) else { continue }
-                store.workspaceSelections[workspace] = id
-            }
-        }
         // Guard the selection change so its didSet neither captures the (still-default)
         // live inspector over a just-seeded layout nor schedules a startup save.
         store.isRestoringInspector = true
@@ -1617,8 +1569,6 @@ final class TermioStore: ObservableObject {
                 panelOpen: panelOpen ? true : nil
             )
         }
-        var selections: [String: Session.ID] = [:]
-        for (workspace, id) in workspaceSelections { selections[workspace.uuidString] = id }
         stateFile.save(.init(
             workspaces: workspaces,
             currentWorkspaceID: currentWorkspaceID,
@@ -1626,7 +1576,6 @@ final class TermioStore: ObservableObject {
             selectedSessionID: selectedSessionID,
             splitGroups: splitGroups,
             inspectorLayouts: layouts.isEmpty ? nil : layouts,
-            workspaceSelections: selections.isEmpty ? nil : selections,
             closedDaemonSessions: closedSessionJournal.isEmpty ? nil : closedSessionJournal
         ))
     }
@@ -1823,7 +1772,7 @@ final class TermioStore: ObservableObject {
     }
 
     /// The project a session belongs to, or `nil` for a loose one — a workspace's
-    /// terminals and chats answer to no folder, which is what makes them loose.
+    /// loose sessions answer to no folder, which is what makes them loose.
     func project(for sessionID: Session.ID) -> Project? {
         guard case .project(let index, _)? = locate(sessionID) else { return nil }
         return projects[index]

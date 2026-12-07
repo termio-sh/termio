@@ -198,7 +198,7 @@ struct CommandPaletteView: View {
         // Every session in the app, not the workspace the sidebar is showing:
         // Open Quickly is how you get *back* to something, and a scope you have
         // to guess at first is the opposite of that.
-        let manyWorkspaces = store.hasMultipleWorkspaces
+        let manyHosts = store.hasMultipleWorkspaces
         for group in store.sidebarSessionGroups {
             for session in group.sessions {
                 items.append(.init(
@@ -206,7 +206,7 @@ struct CommandPaletteView: View {
                     kind: .session(session),
                     section: .sessions,
                     title: store.displayTitle(for: session),
-                    subtitle: manyWorkspaces ? "\(group.workspace) — \(group.name)" : group.name
+                    subtitle: group.header(namesHost: manyHosts)
                 ))
             }
         }
@@ -324,25 +324,15 @@ struct CommandPaletteView: View {
                              icon: .plusSquare, shortcut: keys.display(for: .newTerminal)) {
             $0.addTerminalHere()
         })
-        // The single "New Chat" verb (default agent, always the scratch Chats
-        // funnel), carrying its ⌘N shortcut — the palette twin of File ▸ New Chat.
-        if store.defaultChatAgent() != nil {
-            actions.append(.init(id: "new-chat", title: localized("New Chat"),
-                                 icon: .bubbleChatAdd, shortcut: keys.display(for: .newChat)) {
-                $0.addDefaultChat()
-            })
-        }
-        // One "New … Session" verb per enabled agent — in the selected
-        // project when there is one, else the scratch workspace (the welcome
-        // page's behaviour).
-        for agent in enabledAgentPresets(store.settings) where agent != .terminal {
+        // One "New … Session" verb per enabled agent, in the selected session's
+        // project. Listed only while one is selected: an agent starts in a project.
+        let selectedProject = store.selectedSessionID.flatMap(store.project(for:))
+        for agent in enabledAgentPresets(store.settings) where agent != .terminal && selectedProject != nil {
             actions.append(.init(id: "new-session-\(agent.id)",
                                  title: localized("New \(agent.displayName) Tab"),
                                  icon: nil, agent: agent, shortcut: nil) { store in
                 if let sid = store.selectedSessionID, let project = store.project(for: sid) {
                     store.addSession(to: project.id, agent: agent)
-                } else {
-                    store.addScratchSession(agent: agent)
                 }
             })
         }

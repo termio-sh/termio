@@ -29,7 +29,13 @@ final class TermiodDeviceAdoptionTests: XCTestCase {
     }
 
     private func deviceWorkspace(alias: String, sessions: [Session] = []) -> Workspace {
-        Workspace(name: alias, terminals: sessions, deviceAlias: alias)
+        Workspace(name: alias, looseSessions: sessions, deviceAlias: alias)
+    }
+
+    /// The store's workspace for `alias`. Looked up by alias, not by index: the
+    /// store always adds This Mac's workspace in front of a box's.
+    private func workspace(_ alias: String, in store: TermioStore) -> Workspace? {
+        store.workspaces.first { $0.deviceAlias == alias }
     }
 
     private func project(
@@ -91,10 +97,9 @@ final class TermiodDeviceAdoptionTests: XCTestCase {
 
         store.adoptDevice(device("h_aaaa"), forRoute: .ssh("vps"))
 
-        XCTAssertEqual(store.workspaces[0].deviceID, "h_aaaa")
-        XCTAssertEqual(store.workspaces[0].deviceAlias, "vps",
+        XCTAssertEqual(workspace("vps", in: store)?.deviceID, "h_aaaa")
+        XCTAssertEqual(workspace("vps", in: store)?.device, .ssh(alias: "vps"),
                        "the alias stays the bootstrap identity")
-        XCTAssertEqual(store.workspaces[0].device, .ssh(alias: "vps"))
     }
 
     /// Two aliases for one machine are recorded as one device but are **not**
@@ -109,8 +114,9 @@ final class TermiodDeviceAdoptionTests: XCTestCase {
         store.adoptDevice(device("h_aaaa"), forRoute: .ssh("vps-lan"))
         store.adoptDevice(device("h_aaaa"), forRoute: .ssh("vps-wan"))
 
-        XCTAssertEqual(store.workspaces.count, 2, "merging is a later step, not a side effect")
-        XCTAssertEqual(store.workspaces.map(\.deviceID), ["h_aaaa", "h_aaaa"],
+        let boxes = store.workspaces.filter { !$0.device.isThisMac }
+        XCTAssertEqual(boxes.count, 2, "merging is a later step, not a side effect")
+        XCTAssertEqual(boxes.map(\.deviceID), ["h_aaaa", "h_aaaa"],
                        "but both know they are one machine")
     }
 
@@ -123,8 +129,8 @@ final class TermiodDeviceAdoptionTests: XCTestCase {
 
         store.adoptDevice(device("h_aaaa"), forRoute: .ssh("vps"))
 
-        XCTAssertEqual(store.workspaces[0].deviceID, "h_aaaa")
-        XCTAssertNil(store.workspaces[1].deviceID)
+        XCTAssertEqual(workspace("vps", in: store)?.deviceID, "h_aaaa")
+        XCTAssertNil(workspace("devbox", in: store)?.deviceID)
     }
 
     /// Sessions belong to a machine, not to the road taken to reach it.
@@ -137,8 +143,8 @@ final class TermiodDeviceAdoptionTests: XCTestCase {
 
         store.adoptDevice(device("h_aaaa"), forRoute: .ssh("vps"))
 
-        XCTAssertEqual(store.workspaces[0].terminals[0].deviceID, "h_aaaa")
-        XCTAssertNil(store.workspaces[1].terminals[0].deviceID)
+        XCTAssertEqual(workspace("vps", in: store)?.looseSessions.first?.deviceID, "h_aaaa")
+        XCTAssertNil(workspace("devbox", in: store)?.looseSessions.first?.deviceID)
     }
 
     /// This Mac is a device like any other: a local session's device is recorded
@@ -285,14 +291,14 @@ final class TermiodDeviceAdoptionTests: XCTestCase {
         var workspace = deviceWorkspace(alias: "vps",
                                         sessions: [remoteSession("t", host: "vps")])
         workspace.deviceID = "h_aaaa"
-        workspace.terminals[0].deviceID = "h_aaaa"
+        workspace.looseSessions[0].deviceID = "h_aaaa"
 
         let decoded = try JSONDecoder().decode(
             Workspace.self, from: try JSONEncoder().encode(workspace))
 
         XCTAssertEqual(decoded.deviceID, "h_aaaa")
         XCTAssertEqual(decoded.deviceAlias, "vps")
-        XCTAssertEqual(decoded.terminals[0].deviceID, "h_aaaa")
+        XCTAssertEqual(decoded.looseSessions[0].deviceID, "h_aaaa")
     }
 
     /// A state file written before devices existed still loads, with the device

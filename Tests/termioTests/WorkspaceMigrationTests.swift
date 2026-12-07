@@ -46,8 +46,8 @@ final class WorkspaceMigrationTests: XCTestCase {
     }
 
     /// The whole point of the upgrade: the user opens to the column they closed.
-    /// Terminals, Chats and every folder project land in one workspace, so the
-    /// switcher stays out of sight for someone who never asked for a second scope.
+    /// Loose shells, loose agents and every folder project land in This Mac's
+    /// workspace.
     func testEverythingThisMacShowedBecomesOneWorkspace() {
         let (workspaces, projects) = WorkspaceMigration.migrate([
             terminals([session("Terminal 1")]),
@@ -56,9 +56,10 @@ final class WorkspaceMigrationTests: XCTestCase {
             folder("vibewizard"),
         ])
 
-        XCTAssertEqual(workspaces.count, 1, "one workspace, so the switcher stays hidden")
-        XCTAssertEqual(workspaces.first?.terminals.map { $0.title }, ["Terminal 1"])
-        XCTAssertEqual(workspaces.first?.chats.map { $0.title }, ["Claude Code"])
+        XCTAssertEqual(workspaces.count, 1, "one machine, one workspace")
+        XCTAssertEqual(workspaces.first?.looseSessions.map { $0.title }, ["Terminal 1", "Claude Code"])
+        XCTAssertEqual(workspaces.first?.looseSessions.last?.spawnDirectory, Workspace.looseChatRoot,
+                       "a loose agent keeps its scoped spawn directory")
         XCTAssertEqual(projects.map { $0.name }, ["termio", "vibewizard"])
         XCTAssertEqual(Set(projects.map { $0.workspaceID }), [workspaces[0].id])
     }
@@ -80,7 +81,7 @@ final class WorkspaceMigrationTests: XCTestCase {
         XCTAssertEqual(fallback?.name, "ukvps")
         XCTAssertEqual(fallback?.deviceAlias, "ukvps")
         XCTAssertEqual(fallback?.deviceID, "h_aaaa", "the machine it resolved to is kept")
-        XCTAssertEqual(fallback?.terminals.map { $0.title }, ["Terminal 1"])
+        XCTAssertEqual(fallback?.looseSessions.map { $0.title }, ["Terminal 1"])
     }
 
     /// The hard rule: nothing the user could see before the upgrade is missing
@@ -128,9 +129,8 @@ final class WorkspaceMigrationTests: XCTestCase {
         ])
 
         XCTAssertTrue(projects.isEmpty, "neither was ever a real project")
-        XCTAssertEqual(workspaces.first?.terminals.map { $0.title }, ["Terminal 1"],
+        XCTAssertEqual(workspaces.first?.looseSessions.map { $0.title }, ["Terminal 1", "Claude Code"],
                        "the pre-entity “shell” is renumbered")
-        XCTAssertEqual(workspaces.first?.chats.map { $0.title }, ["Claude Code"])
     }
 
     /// A remote session left in the loose funnel by a two-versions-old file is
@@ -142,9 +142,9 @@ final class WorkspaceMigrationTests: XCTestCase {
         ])
 
         XCTAssertEqual(workspaces.count, 2)
-        XCTAssertEqual(workspaces.first?.terminals.map { $0.title }, ["Terminal 1"])
+        XCTAssertEqual(workspaces.first?.looseSessions.map { $0.title }, ["Terminal 1"])
         XCTAssertEqual(workspaces.last?.deviceAlias, "ukvps")
-        XCTAssertEqual(workspaces.last?.terminals.count, 1)
+        XCTAssertEqual(workspaces.last?.looseSessions.count, 1)
     }
 
     /// An empty state file still produces a scope: the sidebar has to have one to
@@ -190,17 +190,17 @@ final class WorkspaceMigrationTests: XCTestCase {
         let (workspaces, projects) = WorkspaceMigration.migrate(legacy)
 
         XCTAssertEqual(workspaces.count, 2, "this Mac's sidebar, plus the machine's own")
-        XCTAssertEqual(workspaces.first?.terminals.count, 1)
+        XCTAssertEqual(workspaces.first?.looseSessions.count, 1)
         XCTAssertEqual(projects.map { $0.name }, ["termio"])
         XCTAssertEqual(projects.first?.workspaceID, workspaces.first?.id)
         XCTAssertEqual(workspaces.last?.deviceAlias, "ukvps")
-        XCTAssertEqual(workspaces.last?.terminals.count, 1)
+        XCTAssertEqual(workspaces.last?.looseSessions.count, 1)
     }
 
     /// A state file this build wrote skips the upgrade entirely — the legacy read
     /// is what tells the two apart, and it must not fire on a current file.
     func testAWorkspaceEraFileIsNotMigratedAgain() throws {
-        let home = Workspace(name: "Sessions", terminals: [session("Terminal 1")])
+        let home = Workspace(name: "Sessions", looseSessions: [session("Terminal 1")])
         let written = StateFile.Snapshot(
             workspaces: [home], currentWorkspaceID: home.id,
             projects: [Project(workspaceID: home.id, name: "termio", path: "/code/termio",
@@ -211,7 +211,7 @@ final class WorkspaceMigrationTests: XCTestCase {
             StateFile.Snapshot.self, from: try JSONEncoder().encode(written))
 
         XCTAssertNil(decoded.legacyProjects, "nothing to upgrade")
-        XCTAssertEqual(decoded.workspaces?.first?.terminals.map { $0.title }, ["Terminal 1"])
+        XCTAssertEqual(decoded.workspaces?.first?.looseSessions.map { $0.title }, ["Terminal 1"])
         XCTAssertEqual(decoded.currentWorkspaceID, home.id)
         XCTAssertEqual(decoded.projects.first?.workspaceID, home.id)
     }
@@ -254,13 +254,7 @@ final class WorkspaceMigrationTests: XCTestCase {
         let (workspaces, projects) = WorkspaceMigration.reconcile(
             workspaces: [home], projects: [filed])
 
-        // Everything but the ownership answer is untouched. That answer is
-        // recorded rather than left absent on purpose: an unrecorded one would be
-        // re-derived next launch, against a device this pass may have just stamped
-        // on, and could then claim a workspace the user named.
-        var settled = home
-        settled.isAutoCreated = false
-        XCTAssertEqual(workspaces, [settled])
+        XCTAssertEqual(workspaces, [home])
         XCTAssertEqual(projects, [filed])
 
         // And it is a fixed point from there — the property the churn would break.
@@ -279,10 +273,12 @@ final class WorkspaceMigrationTests: XCTestCase {
             projects: [checkout("api", in: scope, on: "ukvps", device: "h_aaaa"),
                        checkout("web", in: scope, on: "ukvps")])
 
-        XCTAssertEqual(workspaces.count, 1, "one machine, so nothing to split")
-        XCTAssertEqual(workspaces.first?.device, .ssh(alias: "ukvps"))
-        XCTAssertEqual(workspaces.first?.deviceID, "h_aaaa")
-        XCTAssertEqual(workspaces.first?.id, scope.id, "adoption is not a new workspace")
+        let adopted = workspaces.filter { !$0.device.isThisMac }
+        XCTAssertEqual(adopted.count, 1, "one machine, so nothing to split")
+        XCTAssertEqual(adopted.first?.device, .ssh(alias: "ukvps"))
+        XCTAssertEqual(adopted.first?.deviceID, "h_aaaa")
+        XCTAssertEqual(adopted.first?.id, scope.id, "adoption is not a new workspace")
+        XCTAssertEqual(workspaces.first?.device, .thisMac, "and This Mac still has its own")
         XCTAssertEqual(Set(projects.map(\.workspaceID)), [scope.id])
     }
 
@@ -290,13 +286,11 @@ final class WorkspaceMigrationTests: XCTestCase {
     /// absent alias already meant. Nothing is written, so the state file keeps its
     /// shape.
     func testAWorkspaceWithNoProjectsStaysOnThisMac() {
-        let scope = Workspace(name: "Sessions", terminals: [session("Terminal 1")])
+        let scope = Workspace(name: "Sessions", looseSessions: [session("Terminal 1")])
 
         let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [scope], projects: [])
 
-        var settled = scope
-        settled.isAutoCreated = false
-        XCTAssertEqual(workspaces, [settled])
+        XCTAssertEqual(workspaces, [scope])
         XCTAssertEqual(workspaces.first?.device, .thisMac)
         XCTAssertNil(workspaces.first?.deviceAlias, "no alias is written, so the file keeps its shape")
     }
@@ -305,7 +299,7 @@ final class WorkspaceMigrationTests: XCTestCase {
     /// whatever workspace is current and `addRemoteProject` files a checkout on a
     /// box into the same place. A workspace cannot mean two machines, so it splits.
     func testAWorkspaceWhoseProjectsSpanMachinesSplits() throws {
-        let scope = Workspace(name: "Work", terminals: [session("Terminal 1")])
+        let scope = Workspace(name: "Work", looseSessions: [session("Terminal 1")])
         let local = checkout("termio", in: scope)
         let remote = checkout("api", in: scope, on: "ukvps")
 
@@ -325,8 +319,9 @@ final class WorkspaceMigrationTests: XCTestCase {
     /// the phone to start a session by, and `ControlScope.id` keys the CLI's watch
     /// streams — so reissuing it on both halves would break both.
     func testTheOriginalWorkspaceKeepsItsIdAndItsLooseSessions() {
-        let scope = Workspace(name: "Work", terminals: [session("Terminal 1")],
-                              chats: [session("Claude Code", agent: .claudeCode)])
+        let scope = Workspace(name: "Work", looseSessions: [
+            session("Terminal 1"), session("Claude Code", agent: .claudeCode),
+        ])
 
         let (workspaces, _) = WorkspaceMigration.reconcile(
             workspaces: [scope],
@@ -343,7 +338,7 @@ final class WorkspaceMigrationTests: XCTestCase {
     /// loose sessions run on that box, and `deviceWorkspace(for:)` finds it by
     /// alias. The stray local checkout is what moves.
     func testAMachinesWorkspaceKeepsItsIdAndSheddsTheLocalCheckout() {
-        let ukvps = Workspace(name: "ukvps", terminals: [remote("Terminal 1", host: "ukvps")],
+        let ukvps = Workspace(name: "ukvps", looseSessions: [remote("Terminal 1", host: "ukvps")],
                               deviceAlias: "ukvps")
         let strayLocal = checkout("termio", in: ukvps)
 
@@ -353,7 +348,7 @@ final class WorkspaceMigrationTests: XCTestCase {
 
         let kept = workspaces.first { $0.id == ukvps.id }
         XCTAssertEqual(kept?.device, .ssh(alias: "ukvps"))
-        XCTAssertEqual(kept?.terminals.count, 1, "the remote shells stay on their machine")
+        XCTAssertEqual(kept?.looseSessions.count, 1, "the remote shells stay on their machine")
         XCTAssertEqual(workspaces.count, 2)
         let here = workspaces.first { $0.device == .thisMac }
         XCTAssertEqual(projects.first { $0.id == strayLocal.id }?.workspaceID, here?.id)
@@ -422,7 +417,7 @@ final class WorkspaceMigrationTests: XCTestCase {
     /// `reconcile` runs on every load, so a tree it produced must come back
     /// unchanged — otherwise the sidebar reshuffles itself on every launch.
     func testReconcileIsIdempotentOverItsOwnOutput() {
-        let scope = Workspace(name: "Work", terminals: [session("Terminal 1")])
+        let scope = Workspace(name: "Work", looseSessions: [session("Terminal 1")])
         let once = WorkspaceMigration.reconcile(
             workspaces: [scope, Workspace(name: "Servers")],
             projects: [checkout("termio", in: scope),
@@ -447,8 +442,7 @@ final class WorkspaceMigrationTests: XCTestCase {
         let reconciled = WorkspaceMigration.reconcile(
             workspaces: once.workspaces, projects: once.projects)
 
-        // `migrate` does not answer the ownership question for the home workspace
-        // it mints, so the first `reconcile` records it; nothing else moves.
+        // Nothing moves.
         XCTAssertEqual(reconciled.workspaces.map(\.id), once.workspaces.map(\.id))
         XCTAssertEqual(reconciled.workspaces.map(\.name), once.workspaces.map(\.name))
         XCTAssertEqual(reconciled.workspaces.map(\.deviceAlias), once.workspaces.map(\.deviceAlias))
@@ -457,40 +451,5 @@ final class WorkspaceMigrationTests: XCTestCase {
         let again = WorkspaceMigration.reconcile(
             workspaces: reconciled.workspaces, projects: reconciled.projects)
         XCTAssertEqual(again.workspaces, reconciled.workspaces)
-    }
-}
-
-/// The default name the New Workspace panel opens with. The panel treats an empty
-/// field as a cancel, so this default is what makes Return create a workspace at
-/// all — an off-by-one here hands the user a name that is already taken.
-final class WorkspaceDefaultNameTests: XCTestCase {
-    func testFirstWorkspaceTakesTheBareName() {
-        XCTAssertEqual(
-            TermioStore.nextFreeWorkspaceName(base: "Workspace", taken: []), "Workspace")
-        XCTAssertEqual(
-            TermioStore.nextFreeWorkspaceName(base: "Workspace", taken: ["Sessions"]), "Workspace")
-    }
-
-    func testTheCounterStartsAtTwoAndSkipsWhatIsTaken() {
-        XCTAssertEqual(
-            TermioStore.nextFreeWorkspaceName(base: "Workspace", taken: ["Workspace"]),
-            "Workspace 2")
-        XCTAssertEqual(
-            TermioStore.nextFreeWorkspaceName(
-                base: "Workspace", taken: ["Workspace", "Workspace 2"]),
-            "Workspace 3")
-        // A gap is not filled: the next free number wins, not the lowest missing
-        // one, so the name never collides with a workspace further down the list.
-        XCTAssertEqual(
-            TermioStore.nextFreeWorkspaceName(
-                base: "Workspace", taken: ["Workspace", "Workspace 3"]),
-            "Workspace 2")
-    }
-
-    /// The base is `localized("Workspace")`, so the rule has to hold for a
-    /// translated base too — zh-Hans ships 工作区.
-    func testTheRuleHoldsForALocalizedBase() {
-        XCTAssertEqual(
-            TermioStore.nextFreeWorkspaceName(base: "工作区", taken: ["工作区"]), "工作区 2")
     }
 }
