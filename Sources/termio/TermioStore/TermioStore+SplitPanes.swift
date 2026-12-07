@@ -219,9 +219,9 @@ extension TermioStore {
         if anchor.isTool {
             tool.spawnDirectory = anchor.spawnDirectory
         } else {
-            tool.spawnDirectory = checkout(forSession: anchorID)?.localRoot
-                ?? liveWorkingDirectory(for: anchorID)
-            if let remote = remoteWorkingDirectory(for: anchorID) { tool.termiodRemoteCwd = remote }
+            // The root the lookup above matched on, so the next toggle finds this tab.
+            tool.spawnDirectory = place?.localRoot ?? liveWorkingDirectory(for: anchorID)
+            if let place, place.isOnAnotherDevice, let root = place.root { tool.termiodRemoteCwd = root }
         }
         insertSession(tool, at: home.atSession(home.sessionIndex + 1))
         if let group = groupIndex(containing: anchorID) {

@@ -66,6 +66,7 @@ struct ToolTabView: View {
         .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
         .environment(\.detailClose, close)
         .environment(\.detailShowsListToggle, false)
+        .environment(\.detailShowsClose, false)
         .environment(\.detailTakesFind, store.selectedSessionID == session.id)
     }
 

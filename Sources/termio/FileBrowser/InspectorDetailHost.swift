@@ -302,8 +302,15 @@ struct DetailListColumnToggle: View {
 struct InspectorDetailChromeButtons: View {
     @EnvironmentObject var store: TermioStore
     @Environment(\.detailClose) private var detailClose
+    @Environment(\.detailShowsClose) private var showsClose
 
     var body: some View {
+        // A tool tab's card header already carries the tab's ×: one per tab, never a second
+        // a row below it. Esc, or picking another row, closes the file there.
+        if showsClose { buttons }
+    }
+
+    private var buttons: some View {
         HStack(spacing: 6) {
             // No maximize of its own: the panel header's maximize fills the card with the panel,
             // detail included, and a second one a row below read as the same button twice.
@@ -445,6 +452,10 @@ private struct DetailCloseKey: EnvironmentKey {
     nonisolated(unsafe) static let defaultValue: (() -> Void)? = nil
 }
 
+private struct DetailShowsCloseKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 private struct DetailShowsListToggleKey: EnvironmentKey {
     static let defaultValue = true
 }
@@ -458,6 +469,12 @@ extension EnvironmentValues {
     var detailClose: (() -> Void)? {
         get { self[DetailCloseKey.self] }
         set { self[DetailCloseKey.self] = newValue }
+    }
+
+    /// Whether the detail's header draws its own ×.
+    var detailShowsClose: Bool {
+        get { self[DetailShowsCloseKey.self] }
+        set { self[DetailShowsCloseKey.self] = newValue }
     }
 
     /// Whether the detail offers the panel's list-column toggle. A tool tab has its own list.

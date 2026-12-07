@@ -253,7 +253,7 @@ final class DiffWebBridge: NSObject, WKScriptMessageHandlerWithReply {
             // The overlay opens with the keyboard on the diff, so the arrows walk and Escape
             // closes. A text field that already holds the keyboard keeps it.
             DispatchQueue.main.async { [weak view] in
-                guard let view, let window = view.window else { return }
+                guard let view, let window = view.window, ToolTabAnchor.mayTakeFocus(view) else { return }
                 if window.firstResponder === window || window.firstResponder is NSTextView == false {
                     window.makeFirstResponder(view)
                 }
