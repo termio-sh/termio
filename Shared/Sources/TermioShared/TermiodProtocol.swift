@@ -71,6 +71,10 @@ public enum Termiod {
     /// from a daemon that grants it as well: one with `vt_stream` alone drops
     /// every event, which is a pane that cannot be typed into.
     public static let inputCapability = "vt_input"
+    /// termiod encodes a key whose Alt is left unconsumed as Alt, Option as
+    /// Alt (`macos-option-as-alt`), on Mac and Linux hosts. Without it the
+    /// client sends that key's ESC prefix and text as bytes.
+    public static let optionAsAltCapability = "option_as_alt"
     /// A reattach continues the stream where the dropped connection left it:
     /// `stream_position` after each `S`, `resume` on the attach, and
     /// `stream_resumed` when termiod's ring still holds the gap. Offered with

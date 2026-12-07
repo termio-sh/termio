@@ -53,6 +53,9 @@ pub const HOST_CAPABILITIES: &[&str] = &[
     // own name because a daemon with `vt_stream` alone drops those events: a
     // client streams only from a daemon that grants both.
     "vt_input",
+    // A `key` event whose Alt is not among the consumed modifiers is Option
+    // sent as Alt, and is encoded with an ESC prefix on any host.
+    "option_as_alt",
     // The host's view: `view`, `project_add`, `project_remove`, `create`'s
     // `place`, and the `view:host` resource.
     "view",

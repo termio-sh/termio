@@ -717,4 +717,20 @@ final class StreamInputTests: XCTestCase {
 
         XCTAssertEqual(try frame(nil).1.count, 6, "committing or cancelling gives the cells back")
     }
+
+    /// A host without `option_as_alt` gets Option as Alt as the bytes it
+    /// means: ESC b for Option-B, nothing for its release, and every other key
+    /// left to the encoder.
+    func testOptionAsAltBytesForAnOlderHost() {
+        let alt: UInt16 = 1 << 2
+        let press = Termiod.InputEvent.Key(key: "b", mods: alt, consumedMods: 0, text: "b")
+        XCTAssertEqual(TermiodSessionLink.optionAsAltBytes(press), Data([0x1B, 0x62]))
+        var release = press
+        release.action = .release
+        release.text = nil
+        XCTAssertEqual(TermiodSessionLink.optionAsAltBytes(release), Data())
+        let composed = Termiod.InputEvent.Key(key: "l", mods: alt, consumedMods: alt, text: "@")
+        XCTAssertNil(TermiodSessionLink.optionAsAltBytes(composed), "Option that typed text is not Alt")
+        XCTAssertNil(TermiodSessionLink.optionAsAltBytes(Termiod.InputEvent.Key(key: "a", text: "a")))
+    }
 }
