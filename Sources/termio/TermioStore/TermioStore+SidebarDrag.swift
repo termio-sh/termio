@@ -47,7 +47,8 @@ extension TermioStore {
         // A reorder carries the whole group the row stands for, as `reorderSession`
         // commits it; joining another group takes the row alone.
         let block = target == nil ? Set(splitGroups.first { $0.contains(moved) }?.leafIDs ?? []) : []
-        return committedRowDrop(sessions, moved: moved, beside: drop.row, insert: drop.insert,
+        let edge = atGroupEdge(drop)
+        return committedRowDrop(sessions, moved: moved, beside: edge.row, insert: edge.insert,
                                 groups: groups, block: block)
     }
 
@@ -157,6 +158,17 @@ extension TermioStore {
     /// the gap it was drawn in. A release on its own slot with neither is still a
     /// drop that succeeded, so the drag image does not slide back to where the row
     /// already is.
+    /// A gap beside a split group's row, moved to the group's outer edge: the sidebar
+    /// draws the group as one row, whichever member it shows, so above it means above
+    /// its first member and below it means below its last.
+    func atGroupEdge(_ drop: SessionRowDrop) -> SessionRowDrop {
+        guard let group = splitGroups.first(where: { $0.contains(drop.row) }),
+              let slot = locate(drop.row) else { return drop }
+        let members = roster(at: slot).filter { group.contains($0.id) }
+        guard let edge = drop.insert == .above ? members.first : members.last else { return drop }
+        return SessionRowDrop(row: edge.id, insert: drop.insert)
+    }
+
     func commitSessionRowDrop() -> Bool {
         let moved = resolveDraggedSession()
         let group = sessionRowGroupTarget
@@ -166,7 +178,8 @@ extension TermioStore {
         if let group {
             groupSession(moved, with: group, slot: gap?.insert == .above ? .first : .second)
         } else if let gap {
-            reorderSession(moved, relativeTo: gap.row, insert: gap.insert)
+            let edge = atGroupEdge(gap)
+            reorderSession(moved, relativeTo: edge.row, insert: edge.insert)
         }
         // The sidebar's floating copy eases into the slot; the row shows when it lands.
         sessionRowSettling = moved
@@ -241,8 +254,9 @@ extension TermioStore {
     /// gap that would not move anything is a row the pointer is resting on, not one it is
     /// passing: the target holds still until the pointer crosses into its far third, as a
     /// tab swaps only past the middle.
-    func sessionRowDropAnswer(_ candidate: SessionRowDrop) -> RowDropAnswer {
+    func sessionRowDropAnswer(_ drop: SessionRowDrop) -> RowDropAnswer {
         guard let moved = draggingSessionID, let slot = locate(moved) else { return .rest }
+        let candidate = atGroupEdge(drop)
         // A split group is one row in the sidebar, so a gap at its edge is a gap between
         // rows, never a place inside a group: joining one is the hold gesture alone.
         let rows = roster(at: slot).filter { $0.id == moved || canReorder(moved, relativeTo: $0.id) }
@@ -258,8 +272,7 @@ extension TermioStore {
               let bottom = plain.lastIndex(where: { targetBlock.contains($0.id) }),
               candidate.insert == .above ? last == top - 1 : first == bottom + 1
         else {
-            return canGroup(moved, with: candidate.row) && !sharesSplitGroup(moved, candidate.row)
-                ? .join : .rest
+            return .rest
         }
         let now = sessionRowDrop.map { droppedOrder(rows, moved: moved, drop: $0) } ?? rows
         return plain.map(\.id) != now.map(\.id) ? .move : .rest
