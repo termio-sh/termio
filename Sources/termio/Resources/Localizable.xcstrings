@@ -10512,6 +10512,36 @@
           }
         }
       }
+    },
+    "Open Beside": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在旁边打开"
+          }
+        }
+      }
+    },
+    "No Folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无文件夹"
+          }
+        }
+      }
+    },
+    "This tab has no folder to read.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此标签页没有可读取的文件夹。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
