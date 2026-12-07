@@ -127,6 +127,7 @@ extension TermioStore {
             // was buried and then reopened keeps reading "ended" until the next
             // roster arrives — the app disagreeing with the terminal beside it.
             self?.termiodTombstones[link.sessionName] = nil
+            self?.restartingSessionIDs.remove(session.id)
             // The same proof outranks a close recorded before it: a name attached
             // under again must not be killed on sight by the roster sweep. On
             // this session's own route only — another machine's same-named
@@ -514,6 +515,16 @@ extension TermioStore {
     func applyTermiodStartRefused(for id: Session.ID, message: String,
                                   surface: InMemoryTerminalSession?) {
         termiodLinks[id] = nil
+        // A restart nobody asked for that cannot happen leaves nothing to show:
+        // the tab goes, and the log keeps the device's reason.
+        if restartingSessionIDs.remove(id) != nil {
+            Log.termiod.error("""
+            \(id.uuidString, privacy: .public) could not be restarted, closing its tab: \
+            \(message, privacy: .public)
+            """)
+            closeSession(id)
+            return
+        }
         // The one outcome retrying cannot fix, so the row stops claiming it is
         // being worked on: the daemon's own words below are what to act on.
         runtimes[id]?.connectionNotice = nil
@@ -842,7 +853,8 @@ extension TermioStore {
             // explains an empty list. Recorded before anything reads the rows so
             // `termiodEndReason` is populated by the time the sidebar asks why a
             // row it restored has no session behind it.
-            recordTombstones(payload.tombstones, live: live, persisted: persisted)
+            let lost = recordTombstones(payload.tombstones, live: live, persisted: persisted)
+            restartLostSessions(named: lost, on: device)
             // Settled on every successful refresh, before the unchanged guard: a
             // pending kill whose first attempt failed leaves the roster looking
             // exactly as it did, and that is precisely when it must be retried.
@@ -914,16 +926,29 @@ extension TermioStore {
     /// Only names that map to a session this app knows are kept — another
     /// client's sessions are not this app's story to tell, and the host caps the
     /// list at 100 anyway.
+    ///
+    /// A session the host lost is not filed. Nobody ended it, so its tab starts
+    /// it again instead of showing a grave: the names come back for
+    /// `restartLostSessions`.
     func recordTombstones(
         _ tombstones: [Termiod.SessionTombstone],
         live: [Termiod.SessionInformation],
         persisted: Set<String>
-    ) {
+    ) -> Set<String> {
         for information in live { termiodTombstones[information.name] = nil }
         let liveNames = Set(live.map(\.name))
+        var lost: Set<String> = []
         // Newest first, so the first tombstone for a name is the one to keep.
-        for tombstone in tombstones.reversed()
-        where persisted.contains(tombstone.name) && !liveNames.contains(tombstone.name) {
+        // Lost names are not limited to `persisted`, which holds project tabs
+        // only: a loose terminal is restarted too.
+        for tombstone in tombstones.reversed() where !liveNames.contains(tombstone.name) {
+            if Self.lostReasons.contains(tombstone.reason) {
+                termiodTombstones[tombstone.name] = nil
+                lost.insert(tombstone.name)
+                continue
+            }
+            lost.remove(tombstone.name)
+            guard persisted.contains(tombstone.name) else { continue }
             // A grave that is already filed is not news. Without this, every
             // roster reply repeats the whole graveyard into the log.
             guard termiodTombstones[tombstone.name] != tombstone else { continue }
@@ -934,6 +959,30 @@ extension TermioStore {
             (status \(tombstone.status, privacy: .public), \
             exit \(tombstone.exitStatus.map(String.init) ?? "unknown", privacy: .public))
             """)
+        }
+        return lost
+    }
+
+    /// The host's words for a session that ended under it rather than by anyone's
+    /// choice: the daemon crashed, or was stopped while the session ran.
+    static let lostReasons: Set<String> = ["daemon_lost", "daemon_stopped"]
+
+    /// Starts again each tab on `device` whose session the host lost, the way it
+    /// would start if the person clicked it: same name, same cwd, and the agent's
+    /// resume arguments. A tab whose surface already exists is left alone — its
+    /// link is reattaching on its own. A tab that cannot start is closed by
+    /// `applyTermiodStartRefused`.
+    func restartLostSessions(named names: Set<String>, on device: KnownDevice) {
+        guard !names.isEmpty else { return }
+        for session in allSessions
+        where names.contains(daemonSessionName(for: session))
+            && isAuthored(session, for: device) && surfaces[session.id] == nil {
+            restartingSessionIDs.insert(session.id)
+            Log.termiod.info("""
+            restarting tab \(session.id.uuidString, privacy: .public) \
+            whose session the host lost
+            """)
+            _ = surface(for: session)
         }
     }
 
