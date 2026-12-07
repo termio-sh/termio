@@ -1938,7 +1938,6 @@ private struct PaneCardChrome: View {
     /// Whether the pointer is over the header's run above the open panel, where the panel's
     /// own close swaps in and the card's stays put.
     @State private var isPanelHeaderHovering = false
-    @State private var isOverClose = false
 
     private var isPanelOpen: Bool { store.openPanels.contains(session.id) }
 
@@ -2007,11 +2006,12 @@ private struct PaneCardChrome: View {
                         buttons.opacity(isSelected ? 1 : 0)
                             .allowsHitTesting(isSelected)
                     }
-                    // At the trailing end and under the pointer only, as on a tab. Not while the
-                    // pointer is over the panel's run, which shows its own: one × at a time.
+                    // At the trailing end: always on the focused card, beside its other buttons,
+                    // and under the pointer on the others, as on a tab. Not while the pointer is
+                    // over the panel's run, which shows its own: one × at a time.
                     closeButton
-                        .opacity(isOverCardRun ? 1 : 0)
-                        .allowsHitTesting(isOverCardRun)
+                        .opacity(showsClose ? 1 : 0)
+                        .allowsHitTesting(showsClose)
                 }
                 .fixedSize()
                 // Measured, not summed: where the controls start ends the grab handle's run.
@@ -2042,19 +2042,15 @@ private struct PaneCardChrome: View {
         .modifier(PanelAvailabilityProbe(sessionID: session.id))
     }
 
-    /// The pointer is on the header, and not on the run above the open panel.
-    private var isOverCardRun: Bool { isHeaderHovering && !isPanelHeaderHovering }
+    /// The focused card, or the pointer on its header; never with the pointer on the run above
+    /// the open panel.
+    private var showsClose: Bool { (isSelected || isHeaderHovering) && !isPanelHeaderHovering }
 
+    /// The same button as split and zoom beside it: one size, one hover chip.
     private var closeButton: some View {
-        Button { store.requestCloseSession(session.id) } label: {
-            HugeIconView(icon: .close, size: 10, color: .secondary)
-                .frame(width: 18, height: 18)
-                .background(CloseHoverDisc(isHovering: isOverClose, diameter: 18))
-                .contentShape(Rectangle())
+        ChromeIconButton(icon: .close, help: localized("Close Tab")) {
+            store.requestCloseSession(session.id)
         }
-        .buttonStyle(.plain)
-        .onHover { isOverClose = $0 }
-        .help(localized("Close Tab"))
     }
 
     /// The panel lies over the terminal: a card too narrow for both, or a maximized panel.
