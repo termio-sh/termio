@@ -7111,26 +7111,6 @@
         }
       }
     },
-    "The session host stopped": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Termio server 已停止"
-          }
-        }
-      }
-    },
-    "The session host went away": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Termio server 消失了"
-          }
-        }
-      }
-    },
     "The termio command-line tool, agent skill, and notifications": {
       "localizations": {
         "zh-Hans": {

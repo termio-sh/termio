@@ -108,6 +108,10 @@ pub struct Manager {
     /// rationed is the blocking pool, and every connection draws on the same
     /// one.
     searching: Arc<tokio::sync::Semaphore>,
+    /// One lock per name an attach is creating, held across its
+    /// resolve-then-create, so two clients opening the same missing name cannot
+    /// both spawn it. Per name, so one slow spawn holds up only its own name.
+    attach_creating: Arc<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>,
 }
 
 /// How many `fs.search` walks may run at once.
@@ -161,6 +165,25 @@ impl Manager {
             session_removed: Arc::new(Notify::new()),
             handoff,
             searching: Arc::new(tokio::sync::Semaphore::new(search_permits())),
+            attach_creating: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// The lock that serialises attach-creation of `name`, made on first use.
+    fn attach_creating_lock(&self, name: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = self.attach_creating.lock().unwrap();
+        locks.entry(name.to_string()).or_default().clone()
+    }
+
+    /// Drops `name`'s lock from the map once no other attach is waiting on it,
+    /// so the map holds only names being created right now.
+    fn release_attach_creating_lock(&self, name: &str, lock: Arc<tokio::sync::Mutex<()>>) {
+        let mut locks = self.attach_creating.lock().unwrap();
+        // This caller's reference goes while the map is held, so of two callers
+        // finishing together the second always sees the count reach one.
+        drop(lock);
+        if locks.get(name).is_some_and(|entry| Arc::strong_count(entry) == 1) {
+            locks.remove(name);
         }
     }
 
@@ -2447,29 +2470,45 @@ async fn process_control(
             let handle = match manager.resolve(&target).await {
                 Some(handle) => Some(handle),
                 None => match create_if_missing {
+                    // Resolve and create are two steps. Two clients restarting
+                    // the same lost tab at once would both miss and both spawn,
+                    // so creation of one name is serialised and the name is
+                    // resolved again inside the lock.
                     Some(mut spec) => {
-                        if spec.name.is_none() {
-                            spec.name = Some(target.clone());
-                        }
-                        // Zero is "my window has not laid out yet" — a real
-                        // viewport declaration in every other case, but no
-                        // size to spawn a brand-new PTY at. The spec's own
-                        // default stands in, and the first `R` corrects it.
-                        if rows > 0 && cols > 0 {
-                            spec.rows = rows;
-                            spec.cols = cols;
-                        }
-                        // Placed like a `create`, so every session the
-                        // app opens has a pane. A project the client named
-                        // and the host no longer has is not worth refusing
-                        // the spawn over: the cwd places it instead.
-                        match spawn_placed(manager, spec, false).await {
-                            Ok((id, _)) => manager.find(&id),
-                            Err(refusal) => {
-                                send_response(out, response_cache, seq, refusal.reply(seq));
-                                return Ok(ControlFlow::Continue);
+                        let name_lock = manager.attach_creating_lock(&target);
+                        let _creating = name_lock.lock().await;
+                        let resolved = manager.resolve(&target).await;
+                        let handle = if let Some(handle) = resolved {
+                            Some(handle)
+                        } else {
+                            if spec.name.is_none() {
+                                spec.name = Some(target.clone());
                             }
-                        }
+                            // Zero is "my window has not laid out yet" — a real
+                            // viewport declaration in every other case, but no
+                            // size to spawn a brand-new PTY at. The spec's own
+                            // default stands in, and the first `R` corrects it.
+                            if rows > 0 && cols > 0 {
+                                spec.rows = rows;
+                                spec.cols = cols;
+                            }
+                            // Placed like a `create`, so every session the
+                            // app opens has a pane. A project the client named
+                            // and the host no longer has is not worth refusing
+                            // the spawn over: the cwd places it instead.
+                            match spawn_placed(manager, spec, false).await {
+                                Ok((id, _)) => manager.find(&id),
+                                Err(refusal) => {
+                                    drop(_creating);
+                                    manager.release_attach_creating_lock(&target, name_lock);
+                                    send_response(out, response_cache, seq, refusal.reply(seq));
+                                    return Ok(ControlFlow::Continue);
+                                }
+                            }
+                        };
+                        drop(_creating);
+                        manager.release_attach_creating_lock(&target, name_lock);
+                        handle
                     }
                     None => None,
                 },
