@@ -210,23 +210,27 @@ struct TerminalPane: View {
                 let notch = cardNotch(card, in: bounds)
                 PaneCardChrome(session: item.session, isSelected: isSelected,
                                background: paneBackground, notch: notch,
-                               panelEdgeX: panel.frame.flatMap { panel.covers ? nil : $0.minX - card.minX })
+                               panelEdgeX: panel.frame.flatMap { panel.covers ? nil : $0.minX - card.minX },
+                               contentFade: fade)
                     .frame(width: card.width, height: card.height)
                     // Before `position`, so the probe is the card's size rather than the pane's.
                     .background(PaneCardProbeView(sessionID: id,
                                                   panelCovers: panel.frame != nil && panel.covers,
                                                   notchWidth: notch?.width ?? 0))
                     .position(x: card.midX, y: card.midY)
-                    .opacity(isVisible ? fade : 0)
+                    // The card's background stays opaque and only what is on it fades: a faded
+                    // background let the window show through the header, a step lighter than
+                    // the terminal below, where the surface covered it.
+                    .opacity(isVisible ? 1 : 0)
                     .allowsHitTesting(isVisible)
                 if let tool = item.session.tool {
                     // No terminal behind a tool tab: no surface, no daemon session.
-                    ToolTabView(session: item.session, kind: tool, isVisible: isVisible)
+                    ToolTabView(session: item.session, kind: tool, isVisible: isVisible, fade: fade)
                         .frame(width: rect.width, height: rect.height)
                         .clipShape(PaneCard.bodyClip(leading: true, trailing: true,
                                                      topLeading: notch != nil))
                         .position(x: rect.midX, y: rect.midY)
-                        .opacity(isVisible ? fade : 0)
+                        .opacity(isVisible ? 1 : 0)
                         .allowsHitTesting(isVisible)
                 } else if let link = store.runtime(for: id).streamLink {
                     // Stays mounted while the view comes and goes, so the link
@@ -975,10 +979,10 @@ private struct InactiveWindowPane: View {
             isFullScreen: window.isFullScreen, cardWindowMinX: geometry.paneMinX + card.minX)
         let rect = PaneCard.panelLayout(in: card, isOpen: false, width: 0).terminal
         PaneCardChrome(session: session, isSelected: id == window.selectedSessionID,
-                       background: paneBackground, notch: notch, publishesGeometry: false)
+                       background: paneBackground, notch: notch, publishesGeometry: false,
+                       contentFade: fade)
             .frame(width: card.width, height: card.height)
             .position(x: card.midX, y: card.midY)
-            .opacity(fade)
         Group {
             let elsewhere = shownLive || drawnByEarlierWindow(id)
             if !elsewhere, let link = store.runtime(for: id).streamLink {
@@ -1940,6 +1944,9 @@ private struct PaneCardChrome: View {
     /// window's cards do: the geometry is keyed by session, and an inactive window drawing the
     /// same group at another width would move the active window's drag boundary.
     var publishesGeometry = true
+    /// How far the header's title and buttons fade on a card without focus. The card's
+    /// background never fades.
+    var contentFade: Double = 1
 
     /// The header starts past the notch, so the title waits beside the toggle while the card
     /// slides under it.
@@ -1951,6 +1958,7 @@ private struct PaneCardChrome: View {
         VStack(spacing: 0) {
             header
                 .environment(\.colorScheme, headerScheme ?? colorScheme)
+                .opacity(contentFade)
             Spacer(minLength: 0)
         }
         .background(cardBackground, in: PaneCardShape(notch: notch))

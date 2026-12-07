@@ -15,6 +15,8 @@ struct ToolTabView: View {
     /// Whether the card is on screen. A hidden group's tabs stay mounted, and let
     /// their watches and git refreshes go until they are shown again.
     let isVisible: Bool
+    /// The inactive-card fade, applied to the contents over an opaque background.
+    var fade: Double = 1
 
     private var openFile: URL? { store.toolDetails[session.id]?.file }
     private var openDiff: GitDiffRequest? { store.toolDetails[session.id]?.diff }
@@ -58,6 +60,7 @@ struct ToolTabView: View {
                     .padding(.leading, fits ? width : 0)
                 }
             }
+            .opacity(fade)
         }
         .background(Color(nsColor: settings.terminalBackgroundColor))
         .background(ToolTabAnchor(sessionID: session.id,
