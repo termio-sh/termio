@@ -220,9 +220,16 @@ struct ToolTabAnchor: NSViewRepresentable {
         return frame.contains(CGPoint(x: held.midX, y: held.midY))
     }
 
-    /// Whether `responder` lies inside the tab's card, in window coordinates.
+    /// Whether `responder` belongs to the tab: by the owner recorded for it or a view
+    /// above it, and only for a view no tab owns, by lying inside the tab's card.
     @MainActor static func contains(_ responder: NSView, in id: Session.ID) -> Bool {
+        var view: NSView? = responder
+        while let current = view {
+            if let owner = owners.object(forKey: current) as UUID? { return owner == id }
+            view = current.superview
+        }
         guard let anchor = views[id]?.view, anchor.window === responder.window else { return false }
         return contains(responder, anchor: anchor)
     }
+
 }
