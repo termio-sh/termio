@@ -40,7 +40,7 @@ struct CommandPaletteView: View {
 
     /// The panel's fixed size — stable like VS Code's palette, whatever the
     /// result count; the list scrolls inside.
-    static let panelSize = CGSize(width: 560, height: 400)
+    static let panelSize = CGSize(width: 480, height: 440)
 
     /// File-listing cap: enough for any sane repo, a guardrail for monorepos.
     private static let fileLimit = 5000
@@ -69,14 +69,20 @@ struct CommandPaletteView: View {
     /// mode keeps it instead of reverting to the snapshot.
     @State private var themeCommitted = false
     @FocusState private var searchFocused: Bool
+    /// Which list edges have rows scrolled under them; each edge's hairline
+    /// shows only then. macOS 14 cannot observe scrolling, so both stay drawn.
+    @State private var scrolledEdges = ScrolledEdges.initial
 
     var body: some View {
         let items = filtered
         let current = selection(in: items)
+        let currentItem = items.first { $0.id == current }
         VStack(spacing: 0) {
             searchField
-            Divider()
+            Hairline(isVisible: scrolledEdges.top)
             itemList(items, current: current)
+            Hairline(isVisible: scrolledEdges.bottom)
+            footer(for: currentItem)
         }
         // No background here: SwiftUI materials only sample within their own
         // window, and this panel contains nothing but the palette — they'd
@@ -164,43 +170,47 @@ struct CommandPaletteView: View {
 
     private var searchField: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 17))
-                .foregroundStyle(.secondary)
+            if mode == .themes {
+                // Themes is a page opened from Commands; the chevron goes back.
+                BackButton { store.paletteMode = .commands }
+            } else {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+            }
             TextField(placeholder, text: Binding(
                 get: { query },
                 set: { query = $0; selectedID = nil }
             ))
             .textFieldStyle(.plain)
-            .font(.system(size: 20))
+            .font(.system(size: 15))
             .focused($searchFocused)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 18)
+        .frame(height: 44)
     }
 
     private func itemList(_ items: [PaletteItem], current: String?) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 1) {
+                LazyVStack(spacing: 0) {
                     // Headers only when the list actually spans sections —
                     // a lone "Tabs" banner over everything is noise.
                     let sectioned = Set(items.map(\.section)).count > 1
-                    if items.isEmpty {
-                        Text(localized("No matches"))
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 20)
-                    }
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if sectioned, index == 0 || items[index - 1].section != item.section,
                            let title = item.section.title {
-                            sectionHeader(title)
+                            sectionHeader(title, isFirst: index == 0)
                         }
                         // Identity must stay the item's id: an .id(index)
                         // override makes row 0 "the same view" across queries,
                         // and LazyVStack then reuses its cached content — the
                         // list freezes on stale rows while filtering.
-                        PaletteRow(item: item, isHighlighted: item.id == current)
+                        PaletteRow(item: item,
+                                   isHighlighted: item.id == current,
+                                   isHovered: item.id == hoveredID,
+                                   isCurrent: isCurrent(item))
                             .id(item.id)
                             .onTapGesture { run(item) }
                             .onHover { inside in
@@ -212,7 +222,16 @@ struct CommandPaletteView: View {
                             }
                     }
                 }
-                .padding(6)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            }
+            .trackingScrolledEdges($scrolledEdges)
+            .overlay {
+                if items.isEmpty {
+                    Text(localized("No Results"))
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
             }
             .onChange(of: current) { _, id in
                 if let id { proxy.scrollTo(id, anchor: nil) }
@@ -220,15 +239,49 @@ struct CommandPaletteView: View {
         }
     }
 
-    private func sectionHeader(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .tracking(0.6)
-            .foregroundStyle(.tertiary)
+    private func sectionHeader(_ text: String, isFirst: Bool) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
-            .padding(.top, 8)
-            .padding(.bottom, 2)
+            .padding(.top, isFirst ? 4 : 10)
+            .padding(.bottom, 4)
+    }
+
+    /// The checkmark rows: the selected tab, and the theme Esc would return to.
+    private func isCurrent(_ item: PaletteItem) -> Bool {
+        switch item.kind {
+        case .session(let session): return store.selectedSessionID == session.id
+        case .theme(let name): return themeSnapshot == name
+        default: return false
+        }
+    }
+
+    /// Every key the palette takes, named for the row it would act on. A hint
+    /// that cannot act right now dims but keeps its place, so the bar never shifts.
+    private func footer(for item: PaletteItem?) -> some View {
+        let opensPage: Bool = {
+            if case .action(let action)? = item?.kind { return action.switchesMode != nil }
+            return false
+        }()
+        let returnLabel: String
+        switch mode {
+        case .openQuickly: returnLabel = localized("Open")
+        case .commands: returnLabel = localized("Run")
+        case .themes: returnLabel = localized("Apply")
+        }
+        return HStack(spacing: 14) {
+            if mode == .themes {
+                FooterHint(label: localized("Back"), keys: ["esc"], isEnabled: true)
+            }
+            Spacer(minLength: 0)
+            FooterHint(label: localized("Keep Open"), keys: ["⌘", "↩"],
+                       isEnabled: item != nil && !opensPage)
+            FooterHint(label: returnLabel, keys: ["↩"], isEnabled: item != nil)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 32)
     }
 
     // MARK: - Items
@@ -276,7 +329,12 @@ struct CommandPaletteView: View {
                 kind: .file(file),
                 section: .files,
                 title: file.url.lastPathComponent,
-                subtitle: file.relative,
+                // The folder only: the title already names the file, and a
+                // file at the root has no folder to show.
+                subtitle: {
+                    let folder = (file.relative as NSString).deletingLastPathComponent
+                    return folder.isEmpty ? nil : folder
+                }(),
                 searchKey: file.relative
             ))
         }
@@ -641,7 +699,7 @@ struct CommandPaletteView: View {
             let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             switch event.keyCode {
             case 53 where modifiers.isEmpty: // Esc
-                onClose()
+                if mode == .themes { store.paletteMode = .commands } else { onClose() }
                 return nil
             case 125 where modifiers.isEmpty: // ↓
                 moveSelection(by: 1)
@@ -769,47 +827,50 @@ private struct PaletteAction: Identifiable {
 // MARK: - Row
 
 private struct PaletteRow: View {
-    @EnvironmentObject var store: TermioStore
     let item: PaletteItem
     let isHighlighted: Bool
+    let isHovered: Bool
+    let isCurrent: Bool
 
     var body: some View {
         HStack(spacing: 10) {
             icon
                 .frame(width: 18)
-            Text(item.title)
-                .lineLimit(1)
-            if let subtitle = item.subtitle {
-                Text(subtitle)
-                    .foregroundStyle(isHighlighted ? Color.white.opacity(0.8) : Color.secondary)
-                    .font(.system(size: 11))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .truncationMode(.head)
+                if let subtitle = item.subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
             Spacer(minLength: 0)
             trailing
         }
-        .foregroundStyle(isHighlighted ? Color.white : Color.primary)
-        .font(.system(size: 13))
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .frame(height: item.subtitle == nil ? 30 : 42)
+        // Ink, never hue: the keyboard's row is the selected fill, the
+        // pointer's row the lighter hover fill, both drawn on the next frame.
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isHighlighted ? Color.accentColor : .clear)
+                .fill(isHighlighted ? InkStyle.selected : isHovered ? InkStyle.hover : InkStyle.clear)
         )
         .contentShape(Rectangle())
     }
 
     @ViewBuilder
     private var trailing: some View {
-        if case .session(let session) = item.kind, store.selectedSessionID == session.id {
-            Text(localized("current"))
-                .font(.system(size: 10))
-                .foregroundStyle(isHighlighted ? Color.white.opacity(0.8) : Color.secondary)
+        if isCurrent {
+            Image(systemName: "checkmark")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isHighlighted ? .primary : .secondary)
         } else if let shortcut = item.shortcut {
-            Text(shortcut)
-                .font(.system(size: 11, design: .rounded))
-                .foregroundStyle(isHighlighted ? Color.white.opacity(0.8) : Color(nsColor: .tertiaryLabelColor))
+            Keycaps(keys: Keycaps.split(shortcut), isEnabled: true)
         }
     }
 
@@ -844,10 +905,128 @@ private struct PaletteRow: View {
     private func symbolIcon(_ name: String) -> some View {
         Image(systemName: name)
             .font(.system(size: 13))
-            .foregroundStyle(isHighlighted ? Color.white : Color.secondary)
+            .foregroundStyle(isHighlighted ? Color.primary : Color.secondary)
     }
 
     private func hugeIcon(_ icon: HugeIcon) -> some View {
-        HugeIconView(icon: icon, size: 13, color: isHighlighted ? .white : .secondary)
+        HugeIconView(icon: icon, size: 13, color: isHighlighted ? .primary : .secondary)
+    }
+}
+
+// MARK: - Chrome pieces
+
+/// A shortcut drawn one cap per key, the way the menu bar and Rex show keys.
+private struct Keycaps: View {
+    let keys: [String]
+    let isEnabled: Bool
+
+    /// "⌘⇧D" → ["⌘", "⇧", "D"]: each modifier glyph is its own cap, and the
+    /// rest is the key.
+    static func split(_ shortcut: String) -> [String] {
+        let modifiers: Set<Character> = ["⌃", "⌥", "⇧", "⌘"]
+        var caps: [String] = []
+        var rest = Substring(shortcut)
+        while let first = rest.first, modifiers.contains(first) {
+            caps.append(String(first))
+            rest = rest.dropFirst()
+        }
+        if !rest.isEmpty { caps.append(String(rest)) }
+        return caps
+    }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
+                Text(key)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isEnabled ? .secondary : .tertiary)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(InkStyle.stroke, lineWidth: 1)
+                    )
+            }
+        }
+    }
+}
+
+/// One footer hint: what a key does, then the key. Not a button: the key is
+/// the way to act, the hint only names it.
+private struct FooterHint: View {
+    let label: String
+    let keys: [String]
+    let isEnabled: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(isEnabled ? .secondary : .tertiary)
+            Keycaps(keys: keys, isEnabled: isEnabled)
+        }
+    }
+}
+
+private struct BackButton: View {
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isHovered ? InkStyle.hover : InkStyle.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .padding(.horizontal, -3)
+        .accessibilityLabel(localized("Back"))
+    }
+}
+
+/// A one-pixel rule between the list and the header or footer.
+private struct Hairline: View {
+    let isVisible: Bool
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Rectangle()
+            .fill(isVisible ? InkStyle.stroke : InkStyle.clear)
+            .frame(height: 1 / max(displayScale, 1))
+    }
+}
+
+private struct ScrolledEdges: Equatable {
+    var top: Bool
+    var bottom: Bool
+
+    static var initial: ScrolledEdges {
+        if #available(macOS 15.0, *) { return ScrolledEdges(top: false, bottom: false) }
+        return ScrolledEdges(top: true, bottom: true)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func trackingScrolledEdges(_ edges: Binding<ScrolledEdges>) -> some View {
+        if #available(macOS 15.0, *) {
+            onScrollGeometryChange(for: ScrolledEdges.self) { geometry in
+                ScrolledEdges(
+                    top: geometry.visibleRect.minY > 0.5,
+                    bottom: geometry.visibleRect.maxY < geometry.contentSize.height - 0.5
+                )
+            } action: { _, new in
+                edges.wrappedValue = new
+            }
+        } else {
+            self
+        }
     }
 }

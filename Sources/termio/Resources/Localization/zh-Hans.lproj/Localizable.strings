@@ -866,6 +866,8 @@
 	<string>加入 Discord、打开 GitHub，或扫码加入微信群。</string>
 	<key>Jump to tab, project, or file…</key>
 	<string>跳转到标签页、项目或文件…</string>
+	<key>Keep Open</key>
+	<string>保持打开</string>
 	<key>Key</key>
 	<string>密钥</string>
 	<key>Key file</key>
@@ -1046,6 +1048,8 @@
 	<string>无项目</string>
 	<key>No Pull Requests</key>
 	<string>没有 PR</string>
+	<key>No Results</key>
+	<string>无结果</string>
 	<key>No Simulator Running</key>
 	<string>没有正在运行的模拟器</string>
 	<key>No Tab</key>
@@ -1448,6 +1452,8 @@
 	<string>更换 Token…</string>
 	<key>Rotate the pairing token?</key>
 	<string>要更换配对 Token 吗？</string>
+	<key>Run</key>
+	<string>运行</string>
 	<key>Run Termio from the built app to install its command-line tool.</key>
 	<string>从打包后的 App 运行 Termio 才能安装其命令行工具。</string>
 	<key>Run a command…</key>
