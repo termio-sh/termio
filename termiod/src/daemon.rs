@@ -179,8 +179,10 @@ impl Manager {
     /// so the map holds only names being created right now.
     fn release_attach_creating_lock(&self, name: &str, lock: Arc<tokio::sync::Mutex<()>>) {
         let mut locks = self.attach_creating.lock().unwrap();
-        // Two references: the map's and this caller's. Any more is a waiter.
-        if Arc::strong_count(&lock) == 2 {
+        // This caller's reference goes while the map is held, so of two callers
+        // finishing together the second always sees the count reach one.
+        drop(lock);
+        if locks.get(name).is_some_and(|entry| Arc::strong_count(entry) == 1) {
             locks.remove(name);
         }
     }
