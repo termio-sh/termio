@@ -17,6 +17,24 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.79.0",
+    date: "2026-12-07",
+    title: "Every machine in one sidebar, and terminal type your way",
+    changes: {
+      new: [
+        "Sidebar: every machine shows at once, one section each. `+` opens a terminal beside the tab you are in.",
+        "Settings: an Advanced Font Settings page sets character spacing, line height, ligatures, font faces, weight, thickening and fallback fonts.",
+        "Settings: text smoothing strength and text blending, Display P3 color, minimum contrast and the theme palette for text colors.",
+        "Settings: cursor blink speed, and Option as Alt for the left, right or both Option keys.",
+      ],
+      improved: [
+        "Panes without focus fade, and every pane has the same thin outline.",
+        "Settings, sidebar and panels keep readable contrast on every bundled theme.",
+        "Workspaces, the Terminals and Chats sections, and New Chat are removed.",
+      ],
+    },
+  },
+  {
     version: "0.78.0",
     date: "2026-12-07",
     title: "Tabs, and panels from the tab menu",
