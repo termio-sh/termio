@@ -672,24 +672,54 @@ enum SettingsSearchCatalog {
             detail: localized("Show Git-ignored files and folders in a muted color."),
             keywords: "file tree gitignore muted"
         ),
+        SettingsSearchItem(
+            id: "appearance.window", tab: .appearance,
+            title: localized("Window transparency & blur"),
+            detail: localized("How much of the desktop shows through, and how strongly it blurs."),
+            keywords: "transparency translucent background opacity blur advanced customization"
+        ),
+        SettingsSearchItem(
+            id: "appearance.editor", tab: .appearance,
+            title: localized("Editor line height"),
+            detail: localized("Line spacing in the file editor and diffs."),
+            keywords: "editor diff line height spacing code"
+        ),
         // Terminal
         SettingsSearchItem(
             id: "terminal.font", tab: .terminal,
-            title: localized("Terminal font"),
-            detail: localized("Monospace font family, size, line height, and glyph thickening."),
-            keywords: "monospace typography font size line height thicken glyphs ghostty"
+            title: localized("Typography"),
+            detail: localized("Terminal font, size, style, weight, and line height."),
+            keywords: "monospace typography font size style face weight variable line height ghostty"
+        ),
+        SettingsSearchItem(
+            id: "terminal.advancedFont", tab: .terminal,
+            title: localized("Advanced Font Settings"),
+            detail: localized("Character spacing, ligatures, bold and italic, smoothing, text blending, and fallback fonts."),
+            keywords: "character spacing letter cell width ligatures bold italic faces synthesize smoothing thicken strength alpha blending gamma linear fallback fonts"
+        ),
+        SettingsSearchItem(
+            id: "terminal.colors", tab: .terminal,
+            title: localized("Text colors"),
+            detail: localized("Text contrast, the theme palette, and Display P3."),
+            keywords: "contrast readability minimum force theme palette 256 rgb display p3 colorspace wide color"
         ),
         SettingsSearchItem(
             id: "terminal.cursor", tab: .terminal,
             title: localized("Cursor style & blink"),
-            detail: localized("Choose Block, Bar, or Underline and toggle cursor blinking."),
-            keywords: "cursor block bar underline blink"
+            detail: localized("Choose Block, Bar, or Underline and how fast the cursor blinks."),
+            keywords: "cursor block bar underline blink speed interval"
+        ),
+        SettingsSearchItem(
+            id: "terminal.keyboard", tab: .terminal,
+            title: localized("Option key"),
+            detail: localized("Send Alt with the left, right, or both Option keys."),
+            keywords: "option alt meta escape keyboard macos-option-as-alt"
         ),
         SettingsSearchItem(
             id: "terminal.window", tab: .terminal,
-            title: localized("Padding, opacity & blur"),
-            detail: localized("Adjust terminal padding and translucent background blur."),
-            keywords: "transparency translucent background opacity blur padding"
+            title: localized("Padding"),
+            detail: localized("Space between the terminal text and the edge of its pane."),
+            keywords: "padding margin inset"
         ),
         SettingsSearchItem(
             id: "terminal.behavior", tab: .terminal,

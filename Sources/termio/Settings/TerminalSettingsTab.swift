@@ -166,6 +166,8 @@ private struct TerminalFontRoute: Hashable {}
 /// one Ghostty font key, so a Ghostty user finds the same knobs here.
 private struct TerminalFontPane: View {
     @ObservedObject var settings: AppSettings
+    /// Every installed family, loaded off the main thread when Settings opens.
+    @ObservedObject private var fontCatalog = InstalledFontCatalog.shared
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -246,7 +248,7 @@ private struct TerminalFontPane: View {
             Section {
                 LabeledContent {
                     Menu(localized("Add…")) {
-                        ForEach(InstalledFonts.all.filter { !settings.fontFallbacks.contains($0) }, id: \.self) { family in
+                        ForEach(fontCatalog.all.filter { !settings.fontFallbacks.contains($0) }, id: \.self) { family in
                             Button(family) { settings.fontFallbacks.append(family) }
                         }
                     }

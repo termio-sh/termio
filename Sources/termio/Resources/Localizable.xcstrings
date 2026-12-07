@@ -10382,6 +10382,116 @@
           }
         }
       }
+    },
+    "Window transparency & blur": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口透明度与模糊"
+          }
+        }
+      }
+    },
+    "How much of the desktop shows through, and how strongly it blurs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透出多少桌面，以及模糊得多重。"
+          }
+        }
+      }
+    },
+    "Editor line height": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑器行高"
+          }
+        }
+      }
+    },
+    "Line spacing in the file editor and diffs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件编辑器和差异视图的行距。"
+          }
+        }
+      }
+    },
+    "Terminal font, size, style, weight, and line height.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端字体、字号、字型、字重和行高。"
+          }
+        }
+      }
+    },
+    "Character spacing, ligatures, bold and italic, smoothing, text blending, and fallback fonts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字符间距、连字、粗体与斜体、平滑、文字混合和后备字体。"
+          }
+        }
+      }
+    },
+    "Text colors": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字颜色"
+          }
+        }
+      }
+    },
+    "Text contrast, the theme palette, and Display P3.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字对比度、主题调色板和 Display P3。"
+          }
+        }
+      }
+    },
+    "Choose Block, Bar, or Underline and how fast the cursor blinks.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择方块、竖线或下划线，以及光标闪烁快慢。"
+          }
+        }
+      }
+    },
+    "Send Alt with the left, right, or both Option keys.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用左、右或两侧的 Option 键发送 Alt。"
+          }
+        }
+      }
+    },
+    "Space between the terminal text and the edge of its pane.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端文字与面板边缘之间的空白。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

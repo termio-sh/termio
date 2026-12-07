@@ -326,6 +326,8 @@
 	<string>Channels</string>
 	<key>Character spacing</key>
 	<string>Character spacing</string>
+	<key>Character spacing, ligatures, bold and italic, smoothing, text blending, and fallback fonts.</key>
+	<string>Character spacing, ligatures, bold and italic, smoothing, text blending, and fallback fonts.</string>
 	<key>Chat with the developer and other users.</key>
 	<string>Chat with the developer and other users.</string>
 	<key>Chats</key>
@@ -342,6 +344,8 @@
 	<string>Checking the machine…</string>
 	<key>Checking…</key>
 	<string>Checking…</string>
+	<key>Choose Block, Bar, or Underline and how fast the cursor blinks.</key>
+	<string>Choose Block, Bar, or Underline and how fast the cursor blinks.</string>
 	<key>Choose Xcode</key>
 	<string>Choose Xcode</string>
 	<key>Choose a Simulator</key>
@@ -632,6 +636,8 @@
 	<string>Edit source</string>
 	<key>Editor</key>
 	<string>Editor</string>
+	<key>Editor line height</key>
+	<string>Editor line height</string>
 	<key>Edit…</key>
 	<string>Edit…</string>
 	<key>Enable</key>
@@ -780,6 +786,8 @@
 	<string>How much Font smoothing thickens text.</string>
 	<key>How much of the desktop shows through the terminal’s background.</key>
 	<string>How much of the desktop shows through the terminal’s background.</string>
+	<key>How much of the desktop shows through, and how strongly it blurs.</key>
+	<string>How much of the desktop shows through, and how strongly it blurs.</string>
 	<key>Icon</key>
 	<string>Icon</string>
 	<key>Ignore %lld Selected Files (Add to .gitignore)</key>
@@ -878,6 +886,8 @@
 	<string>Line height applies to the file editor and diffs; the terminal keeps the font’s own.</string>
 	<key>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</key>
 	<string>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</string>
+	<key>Line spacing in the file editor and diffs.</key>
+	<string>Line spacing in the file editor and diffs.</string>
 	<key>Linear</key>
 	<string>Linear</string>
 	<key>Linear removes dark edges between some colors, such as red on green. It needs an opaque window.</key>
@@ -1496,6 +1506,8 @@
 	<string>Select text in the document, then choose Highlight.</string>
 	<key>Selection</key>
 	<string>Selection</string>
+	<key>Send Alt with the left, right, or both Option keys.</key>
+	<string>Send Alt with the left, right, or both Option keys.</string>
 	<key>Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account.</key>
 	<string>Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account.</string>
 	<key>Server</key>
@@ -1612,6 +1624,8 @@
 	<string>Something went wrong loading this repository. Try again in a moment.</string>
 	<key>Sort</key>
 	<string>Sort</string>
+	<key>Space between the terminal text and the edge of its pane.</key>
+	<string>Space between the terminal text and the edge of its pane.</string>
 	<key>Special files can’t be previewed</key>
 	<string>Special files can’t be previewed</string>
 	<key>Split Down</key>
@@ -1678,6 +1692,8 @@
 	<string>Terminal</string>
 	<key>Terminal default</key>
 	<string>Terminal default</string>
+	<key>Terminal font, size, style, weight, and line height.</key>
+	<string>Terminal font, size, style, weight, and line height.</string>
 	<key>Terminals</key>
 	<string>Terminals</string>
 	<key>Termio could not append to the repository’s .gitignore. Check its permissions and try again.</key>
@@ -1698,6 +1714,10 @@
 	<string>Test Connection</string>
 	<key>Text blending</key>
 	<string>Text blending</string>
+	<key>Text colors</key>
+	<string>Text colors</string>
+	<key>Text contrast, the theme palette, and Display P3.</key>
+	<string>Text contrast, the theme palette, and Display P3.</string>
 	<key>The Simulator pane needs a Mac with Apple silicon.</key>
 	<string>The Simulator pane needs a Mac with Apple silicon.</string>
 	<key>The Simulator pane needs macOS 15 or later.</key>
@@ -1984,6 +2004,8 @@
 	<string>Window Background</string>
 	<key>Window transparency</key>
 	<string>Window transparency</string>
+	<key>Window transparency &amp; blur</key>
+	<string>Window transparency &amp; blur</string>
 	<key>Window transparency and blur.</key>
 	<string>Window transparency and blur.</string>
 	<key>Working Directory</key>

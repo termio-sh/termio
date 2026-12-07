@@ -326,6 +326,8 @@
 	<string>渠道</string>
 	<key>Character spacing</key>
 	<string>字符间距</string>
+	<key>Character spacing, ligatures, bold and italic, smoothing, text blending, and fallback fonts.</key>
+	<string>字符间距、连字、粗体与斜体、平滑、文字混合和后备字体。</string>
 	<key>Chat with the developer and other users.</key>
 	<string>与开发者和其他用户交流。</string>
 	<key>Chats</key>
@@ -342,6 +344,8 @@
 	<string>正在检查设备…</string>
 	<key>Checking…</key>
 	<string>检查中…</string>
+	<key>Choose Block, Bar, or Underline and how fast the cursor blinks.</key>
+	<string>选择方块、竖线或下划线，以及光标闪烁快慢。</string>
 	<key>Choose Xcode</key>
 	<string>选择 Xcode</string>
 	<key>Choose a Simulator</key>
@@ -632,6 +636,8 @@
 	<string>编辑源代码</string>
 	<key>Editor</key>
 	<string>编辑器</string>
+	<key>Editor line height</key>
+	<string>编辑器行高</string>
 	<key>Edit…</key>
 	<string>编辑…</string>
 	<key>Enable</key>
@@ -780,6 +786,8 @@
 	<string>字体平滑把文字加粗多少。</string>
 	<key>How much of the desktop shows through the terminal’s background.</key>
 	<string>终端背景透出多少桌面。</string>
+	<key>How much of the desktop shows through, and how strongly it blurs.</key>
+	<string>透出多少桌面，以及模糊得多重。</string>
 	<key>Icon</key>
 	<string>图标</string>
 	<key>Ignore %lld Selected Files (Add to .gitignore)</key>
@@ -878,6 +886,8 @@
 	<string>行高应用于文件编辑器和差异对比；终端保持字体自身的行高。</string>
 	<key>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</key>
 	<string>行高应用于文件编辑器和差异对比；终端保持字体自身的行高。此处未设置的字体与主题项将沿用你的 Ghostty 配置。</string>
+	<key>Line spacing in the file editor and diffs.</key>
+	<string>文件编辑器和差异视图的行距。</string>
 	<key>Linear</key>
 	<string>线性</string>
 	<key>Linear removes dark edges between some colors, such as red on green. It needs an opaque window.</key>
@@ -1496,6 +1506,8 @@
 	<string>在文稿中选中文本，然后从右键菜单中选取标注颜色。</string>
 	<key>Selection</key>
 	<string>选择</string>
+	<key>Send Alt with the left, right, or both Option keys.</key>
+	<string>用左、右或两侧的 Option 键发送 Alt。</string>
 	<key>Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account.</key>
 	<string>每天发送一条匿名事件，用于统计活跃安装数。不含项目路径、终端内容和账号。</string>
 	<key>Server</key>
@@ -1612,6 +1624,8 @@
 	<string>载入该仓库时出错。请稍后重试。</string>
 	<key>Sort</key>
 	<string>排序</string>
+	<key>Space between the terminal text and the edge of its pane.</key>
+	<string>终端文字与面板边缘之间的空白。</string>
 	<key>Special files can’t be previewed</key>
 	<string>特殊文件无法预览</string>
 	<key>Split Down</key>
@@ -1678,6 +1692,8 @@
 	<string>终端</string>
 	<key>Terminal default</key>
 	<string>终端默认</string>
+	<key>Terminal font, size, style, weight, and line height.</key>
+	<string>终端字体、字号、字型、字重和行高。</string>
 	<key>Terminals</key>
 	<string>终端</string>
 	<key>Termio could not append to the repository’s .gitignore. Check its permissions and try again.</key>
@@ -1698,6 +1714,10 @@
 	<string>测试连接</string>
 	<key>Text blending</key>
 	<string>文字混合</string>
+	<key>Text colors</key>
+	<string>文字颜色</string>
+	<key>Text contrast, the theme palette, and Display P3.</key>
+	<string>文字对比度、主题调色板和 Display P3。</string>
 	<key>The Simulator pane needs a Mac with Apple silicon.</key>
 	<string>模拟器窗格需要搭载 Apple 芯片的 Mac。</string>
 	<key>The Simulator pane needs macOS 15 or later.</key>
@@ -1984,6 +2004,8 @@
 	<string>窗口背景</string>
 	<key>Window transparency</key>
 	<string>窗口透明度</string>
+	<key>Window transparency &amp; blur</key>
+	<string>窗口透明度与模糊</string>
 	<key>Window transparency and blur.</key>
 	<string>窗口透明度和模糊。</string>
 	<key>Working Directory</key>
