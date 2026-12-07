@@ -108,14 +108,35 @@ struct DaemonSocket: Sendable {
     /// The pairing secret a phone must present, read per handshake so a
     /// rotation lands on the next dial.
     let token: @Sendable () -> String?
+    /// Directory holding `pair.token`. Watched so `termio pair --rotate` drops
+    /// live splices immediately, matching `termiod`'s own `wss.rs` watcher.
+    let tokenDirectory: (@Sendable () -> String)?
+    /// Whether this server reacts to in-app `pairingTokenDidRotate` broadcasts.
+    let observesRotationNotification: Bool
     /// Bring the daemon up when nothing answers, the way the CLI and the attach
     /// path do. nil for a socket this app does not own and must not start.
     let autostart: (@Sendable () throws -> Void)?
+
+    init(
+        path: @escaping @Sendable () -> String,
+        token: @escaping @Sendable () -> String?,
+        tokenDirectory: (@Sendable () -> String)? = nil,
+        observesRotationNotification: Bool = false,
+        autostart: (@Sendable () throws -> Void)?
+    ) {
+        self.path = path
+        self.token = token
+        self.tokenDirectory = tokenDirectory
+        self.observesRotationNotification = observesRotationNotification
+        self.autostart = autostart
+    }
 
     /// The daemon this app ships and runs.
     static let local = DaemonSocket(
         path: { Termiod.socketPath() },
         token: { Termiod.pairToken() },
+        tokenDirectory: { Termiod.durableStateDirectory() },
+        observesRotationNotification: true,
         autostart: {
             // Connect-and-close: `connectWithAutostart` is the whole start
             // sequence, and the descriptor it hands back is not the one the
@@ -144,6 +165,11 @@ struct DaemonSocket: Sendable {
 /// daemon is doing the copying.
 @MainActor
 final class DeviceSpliceServer {
+    /// Posted by `PairingModel` after `termio pair --rotate` succeeds so live
+    /// splices drop immediately even if the token directory did not exist yet
+    /// when the listener started.
+    nonisolated static let pairingTokenDidRotate = Notification.Name("termio.deviceSplice.pairingTokenDidRotate")
+
     /// Where a phone dials this Mac: 8795 for release, 8796 for dev, both clear
     /// of the daemon's own 8790.
     nonisolated static var defaultPort: UInt16 { AppChannel.devicePort }
@@ -159,6 +185,10 @@ final class DeviceSpliceServer {
     private var splices: [ObjectIdentifier: Splice] = [:]
     /// The handshake runs off the main queue: it reads the token from disk.
     private let handshakeQueue = DispatchQueue(label: "sh.termio.device.handshake")
+    private var tokenWatcher: DispatchSourceFileSystemObject?
+    private var rotationObserver: NSObjectProtocol?
+    /// Last token read by the rotation watcher. Confined to `handshakeQueue`.
+    private let watchedToken = WatchedToken()
 
     init(port: UInt16 = DeviceSpliceServer.defaultPort, daemon: DaemonSocket = .local) {
         self.port = port
@@ -223,22 +253,98 @@ final class DeviceSpliceServer {
         }
         listener.start(queue: .main)
         self.listener = listener
+        startRotationWatch()
     }
 
     func stop() {
+        stopRotationWatch()
         listener?.cancel()
         listener = nil
+        revokeClients()
+    }
+
+    /// Drops every live phone splice while keeping the listener up, so a
+    /// rotated pairing token revokes existing connections immediately rather
+    /// than waiting for their next dial.
+    func revokeClients() {
         for splice in splices.values { splice.finish() }
         splices.removeAll()
     }
 
     private func accept(_ connection: NWConnection) {
+        if tokenWatcher == nil { startTokenDirectoryWatcher() }
         let identifier = ObjectIdentifier(connection)
         let splice = Splice(phone: connection, daemon: daemon) { [weak self] in
             Task { @MainActor in self?.splices[identifier] = nil }
         }
         splices[identifier] = splice
         splice.start()
+    }
+
+    private func startRotationWatch() {
+        startTokenDirectoryWatcher()
+        guard daemon.observesRotationNotification, rotationObserver == nil else { return }
+        rotationObserver = NotificationCenter.default.addObserver(
+            forName: Self.pairingTokenDidRotate, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.revokeClients() }
+        }
+    }
+
+    private func startTokenDirectoryWatcher() {
+        guard tokenWatcher == nil, let directory = daemon.tokenDirectory?() else { return }
+        tokenWatcher = Self.makeTokenDirectoryWatcher(
+            directory: directory,
+            token: daemon.token,
+            queue: handshakeQueue,
+            state: watchedToken
+        ) { [weak self] in
+            Task { @MainActor in self?.revokeClients() }
+        }
+    }
+
+    /// Built off the main actor so the `DispatchSource` event and cancel
+    /// handlers do not inherit `@MainActor` isolation when invoked on `queue`.
+    nonisolated private static func makeTokenDirectoryWatcher(
+        directory: String,
+        token: @escaping @Sendable () -> String?,
+        queue: DispatchQueue,
+        state: WatchedToken,
+        onRotation: @escaping @Sendable () -> Void
+    ) -> DispatchSourceFileSystemObject? {
+        let descriptor = open(directory, O_EVTONLY)
+        guard descriptor >= 0 else { return nil }
+        queue.async {
+            state.value = token()
+        }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: descriptor,
+            eventMask: [.write, .rename, .delete],
+            queue: queue
+        )
+        source.setEventHandler {
+            let latest = token()
+            guard latest != state.value else { return }
+            let hadToken = state.value != nil
+            state.value = latest
+            guard hadToken else { return }
+            Log.companion.notice("pairing token rotated — closing live device splices")
+            onRotation()
+        }
+        source.setCancelHandler {
+            close(descriptor)
+        }
+        source.resume()
+        return source
+    }
+
+    private func stopRotationWatch() {
+        tokenWatcher?.cancel()
+        tokenWatcher = nil
+        if let rotationObserver {
+            NotificationCenter.default.removeObserver(rotationObserver)
+            self.rotationObserver = nil
+        }
     }
 
     /// Constant-time in the length that matters. Not crypto — a loop and an OR —
@@ -255,6 +361,11 @@ final class DeviceSpliceServer {
         for (left, right) in zip(candidate, wanted) { difference |= left ^ right }
         return difference == 0
     }
+}
+
+/// Queue-confined box for the last pairing token read by the directory watcher.
+private final class WatchedToken: @unchecked Sendable {
+    var value: String?
 }
 
 /// One phone's WebSocket and the daemon socket it is copying onto.

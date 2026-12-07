@@ -176,21 +176,43 @@ final class PairingModel: ObservableObject {
     /// which is the same link a Linux box's QR carries.
     var qrPayload: String { invite?.link ?? "" }
 
-    /// The address under the QR — what the user copies and what they can check
-    /// against the phone. The invite link is not it: it is a `termio://` URL
-    /// with a secret in it, and it says nothing about where this Mac is.
+    /// The address shown under the QR so the user can check which host it names.
+    /// The invite link carries the secret, so the row displays the address while
+    /// Copy Invite puts `qrPayload` on the pasteboard.
     var addressText: String { invite?.url ?? "" }
 
     /// Where a phone would reach this Mac's session host: the public URL while a
     /// tunnel is up, the selected address otherwise. nil when there is no
-    /// address to hand out, which is what stops a QR being minted for one.
+    /// address to hand out (including while a selected tunnel is still coming
+    /// up), which is what stops a QR being minted for the wrong address.
     private var directBase: String? {
-        if case .running(let publicURL) = tunnel.status {
-            return publicURL.absoluteString
+        Self.resolvedBase(
+            onTunnel: onTunnel,
+            tunnelStatus: tunnel.status,
+            usesBuiltInTailscale: usesBuiltInTailscale,
+            builtInURL: builtIn.url,
+            servedHost: servedHost,
+            devicePort: AppChannel.devicePort
+        )
+    }
+
+    nonisolated static func resolvedBase(
+        onTunnel: Bool,
+        tunnelStatus: TunnelManager.Status,
+        usesBuiltInTailscale: Bool,
+        builtInURL: String?,
+        servedHost: String,
+        devicePort: UInt16
+    ) -> String? {
+        if onTunnel {
+            if case .running(let publicURL) = tunnelStatus {
+                return publicURL.absoluteString
+            }
+            return nil
         }
-        if usesBuiltInTailscale { return builtIn.url }
+        if usesBuiltInTailscale { return builtInURL }
         guard !servedHost.isEmpty else { return nil }
-        return "http://\(servedHost):\(AppChannel.devicePort)"
+        return "http://\(servedHost):\(devicePort)"
     }
 
     /// Why the last Rotate Token did not revoke anything. Shown under the
@@ -220,6 +242,10 @@ final class PairingModel: ObservableObject {
                 failure = error.localizedDescription
             }
             rotationFailure = failure
+            if failure == nil {
+                NotificationCenter.default.post(
+                    name: DeviceSpliceServer.pairingTokenDidRotate, object: nil)
+            }
             minting = false
             let queued = queuedRefresh
             queuedRefresh = nil
@@ -246,9 +272,10 @@ final class PairingModel: ObservableObject {
             invitedBase = nil
             return
         }
-        // A forced or rotating mint means the invite on screen may carry a token
-        // that no longer works, so it stops being scannable until the new one.
-        if force || rotate { invite = nil }
+        // A forced, rotating, or moved-address mint means the invite on screen
+        // carries a token or address that no longer applies, so it stops being
+        // scannable until the new one lands.
+        if force || rotate || base != invitedBase { invite = nil }
         guard !minting else {
             let queued = queuedRefresh
             queuedRefresh = (rotate || queued?.rotate == true, force || queued?.force == true)
@@ -268,23 +295,27 @@ final class PairingModel: ObservableObject {
             do {
                 let minted = try await RemotePairing.localInvite(url: base, rotate: rotate)
                 // The token was rotated whatever address the pane is on now.
-                if rotate { rotationFailure = nil }
+                if rotate {
+                    rotationFailure = nil
+                    NotificationCenter.default.post(
+                        name: DeviceSpliceServer.pairingTokenDidRotate, object: nil)
+                }
                 // The pane may have moved to another address while the daemon
                 // was answering; a QR for the previous one would scan and then
                 // reach nothing.
-                guard base == invitedBase else { return }
+                guard base == invitedBase, base == directBase else { return }
                 invite = minted
                 inviteFailure = nil
             } catch let failure as RemotePairing.Failure {
                 // Said whether or not the pane moved on: the token was not
                 // revoked either way.
                 if rotate { rotationFailure = failure.message }
-                guard base == invitedBase else { return }
+                guard base == invitedBase, base == directBase else { return }
                 invite = nil
                 inviteFailure = failure.message
             } catch {
                 if rotate { rotationFailure = error.localizedDescription }
-                guard base == invitedBase else { return }
+                guard base == invitedBase, base == directBase else { return }
                 invite = nil
                 inviteFailure = error.localizedDescription
             }
@@ -927,13 +958,15 @@ struct PairingSheet: View {
                 .truncationMode(.middle)
                 .textSelection(.enabled)
             Spacer(minLength: 8)
+            // The `termio://device` invite link, not the bare address: the phone
+            // refuses a bare URL without a pairing token.
             Button {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(pairing.addressText, forType: .string)
+                NSPasteboard.general.setString(pairing.qrPayload, forType: .string)
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
             } label: {
-                Label(copied ? localized("Copied") : localized("Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                Label(copied ? localized("Copied") : localized("Copy Invite"), systemImage: copied ? "checkmark" : "doc.on.doc")
             }
             .buttonStyle(.borderless)
             .fixedSize()

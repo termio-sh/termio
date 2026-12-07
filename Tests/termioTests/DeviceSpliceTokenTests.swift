@@ -36,4 +36,48 @@ final class DeviceSpliceTokenTests: XCTestCase {
         XCTAssertEqual(DeviceSpliceServer.defaultPort, AppChannel.devicePort)
         XCTAssertEqual(PhoneServing.port, AppChannel.devicePort)
     }
+
+    /// While a tunnel provider is starting or failed, `resolvedBase` must stay
+    /// nil rather than falling back to the LAN address and minting a LAN QR.
+    func testTunnelStartingDoesNotFallBackToLANBase() throws {
+        XCTAssertNil(PairingModel.resolvedBase(
+            onTunnel: true,
+            tunnelStatus: .starting,
+            usesBuiltInTailscale: false,
+            builtInURL: nil,
+            servedHost: "192.168.1.5",
+            devicePort: 8795
+        ))
+        XCTAssertNil(PairingModel.resolvedBase(
+            onTunnel: true,
+            tunnelStatus: .failed("offline"),
+            usesBuiltInTailscale: false,
+            builtInURL: nil,
+            servedHost: "192.168.1.5",
+            devicePort: 8795
+        ))
+        let publicURL = try XCTUnwrap(URL(string: "https://example.trycloudflare.com"))
+        XCTAssertEqual(
+            PairingModel.resolvedBase(
+                onTunnel: true,
+                tunnelStatus: .running(publicURL),
+                usesBuiltInTailscale: false,
+                builtInURL: nil,
+                servedHost: "192.168.1.5",
+                devicePort: 8795
+            ),
+            "https://example.trycloudflare.com"
+        )
+        XCTAssertEqual(
+            PairingModel.resolvedBase(
+                onTunnel: false,
+                tunnelStatus: .off,
+                usesBuiltInTailscale: false,
+                builtInURL: nil,
+                servedHost: "192.168.1.5",
+                devicePort: 8795
+            ),
+            "http://192.168.1.5:8795"
+        )
+    }
 }
