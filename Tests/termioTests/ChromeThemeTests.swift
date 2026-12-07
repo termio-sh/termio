@@ -1,4 +1,5 @@
 import AppKit
+import GhosttyTheme
 import SwiftUI
 import XCTest
 @testable import termio
@@ -55,6 +56,67 @@ final class ChromeThemeTests: XCTestCase {
             // A theme whose own foreground is under the target keeps the foreground.
             XCTAssertGreaterThanOrEqual(muted, min(4.5, full) - 0.01, definition.name)
             XCTAssertLessThanOrEqual(muted, max(4.8, full), definition.name)
+        }
+    }
+
+    /// Every theme the app ships, not only the curated list: a user can pick
+    /// any of them, and Rex's hand-tuned set is 41.
+    private var catalog: [GhosttyThemeDefinition] {
+        var seen = Set<String>()
+        return "abcdefghijklmnopqrstuvwxyz0123456789".flatMap { GhosttyThemeCatalog.search(String($0)) }
+            .filter { seen.insert($0.name).inserted }
+    }
+
+    /// Each role holds its floor against what it sits on, on all of them,
+    /// and the three row fills step the same way at rising strength.
+    func testEveryRoleHoldsItsFloorOnEveryTheme() throws {
+        let themes = catalog
+        XCTAssertGreaterThan(themes.count, 400)
+        typealias Floor = ChromeTheme.Floor
+        var failures: [String] = []
+        for definition in themes {
+            let chrome = try XCTUnwrap(ChromeTheme(definition), definition.name)
+            func check(_ role: String, _ ink: Color, _ ground: Color, _ floor: Double) {
+                let ratio = ChromeTheme.contrastRatio(ink, ground)
+                if ratio < floor - 0.01 { failures.append("\(definition.name) \(role) \(String(format: "%.2f", ratio))") }
+            }
+            check("text/panel", chrome.foreground, chrome.panelBackground, Floor.text)
+            check("text/background", chrome.foreground, chrome.background, Floor.text)
+            check("secondary/panel", chrome.secondaryForeground, chrome.panelBackground, Floor.text)
+            check("tertiary/panel", chrome.tertiaryForeground, chrome.panelBackground, Floor.quiet)
+            check("strongStroke/panel", chrome.strongStroke, chrome.panelBackground, Floor.quiet)
+            check("stroke/panel", chrome.stroke, chrome.panelBackground, Floor.hairline)
+            check("accent/background", chrome.accent, chrome.background, Floor.quiet)
+            check("text/selected", chrome.foreground, chrome.selectedFill, Floor.text)
+            let steps = [chrome.panelBackground, chrome.hoverFill, chrome.pressedFill, chrome.selectedFill]
+                .map { abs(lightness($0) - lightness(chrome.panelBackground)) }
+            if !(steps[0] < steps[1] && steps[1] < steps[2] && steps[2] < steps[3]) {
+                failures.append("\(definition.name) fills do not rise")
+            }
+        }
+        XCTAssertEqual(failures, [], "\(failures.count) failures")
+    }
+
+    /// The overlay form of each role lands on the solid step over the panel,
+    /// so a chip drawn as ink at an alpha matches a row drawn solid.
+    func testInkOverlaysLandOnTheSolidSteps() throws {
+        for definition in catalog {
+            let chrome = try XCTUnwrap(ChromeTheme(definition), definition.name)
+            let overlays = ChromeInk(chrome)
+            for (name, overlay, solid) in [
+                ("hover", overlays.hover, chrome.hoverFill), ("selected", overlays.selected, chrome.selectedFill),
+                ("stroke", overlays.stroke, chrome.stroke),
+            ] {
+                let alpha = NSColor(overlay).alphaComponent
+                guard let ink = NSColor(overlay).withAlphaComponent(1).usingColorSpace(.sRGB),
+                      let ground = NSColor(chrome.panelBackground).usingColorSpace(.sRGB)
+                else { continue }
+                let mixed = NSColor(
+                    srgbRed: ground.redComponent + (ink.redComponent - ground.redComponent) * alpha,
+                    green: ground.greenComponent + (ink.greenComponent - ground.greenComponent) * alpha,
+                    blue: ground.blueComponent + (ink.blueComponent - ground.blueComponent) * alpha, alpha: 1)
+                XCTAssertEqual(lightness(Color(nsColor: mixed)), lightness(solid), accuracy: 0.01, "\(definition.name) \(name)")
+            }
         }
     }
 }

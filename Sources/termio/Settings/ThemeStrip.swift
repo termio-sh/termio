@@ -79,7 +79,7 @@ struct ThemeStrip: View {
                     .clipShape(RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(hovered ? 0.24 : 0.12), lineWidth: 1)
+                            .strokeBorder(hovered ? InkStyle.strongStroke : InkStyle.stroke, lineWidth: 1)
                     )
                     // The ring stands off the picture by its own width, so it reads
                     // on a tile of any color. Ink, not accent blue: the brand marks

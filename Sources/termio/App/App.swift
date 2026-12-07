@@ -584,7 +584,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     self.revealSelection()
                 }
             ).frame(minWidth: Self.settingsMinSize.width, maxWidth: Self.settingsMaxSize.width,
-                     minHeight: Self.settingsMinSize.height, maxHeight: Self.settingsMaxSize.height))
+                     minHeight: Self.settingsMinSize.height, maxHeight: Self.settingsMaxSize.height)
+                .chromeInk(settings))
             settingsTrafficLights = TrafficLights(window: window)
             settingsController = controller
             settingsWindow = window
@@ -738,7 +739,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.isMovable = false
         let hosting = NSHostingView(rootView: CommandPaletteView(onClose: { [weak self] in
             self?.store.paletteMode = nil
-        }).environmentObject(store))
+        }).environmentObject(store).chromeInk(store.settings))
         panel.contentView = Self.paletteBackdrop(around: hosting)
 
         let frame = window.frame

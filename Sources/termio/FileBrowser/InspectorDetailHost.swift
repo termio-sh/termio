@@ -151,6 +151,7 @@ final class DetailHost {
             DetailHostRoot(trafficLightsInset: buttonsEnd)
                 .environmentObject(store)
                 .environmentObject(settings)
+                .chromeInk(settings)
         ))
         // No SwiftUI-derived sizing constraints: the host is sized by whichever parent holds it,
         // and the default `.standardBounds` options let auto layout satisfy the root view's ideal

@@ -1277,6 +1277,76 @@ extension Termiod {
         }
     }
 
+    /// Arranges a host's panes, over one connection: it reads the roster and
+    /// the view, lets `plan` work out the steps against them, sends each in
+    /// order, and returns the roster and view after. `nil` from a host that
+    /// does not arrange. A step the host refuses ends the push (`stopped`); the
+    /// view that comes back shows how far it got, and the next push starts
+    /// from there. Each arrangement carries the revision it was planned
+    /// against, so a view another client changed meanwhile refuses it.
+    static func arrangeHost(
+        route: TermiodRoute,
+        plan: (SessionsPayload, HostView) -> [ArrangeStep]
+    ) throws -> (sessions: SessionsPayload, view: HostView, stopped: Bool)? {
+        try withControlChannel(
+            route: route, caps: [viewCapability, viewImportCapability, arrangeCapability]
+        ) { transport, handshake in
+            guard handshake.capabilities.contains(arrangeCapability) else { return nil }
+            func read() throws -> (SessionsPayload, HostView) {
+                let sessions = try readReply(transport) { reply -> SessionsPayload? in
+                    if case .sessions(let payload) = reply { return payload }
+                    return nil
+                }
+                var view = try readReply(transport) { reply -> HostView? in
+                    if case .viewState(let payload) = reply { return payload.view }
+                    return nil
+                }
+                view.offersImport = handshake.capabilities.contains(viewImportCapability)
+                return (sessions, view)
+            }
+            var seq: UInt64 = 1
+            func next() -> UInt64 {
+                defer { seq += 1 }
+                return seq
+            }
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: listPayload(seq: next()))
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: viewPayload(seq: next()))
+            let (sessions, view) = try read()
+            let steps = plan(sessions, view)
+            if steps.isEmpty { return (sessions, view, false) }
+            var revision = view.revision
+            var stopped = false
+            do {
+                for step in steps {
+                    let payload: Data
+                    switch step {
+                    case let .move(pane, anchor):
+                        payload = try paneMovePayload(
+                            pane: pane, anchor: anchor, revision: revision, seq: next())
+                    case let .arrange(group, root, focused, zoomed):
+                        payload = try groupArrangePayload(
+                            group: group, root: root, focused: focused, zoomed: zoomed,
+                            revision: revision, seq: next())
+                    }
+                    try writeFrame(transport.writeDescriptor, kind: .control, payload: payload)
+                    revision = try readReply(transport) { reply -> UInt64? in
+                        if case .revised(let payload) = reply { return payload.revision }
+                        return nil
+                    }
+                }
+            } catch TermiodClientError.requestFailed(let message) {
+                stopped = true
+                Log.termiod.error("""
+                arranging \(route.description, privacy: .public) stopped: \(message, privacy: .public)
+                """)
+            }
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: listPayload(seq: next()))
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: viewPayload(seq: next()))
+            let (after, viewAfter) = try read()
+            return (after, viewAfter, stopped)
+        }
+    }
+
     /// The host refused to remove a project because other live sessions are
     /// placed in it.
     struct HostProjectConflict: Error {}
@@ -1804,6 +1874,17 @@ final class TermiodSessionLink: @unchecked Sendable {
     private var streamRefused = false
     /// termiod granted `vt_answers` on this connection.
     private var hostAnswersGranted = false
+    /// Whether termiod sends Option as Alt itself (`option_as_alt`). False
+    /// until a host has said so, so a key typed while attaching is sent as
+    /// an older host takes it. Under `inputLock`: the pane reads it on the
+    /// main thread.
+    private var hostEncodesOptionAsAlt = false
+
+    var encodesOptionAsAlt: Bool {
+        inputLock.lock()
+        defer { inputLock.unlock() }
+        return hostEncodesOptionAsAlt
+    }
     /// termiod answers this session's queries with this pane's answers on
     /// this connection, so the surface's own replies are dropped, until
     /// `vt_stale` hands answering back. Only once answers have gone out: a
@@ -2123,10 +2204,14 @@ final class TermiodSessionLink: @unchecked Sendable {
             transport = channel
             noteTransport(up: true)
             let offering = offersStream && !streamRefused
+            inputLock.lock()
+            hostEncodesOptionAsAlt = false
+            inputLock.unlock()
             let handshake = try Termiod.performHello(
                 channel, role: "attach",
                 caps: Termiod.attachCapabilities
-                    + (offering ? [Termiod.streamCapability, Termiod.inputCapability, Termiod.resumeCapability] : [])
+                    + (offering ? [Termiod.streamCapability, Termiod.inputCapability, Termiod.resumeCapability,
+                                   Termiod.optionAsAltCapability] : [])
                     // Only with answers to give: a pane whose theme did not
                     // resolve answers for itself, or both would answer.
                     + (offersAnswers && answersToSend != nil ? [Termiod.answersCapability] : []))
@@ -2150,6 +2235,10 @@ final class TermiodSessionLink: @unchecked Sendable {
             let streamGranted = offering && handshake.capabilities.contains(Termiod.streamCapability)
             hostSizesByPolicy = handshake.capabilities.contains(Termiod.viewportCapability)
             hostAnswersGranted = handshake.capabilities.contains(Termiod.answersCapability)
+            let encodesOptionAsAlt = handshake.capabilities.contains(Termiod.optionAsAltCapability)
+            inputLock.lock()
+            hostEncodesOptionAsAlt = encodesOptionAsAlt
+            inputLock.unlock()
             hostAnswers = false
             hostAnswersStale = false
             let sizesByPolicy = hostSizesByPolicy

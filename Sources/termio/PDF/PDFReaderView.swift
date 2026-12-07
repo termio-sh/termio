@@ -244,7 +244,7 @@ struct PDFSidebarSwitch: View {
         }
         .background { pill }
         .padding(2)
-        .background { Capsule(style: .continuous).fill(Color.primary.opacity(0.06)) }
+        .background { Capsule(style: .continuous).fill(InkStyle.hover) }
         .animation(.snappy(duration: 0.25), value: model.sidebar)
         .animation(.snappy(duration: 0.25), value: model.showsSidebar)
     }
@@ -273,7 +273,7 @@ struct PDFSidebarSwitch: View {
     private var pill: some View {
         if model.showsSidebar {
             Capsule(style: .continuous)
-                .fill(Color.primary.opacity(0.14))
+                .fill(InkStyle.selected)
                 .matchedGeometryEffect(id: model.sidebar, in: pillNamespace, isSource: false)
         }
     }
@@ -527,8 +527,8 @@ private struct PDFOutlineRow: View {
         .padding(.horizontal, 5)
         .background {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(current ? Color.primary.opacity(0.11)
-                              : (hovering ? Color.primary.opacity(0.05) : Color.clear))
+                .fill(current ? InkStyle.selected
+                              : (hovering ? InkStyle.hover : InkStyle.clear))
         }
         .onTapGesture(perform: activate)
         .onHover { hovering = $0 }
@@ -573,7 +573,7 @@ private struct PDFThumbnailCell: View {
                         .resizable()
                         .scaledToFit()
                 } else {
-                    Rectangle().fill(Color.primary.opacity(0.06))
+                    Rectangle().fill(InkStyle.hover)
                         .frame(width: Self.height * 0.72)
                 }
             }

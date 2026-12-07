@@ -403,7 +403,7 @@ struct SimulatorCaptureCard: View {
         .padding(.trailing, 4)
         .padding(.vertical, 5)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(InkStyle.stroke))
         .contextMenu {
             Button(localized("Copy Path")) { copyPath() }
             Button(localized("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -573,7 +573,7 @@ struct SimulatorLogsDrawer: View {
             }
         }
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(InkStyle.stroke))
         .task(id: udid) { await loadApps() }
         .task(id: bundleID) { await follow() }
         // An app launched while the drawer is open is the one being worked on.

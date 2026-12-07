@@ -577,20 +577,39 @@ fn a_client_arranges_panes_through_the_host() {
     let view = client.view();
     assert!(view["loose"][0].get("zoomed").is_none(), "focus moving ends the zoom: {view}");
 
-    // The client's own shape, with a pane forged to show another session.
+    // The client's own shape: each pane by its id alone.
     let group_id = view["loose"][0]["id"].clone();
     let arranged = client.request(json!({
         "op": "group_arrange", "group": group_id, "focused": a,
         "root": {"split": {"id": "split:mine", "direction": "down", "ratio": 0.3, "pinned": true,
-            "before": {"pane": {"id": b, "kind": "terminal", "session": "forged"}},
-            "after": {"pane": {"id": a, "kind": "terminal", "session": "forged"}}}},
+            "before": {"pane": b}, "after": {"pane": a}}},
     }));
     assert_eq!(arranged["op"], "revised", "{arranged}");
     let view = client.view();
     let group = &view["loose"][0];
     assert_eq!(pane_ids_in(group), vec![b.clone(), a.clone()]);
     assert_eq!(group["root"]["split"]["ratio"], json!(0.3));
-    assert!(!sessions_in(group).contains(&"forged".to_string()), "{view}");
+
+    // The view's own nodes, as the first hosts with `arrange` read them.
+    let revision = client.view()["revision"].clone();
+    let as_nodes = client.request(json!({
+        "op": "group_arrange", "group": group_id, "focused": a, "revision": revision,
+        "root": {"split": {"direction": "right", "ratio": 0.6,
+            "before": {"pane": {"id": a, "kind": "terminal", "session": "ignored"}},
+            "after": {"pane": {"id": b, "kind": "terminal", "session": "ignored"}}}},
+    }));
+    assert_eq!(as_nodes["op"], "revised", "{as_nodes}");
+    assert_eq!(pane_ids_in(&client.view()["loose"][0]), vec![a.clone(), b.clone()]);
+    // Planned against a revision the view has moved past.
+    let stale = client.request(json!({
+        "op": "group_arrange", "group": group_id, "focused": b, "revision": revision,
+        "root": {"split": {"direction": "down", "ratio": 0.5, "before": {"pane": b}, "after": {"pane": a}}},
+    }));
+    assert_eq!(stale["code"], "conflict", "{stale}");
+
+    assert_eq!(client.view()["arranged"], json!(true), "an arrangement marks the view arranged");
+    let stale_move = client.request(json!({"op": "pane_move", "pane": b, "to": "new_group", "revision": revision}));
+    assert_eq!(stale_move["code"], "conflict", "{stale_move}");
 
     let ungrouped = client.request(json!({"op": "pane_move", "pane": b, "to": "new_group"}));
     assert_eq!(ungrouped["op"], "revised", "{ungrouped}");

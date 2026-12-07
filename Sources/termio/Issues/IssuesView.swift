@@ -431,7 +431,7 @@ private struct IssueRow: View {
                         }
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
-                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                        .background(Capsule().fill(InkStyle.hover))
                     }
                     Text(item.updatedAt.issueRowAge)
                         .font(.system(size: 9.5, weight: .medium).monospacedDigit())
@@ -715,7 +715,7 @@ struct IssueDetailView: View {
         .frame(height: GitChangesView.topBarHeight)
         .modifier(DetailHeaderTitlebarInset())
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+            Rectangle().fill(InkStyle.stroke).frame(height: 1)
         }
     }
 
@@ -848,7 +848,7 @@ private struct CapsuleSwitch<Value: Hashable>: View {
     }
 
     private var trackBackground: some View {
-        Capsule(style: .continuous).fill(Color.primary.opacity(0.06))
+        Capsule(style: .continuous).fill(InkStyle.hover)
     }
 }
 

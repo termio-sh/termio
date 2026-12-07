@@ -1978,16 +1978,21 @@ async fn process_control(
             };
             send_response(out, response_cache, seq, response);
         }
-        Control::PaneMove { pane, target, seq } => {
-            let response = arrange(connection, manager, seq, |view| view.move_pane(&pane, &target));
+        Control::PaneMove {
+            pane,
+            target,
+            revision,
+            seq,
+        } => {
+            let response = arrange(connection, manager, seq, revision, |view| view.move_pane(&pane, &target));
             send_response(out, response_cache, seq, response);
         }
         Control::PaneFocus { pane, seq } => {
-            let response = arrange(connection, manager, seq, |view| view.focus_pane(&pane));
+            let response = arrange(connection, manager, seq, None, |view| view.focus_pane(&pane));
             send_response(out, response_cache, seq, response);
         }
         Control::PaneZoom { pane, on, seq } => {
-            let response = arrange(connection, manager, seq, |view| view.zoom_pane(&pane, on));
+            let response = arrange(connection, manager, seq, None, |view| view.zoom_pane(&pane, on));
             send_response(out, response_cache, seq, response);
         }
         Control::GroupArrange {
@@ -1995,10 +2000,11 @@ async fn process_control(
             root,
             focused,
             zoomed,
+            revision,
             seq,
         } => {
-            let response = arrange(connection, manager, seq, |view| {
-                view.arrange_group(&group, root, &focused, zoomed.as_deref())
+            let response = arrange(connection, manager, seq, revision, |view| {
+                view.arrange_group(&group, root.into_arrangement(), &focused, zoomed.as_deref())
             });
             send_response(out, response_cache, seq, response);
         }
@@ -3702,20 +3708,47 @@ async fn place_unplaced_sessions(manager: &Manager) {
 
 /// One arrangement change: refused without the `arrange` capability, answered
 /// with the revision after it, and `not_found` when it names what is not there.
+///
+/// `revision`, when a client sends one, is the view it planned against: one
+/// that has moved since refuses with `conflict`, checked under the view's lock
+/// with the change itself.
 fn arrange(
     connection: &Connection,
     manager: &Manager,
     seq: Option<u64>,
+    revision: Option<u64>,
     change: impl FnOnce(&mut crate::view::View) -> anyhow::Result<bool>,
 ) -> Control {
     if !connection.capabilities.contains("arrange") {
         return error(seq, ErrorCode::Denied, "the arrange capability was not negotiated", false);
     }
-    match manager.view.change(|view| Ok(((), change(view)?))) {
+    match manager.view.change(|view| {
+        if revision.is_some_and(|planned| planned != view.revision) {
+            return Err(StaleArrangement.into());
+        }
+        let changed = change(view)?;
+        if changed {
+            view.arranged = true;
+        }
+        Ok(((), changed))
+    }) {
         Ok(((), revision)) => Control::Revised { revision, re: seq },
+        Err(e) if e.is::<StaleArrangement>() => error(seq, ErrorCode::Conflict, format!("{e:#}"), false),
         Err(e) => view_error(seq, ErrorCode::NotFound, e),
     }
 }
+
+/// A `group_arrange` planned against a revision the view has moved past.
+#[derive(Debug)]
+struct StaleArrangement;
+
+impl std::fmt::Display for StaleArrangement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the view changed since the arrangement was planned")
+    }
+}
+
+impl std::error::Error for StaleArrangement {}
 
 /// Start a session in a new pane beside `pane`. Refused before the spawn when
 /// `pane` is not in the view, or while a handoff carries it: a session whose
@@ -3765,7 +3798,9 @@ async fn spawn_beside(
         // pane still there that cannot take the split (another split reached
         // the depth limit first) refuses it instead.
         if view.session_of(pane).is_some() {
-            return Ok((Some(view.split_pane(pane, direction, before, ratio, kind)?), true));
+            let new_pane = view.split_pane(pane, direction, before, ratio, kind)?;
+            view.arranged = true;
+            return Ok((Some(new_pane), true));
         }
         Ok((Some(view.place_terminal(&session, &cwd, &crate::view::Place::default())?), true))
     });

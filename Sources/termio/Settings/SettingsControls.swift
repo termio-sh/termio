@@ -86,7 +86,7 @@ struct SettingsListGutter<Content: View>: View {
             // reads as the control it actually is.
             .background(
                 RoundedRectangle(cornerRadius: settingsGutterCornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(0.04))
+                    .fill(InkStyle.hover)
             )
             // The Form already rules off the row above; the strip drawing a second
             // hairline of its own put two lines a row's padding apart.
@@ -119,7 +119,7 @@ struct SettingsGutterGlyph: View {
         .frame(maxWidth: .infinity, minHeight: settingsGutterHeight)
         .background(
             RoundedRectangle(cornerRadius: settingsGutterCornerRadius, style: .continuous)
-                .fill(hovering ? Color.primary.opacity(0.06) : Color.clear)
+                .fill(hovering ? InkStyle.hover : InkStyle.clear)
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

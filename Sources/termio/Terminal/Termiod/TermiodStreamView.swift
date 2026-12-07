@@ -22,7 +22,7 @@ final class TermiodStreamView: NSView {
     /// The terminal's default background, each time it changes, for the
     /// pane's header (`TermiodStreamRenderer.background`).
     var onBackgroundColor: (NSColor) -> Void = { _ in }
-    private var reportedBackground: (r: UInt8, g: UInt8, b: UInt8)?
+    private var reportedBackground: (r: UInt8, g: UInt8, b: UInt8, displayP3: Bool)?
     /// Writes bytes to the session as typed — the link's `send`, which claims
     /// the write token as typing in the embedded surface does. Only Ghostty's
     /// editing bindings use it; they send fixed bytes in any mode.
@@ -30,6 +30,8 @@ final class TermiodStreamView: NSView {
     /// Sends a key, paste, mouse, wheel or focus event, which termiod encodes
     /// against its own VT's modes (`Termiod.InputEvent`).
     var sendInput: (Termiod.InputEvent) -> Void = { _ in }
+    /// Whether the host encodes Option as Alt (`option_as_alt`).
+    var hostEncodesOptionAsAlt: () -> Bool = { true }
     /// The session this pane shows, for app code that acts on the focused
     /// terminal (the paste interceptor).
     var sessionID: Session.ID?
@@ -94,8 +96,9 @@ final class TermiodStreamView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         metalLayer.pixelFormat = .bgra8Unorm
-        // Theme colors are sRGB values, as the embedded surface treats them.
-        metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        // Theme colors are sRGB values, as the embedded surface treats them,
+        // unless Display P3 asks to read them as P3.
+        metalLayer.colorspace = Self.colorSpace(appearance)
         metalLayer.framebufferOnly = true
         metalLayer.isOpaque = appearance.backgroundOpacity >= 1
         metalLayer.maximumDrawableCount = 3
@@ -109,6 +112,7 @@ final class TermiodStreamView: NSView {
         do {
             let renderer = try TermiodStreamRenderer(appearance: appearance, scale: currentScale)
             metalLayer.device = renderer.device
+            metalLayer.pixelFormat = renderer.pixelFormat
             self.renderer = renderer
         } catch {
             Log.termiod.error("stream renderer unavailable: \(String(describing: error), privacy: .public)")
@@ -124,13 +128,20 @@ final class TermiodStreamView: NSView {
     /// Metal or the shaders could not be set up, so this view can draw nothing.
     var hasRenderer: Bool { renderer != nil }
 
+    private static func colorSpace(_ appearance: TermiodStreamRenderer.Appearance) -> CGColorSpace? {
+        CGColorSpace(name: appearance.displayP3 ? CGColorSpace.displayP3 : CGColorSpace.sRGB)
+    }
+
     func setAppearance(_ appearance: TermiodStreamRenderer.Appearance) {
         guard let renderer else { return }
         do {
             metalLayer.isOpaque = appearance.backgroundOpacity >= 1
+            metalLayer.colorspace = Self.colorSpace(appearance)
             if try renderer.update(appearance: appearance, scale: currentScale) {
                 declareViewport()
             }
+            // Text blending picks the drawable: a linear one blends in linear light.
+            metalLayer.pixelFormat = renderer.pixelFormat
             needsFullDraw = true
         } catch {
             Log.termiod.error("stream renderer appearance: \(String(describing: error), privacy: .public)")
@@ -271,11 +282,14 @@ final class TermiodStreamView: NSView {
                 scroller.apply(state, cellHeight: renderer.cellSize.height, replaced: replaced)
             }
             let color = renderer.background
-            if reportedBackground.map({ $0 != (color.r, color.g, color.b) }) ?? true {
-                reportedBackground = (color.r, color.g, color.b)
-                onBackgroundColor(NSColor(
-                    srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255, blue: CGFloat(color.b) / 255, alpha: 1
-                ))
+            // In the drawable's own space, so the header beside the grid matches it.
+            let displayP3 = renderer.appearance.displayP3
+            if reportedBackground.map({ $0 != (color.r, color.g, color.b, displayP3) }) ?? true {
+                reportedBackground = (color.r, color.g, color.b, displayP3)
+                let red = CGFloat(color.r) / 255, green = CGFloat(color.g) / 255, blue = CGFloat(color.b) / 255
+                onBackgroundColor(displayP3
+                    ? NSColor(displayP3Red: red, green: green, blue: blue, alpha: 1)
+                    : NSColor(srgbRed: red, green: green, blue: blue, alpha: 1))
             }
         } catch {
             Log.termiod.error("stream frame failed: \(String(describing: error), privacy: .public)")
@@ -298,6 +312,17 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
             return
         }
         let action: Termiod.InputEvent.Action = event.isARepeat ? .repeat : .press
+        if markedText.length == 0, let appearance = renderer?.appearance,
+           let key = TermiodStreamKeyboard.optionAsAlt(
+               event, action: action, left: appearance.leftOptionAsAlt, right: appearance.rightOptionAsAlt) {
+            // Not through the input method: it would type ∫ for ⌥B. Only to a
+            // host that encodes it: an older one types the key without Alt,
+            // so there Option types as it does without the setting.
+            if hostEncodesOptionAsAlt() {
+                pressKey(key, keyCode: event.keyCode)
+                return
+            }
+        }
         let composingBefore = markedText.length > 0
         let layoutBefore = composingBefore ? nil : Self.keyboardLayoutID
         collectedText = []
@@ -1042,6 +1067,7 @@ struct TermiodStreamPane: NSViewRepresentable {
             view.send = { link.send($0) }
             view.sendInput = { link.sendInput($0) }
         }
+        view.hostEncodesOptionAsAlt = { link.encodesOptionAsAlt }
         view.copyOnSelect = copyOnSelect
         view.sessionID = sessionID
         view.onViewport = onViewport

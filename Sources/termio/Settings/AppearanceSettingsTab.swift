@@ -86,8 +86,29 @@ struct AppearanceSettingsTab: View {
             } header: {
                 SectionHeaderLabel(title: localized("File Tree"))
             }
+            Section {
+                SettingsStepper(
+                    title: localized("Line height"), value: $settings.codeLineHeight, range: 1.0...2.0, step: 0.1,
+                    display: String(format: "%.1f×", settings.codeLineHeight))
+            } header: {
+                SectionHeaderLabel(title: localized("Editor"))
+            } footer: {
+                Text(localized("Applies to the file editor and diffs. The terminal’s line height is under Terminal."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                NavigationLink(value: AdvancedAppearanceRoute()) {
+                    SettingsLabel(
+                        title: localized("Advanced Customization"),
+                        subtext: localized("Window transparency and blur."))
+                }
+            }
         }
         .formStyle(.grouped)
+        .navigationDestination(for: AdvancedAppearanceRoute.self) { _ in
+            AdvancedAppearancePane(settings: settings).navigationBarBackButtonHidden()
+        }
         .onAppear(perform: reloadUserThemes)
         // A file dropped into the Themes folder shows up when the user comes back
         // from the Finder, so there is no Reload to press.
@@ -140,5 +161,48 @@ private extension View {
     /// with the other controls instead of stretching to fill what the label leaves.
     func segmentedChoice() -> some View {
         labelsHidden().pickerStyle(.segmented).frame(width: 240)
+    }
+}
+
+/// What Appearance's Advanced Customization row pushes.
+private struct AdvancedAppearanceRoute: Hashable {}
+
+/// How much of the desktop shows through the window and how it blurs, Rex's
+/// Advanced Customization page.
+private struct AdvancedAppearancePane: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        Slider(value: transparency, in: 0...0.8)
+                            .frame(width: 160)
+                        Text((1 - settings.backgroundOpacity).formatted(.percent.precision(.fractionLength(0))))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, alignment: .trailing)
+                    }
+                } label: {
+                    SettingsLabel(
+                        title: localized("Window transparency"),
+                        subtext: localized("How much of the desktop shows through the terminal’s background."))
+                }
+                SettingsStepper(
+                    title: localized("Background blur"), value: $settings.backgroundBlur, range: 0...60, step: 5,
+                    display: "\(settings.backgroundBlur)")
+                .disabled(settings.backgroundOpacity >= 1.0)
+            } header: {
+                SectionHeaderLabel(title: localized("Window Background"))
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(localized("Advanced Customization"))
+    }
+
+    /// The opacity setting, read the other way round, as Rex names it.
+    private var transparency: Binding<Double> {
+        Binding(get: { 1 - settings.backgroundOpacity }, set: { settings.backgroundOpacity = 1 - $0 })
     }
 }

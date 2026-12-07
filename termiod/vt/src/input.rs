@@ -181,13 +181,23 @@ impl InputEncoder {
         // daemon built for anything else takes Alt for a real modifier, so a
         // German `@` (Option-L) would arrive as `ESC @`. When Option produced
         // the text, the key is sent without it.
+        //
+        // A client sending Option as Alt (`macos-option-as-alt`) says so by
+        // leaving Alt out of the consumed modifiers: the text is what the key
+        // types without Option, and Alt is the key's own. Then Alt stays on a
+        // Linux host, and a Mac host encodes this key with Option as Alt, so
+        // both send the ESC prefix. Older clients always consume it.
+        let alt_is_modifier = input.mods & ALT != 0 && input.consumed_mods & ALT == 0;
         let mut mods = input.mods;
-        if cfg!(not(target_os = "macos")) && mods & ALT != 0 {
+        if cfg!(not(target_os = "macos")) && mods & ALT != 0 && !alt_is_modifier {
             let typed = input.text.as_deref().is_some_and(|text| !text.is_empty());
             let pressed_so = self.option_text_keys.contains(&input.key);
             if (input.action == KeyAction::Press && typed) || (input.action != KeyAction::Press && pressed_so) {
                 mods &= !ALT;
             }
+        }
+        if cfg!(target_os = "macos") {
+            self.key.set_macos_option_as_alt(if alt_is_modifier { OptionAsAlt::True } else { OptionAsAlt::False });
         }
         match input.action {
             KeyAction::Press if mods != input.mods => {
@@ -795,6 +805,28 @@ mod tests {
         let released = kitty.key(&release);
         let modifiers = |bytes: &[u8]| String::from_utf8_lossy(bytes).contains(";3");
         assert_eq!(modifiers(&press), modifiers(&released), "{press:?} then {released:?}");
+    }
+
+    /// Option as Alt (`macos-option-as-alt`): the client sends the text the
+    /// key types without Option and leaves Alt unconsumed, so Option-B moves
+    /// back a word with ESC b, on a Mac host and a Linux one alike.
+    #[test]
+    fn option_as_alt_sends_an_escape_prefix() {
+        let mut vt = VtTerminal::new(10, 40).unwrap();
+        let mut plain = encoder(&mut vt, b"");
+        let mut word_back = key("b");
+        word_back.mods = ALT;
+        word_back.consumed_mods = 0;
+        word_back.text = Some("b".into());
+        word_back.unshifted = u32::from('b');
+        assert_eq!(plain.key(&word_back), b"\x1bb");
+        // The next key without it still types what Option composed.
+        let mut at = key("l");
+        at.mods = ALT;
+        at.consumed_mods = ALT;
+        at.text = Some("@".into());
+        at.unshifted = u32::from('l');
+        assert_eq!(plain.key(&at), b"@");
     }
 
     #[test]

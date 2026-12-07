@@ -80,12 +80,16 @@
 	<string>%lld files</string>
 	<key>%lld installed</key>
 	<string>%lld installed</string>
+	<key>%lld ms</key>
+	<string>%lld ms</string>
 	<key>%lld not installed</key>
 	<string>%lld not installed</string>
 	<key>%lld of %lld</key>
 	<string>%lld of %lld</string>
 	<key>%lld pt</key>
 	<string>%lld pt</string>
+	<key>%lld px</key>
+	<string>%lld px</string>
 	<key>%lld%@ matches in %lld files</key>
 	<string>%lld%@ matches in %lld files</string>
 	<key>%lldd</key>
@@ -148,10 +152,14 @@
 	<string>Address</string>
 	<key>Adds a Host block to ~/.ssh/config.</key>
 	<string>Adds a Host block to ~/.ssh/config.</string>
+	<key>Add…</key>
+	<string>Add…</string>
 	<key>Adjust interface font family, text size, and row density.</key>
 	<string>Adjust interface font family, text size, and row density.</string>
-	<key>Adjust terminal padding and translucent background blur.</key>
-	<string>Adjust terminal padding and translucent background blur.</string>
+	<key>Advanced Customization</key>
+	<string>Advanced Customization</string>
+	<key>Advanced Font Settings</key>
+	<string>Advanced Font Settings</string>
 	<key>Agent</key>
 	<string>Agent</string>
 	<key>Agent Unavailable</key>
@@ -210,6 +218,8 @@
 	<string>Appearance mode</string>
 	<key>Appends a Host block to ~/.ssh/config, so the alias works in plain `ssh %@` too.</key>
 	<string>Appends a Host block to ~/.ssh/config, so the alias works in plain `ssh %@` too.</string>
+	<key>Applies to the file editor and diffs. The terminal’s line height is under Terminal.</key>
+	<string>Applies to the file editor and diffs. The terminal’s line height is under Terminal.</string>
 	<key>Apply</key>
 	<string>Apply</string>
 	<key>Approve this Mac in the Tailscale admin console.</key>
@@ -230,12 +240,18 @@
 	<string>Assignee</string>
 	<key>Auth failed</key>
 	<string>Auth failed</string>
+	<key>Automatic</key>
+	<string>Automatic</string>
+	<key>Automatic (%@)</key>
+	<string>Automatic (%@)</string>
 	<key>Available when Termio runs from the built app bundle.</key>
 	<string>Available when Termio runs from the built app bundle.</string>
 	<key>Back</key>
 	<string>Back</string>
 	<key>Back (⌘[)</key>
 	<string>Back (⌘[)</string>
+	<key>Background blur</key>
+	<string>Background blur</string>
 	<key>Bar</key>
 	<string>Bar</string>
 	<key>Base Branch Missing</key>
@@ -250,14 +266,28 @@
 	<string>Binary file — open it on GitHub to view.</string>
 	<key>Blink</key>
 	<string>Blink</string>
+	<key>Blink interval</key>
+	<string>Blink interval</string>
+	<key>Blink speed</key>
+	<string>Blink speed</string>
 	<key>Block</key>
 	<string>Block</string>
 	<key>Blue</key>
 	<string>Blue</string>
 	<key>Blur</key>
 	<string>Blur</string>
+	<key>Bold face</key>
+	<string>Bold face</string>
+	<key>Bold italic face</key>
+	<string>Bold italic face</string>
+	<key>Bold only</key>
+	<string>Bold only</string>
 	<key>Booting %@…</key>
 	<string>Booting %@…</string>
+	<key>Both</key>
+	<string>Both</string>
+	<key>Both send Alt</key>
+	<string>Both send Alt</string>
 	<key>Branch</key>
 	<string>Branch</string>
 	<key>Bring All to Front</key>
@@ -300,6 +330,10 @@
 	<string>Changes</string>
 	<key>Channels</key>
 	<string>Channels</string>
+	<key>Character spacing</key>
+	<string>Character spacing</string>
+	<key>Character spacing, ligatures, bold and italic, smoothing, text blending, and fallback fonts.</key>
+	<string>Character spacing, ligatures, bold and italic, smoothing, text blending, and fallback fonts.</string>
 	<key>Chat with the developer and other users.</key>
 	<string>Chat with the developer and other users.</string>
 	<key>Check Again</key>
@@ -314,8 +348,8 @@
 	<string>Checking the machine…</string>
 	<key>Checking…</key>
 	<string>Checking…</string>
-	<key>Choose Block, Bar, or Underline and toggle cursor blinking.</key>
-	<string>Choose Block, Bar, or Underline and toggle cursor blinking.</string>
+	<key>Choose Block, Bar, or Underline and how fast the cursor blinks.</key>
+	<string>Choose Block, Bar, or Underline and how fast the cursor blinks.</string>
 	<key>Choose Xcode</key>
 	<string>Choose Xcode</string>
 	<key>Choose a Simulator</key>
@@ -382,6 +416,8 @@
 	<string>Collapse All</string>
 	<key>Collapse Results</key>
 	<string>Collapse Results</string>
+	<key>Colors</key>
+	<string>Colors</string>
 	<key>Command</key>
 	<string>Command</string>
 	<key>Command Palette…</key>
@@ -590,6 +626,10 @@
 	<string>Drag an agent onto another to reorder. Readiness covers every machine you work on.</string>
 	<key>Drag the list to change the order agents appear in.</key>
 	<string>Drag the list to change the order agents appear in.</string>
+	<key>Draws a faux bold or italic where this font has no such face.</key>
+	<string>Draws a faux bold or italic where this font has no such face.</string>
+	<key>Draws a program’s own RGB and 256 colors in the nearest theme color.</key>
+	<string>Draws a program’s own RGB and 256 colors in the nearest theme color.</string>
 	<key>Drop a Ghostty theme file into the Themes folder to add your own.</key>
 	<string>Drop a Ghostty theme file into the Themes folder to add your own.</string>
 	<key>Duplicate to Themes Folder</key>
@@ -602,6 +642,10 @@
 	<string>Edit in Config</string>
 	<key>Edit source</key>
 	<string>Edit source</string>
+	<key>Editor</key>
+	<string>Editor</string>
+	<key>Editor line height</key>
+	<string>Editor line height</string>
 	<key>Edit…</key>
 	<string>Edit…</string>
 	<key>Enable</key>
@@ -636,8 +680,12 @@
 	<string>FPS: %lld</string>
 	<key>FPS: idle</key>
 	<string>FPS: idle</string>
+	<key>Fallback fonts</key>
+	<string>Fallback fonts</string>
 	<key>Family</key>
 	<string>Family</string>
+	<key>Fast</key>
+	<string>Fast</string>
 	<key>File</key>
 	<string>File</string>
 	<key>File Tree</key>
@@ -676,8 +724,16 @@
 	<string>Follow System, or pin Termio to Light or Dark mode.</string>
 	<key>Font</key>
 	<string>Font</string>
+	<key>Font and theme values you haven’t set here follow your Ghostty config.</key>
+	<string>Font and theme values you haven’t set here follow your Ghostty config.</string>
 	<key>Font name</key>
 	<string>Font name</string>
+	<key>Font smoothing</key>
+	<string>Font smoothing</string>
+	<key>Force theme palette for text</key>
+	<string>Force theme palette for text</string>
+	<key>Force theme palette has no effect on a host running an older Termio server.</key>
+	<string>Force theme palette has no effect on a host running an older Termio server.</string>
 	<key>Forward</key>
 	<string>Forward</string>
 	<key>Forward (⌘])</key>
@@ -742,6 +798,12 @@
 	<string>Host not found</string>
 	<key>Hosts</key>
 	<string>Hosts</string>
+	<key>How much Font smoothing thickens text.</key>
+	<string>How much Font smoothing thickens text.</string>
+	<key>How much of the desktop shows through the terminal’s background.</key>
+	<string>How much of the desktop shows through the terminal’s background.</string>
+	<key>How much of the desktop shows through, and how strongly it blurs.</key>
+	<string>How much of the desktop shows through, and how strongly it blurs.</string>
 	<key>Icon</key>
 	<string>Icon</string>
 	<key>Ignore %lld Selected Files (Add to .gitignore)</key>
@@ -750,6 +812,8 @@
 	<string>Ignore All .%@ Files (Add to .gitignore)</string>
 	<key>Ignore File (Add to .gitignore)</key>
 	<string>Ignore File (Add to .gitignore)</string>
+	<key>Improve text contrast</key>
+	<string>Improve text contrast</string>
 	<key>Increase Font Size</key>
 	<string>Increase Font Size</string>
 	<key>Info</key>
@@ -790,6 +854,10 @@
 	<string>Issues</string>
 	<key>Issues a new token and revokes every paired iPhone.</key>
 	<string>Issues a new token and revokes every paired iPhone.</string>
+	<key>Italic face</key>
+	<string>Italic face</string>
+	<key>Italic only</key>
+	<string>Italic only</string>
 	<key>Its apps, data and settings are removed, as on a new device. It restarts when the erase is done.</key>
 	<string>Its apps, data and settings are removed, as on a new device. It restarts when the erase is done.</string>
 	<key>Join</key>
@@ -818,6 +886,8 @@
 	<string>Layout</string>
 	<key>Leave a path empty to launch the agent the way %@’s login shell would. Which agents appear at all is Settings ▸ Agents.</key>
 	<string>Leave a path empty to launch the agent the way %@’s login shell would. Which agents appear at all is Settings ▸ Agents.</string>
+	<key>Left Option sends Alt</key>
+	<string>Left Option sends Alt</string>
 	<key>Let agents inspect and drive sibling tabs via the termio tab command.</key>
 	<string>Let agents inspect and drive sibling tabs via the termio tab command.</string>
 	<key>Let your agents coordinate?</key>
@@ -826,6 +896,8 @@
 	<string>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</key>
 	<string>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</string>
+	<key>Ligatures</key>
+	<string>Ligatures</string>
 	<key>Light</key>
 	<string>Light</string>
 	<key>Light &amp; Dark themes</key>
@@ -836,6 +908,14 @@
 	<string>Line height applies to the file editor and diffs; the terminal keeps the font’s own.</string>
 	<key>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</key>
 	<string>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</string>
+	<key>Line spacing in the file editor and diffs.</key>
+	<string>Line spacing in the file editor and diffs.</string>
+	<key>Linear</key>
+	<string>Linear</string>
+	<key>Linear removes dark edges between some colors, such as red on green. It needs an opaque window.</key>
+	<string>Linear removes dark edges between some colors, such as red on green. It needs an opaque window.</string>
+	<key>Linear, corrected</key>
+	<string>Linear, corrected</string>
 	<key>Links `%@` into /usr/local/bin so you (and agents) can run `%@ tab …` from any shell.</key>
 	<string>Links `%@` into /usr/local/bin so you (and agents) can run `%@ tab …` from any shell.</string>
 	<key>Live</key>
@@ -878,8 +958,6 @@
 	<string>Missing on %lld devices</string>
 	<key>Missing on %lld machines</key>
 	<string>Missing on %lld machines</string>
-	<key>Monospace font family, size, line height, and glyph thickening.</key>
-	<string>Monospace font family, size, line height, and glyph thickening.</string>
 	<key>More</key>
 	<string>More</string>
 	<key>Move Down</key>
@@ -904,6 +982,8 @@
 	<string>Needs Live agent status above: without it, nothing tells Termio an agent finished.</string>
 	<key>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</key>
 	<string>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</string>
+	<key>Neither</key>
+	<string>Neither</string>
 	<key>Network</key>
 	<string>Network</string>
 	<key>New</key>
@@ -1024,6 +1104,8 @@
 	<string>None found</string>
 	<key>None of this project’s remotes point at github.com, so there is no issue tracker to show.</key>
 	<string>None of this project’s remotes point at github.com, so there is no issue tracker to show.</string>
+	<key>Normal</key>
+	<string>Normal</string>
 	<key>Not Connected</key>
 	<string>Not Connected</string>
 	<key>Not Now</key>
@@ -1062,12 +1144,18 @@
 	<string>Notifications for Termio are turned off in System Settings.</string>
 	<key>OK</key>
 	<string>OK</string>
+	<key>Off</key>
+	<string>Off</string>
 	<key>Off — SSH only</key>
 	<string>Off — SSH only</string>
 	<key>Offline · %@</key>
 	<string>Offline · %@</string>
 	<key>On Your Tailnet</key>
 	<string>On Your Tailnet</string>
+	<key>On a host running an older Termio server, Option types special characters.</key>
+	<string>On a host running an older Termio server, Option types special characters.</string>
+	<key>On a host running an older Termio server, the cursor blinks at Normal speed.</key>
+	<string>On a host running an older Termio server, the cursor blinks at Normal speed.</string>
 	<key>On iPhone, tap the Mac pill ▸ Scan QR Code.</key>
 	<string>On iPhone, tap the Mac pill ▸ Scan QR Code.</string>
 	<key>On iPhone, tap the Mac pill ▸ Scan QR Code. The token is minted on %@ and demanded on every connection.</key>
@@ -1134,6 +1222,8 @@
 	<string>Opens the ~/.ssh/config entry this machine is defined in.</string>
 	<key>Opt in or out of anonymous daily install counts.</key>
 	<string>Opt in or out of anonymous daily install counts.</string>
+	<key>Option key</key>
+	<string>Option key</string>
 	<key>Other machines</key>
 	<string>Other machines</string>
 	<key>Other tabs are running in this project. Close them, then remove the project again.</key>
@@ -1144,8 +1234,6 @@
 	<string>Overwrite</string>
 	<key>Padding</key>
 	<string>Padding</string>
-	<key>Padding, opacity &amp; blur</key>
-	<string>Padding, opacity &amp; blur</string>
 	<key>Pages</key>
 	<string>Pages</string>
 	<key>Pair</key>
@@ -1234,6 +1322,8 @@
 	<string>Push the current branch to the repository’s remote first, then try again. (The remote also needs to be a forge Termio recognizes: GitHub, GitLab, Bitbucket, or Gitea.)</string>
 	<key>Quit Termio</key>
 	<string>Quit Termio</string>
+	<key>Raises text that nearly disappears against its background.</key>
+	<string>Raises text that nearly disappears against its background.</string>
 	<key>Reachable</key>
 	<string>Reachable</string>
 	<key>Reached by</key>
@@ -1242,6 +1332,8 @@
 	<string>Reached over SSH</string>
 	<key>Reaching %@…</key>
 	<string>Reaching %@…</string>
+	<key>Reads theme and program colors as Display P3, for wider color.</key>
+	<string>Reads theme and program colors as Display P3, for wider color.</string>
 	<key>Reads ~/.ssh/config directly — Termio keeps no separate host list.</key>
 	<string>Reads ~/.ssh/config directly — Termio keeps no separate host list.</string>
 	<key>Ready</key>
@@ -1266,6 +1358,8 @@
 	<string>Rectangle</string>
 	<key>Refresh</key>
 	<string>Refresh</string>
+	<key>Regular</key>
+	<string>Regular</string>
 	<key>Reinstall</key>
 	<string>Reinstall</string>
 	<key>Reinstall Hooks and Skill</key>
@@ -1314,6 +1408,8 @@
 	<string>Rename “%@”</string>
 	<key>Rename…</key>
 	<string>Rename…</string>
+	<key>Render bold and italic</key>
+	<string>Render bold and italic</string>
 	<key>Replace</key>
 	<string>Replace</string>
 	<key>Replace All</key>
@@ -1336,6 +1432,8 @@
 	<string>Restore Panel</string>
 	<key>Reveal in Finder</key>
 	<string>Reveal in Finder</string>
+	<key>Right Option sends Alt</key>
+	<string>Right Option sends Alt</string>
 	<key>Rotate Left</key>
 	<string>Rotate Left</string>
 	<key>Rotate Right</key>
@@ -1386,6 +1484,8 @@
 	<string>Scrollback</string>
 	<key>Scrollback &amp; copy on select</key>
 	<string>Scrollback &amp; copy on select</string>
+	<key>Scrolling</key>
+	<string>Scrolling</string>
 	<key>Search</key>
 	<string>Search</string>
 	<key>Search %@</key>
@@ -1414,6 +1514,10 @@
 	<string>Select a tab to see its info.</string>
 	<key>Select text in the document, then choose Highlight.</key>
 	<string>Select text in the document, then choose Highlight.</string>
+	<key>Selection</key>
+	<string>Selection</string>
+	<key>Send Alt with the left, right, or both Option keys.</key>
+	<string>Send Alt with the left, right, or both Option keys.</string>
 	<key>Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account.</key>
 	<string>Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account.</string>
 	<key>Server</key>
@@ -1522,8 +1626,12 @@
 	<string>Skill reinstalled</string>
 	<key>Skip permission prompts</key>
 	<string>Skip permission prompts</string>
+	<key>Slow</key>
+	<string>Slow</string>
 	<key>Slow Animations</key>
 	<string>Slow Animations</string>
+	<key>Smoothing strength</key>
+	<string>Smoothing strength</string>
 	<key>Somebody else wrote this file after you opened it. Overwriting replaces their version.</key>
 	<string>Somebody else wrote this file after you opened it. Overwriting replaces their version.</string>
 	<key>Something else already owns %@.</key>
@@ -1532,6 +1640,8 @@
 	<string>Something went wrong loading this repository. Try again in a moment.</string>
 	<key>Sort</key>
 	<string>Sort</string>
+	<key>Space between the terminal text and the edge of its pane.</key>
+	<string>Space between the terminal text and the edge of its pane.</string>
 	<key>Special files can’t be previewed</key>
 	<string>Special files can’t be previewed</string>
 	<key>Split Down</key>
@@ -1570,6 +1680,8 @@
 	<string>Switch between project files, search, changes, and info</string>
 	<key>Switch between vertical sidebar list and horizontal tabs.</key>
 	<string>Switch between vertical sidebar list and horizontal tabs.</string>
+	<key>Synthesize missing styles</key>
+	<string>Synthesize missing styles</string>
 	<key>System</key>
 	<string>System</string>
 	<key>System (%@)</key>
@@ -1602,8 +1714,8 @@
 	<string>Terminal</string>
 	<key>Terminal default</key>
 	<string>Terminal default</string>
-	<key>Terminal font</key>
-	<string>Terminal font</string>
+	<key>Terminal font, size, style, weight, and line height.</key>
+	<string>Terminal font, size, style, weight, and line height.</string>
 	<key>Termio could not append to the repository’s .gitignore. Check its permissions and try again.</key>
 	<string>Termio could not append to the repository’s .gitignore. Check its permissions and try again.</string>
 	<key>Termio couldn’t open a channel for the simulator’s screen.</key>
@@ -1620,6 +1732,12 @@
 	<string>Test</string>
 	<key>Test Connection</key>
 	<string>Test Connection</string>
+	<key>Text blending</key>
+	<string>Text blending</string>
+	<key>Text colors</key>
+	<string>Text colors</string>
+	<key>Text contrast, the theme palette, and Display P3.</key>
+	<string>Text contrast, the theme palette, and Display P3.</string>
 	<key>The Simulator pane needs a Mac with Apple silicon.</key>
 	<string>The Simulator pane needs a Mac with Apple silicon.</string>
 	<key>The Simulator pane needs macOS 15 or later.</key>
@@ -1806,6 +1924,10 @@
 	<string>Turned off in Settings ▸ Agents, so Termio removes them from %@.</string>
 	<key>Type this code at github.com/login/device to approve Termio. Waiting for approval…</key>
 	<string>Type this code at github.com/login/device to approve Termio. Waiting for approval…</string>
+	<key>Types special characters</key>
+	<string>Types special characters</string>
+	<key>Typography</key>
+	<string>Typography</string>
 	<key>URL Pattern</key>
 	<string>URL Pattern</string>
 	<key>Underline</key>
@@ -1814,6 +1936,8 @@
 	<string>Undo</string>
 	<key>Ungroup</key>
 	<string>Ungroup</string>
+	<key>Unit</key>
+	<string>Unit</string>
 	<key>Unpin</key>
 	<string>Unpin</string>
 	<key>Unsaved changes — press ⌘S to save to %@</key>
@@ -1830,12 +1954,16 @@
 	<string>Updated.</string>
 	<key>Usage statistics</key>
 	<string>Usage statistics</string>
+	<key>Use Display P3 color space</key>
+	<string>Use Display P3 color space</string>
 	<key>Use Regular Expression</key>
 	<string>Use Regular Expression</string>
 	<key>Use Selection for Find</key>
 	<string>Use Selection for Find</string>
 	<key>Used for this invite only. To make it stick, start the daemon there with --wss-origin.</key>
 	<string>Used for this invite only. To make it stick, start the daemon there with --wss-origin.</string>
+	<key>Used in order for characters the terminal font doesn’t have.</key>
+	<string>Used in order for characters the terminal font doesn’t have.</string>
 	<key>User</key>
 	<string>User</string>
 	<key>Uses %@</key>
@@ -1860,6 +1988,8 @@
 	<string>WeChat</string>
 	<key>WeChat group</key>
 	<string>WeChat group</string>
+	<key>Weight</key>
+	<string>Weight</string>
 	<key>What Termio writes into each agent’s config on %@ so it can report. Reinstall after hand-editing one.</key>
 	<string>What Termio writes into each agent’s config on %@ so it can report. Reinstall after hand-editing one.</string>
 	<key>What the daemon said</key>
@@ -1880,6 +2010,14 @@
 	<string>Which machine your iPhone connects to. Each one serves its own sessions.</string>
 	<key>Window</key>
 	<string>Window</string>
+	<key>Window Background</key>
+	<string>Window Background</string>
+	<key>Window transparency</key>
+	<string>Window transparency</string>
+	<key>Window transparency &amp; blur</key>
+	<string>Window transparency &amp; blur</string>
+	<key>Window transparency and blur.</key>
+	<string>Window transparency and blur.</string>
 	<key>Working Directory</key>
 	<string>Working Directory</string>
 	<key>Works from any network while Tailscale is connected on both devices. Traffic stays on your tailnet.</key>
@@ -1944,6 +2082,8 @@
 	<string>optional</string>
 	<key>optional — ~/.ssh/id_ed25519</key>
 	<string>optional — ~/.ssh/id_ed25519</string>
+	<key>px</key>
+	<string>px</string>
 	<key>set a command and URL pattern for the custom relay</key>
 	<string>set a command and URL pattern for the custom relay</string>
 	<key>ssh unavailable</key>

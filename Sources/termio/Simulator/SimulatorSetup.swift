@@ -152,7 +152,7 @@ struct SimulatorSetupView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                .background(InkStyle.hover, in: RoundedRectangle(cornerRadius: 6))
             }
             HStack(spacing: 8) {
                 if let action = primaryAction {

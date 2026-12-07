@@ -994,7 +994,7 @@ extension TermioStore {
     /// machine's workspace. On this Mac such a host adds nothing.
     func applyHostView(
         _ view: Termiod.HostView, from device: KnownDevice, route: TermiodRoute,
-        live: [Termiod.SessionInformation] = []
+        live: [Termiod.SessionInformation] = [], fromArrangement: Bool = false
     ) {
         let floorKey = Self.floorKey(device, route: route)
         if let floor = hostViewFloors[floorKey], view.revision < floor {
@@ -1019,6 +1019,17 @@ extension TermioStore {
             if hostImports.contains(device.id) { return }
             if view.seeded {
                 drawFromHostView(view, on: known, live: live)
+                // Once a run: splits made before the host kept arrangements, or
+                // by a build that did not push them, reach it now.
+                // Once a run, and again whenever a view arrives with changes
+                // still unsent, as after a reconnect. Never from a push's own
+                // reply, which would retry without end.
+                if !fromArrangement, arrangementPush == nil,
+                   !arrangementAsked.contains(device.id) || seedingHosts.contains(device.id)
+                    || hasPendingArrangement(on: known) {
+                    arrangementAsked.insert(device.id)
+                    scheduleArrangementPush()
+                }
             } else {
                 importTree(to: known)
             }
@@ -1045,6 +1056,168 @@ extension TermioStore {
             """)
         }
         if added { persistSoon() }
+    }
+
+    // MARK: - Arrangement on the host
+
+    /// Pushes `splitGroups` to every host a beat after the last change, so a
+    /// divider drag sends one arrangement rather than one per frame.
+    func scheduleArrangementPush(after delay: TimeInterval = 0.4, retry: Int = 0) {
+        arrangementPush?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.arrangementPush = nil
+                self?.pushArrangements(retry: retry)
+            }
+        }
+        arrangementPush = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// How many times a push that had to leave a group out tries again. A
+    /// split's new session reaches its host only once it has spawned, which
+    /// can be after the push that wants it grouped.
+    private static let arrangementRetries = 5
+
+    /// Makes each host's groups match this app's split groups: the host keeps
+    /// the arrangement, so another client, and this app's next launch, see the
+    /// splits made here. A group whose sessions run on two machines has no
+    /// host to hold it and is left out.
+    func pushArrangements(retry: Int = 0) {
+        var devices: [String: KnownDevice] = [:]
+        var leaves: [String: [Session.ID: ArrangedLeaf]] = [:]
+        for session in allSessions {
+            let device = KnownDevice(alias: session.termiodRemoteHost, deviceID: session.deviceID)
+            guard drawsFromHost(device), mayAskHost(device),
+                  !hostsWithoutArrange.contains(device.id) else { continue }
+            devices[device.id] = device
+            leaves[device.id, default: [:]][session.id] = ArrangedLeaf(
+                id: session.termiodDaemonID, name: daemonSessionName(for: session))
+        }
+        let pending = Set(pendingArrangement.keys)
+        let stamps = pendingArrangement
+        for (key, device) in devices {
+            guard let onDevice = leaves[key] else { continue }
+            var grouped: Set<Session.ID> = []
+            var every: [WantedTree] = []
+            var changed: [WantedTree] = []
+            for root in splitGroups {
+                // A group with a session on another machine has no host to
+                // hold it, but its sessions here are not alone either.
+                let here = root.leafIDs.filter { onDevice[$0] != nil }
+                guard !here.isEmpty else { continue }
+                grouped.formUnion(here)
+                guard let tree = Self.wantedTree(root, name: { onDevice[$0] != nil ? $0.uuidString : nil })
+                else { continue }
+                every.append(tree)
+                if !pending.isDisjoint(with: here) { changed.append(tree) }
+            }
+            let alone = onDevice.keys.filter { !grouped.contains($0) && pending.contains($0) }
+                .map(\.uuidString)
+            let byKey = Dictionary(uniqueKeysWithValues: onDevice.map { ($0.key.uuidString, $0.value) })
+            let touched = stamps.filter { onDevice[$0.key] != nil }
+            let route = device.route
+            let (everyTree, changedTrees) = (every, changed)
+            let seeding = seedingHosts.contains(key)
+            Self.arrangeQueue.async { [weak self] in
+                var leftOut = false
+                var migrating = false
+                let outcome = Result {
+                    try Termiod.arrangeHost(route: route) { sessions, view in
+                        let resolve = ArrangedLeaf.resolver(byKey, live: sessions.sessions)
+                        // Before any client arranged here, this app's whole
+                        // arrangement seeds the host; after, only its changes.
+                        // A host from before the flag cannot say, and is never seeded.
+                        migrating = seeding || view.arranged == false
+                        let wanted = migrating ? everyTree : changedTrees
+                        let resolved = wanted.compactMap { $0.renamed(resolve) }
+                        let plan = HostArrangement.plan(
+                            wanted: resolved, alone: alone.compactMap(resolve), in: view)
+                        leftOut = resolved.count < wanted.count || !plan.complete
+                        return plan.steps
+                    }
+                }
+                let incomplete = leftOut
+                let seeded = migrating
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        let failed: Bool
+                        switch outcome {
+                        case .success(let reply?): failed = reply.stopped
+                        case .success(nil): failed = false
+                        case .failure: failed = true
+                        }
+                        if seeded, incomplete || failed { self.seedingHosts.insert(device.id) }
+                        if !incomplete, !failed {
+                            // Only a seed ends a seed: a push of changes alone
+                            // says nothing about the rest of the saved layout.
+                            if seeded { self.seedingHosts.remove(device.id) }
+                            self.arrangedHosts.insert(device.id)
+                            for (session, stamp) in touched where self.pendingArrangement[session] == stamp {
+                                self.pendingArrangement[session] = nil
+                            }
+                        } else if retry < Self.arrangementRetries, self.arrangementPush == nil {
+                            // Only when no newer push is waiting: that one asks again anyway.
+                            self.scheduleArrangementPush(after: Double(retry + 1), retry: retry + 1)
+                        }
+                        switch outcome {
+                        case .success(let reply?):
+                            self.applyHostView(reply.view, from: device, route: route,
+                                               live: reply.sessions.sessions.filter(\.alive),
+                                               fromArrangement: true)
+                        case .success(nil):
+                            self.hostsWithoutArrange.insert(device.id)
+                        case .failure(let error):
+                            Log.termiod.error("""
+                            arranging \(route.description, privacy: .public) failed: \
+                            \(error.localizedDescription, privacy: .public)
+                            """)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether a change made here to a session on `device` has not reached it.
+    func hasPendingArrangement(on device: KnownDevice) -> Bool {
+        pendingArrangement.keys.contains { id in
+            session(id).map { KnownDevice(alias: $0.termiodRemoteHost, deviceID: $0.deviceID).id == device.id }
+                ?? false
+        }
+    }
+
+    /// Records the sessions a change to `splitGroups` touched: every leaf of a
+    /// group that is new, gone, or reshaped.
+    func noteArrangementChange(from old: [SplitNode]) {
+        arrangementGeneration += 1
+        for tree in old where !splitGroups.contains(tree) {
+            for id in tree.leafIDs { pendingArrangement[id] = arrangementGeneration }
+        }
+        for tree in splitGroups where !old.contains(tree) {
+            for id in tree.leafIDs { pendingArrangement[id] = arrangementGeneration }
+        }
+    }
+
+    /// One queue: two pushes reach a host in the order they were made, so the
+    /// last arrangement wins.
+    private static let arrangeQueue = DispatchQueue(label: "sh.termio.host-arrangement", qos: .userInitiated)
+
+    /// A split group as its host should hold it, or nil when a leaf is not on
+    /// that host.
+    static func wantedTree(_ node: SplitNode, name: (Session.ID) -> String?) -> WantedTree? {
+        switch node {
+        case .leaf(let id):
+            return name(id).map(WantedTree.session)
+        case .split(let branch):
+            guard let before = wantedTree(branch.first, name: name),
+                  let after = wantedTree(branch.second, name: name) else { return nil }
+            return .split(id: "split:" + branch.id.uuidString.lowercased(),
+                          direction: branch.direction == .horizontal ? "right" : "down",
+                          ratio: branch.ratio, pinned: branch.pinned,
+                          before: before, after: after)
+        }
     }
 
     /// What a host's revision floor is keyed by: the machine once a handshake
@@ -2916,17 +3089,44 @@ extension TermioStore {
     /// The settings the embedded surface is configured with, in the form the
     /// stream renderer takes (`applyAppearance` is the embedded side).
     func streamAppearance() -> TermiodStreamRenderer.Appearance {
-        var fallbacks = settings.ghosttyFontFallbacks.filter { $0 != settings.fontFamily }
+        var fallbacks = settings.terminalFontFallbacks
         fallbacks.append(Self.symbolsFontFamily)
-        let chain = [settings.fontFamily] + settings.ghosttyFontFallbacks
+        let chain = [settings.fontFamily] + settings.terminalFontFallbacks
         if let cjk = InstalledFonts.cjkMonospaceFallback(existingChain: chain) { fallbacks.append(cjk) }
+        let styles = settings.fontStyles
+        let blending: TermiodStreamRenderer.AlphaBlending = switch settings.textBlending {
+        case .native: .native
+        case .linear: .linear
+        case .linearCorrected: .linearCorrected
+        }
         return TermiodStreamRenderer.Appearance(
             fontFamily: settings.fontFamily,
             fallbackFamilies: fallbacks,
             fontSize: CGFloat(settings.fontSize),
             paddingX: CGFloat(settings.windowPadding),
             paddingY: CGFloat(Self.terminalWindowPaddingY),
-            backgroundOpacity: CGFloat(settings.backgroundOpacity)
+            backgroundOpacity: CGFloat(settings.backgroundOpacity),
+            typography: TermiodStreamRenderer.Typography(
+                cellWidthAdjustment: settings.characterSpacing,
+                cellWidthIsPercent: settings.characterSpacingUnit == .percent,
+                cellHeightPercent: settings.terminalLineHeight,
+                regularFace: settings.fontFace,
+                weight: settings.fontWeight,
+                synthetic: settings.syntheticStyles,
+                ligatures: settings.ligatures,
+                bold: styles.drawsBold,
+                italic: styles.drawsItalic,
+                boldFace: settings.boldFace,
+                italicFace: settings.italicFace,
+                boldItalicFace: settings.boldItalicFace,
+                thicken: settings.fontThicken,
+                thickenStrength: settings.smoothingStrength,
+                alphaBlending: blending
+            ),
+            cursorBlinkInterval: TimeInterval(settings.cursorBlinkMilliseconds ?? 600) / 1000,
+            displayP3: settings.displayP3,
+            leftOptionAsAlt: settings.optionAsAlt == .left || settings.optionAsAlt == .both,
+            rightOptionAsAlt: settings.optionAsAlt == .right || settings.optionAsAlt == .both
         )
     }
 
@@ -2988,15 +3188,17 @@ extension TermioStore {
         case .bar: GHOSTTY_CURSOR_STYLE_BAR
         case .underline: GHOSTTY_CURSOR_STYLE_UNDERLINE
         }
-        return TermiodStreamTerminal.Theme(
+        var theme = TermiodStreamTerminal.Theme(
             hexForeground: definition.foreground, background: background ?? definition.background,
             palette: definition.palette.merging(overrides, uniquingKeysWith: { $1 }),
             cursor: definition.cursorColor, cursorText: definition.cursorText,
             selectionBackground: definition.selectionBackground, selectionForeground: definition.selectionForeground,
             cursorStyle: cursorStyle, cursorBlink: settings.cursorBlink,
             // `themeConfiguration`'s floor, for the same themes.
-            minimumContrast: definition.isDark ? 1 : Self.lightContrastFloor,
+            minimumContrast: settings.minimumContrast(dark: definition.isDark),
             dark: dark
         )
+        theme?.forcesPalette = settings.forceThemePalette
+        return theme
     }
 }

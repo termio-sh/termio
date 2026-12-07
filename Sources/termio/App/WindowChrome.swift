@@ -301,7 +301,7 @@ struct ChromeGlass: ViewModifier {
         } else if #available(macOS 26.0, *) {
             content.glassEffect(.regular.interactive(), in: .capsule)
         } else {
-            content.background(Capsule(style: .continuous).fill(Color.primary.opacity(0.1)))
+            content.background(Capsule(style: .continuous).fill(InkStyle.selected))
         }
     }
 }
@@ -399,13 +399,14 @@ struct NavigatorToggleButton: View {
 /// that pass under it keep an empty `NavigatorToggleButton.slot` instead.
 @MainActor
 final class NavigatorToggleOverlay {
-    private let host: NSHostingView<NavigatorToggleButton>
+    private let host: NSHostingView<AnyView>
     private let leading: NSLayoutConstraint
     // Held for the window's lifetime, which is the app's.
     private var observers: Set<AnyCancellable> = []
 
     init(over container: NSView, store: TermioStore, context: WindowContext) {
-        let host = NSHostingView(rootView: NavigatorToggleButton())
+        // Its own hosting root, so it needs the theme's ink handed to it here.
+        let host = NSHostingView(rootView: AnyView(NavigatorToggleButton().chromeInk(store.settings)))
         host.sizingOptions = []
         // The host sits inside the titlebar strip, and SwiftUI otherwise insets its content by the
         // titlebar's safe area: the glyph drew below the traffic lights' line, by however tall

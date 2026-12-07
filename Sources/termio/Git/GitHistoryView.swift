@@ -406,7 +406,7 @@ private struct CompareBar: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
-                    .background(Capsule().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
+                    .background(Capsule().strokeBorder(InkStyle.stroke, lineWidth: 1))
                     .help(localized("The base branch has commits this branch doesn’t have, as of the last fetch."))
             }
         }
@@ -577,7 +577,7 @@ private struct TagChip: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
-            .background(Capsule().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
+            .background(Capsule().strokeBorder(InkStyle.stroke, lineWidth: 1))
     }
 }
 
