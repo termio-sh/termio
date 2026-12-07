@@ -335,7 +335,14 @@ struct SidebarView: View {
             // Never a member whose process ended while another runs: that row would draw
             // as ended and hide the live ones behind it.
             let live = members.first { store.termiodEndReason(for: $0) == nil }
-            rows.append(SidebarGroupRow(id: session.id, shown: focused ?? live ?? session, members: members))
+            // The row in your hand stays the one you picked up, whatever the preview
+            // reorders under it.
+            let dragged = store.draggingSessionID.flatMap { id in members.first { $0.id == id } }
+            // Keyed by the group, not by whichever member a preview sorts first, so the
+            // row keeps its view (and the drag its source) while rows move around it.
+            let key = members.map(\.id).min { $0.uuidString < $1.uuidString } ?? session.id
+            rows.append(SidebarGroupRow(id: key, shown: dragged ?? focused ?? live ?? session,
+                                        members: members))
         }
         return rows
     }
