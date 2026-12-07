@@ -4,14 +4,19 @@ title: The CLI follows the object model
 status: active
 type: design
 created: 2026-10-28
-updated: 2026-10-29
+updated: 2026-12-07
 related:
   - 20261025-termiod-owns-the-view.md
   - 20260808-sessions-cli-v3-command-design.md
   - 20260724-sessions-cli-v2.md
+  - 20261207-tab-id-and-link.md
 ---
 
 # The CLI follows the object model
+
+> **Renamed (2026-12-07):** the user-facing noun for a sidebar row is *tab*:
+> `termio tab …`, `TERMIO_TAB`, `termio:tab_<typeid>`. termiod ops keep
+> `session`. See `20261207-tab-id-and-link.md`.
 
 > Parse every `termio` command in one place, and name commands after the
 > objects termiod owns. The help, the errors, the completions and the docs
@@ -86,8 +91,8 @@ The status column says what exists on `origin/main` today.
 
 | Command | Calls | Status |
 |---|---|---|
-| `termio session list \| new \| run \| send \| read \| close \| attach` | session ops | Exists. `new` is the current `spawn`. |
-| `termio session focus <session>` | `pane.focus` on the session's pane | Exists on the app socket. Moves to the view op in phase 3. |
+| `termio tab list \| new \| run \| send \| read \| close \| attach` | session ops | Exists. `new` is the current `spawn`. |
+| `termio tab focus <tab>` | `pane.focus` on the session's pane | Exists on the app socket. Moves to the view op in phase 3. |
 | `termio pane split \| focus \| zoom \| resize \| move \| close` | `pane_split`, `pane_focus`, `pane_zoom`, `split_resize`, `pane_move`, `pane_close` | Only `pane_close` exists. The rest is phase 2 of the view design. |
 | `termio project list \| open \| remove` | `view`, `project_add`, `project_remove` | The ops exist. The CLI verbs do not. |
 | `termio view [--json]` | `view` | Exists. |
@@ -194,8 +199,8 @@ parser.
 4. One example.
 
 A mechanism goes in the docs page, not in help. The current help for
-`session send` explains trust gates in a paragraph. That paragraph moves to
-`cli.mdx`, and the help keeps one example: `termio session send <s> t
+`tab send` explains trust gates in a paragraph. That paragraph moves to
+`cli.mdx`, and the help keeps one example: `termio tab send <t> t
 --no-enter`.
 
 **Help sentences** follow `VOICE.md`. One verb, present tense, no em dash,

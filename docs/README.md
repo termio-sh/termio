@@ -65,6 +65,7 @@ from the real front matter).
 | approved | rfc | [Theme store — browse 50, install on demand, library is truth](design/20260814-theme-store.md) |
 | archived | bug | [Input during a pending host resize](bug/terminal-input-pending-resize.md) |
 | archived | design | [Git worktree creation & lifecycle (Codex-aligned)](design/20260706-worktree-creation-lifecycle.md) |
+| archived | design | [Session deep links (termio:// addresses)](design/20260801-session-deep-link.md) |
 | archived | design | [Worktree information architecture](design/20260628-worktree-information-architecture.md) |
 | archived | design | [移动端 Agent UI 协议 —— PTY 之上的旁路结构面（ACP 词汇）](design/20260711-mobile-agent-ui-protocol.md) |
 | archived | design | [Agent permission questions on the phone](design/20260803-agent-permission-questions.md) |
@@ -91,7 +92,7 @@ from the real front matter).
 | done | design | [Config-driven agent resume](design/20260720-config-driven-agent-resume.md) |
 | done | design | [Quick theme switching from the command palette](design/20260727-command-palette-theme-switching.md) |
 | done | design | [Sandbox removal & restoration (Apple Seatbelt subsystem)](design/20260718-sandbox-removal-and-restoration.md) |
-| done | design | [Session deep links (termio:// addresses)](design/20260801-session-deep-link.md) |
+| done | design | [Tab id and link (termio:tab_…)](design/20261207-tab-id-and-link.md) |
 | done | design | [Sessions CLI v3 — command design (better than tmux)](design/20260808-sessions-cli-v3-command-design.md) |
 | done | design | [Sidebar scroll performance — per-session runtime state](design/20260724-sidebar-scroll-performance.md) |
 | done | design | [Vibe Island 式 Agent 状态层（Claude Code hooks）](design/20260719-vibe-island-status.md) |
