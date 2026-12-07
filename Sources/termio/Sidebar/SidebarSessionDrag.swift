@@ -207,9 +207,23 @@ struct SidebarDragOverlay: View {
     /// Where a settling row eases to, in the overlay's space; set once the slot is laid out.
     @State private var settleTop: CGFloat?
 
-    /// A stacked tile's place on the target's icon: the tab strip's fan (`TabIconStack`).
-    private static let fanOffset: CGFloat = 5
-    private static let fanAngle: Double = 10
+
+    /// The held row's card where a release will put it: next in the target's stack, straight
+    /// up behind the target's front card (`TabIconStack`). Only its band is drawn, so it reads
+    /// as behind the card it is over.
+    private func joiningBand(_ icon: TabIconTile, onto target: Session.ID?) -> some View {
+        let members = target.flatMap { id in store.splitGroups.first { $0.leafIDs.contains(id) } }?.leafIDs.count ?? 1
+        let depth = min(members, TabIconStack.depthScale.count - 1)
+        let scale = TabIconStack.depthScale[depth]
+        let band = TabIconStack.depthRise[depth] - TabIconStack.depthRise[depth - 1]
+        // The front card is centred in the 20pt slot, so its top is this far below the slot's.
+        let frontTop = (TabIconStack.tile - TabIconStack.cardHeight) / 2
+        return icon.card(height: TabIconStack.cardHeight * scale, showsGlyph: false)
+            .frame(width: TabIconStack.tile * scale, height: band, alignment: .top)
+            .clipped()
+            .frame(width: TabIconStack.tile, height: TabIconStack.tile, alignment: .top)
+            .offset(y: frontTop - TabIconStack.depthRise[depth])
+    }
 
     var body: some View {
         let lifted = store.draggingSessionID ?? sidebarDrag.settling
@@ -317,10 +331,17 @@ struct SidebarDragOverlay: View {
                     .frame(width: frame.width, height: row.height)
                     .opacity(stacked ? 0 : 1)
                 HStack(spacing: 6) {
-                    TabIconTile(session: session, agent: store.effectiveAgent(for: session),
-                        foreground: store.foregroundCommand(for: session.id), size: 20)
-                        .rotationEffect(.degrees(stacked ? Self.fanAngle : 0), anchor: .bottom)
-                        .offset(x: stacked ? (target?.minX ?? row.minX) - row.minX + Self.fanOffset : 0)
+                    let icon = TabIconTile(session: session, agent: store.effectiveAgent(for: session),
+                                           foreground: store.foregroundCommand(for: session.id), size: 20)
+                    Group {
+                        if stacked {
+                            joiningBand(icon, onto: joining)
+                        } else {
+                            icon
+                        }
+                    }
+                    .frame(width: TabIconStack.tile, height: TabIconStack.tile)
+                    .offset(x: stacked ? (target?.minX ?? row.minX) - row.minX : 0)
                     Text(store.displayTitle(for: session))
                         .font(settings.interfaceFont)
                         .foregroundStyle(.primary)
