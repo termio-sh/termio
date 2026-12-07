@@ -43,6 +43,12 @@ Examples:
 
 #[derive(Subcommand)]
 pub enum ServerCmd {
+    /// Run the server in the foreground; the app and `service` start it for you.
+    ///
+    /// Serves the channel `TERMIO_CHANNEL` names, else the one this file's name
+    /// implies (`termio-dev` serves dev).
+    Run(crate::server_mode::ServeArgs),
+
     /// What this machine has: the daemon binary, the daemon, its sessions.
     ///
     /// Read-only, one connection.
@@ -349,6 +355,11 @@ fn print_report(report: &lifecycle::Report, json: bool) -> Result<()> {
 
 async fn run_here(cmd: ServerCmd) -> Result<()> {
     match cmd {
+        // `termio server run` normally never reaches here: `main` routes it before
+        // the client resolves its channel. This arm is the spelling with flags
+        // between `server` and `run`.
+        ServerCmd::Run(args) => crate::server_mode::serve(args).await,
+
         ServerCmd::Status { json } => {
             let status = lifecycle::status().await?;
             if json {

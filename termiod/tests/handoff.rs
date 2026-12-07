@@ -15,7 +15,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_termiod");
+const BIN: &str = env!("CARGO_BIN_EXE_termio");
 const CLIENT: &str = env!("CARGO_BIN_EXE_termio");
 
 static DIRECTORIES: AtomicUsize = AtomicUsize::new(0);

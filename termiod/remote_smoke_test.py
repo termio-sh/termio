@@ -23,7 +23,7 @@ import sys
 import tempfile
 import time
 
-BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "./target/debug/termiod")
+BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "./target/debug/termio")
 
 # `termiod` answers only `serve`; every other verb is the client's, and the
 # daemon-plane ones are spelled `termio server <verb>`.

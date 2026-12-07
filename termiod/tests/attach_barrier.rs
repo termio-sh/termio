@@ -17,7 +17,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_termiod");
+const BIN: &str = env!("CARGO_BIN_EXE_termio");
 const CLIENT: &str = env!("CARGO_BIN_EXE_termio");
 /// Long enough for a barrier to cross the sidecar and come back; every drain
 /// ends on this timeout, so it is also most of the test's runtime.

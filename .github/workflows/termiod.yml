@@ -130,19 +130,19 @@ jobs:
       # The brackets keep the pattern from matching the shell running it.
       - name: Smoke test
         run: |
-          pkill -9 -f "target/debug/[t]ermiod|deps/[t]ermiod-" || true
+          pkill -9 -f "target/debug/[t]ermiod|target/debug/[t]ermio (serve|server run)|deps/[t]ermiod-" || true
           python3 smoke_test.py
 
       - name: Remote smoke test
         run: |
-          pkill -9 -f "target/debug/[t]ermiod|deps/[t]ermiod-" || true
+          pkill -9 -f "target/debug/[t]ermiod|target/debug/[t]ermio (serve|server run)|deps/[t]ermiod-" || true
           python3 remote_smoke_test.py
 
       # The daemon half of `sessions read` against a real daemon — the Stage 10
       # gate that a never-opened session answers, with no app socket anywhere.
       - name: Read smoke test
         run: |
-          pkill -9 -f "target/debug/[t]ermiod|deps/[t]ermiod-" || true
+          pkill -9 -f "target/debug/[t]ermiod|target/debug/[t]ermio (serve|server run)|deps/[t]ermiod-" || true
           python3 tests/cli_read_smoke.py
 
       # The Rust termio client against the shell client it replaces: request
@@ -166,22 +166,22 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           DEVELOPER_DIR: /Applications/Xcode_26.4.app/Contents/Developer
-          TERMIO_TERMIOD_TEST_BIN: ${{ github.workspace }}/termiod/target/debug/termiod
+          TERMIO_TERMIOD_TEST_BIN: ${{ github.workspace }}/termiod/target/debug/termio
         run: |
-          pkill -9 -f "target/debug/[t]ermiod|deps/[t]ermiod-" || true
+          pkill -9 -f "target/debug/[t]ermiod|target/debug/[t]ermio (serve|server run)|deps/[t]ermiod-" || true
           swift test --filter TermiodFilesIntegrationTests \
                      --filter TermiodWireOrderIntegrationTests
 
       - name: Cross-compile the Linux release binary
         run: |
-          pkill -9 -f "target/debug/[t]ermiod|deps/[t]ermiod-" || true
+          pkill -9 -f "target/debug/[t]ermiod|target/debug/[t]ermio (serve|server run)|deps/[t]ermiod-" || true
           cargo build --release --target aarch64-unknown-linux-musl
 
       # A binary that links is not a binary that runs on the VPS: assert it is
       # actually static ARM ELF and not, say, a host build that slipped through.
       - name: Verify the cross-compiled binary
         run: |
-          out="$(file target/aarch64-unknown-linux-musl/release/termiod)"
+          out="$(file target/aarch64-unknown-linux-musl/release/termio)"
           echo "$out"
           echo "$out" | grep -q "ELF 64-bit"
           echo "$out" | grep -q "ARM aarch64"
@@ -233,17 +233,17 @@ jobs:
 
       - name: Smoke test
         run: |
-          pkill -9 -f "target/debug/[t]ermiod|deps/[t]ermiod-" || true
+          pkill -9 -f "target/debug/[t]ermiod|target/debug/[t]ermio (serve|server run)|deps/[t]ermiod-" || true
           python3 smoke_test.py
 
       - name: Remote smoke test
         run: |
-          pkill -9 -f "target/debug/[t]ermiod|deps/[t]ermiod-" || true
+          pkill -9 -f "target/debug/[t]ermiod|target/debug/[t]ermio (serve|server run)|deps/[t]ermiod-" || true
           python3 remote_smoke_test.py
 
       - name: Read smoke test
         run: |
-          pkill -9 -f "target/debug/[t]ermiod|deps/[t]ermiod-" || true
+          pkill -9 -f "target/debug/[t]ermiod|target/debug/[t]ermio (serve|server run)|deps/[t]ermiod-" || true
           python3 tests/cli_read_smoke.py
 
   # Built-in Tailscale's helper. Only cross builds and vet: it needs a tailnet

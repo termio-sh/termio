@@ -3,7 +3,7 @@ title: What ten years of docker/dockerd teach the termio/termiod split
 status: active
 type: rfc
 created: 2026-08-31
-updated: 2026-10-25
+updated: 2026-12-07
 related:
   - 20260730-termiod-session-protocol.md
   - 20260819-unify-server-plane.md
@@ -61,6 +61,12 @@ work. Each section ends with the change it proposes.
 ---
 
 ## 1. The decision this RFC records: one command, two binaries
+
+> **Reversed 2026-12-07.** termio is now one binary, the way Rex is: the server is
+> `termio server run`, and `termiod` survives only as a compatibility name (a box's
+> second file, old units, `serve` and `handoff --probe` from running daemons). Both
+> reasons recorded here stopped holding: the support copy every hook calls is now
+> the full binary, so hooks keep CLI behavior, and nothing dispatches by name.
 
 Nomad's answer (one binary, `nomad agent` mode) fits products where the
 daemon is the product on every node. termio's brain on a Mac is the app,
