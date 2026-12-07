@@ -40,7 +40,7 @@ struct FileBrowserView: View {
 
     /// Whether the tree is on screen: a tab is while it is mounted, the panel only
     /// while its card shows it.
-    private var isShown: Bool { tile != nil || store.inspectorVisible }
+    private var isShown: Bool { tile?.isShown ?? store.inspectorVisible }
 
     /// The checkout when it is on another machine. The tree reads it the same
     /// way it reads this Mac's; what this gates is the panes that still only
@@ -108,8 +108,7 @@ struct FileBrowserView: View {
             start()
             seedChangeCount()
         }
-        .onChange(of: store.inspectorVisible) { _, visible in
-            guard tile == nil else { return }
+        .onChange(of: isShown) { _, visible in
             if visible {
                 start()
                 // The rows may predate this pane being on screen; the watch was
@@ -121,7 +120,7 @@ struct FileBrowserView: View {
                 // a recursive watch on any box, this one included — and the
                 // download behind a click nobody can see is not worth finishing.
                 stop()
-                store.cancelRemoteFileOpen()
+                if tile == nil { store.cancelRemoteFileOpen() }
             }
         }
         // The app-focus reload, only when nothing is watching. A live subscription
@@ -725,4 +724,6 @@ struct FilesTile {
     let openFile: URL?
     /// Opens a row on another machine in the tab: path, name, and the device's files.
     let openRemote: (String, String, DeviceFileProvider) -> Void
+    /// Whether the tab's card is on screen; a hidden tab lets its watch go.
+    let isShown: Bool
 }

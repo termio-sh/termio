@@ -221,7 +221,7 @@ struct TerminalPane: View {
                     .allowsHitTesting(isVisible)
                 if let tool = item.session.tool {
                     // No terminal behind a tool tab: no surface, no daemon session.
-                    ToolTabView(session: item.session, kind: tool)
+                    ToolTabView(session: item.session, kind: tool, isVisible: isVisible)
                         .frame(width: rect.width, height: rect.height)
                         .clipShape(PaneCard.bodyClip(leading: true, trailing: true,
                                                      topLeading: notch != nil))
@@ -582,8 +582,7 @@ struct TerminalPane: View {
         // so typing never lands in a card that is no longer selected.
         if session.isTool {
             if let window = NSApp.keyWindow, let responder = window.firstResponder as? NSView,
-               responder is TermiodStreamView
-                || String(describing: type(of: responder)).contains("SurfaceView") {
+               !ToolTabAnchor.contains(responder, in: id) {
                 window.makeFirstResponder(nil)
             }
             return

@@ -115,9 +115,7 @@ struct GitChangesView: View {
         // depending on how the view was re-attached).
         .onAppear { model.flushDeferredRefresh() }
         .onDisappear { model.stopDeviceWatch() }
-        .onChange(of: store.inspectorVisible) { _, visible in
-            // A tab watches for as long as it is mounted; this is the panel's signal.
-            guard !detail.isTile else { return }
+        .onChange(of: gitDetail?.isVisible ?? store.inspectorVisible) { _, visible in
             if visible {
                 model.flushDeferredRefresh()
                 model.startDeviceWatch()
@@ -640,6 +638,8 @@ private struct GitChangeRow: View {
 /// Where a Changes tab opens its diffs and files, in place of the panel's one
 /// shared detail. Absent from the environment, the git views use the store's.
 struct GitDetail {
+    /// Whether the tab's card is on screen; a hidden tab stops watching.
+    var isVisible: Bool
     var diff: GitDiffRequest?
     var file: URL?
     var setDiff: (GitDiffRequest?) -> Void

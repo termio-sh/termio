@@ -414,6 +414,7 @@ final class DeviceFileTreeModel: ObservableObject {
     private var pin: Termiod.ControlPool.ChannelPin?
 
     private var viewers: Set<ObjectIdentifier> = []
+    var isWatched: Bool { !viewers.isEmpty }
 
     init(checkout: Checkout, root: String) {
         self.checkout = checkout

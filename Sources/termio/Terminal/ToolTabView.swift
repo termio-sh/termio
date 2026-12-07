@@ -12,6 +12,9 @@ struct ToolTabView: View {
     @EnvironmentObject var settings: AppSettings
     let session: Session
     let kind: ToolKind
+    /// Whether the card is on screen. A hidden group's tabs stay mounted, and let
+    /// their watches and git refreshes go until they are shown again.
+    let isVisible: Bool
 
     private var openFile: URL? { store.toolDetails[session.id]?.file }
     private var openDiff: GitDiffRequest? { store.toolDetails[session.id]?.diff }
@@ -57,6 +60,7 @@ struct ToolTabView: View {
             }
         }
         .background(Color(nsColor: settings.terminalBackgroundColor))
+        .background(ToolTabAnchor(sessionID: session.id))
         .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
         .environment(\.detailClose, close)
         .environment(\.detailShowsListToggle, false)
@@ -72,7 +76,8 @@ struct ToolTabView: View {
                                             openRemote: { path, name, provider in
                                                 store.openRemoteFile(inTool: session.id, path: path,
                                                                      name: name, provider: provider)
-                                            }))
+                                            },
+                                            isShown: isVisible))
                 .environmentObject(store.toolBrowserState(for: session.id))
         case .changes:
             changes
@@ -83,7 +88,9 @@ struct ToolTabView: View {
     private var changes: some View {
         if let checkout, let root = checkout.root {
             let device = checkout.isOnAnotherDevice ? checkout.device.route : nil
-            GitChangesView(repoRoot: root, device: device, changeCount: $changeCount)
+            let id = session.id
+            GitChangesView(repoRoot: root, device: device, changeCount: $changeCount,
+                           isPaneVisible: { [weak store] in store?.isPaneOnScreen(id) ?? false })
                 .id(checkout.deviceIdentity + "\u{1f}" + root)
         } else {
             PaneEmptyState(localized("No Folder"), icon: .folder,
@@ -92,7 +99,7 @@ struct ToolTabView: View {
     }
 
     private var gitDetail: GitDetail {
-        GitDetail(diff: openDiff, file: openFile,
+        GitDetail(isVisible: isVisible, diff: openDiff, file: openFile,
                   setDiff: { request in
                       update {
                           $0.diff = request
@@ -151,5 +158,37 @@ struct ToolTabView: View {
                     onDoubleClick: { listWidth = 280 })
                     .frame(width: 10)
             }
+    }
+}
+
+/// Marks where a tool tab sits in its window, so selecting the tab can tell
+/// whether the view holding the keyboard is the tab's own (its tree, its editor)
+/// or something it should take the keyboard from: a terminal, or another tab.
+struct ToolTabAnchor: NSViewRepresentable {
+    let sessionID: Session.ID
+
+    @MainActor private static var views: [Session.ID: WeakView] = [:]
+
+    private final class WeakView {
+        weak var view: NSView?
+        init(_ view: NSView) { self.view = view }
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        Self.views[sessionID] = WeakView(view)
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        Self.views[sessionID] = WeakView(view)
+    }
+
+    /// Whether `responder` lies inside the tab's card, in window coordinates.
+    @MainActor static func contains(_ responder: NSView, in id: Session.ID) -> Bool {
+        guard let anchor = views[id]?.view, anchor.window === responder.window else { return false }
+        let frame = anchor.convert(anchor.bounds, to: nil)
+        let held = responder.convert(responder.bounds, to: nil)
+        return frame.contains(CGPoint(x: held.midX, y: held.midY))
     }
 }
