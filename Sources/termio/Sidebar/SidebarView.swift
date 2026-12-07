@@ -879,7 +879,7 @@ private struct AgentQuickAddButton: View {
 }
 
 /// The inline close action on a session row: a plain ✕ in the row's ink that lifts a faint disc
-/// under the pointer (`CloseHoverDisc`), and shrinks a step on a press so the click registers.
+/// under the pointer (`CloseHoverChip`), and shrinks a step on a press so the click registers.
 private struct SessionRowCloseButton: View {
     let help: String
     let chrome: ChromeTheme?
@@ -892,7 +892,7 @@ private struct SessionRowCloseButton: View {
                          color: chrome?.foreground ?? .secondary,
                          lineWidthOverride: ChromeGlyph.lineWidth())
                 .frame(width: 22, height: 22)
-                .background(CloseHoverDisc(isHovering: isHovering, ink: chrome?.foreground ?? .primary))
+                .background(CloseHoverChip(isHovering: isHovering, ink: chrome?.foreground ?? .primary))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressShrinkStyle())
@@ -1005,7 +1005,9 @@ private struct SessionRow: View {
             // its own color, or the server glyph for an SSH terminal. The working
             // spinner rides the trailing edge instead, so the mark never swaps out.
             Group {
-                if session.isSSH {
+                if let tool = session.tool {
+                    HugeIconView(icon: tool.icon, size: 12, color: .secondary)
+                } else if session.isSSH {
                     // An SSH terminal is a machine, so it carries the same server
                     // glyph as its host row in Settings ▸ Devices (a globe reads as
                     // "web", not "that box").

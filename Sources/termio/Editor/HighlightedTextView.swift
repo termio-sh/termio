@@ -148,6 +148,7 @@ struct HighlightedTextView: NSViewRepresentable {
 
         scrollView.isHidden = !isActive
         context.coordinator.wasActive = isActive
+        ToolTabAnchor.own(textView, by: context.environment.detailOwner)
         if isActive { Self.claimFocus(textView) }
 
         // Reveal the requested line once the view has a real frame — at make time it hasn't been
@@ -170,7 +171,7 @@ struct HighlightedTextView: NSViewRepresentable {
     private static func claimFocus(_ textView: NSTextView) {
         DispatchQueue.main.async { [weak textView] in
             guard let textView, !textView.isHiddenOrHasHiddenAncestor,
-                  let window = textView.window else { return }
+                  let window = textView.window, ToolTabAnchor.mayTakeFocus(textView) else { return }
             window.makeFirstResponder(textView)
         }
     }

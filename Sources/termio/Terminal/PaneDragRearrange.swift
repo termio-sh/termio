@@ -167,6 +167,14 @@ final class PaneDragRearrange {
 
     /// Starts a drag from a press on a pane's grab handle. Any press in a card also focuses it.
     private func began(_ event: NSEvent) -> Bool {
+        // A press in a tool tab's body selects it before AppKit hands the press on, so a
+        // drag-select in its editor leaves that tab, not the last card, selected.
+        if let store, let window = event.window, window.isKeyWindow,
+           let tool = ToolTabAnchor.visibleTab(at: event.locationInWindow, in: window),
+           store.selectedSessionID != tool {
+            store.toolSelectedByClick = tool
+            store.selectedSessionID = tool
+        }
         guard let store, !dragging,
               let hit = rearrangeablePane(under: event)
         else { return false }
@@ -326,6 +334,9 @@ final class PaneDragRearrange {
             }
             stack.append(contentsOf: view.subviews)
         }
+        // A tool tab has no surface; its body's anchor stands in, so it drags and
+        // takes drops like any card.
+        found += ToolTabAnchor.anchors(in: root.window)
         return found
     }
 

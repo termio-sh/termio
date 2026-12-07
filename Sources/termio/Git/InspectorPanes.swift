@@ -116,8 +116,15 @@ func panelMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem] {
     let id = session.id
     let isOpen = store.openPanels.contains(id)
     let current = store.panelTab(for: id)
-    var items: [SidebarMenuItem] = [.section(localized("Panel"))]
-    for pane in InspectorPane.available(for: id, store: store) {
+    let available = InspectorPane.available(for: id, store: store)
+    // Files and Changes open as tabs of their own, beside this one.
+    var items: [SidebarMenuItem] = [.section(localized("Open Beside"))]
+    for kind in ToolKind.allCases where kind != .changes || available.contains(where: { $0.tab == .changes }) {
+        items.append(.action(kind.title) { store.openTool(kind, beside: id) })
+    }
+    guard !session.isTool else { return items }
+    items.append(.section(localized("Panel")))
+    for pane in available where pane.tab != .files && pane.tab != .changes {
         items.append(.checked(localized(pane.title), isOn: isOpen && pane.tab == current) {
             store.showPanel(pane.tab, for: id)
         })

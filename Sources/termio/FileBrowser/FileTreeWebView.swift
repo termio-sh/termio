@@ -34,7 +34,9 @@ struct FileTreeWebView: NSViewRepresentable {
     func makeNSView(context: Context) -> FileTreeWKWebView {
         context.coordinator.update(from: self)
         browserState.tree = context.coordinator
-        return context.coordinator.makeWebView()
+        let view = context.coordinator.makeWebView()
+        ToolTabAnchor.own(view, by: context.environment.detailOwner)
+        return view
     }
 
     func updateNSView(_ view: FileTreeWKWebView, context: Context) {

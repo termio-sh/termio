@@ -336,7 +336,11 @@ private struct TabIconStack: View {
                 WorkingIndicator(tint: .sidebarWorkingInk)
                     .frame(width: 12, height: 12)
             } else if let session = store.session(id) {
-                AgentIconView(agent: store.effectiveAgent(for: session), size: 12)
+                if let tool = session.tool {
+                    HugeIconView(icon: tool.icon, size: 12, color: .secondary)
+                } else {
+                    AgentIconView(agent: store.effectiveAgent(for: session), size: 12)
+                }
             }
         }
         .frame(width: Self.tile, height: Self.tile)
@@ -469,7 +473,7 @@ private struct SessionTab: View {
                 Button { store.requestCloseSession(closable.id) } label: {
                     HugeIconView(icon: .close, size: 10, color: .secondary)
                         .frame(width: 18, height: 18)
-                        .background(CloseHoverDisc(isHovering: isOverClose, diameter: 18))
+                        .background(CloseHoverChip(isHovering: isOverClose, diameter: 18))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

@@ -194,6 +194,63 @@ extension TermioStore {
         return newSession.id
     }
 
+    /// Opens a tool tab (Files, Changes) to the right of `anchorID`, reading the
+    /// anchor's checkout: the same project slot, the folder its shell is in, and
+    /// its machine. A group that already holds that tool for the same folder
+    /// focuses it instead of opening a second copy.
+    @discardableResult
+    func openTool(_ kind: ToolKind, beside anchorID: Session.ID) -> Session.ID? {
+        guard let anchor = session(anchorID), let home = locate(anchorID) else { return nil }
+        let place = checkout(forSession: anchorID)
+        if let group = groupIndex(containing: anchorID),
+           let existing = splitGroups[group].leafIDs.first(where: { id in
+               guard let other = session(id), other.tool == kind else { return false }
+               return checkout(forSession: id) == place
+           }) {
+            selectedSessionID = existing
+            isPaneZoomed = false
+            return existing
+        }
+        var tool = Session(title: kind.title)
+        tool.tool = kind
+        tool.inheritDevice(from: anchor)
+        // A plain `ssh` terminal names its machine here, not in the device fields.
+        tool.sshHost = anchor.sshHost
+        if anchor.isTool {
+            tool.spawnDirectory = anchor.spawnDirectory
+        } else {
+            // The root the lookup above matched on, so the next toggle finds this tab.
+            tool.spawnDirectory = place?.localRoot ?? liveWorkingDirectory(for: anchorID)
+            if let place, place.isOnAnotherDevice, let root = place.root { tool.termiodRemoteCwd = root }
+        }
+        insertSession(tool, at: home.atSession(home.sessionIndex + 1))
+        if let group = groupIndex(containing: anchorID) {
+            splitGroups[group] = splitGroups[group]
+                .splitting(leaf: anchorID, direction: .horizontal, adding: tool.id, slot: .second)
+                .equalized()
+        } else {
+            splitGroups.append(.split(SplitBranch(
+                direction: .horizontal, ratio: 0.5,
+                first: .leaf(anchorID), second: .leaf(tool.id))))
+        }
+        selectedSessionID = tool.id
+        isPaneZoomed = false
+        return tool.id
+    }
+
+    /// Closes the `kind` tab `id` is or sits beside for the same folder, or opens one.
+    func toggleTool(_ kind: ToolKind, from id: Session.ID) {
+        if session(id)?.tool == kind { return closeSession(id) }
+        let place = checkout(forSession: id)
+        if let group = groupIndex(containing: id),
+           let existing = splitGroups[group].leafIDs.first(where: { other in
+               session(other)?.tool == kind && checkout(forSession: other) == place
+           }) {
+            return closeSession(existing)
+        }
+        openTool(kind, beside: id)
+    }
+
     // MARK: - Type switching (联合 ⇄ 独立)
 
     /// Whether `id` is currently part of a split group (联合) rather than a

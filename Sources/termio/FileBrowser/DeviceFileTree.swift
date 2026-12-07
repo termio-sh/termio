@@ -413,6 +413,9 @@ final class DeviceFileTreeModel: ObservableObject {
     /// See `Termiod.ControlPool.pin`.
     private var pin: Termiod.ControlPool.ChannelPin?
 
+    private var viewers: Set<ObjectIdentifier> = []
+    var isWatched: Bool { !viewers.isEmpty }
+
     init(checkout: Checkout, root: String) {
         self.checkout = checkout
         self.root = root
@@ -422,7 +425,9 @@ final class DeviceFileTreeModel: ObservableObject {
 
     /// The pane is on screen: keep the connection it browses over alive, so a
     /// click seconds from now does not pay to rebuild it.
-    func startWarming() {
+    /// Each viewer holds a lease, so one closing never stops another's watch.
+    func startWarming(for viewer: ObjectIdentifier) {
+        viewers.insert(viewer)
         guard pin == nil else { return }
         pin = Termiod.ControlPool.pin(route: checkout.device.route, caps: ["files"])
         guard watch == nil else { return }
@@ -433,7 +438,9 @@ final class DeviceFileTreeModel: ObservableObject {
 
     /// The pane is gone or hidden. The channel goes back on the idle clock,
     /// which hangs it up two minutes later if nothing else wants it.
-    func stopWarming() {
+    func stopWarming(for viewer: ObjectIdentifier) {
+        viewers.remove(viewer)
+        guard viewers.isEmpty else { return }
         pin = nil
         // Retiring the subscription is the point: a watch is a recursive
         // `notify` on the device, and one per pane nobody is looking at is how

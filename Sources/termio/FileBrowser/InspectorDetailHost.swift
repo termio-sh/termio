@@ -279,8 +279,10 @@ struct DetailListColumnToggle: View {
     /// trailing one.
     var outset: CGFloat = 0
 
+    @Environment(\.detailShowsListToggle) private var showsToggle
+
     var body: some View {
-        if store.inspectorFitsTwoColumns, !store.inspectorMaximized {
+        if showsToggle, store.inspectorFitsTwoColumns, !store.inspectorMaximized {
             let showing = store.inspectorListColumnVisible
             DetailChromeButton(
                 icon: showing ? .panelLeftCollapse : .panelLeftExpand,
@@ -299,15 +301,27 @@ struct DetailListColumnToggle: View {
 /// glyphs, matching the inspector's other pane-header buttons.
 struct InspectorDetailChromeButtons: View {
     @EnvironmentObject var store: TermioStore
+    @Environment(\.detailClose) private var detailClose
+    @Environment(\.detailShowsClose) private var showsClose
 
     var body: some View {
+        // A tool tab's card header already carries the tab's ×: one per tab, never a second
+        // a row below it. Esc, or picking another row, closes the file there.
+        if showsClose { buttons }
+    }
+
+    private var buttons: some View {
         HStack(spacing: 6) {
             // No maximize of its own: the panel header's maximize fills the card with the panel,
             // detail included, and a second one a row below read as the same button twice.
             // The X is optically heavy (two full-width diagonals), so it's drawn a touch smaller to
             // sit even with the others.
             DetailChromeButton(icon: .close, help: "Close (Esc)") {
-                NotificationCenter.default.post(name: .termioCloseContentOverlay, object: nil)
+                if let detailClose {
+                    detailClose()
+                } else {
+                    NotificationCenter.default.post(name: .termioCloseContentOverlay, object: nil)
+                }
             }
         }
     }
@@ -350,6 +364,8 @@ struct InspectorDetailContent: View {
 
     var body: some View {
         detail
+            // With a tool tab selected, the panel is not on screen and takes no ⌘F.
+            .environment(\.detailTakesFind, store.selectedSessionID.flatMap(store.session)?.isTool != true)
             // Opaque so the inspector's list (a transparent tree over the sidebar material) never
             // shows through the detail beneath it.
             .background(Color(nsColor: .windowBackgroundColor))
@@ -415,5 +431,73 @@ struct InspectorDetailContent: View {
                     .id(url)
             }
         }
+    }
+}
+
+/// What a tool tab has open: a diff over the list, or a file.
+struct ToolDetail: Equatable {
+    var file: URL?
+    var diff: GitDiffRequest?
+    /// A copy of a file on another machine: shown, never saved back.
+    var readOnly = false
+    var displayName: String?
+    /// A copy staged from another machine: never run as live web content.
+    var isRemoteCopy = false
+
+    /// Closes the top layer: the diff first, then the file.
+    mutating func close() {
+        if diff != nil { diff = nil } else { self = ToolDetail() }
+    }
+}
+
+private struct DetailCloseKey: EnvironmentKey {
+    nonisolated(unsafe) static let defaultValue: (() -> Void)? = nil
+}
+
+private struct DetailOwnerKey: EnvironmentKey {
+    static let defaultValue: Session.ID? = nil
+}
+
+private struct DetailShowsCloseKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+private struct DetailShowsListToggleKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+private struct DetailTakesFindKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// The close a detail's × runs. Unset, it closes the panel's detail.
+    var detailClose: (() -> Void)? {
+        get { self[DetailCloseKey.self] }
+        set { self[DetailCloseKey.self] = newValue }
+    }
+
+    /// The tool tab a detail is drawn in, or nil for the panel.
+    var detailOwner: Session.ID? {
+        get { self[DetailOwnerKey.self] }
+        set { self[DetailOwnerKey.self] = newValue }
+    }
+
+    /// Whether the detail's header draws its own ×.
+    var detailShowsClose: Bool {
+        get { self[DetailShowsCloseKey.self] }
+        set { self[DetailShowsCloseKey.self] = newValue }
+    }
+
+    /// Whether the detail offers the panel's list-column toggle. A tool tab has its own list.
+    var detailShowsListToggle: Bool {
+        get { self[DetailShowsListToggleKey.self] }
+        set { self[DetailShowsListToggleKey.self] = newValue }
+    }
+
+    /// Whether ⌘F and Find Next reach this detail: only the one in the focused card.
+    var detailTakesFind: Bool {
+        get { self[DetailTakesFindKey.self] }
+        set { self[DetailTakesFindKey.self] = newValue }
     }
 }

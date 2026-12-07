@@ -299,10 +299,15 @@ extension TermioStore {
     /// Opens the inspector on the Simulator pane, as choosing it from the pane
     /// menu does.
     private func showSimulatorPane() {
-        inspectorTab = .simulator
-        if !inspectorVisible {
-            NSApp.sendAction(#selector(AppDelegate.toggleFilesInspector(_:)), to: nil, from: nil)
+        // A tool tab carries no panel: the pane opens on a terminal in its group.
+        if let id = selectedSessionID, session(id)?.isTool == true {
+            let nearby = splitRoot?.leafIDs.first { session($0)?.isTool == false }
+            let anywhere = locate(id).flatMap { roster(at: $0).first { !$0.isTool }?.id }
+                ?? allSessions.first { !$0.isTool }?.id
+            if let terminal = nearby ?? anywhere { selectedSessionID = terminal }
         }
+        inspectorTab = .simulator
+        inspectorVisible = true
     }
 
     // MARK: Formatting

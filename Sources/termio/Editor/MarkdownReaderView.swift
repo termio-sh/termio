@@ -148,6 +148,7 @@ private struct MarkdownReaderWebView: NSViewRepresentable {
         view.isHidden = !isActive
         context.coordinator.wasActive = isActive
         view.loadHTMLString(html, baseURL: schemeBaseURL)
+        ToolTabAnchor.own(view, by: context.environment.detailOwner)
         if isActive { claimFocus(view) }
         return view
     }
@@ -158,7 +159,8 @@ private struct MarkdownReaderWebView: NSViewRepresentable {
     /// flipped back, and a hidden view must not hold focus.
     private func claimFocus(_ view: WKWebView) {
         DispatchQueue.main.async { [weak view] in
-            guard let view, !view.isHidden, let window = view.window else { return }
+            guard let view, !view.isHidden, let window = view.window,
+                  ToolTabAnchor.mayTakeFocus(view) else { return }
             window.makeFirstResponder(view)
         }
     }

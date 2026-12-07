@@ -1086,7 +1086,9 @@ extension TermioStore {
     func pushArrangements(retry: Int = 0) {
         var devices: [String: KnownDevice] = [:]
         var leaves: [String: [Session.ID: ArrangedLeaf]] = [:]
-        for session in allSessions {
+        // A tool tab has no pane on any host yet: its group goes up without it.
+        let tools = Set(allSessions.filter(\.isTool).map(\.id))
+        for session in allSessions where !session.isTool {
             let device = KnownDevice(alias: session.termiodRemoteHost, deviceID: session.deviceID)
             guard drawsFromHost(device), mayAskHost(device),
                   !hostsWithoutArrange.contains(device.id) else { continue }
@@ -1107,7 +1109,8 @@ extension TermioStore {
                 let here = root.leafIDs.filter { onDevice[$0] != nil }
                 guard !here.isEmpty else { continue }
                 grouped.formUnion(here)
-                guard let tree = Self.wantedTree(root, name: { onDevice[$0] != nil ? $0.uuidString : nil })
+                guard let tree = Self.wantedTree(root, skipping: tools,
+                                                 name: { onDevice[$0] != nil ? $0.uuidString : nil })
                 else { continue }
                 every.append(tree)
                 if !pending.isDisjoint(with: here) { changed.append(tree) }
@@ -1192,11 +1195,16 @@ extension TermioStore {
     /// group that is new, gone, or reshaped.
     func noteArrangementChange(from old: [SplitNode]) {
         arrangementGeneration += 1
+        // A tool tab has no pane on a host, so no push would ever clear its stamp.
         for tree in old where !splitGroups.contains(tree) {
-            for id in tree.leafIDs { pendingArrangement[id] = arrangementGeneration }
+            for id in tree.leafIDs where session(id)?.isTool != true {
+                pendingArrangement[id] = arrangementGeneration
+            }
         }
         for tree in splitGroups where !old.contains(tree) {
-            for id in tree.leafIDs { pendingArrangement[id] = arrangementGeneration }
+            for id in tree.leafIDs where session(id)?.isTool != true {
+                pendingArrangement[id] = arrangementGeneration
+            }
         }
     }
 
@@ -1206,13 +1214,22 @@ extension TermioStore {
 
     /// A split group as its host should hold it, or nil when a leaf is not on
     /// that host.
-    static func wantedTree(_ node: SplitNode, name: (Session.ID) -> String?) -> WantedTree? {
+    /// Leaves in `skipping` are left out, and a split that loses a whole side
+    /// becomes its other side.
+    static func wantedTree(_ node: SplitNode, skipping: Set<Session.ID> = [],
+                           name: (Session.ID) -> String?) -> WantedTree? {
         switch node {
         case .leaf(let id):
+            guard !skipping.contains(id) else { return nil }
             return name(id).map(WantedTree.session)
         case .split(let branch):
-            guard let before = wantedTree(branch.first, name: name),
-                  let after = wantedTree(branch.second, name: name) else { return nil }
+            let firstGone = branch.first.leafIDs.allSatisfy(skipping.contains)
+            let secondGone = branch.second.leafIDs.allSatisfy(skipping.contains)
+            if firstGone && secondGone { return nil }
+            if firstGone { return wantedTree(branch.second, skipping: skipping, name: name) }
+            if secondGone { return wantedTree(branch.first, skipping: skipping, name: name) }
+            guard let before = wantedTree(branch.first, skipping: skipping, name: name),
+                  let after = wantedTree(branch.second, skipping: skipping, name: name) else { return nil }
             return .split(id: "split:" + branch.id.uuidString.lowercased(),
                           direction: branch.direction == .horizontal ? "right" : "down",
                           ratio: branch.ratio, pinned: branch.pinned,
@@ -1262,9 +1279,9 @@ extension TermioStore {
             projects: projects.map { project in
                 Termiod.ViewImport.Project(
                     path: project.path, label: project.name, pinned: project.pinned,
-                    groups: groups(of: project.sessions))
+                    groups: groups(of: project.sessions.filter { !$0.isTool }))
             },
-            loose: workspaces.flatMap { groups(of: $0.looseSessions) })
+            loose: workspaces.flatMap { groups(of: $0.looseSessions.filter { !$0.isTool }) })
     }
 
     /// Seeds `device`'s view from this app's tree for it, once. A host that is

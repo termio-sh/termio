@@ -10,6 +10,7 @@ import SwiftUI
 /// right-click menu whose verbs are copy, mark, and hand the passage to the agent running
 /// in the terminal underneath.
 struct PDFReaderView: View {
+    @Environment(\.detailTakesFind) private var takesFind
     let url: URL
     @ObservedObject var settings: AppSettings
     let displayName: String?
@@ -104,14 +105,17 @@ struct PDFReaderView: View {
         // Esc puts away the innermost thing first: the search, then the reader.
         .onExitCommand { if findVisible { closeFind() } else { onClose() } }
         .onReceive(NotificationCenter.default.publisher(for: .termioShowFindBar)) { _ in
+            guard takesFind else { return }
             guard model.opened else { return }
             withAnimation(.spring(response: 0.3, dampingFraction: 1)) { findVisible = true }
             findFocusTrigger += 1
         }
         .onReceive(NotificationCenter.default.publisher(for: .termioFindNext)) { _ in
+            guard takesFind else { return }
             if findVisible { stepFind(by: 1) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .termioFindPrevious)) { _ in
+            guard takesFind else { return }
             if findVisible { stepFind(by: -1) }
         }
         // Searches as you type, a beat behind the keys: each search reads the whole book.
@@ -602,10 +606,11 @@ private struct PDFDocumentView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> PDFView {
         let view = model.pdfView
+        ToolTabAnchor.own(view, by: context.environment.detailOwner)
         // Takes first responder off the terminal surface beneath the overlay, so space,
         // the arrow keys and ⌘C act on the document (the Markdown reader's move).
         DispatchQueue.main.async { [weak view] in
-            guard let view, let window = view.window else { return }
+            guard let view, let window = view.window, ToolTabAnchor.mayTakeFocus(view) else { return }
             window.makeFirstResponder(view)
         }
         return view

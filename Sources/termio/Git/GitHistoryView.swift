@@ -55,6 +55,8 @@ struct GitHistoryView: View {
 /// History has a picker in it.
 struct GitCompareView: View {
     @EnvironmentObject var store: TermioStore
+    @Environment(\.gitDetail) private var gitDetail
+    private var detail: GitDetailRoute { GitDetailRoute(store: store, tile: gitDetail) }
     @ObservedObject var model: GitPanelModel
 
     let repoRoot: String
@@ -79,7 +81,7 @@ struct GitCompareView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // ← / → walk the open overlay across the files; the last-opened memory chases the
         // shown file so the grey lands on the right row on close.
-        .onChange(of: store.openDiff) { _, request in
+        .onChange(of: detail.diff) { _, request in
             if let request, request.range != nil { lastOpenedPath = request.change.path }
         }
         .task {
@@ -173,7 +175,7 @@ struct GitCompareView: View {
     /// `base...HEAD` range, so leaving it up would show one base's diff beside another
     /// base's file list.
     private func dropOpenRangeDiff() {
-        if store.openDiff?.range != nil { store.openDiff = nil }
+        if detail.diff?.range != nil { detail.show(nil) }
         lastOpenedPath = nil
     }
 
@@ -215,13 +217,13 @@ struct GitCompareView: View {
                     change: file,
                     font: font,
                     chrome: chrome,
-                    isSelected: (store.openDiff?.range == range
-                        && store.openDiff?.change.path == file.path)
-                        || (store.openDiff == nil && lastOpenedPath == file.path)
+                    isSelected: (detail.diff?.range == range
+                        && detail.diff?.change.path == file.path)
+                        || (detail.diff == nil && lastOpenedPath == file.path)
                 ) {
                     lastOpenedPath = file.path
-                    store.openDiff = GitDiffRequest(repoRoot: repoRoot, device: device, change: file,
-                                                    range: range, siblings: compare.files)
+                    detail.show(GitDiffRequest(repoRoot: repoRoot, device: device, change: file,
+                                                    range: range, siblings: compare.files))
                 }
             }
         }
@@ -234,6 +236,8 @@ struct GitCompareView: View {
 /// merge would bring over): one expandable row per commit, its files underneath.
 private struct CommitList: View {
     @EnvironmentObject var store: TermioStore
+    @Environment(\.gitDetail) private var gitDetail
+    private var detail: GitDetailRoute { GitDetailRoute(store: store, tile: gitDetail) }
 
     let commits: [GitCommit]
     let repoRoot: String
@@ -263,7 +267,7 @@ private struct CommitList: View {
         }
         // ← / → walk the open overlay across the commit's files; the last-opened
         // memory chases the shown file so the grey lands on the right row on close.
-        .onChange(of: store.openDiff) { _, request in
+        .onChange(of: detail.diff) { _, request in
             if let request, let sha = request.commit {
                 lastOpenedFile = (sha, request.change.path)
             }
@@ -287,15 +291,15 @@ private struct CommitList: View {
                         change: file,
                         font: font,
                         chrome: chrome,
-                        isSelected: (store.openDiff?.commit == commit.sha
-                            && store.openDiff?.change.path == file.path)
-                            || (store.openDiff == nil
+                        isSelected: (detail.diff?.commit == commit.sha
+                            && detail.diff?.change.path == file.path)
+                            || (detail.diff == nil
                                 && lastOpenedFile?.sha == commit.sha
                                 && lastOpenedFile?.path == file.path)
                     ) {
                         lastOpenedFile = (commit.sha, file.path)
-                        store.openDiff = GitDiffRequest(repoRoot: repoRoot, device: device, change: file,
-                                                        commit: commit.sha, siblings: files)
+                        detail.show(GitDiffRequest(repoRoot: repoRoot, device: device, change: file,
+                                                        commit: commit.sha, siblings: files))
                     }
                 }
             }

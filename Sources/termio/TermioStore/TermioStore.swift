@@ -545,6 +545,81 @@ final class TermioStore: ObservableObject {
 
     /// Whether the selected session is running a coding agent (not a plain shell) —
     /// gates the file tree's "Add to Chat" row action.
+    /// The tool tab a click inside it just selected, so the keyboard handoff keeps
+    /// whatever that click focused there.
+    var toolSelectedByClick: Session.ID?
+
+    /// What each tool tab has open. Kept here, not in the tab's view, so a tab keeps
+    /// it while its window is in the back and its cards are torn down.
+    @Published var toolDetails: [Session.ID: ToolDetail] = [:]
+    /// Each Files tab's tree selection and bridge, kept for the same reason.
+    private(set) var toolBrowserStates: [Session.ID: FileBrowserState] = [:]
+
+    func toolBrowserState(for id: Session.ID) -> FileBrowserState {
+        if let state = toolBrowserStates[id] { return state }
+        let state = FileBrowserState()
+        toolBrowserStates[id] = state
+        return state
+    }
+
+    /// Whether a tool tab holds `url` in an editable buffer.
+    func isEditedInTool(_ url: URL?) -> Bool {
+        guard let path = url?.resolvingSymlinksInPath().path else { return false }
+        return toolDetails.values.contains { !$0.readOnly && $0.file?.resolvingSymlinksInPath().path == path }
+    }
+
+    func forgetTool(_ id: Session.ID) {
+        toolDetails[id] = nil
+        toolBrowserStates[id] = nil
+        toolPreviews[id] = nil
+        toolReads[id] = nil
+    }
+
+    /// Closes the top of a tool tab's detail, and drops a read still on its way.
+    func closeToolDetail(_ id: Session.ID) {
+        toolReads[id] = nil
+        toolDetails[id]?.close()
+    }
+
+    /// Opens a local file in a tool tab, ending any read still on its way.
+    /// A file another tab or the panel already edits opens read-only here: two
+    /// buffers of one file would each save over the other's edits.
+    func openFile(_ url: URL, inTool id: Session.ID) {
+        toolReads[id] = nil
+        let path = url.resolvingSymlinksInPath().path
+        let editedElsewhere = toolDetails.contains { other, detail in
+            other != id && !detail.readOnly && detail.file?.resolvingSymlinksInPath().path == path
+        } || (openFileURL?.resolvingSymlinksInPath().path == path && !openFileReadOnly)
+        toolDetails[id] = ToolDetail(file: url, readOnly: editedElsewhere)
+    }
+
+    /// The read each tool tab is waiting on: a later open or a close replaces it,
+    /// so an earlier, slower read never lands over what the person chose since.
+    private var toolReads: [Session.ID: UUID] = [:]
+
+    /// The staged copies tool tabs show, held so each lives as long as its tab shows it.
+    private var toolPreviews: [Session.ID: RemotePreviewLease] = [:]
+
+    /// Opens a file on another machine in a Files tab, as a read-only copy.
+    func openRemoteFile(inTool id: Session.ID, path: String, name: String, provider: DeviceFileProvider) {
+        let read = UUID()
+        toolReads[id] = read
+        Task { @MainActor in
+            do {
+                let file = try await provider.read(path, limit: Termiod.filePreviewByteLimit)
+                guard toolReads[id] == read else { return }
+                toolReads[id] = nil
+                let lease = try RemotePreviewStorage.stage(file.data, named: name)
+                guard session(id) != nil else { return }
+                toolPreviews[id] = lease
+                toolDetails[id] = ToolDetail(file: lease.fileURL, readOnly: true, displayName: name,
+                                             isRemoteCopy: true)
+            } catch {
+                Log.files.error("tool tab read \(path, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
     var selectedSessionRunsAgent: Bool {
         guard let id = selectedSessionID, let session = session(id) else { return false }
         return !session.agent.isShell
@@ -564,6 +639,7 @@ final class TermioStore: ObservableObject {
     /// the link is attached.
     @discardableResult
     func typeAtPrompt(_ text: String, in session: Session) -> Bool {
+        guard !session.isTool else { return false }
         if let link = runtimes[session.id]?.streamLink, link.isStreaming {
             link.send(Data(text.utf8))
             return true
@@ -585,7 +661,7 @@ final class TermioStore: ObservableObject {
     /// PTY input.
     @discardableResult
     func addSnippetToSelectedSessionPrompt(_ text: String) -> Bool {
-        guard let id = selectedSessionID, let session = session(id) else { return false }
+        guard let id = selectedSessionID, let session = session(id), !session.isTool else { return false }
         let state = surface(for: session)
         guard case let .inMemory(backend) = state.configuration.backend else { return false }
         backend.sendInput(Data(("\u{1B}[200~" + text + "\u{1B}[201~").utf8))
@@ -781,7 +857,8 @@ final class TermioStore: ObservableObject {
     var inspectorVisible: Bool {
         get { selectedSessionID.map { openPanels.contains($0) } ?? false }
         set {
-            guard let id = selectedSessionID else { return }
+            // A tool tab is its own view of the folder; it never carries a panel.
+            guard let id = selectedSessionID, session(id)?.isTool != true else { return }
             if newValue { openPanels.insert(id) } else { openPanels.remove(id) }
             persistSoon()
         }
@@ -901,7 +978,7 @@ final class TermioStore: ObservableObject {
         inspectorTab = state.tab
         openFileURL = nil; openDiff = nil; openIssueDetail = nil
         openIssueDetail = state.openIssueDetail
-        openFileReadOnly = state.openFileReadOnly
+        openFileReadOnly = state.openFileReadOnly || isEditedInTool(state.openFileURL)
         openFileLine = state.openFileLine
         openFileURL = state.openFileURL
         openDiff = state.openDiff
@@ -965,6 +1042,8 @@ final class TermioStore: ObservableObject {
         let closedPanels = openPanels.subtracting(live)
         if !closedPanels.isEmpty { openPanels.subtract(closedPanels) }
         for id in panelSnapshots.keys where !live.contains(id) { panelSnapshots.removeValue(forKey: id) }
+        // A tool tab removed with its project, not through Close Tab, lets go of its file too.
+        for id in toolDetails.keys where !live.contains(id) { forgetTool(id) }
     }
 
     /// Sets a session's status, no-op-guarded so a redundant same-value write (the hook
@@ -1506,7 +1585,10 @@ final class TermioStore: ObservableObject {
                     state.openFileReadOnly = layout.fileReadOnly ?? false
                 }
                 store.inspectorStates[id] = state
-                if layout.panelOpen == true { store.openPanels.insert(id) }
+                // Files and Changes open as tabs now; a panel saved on one stays closed.
+                if layout.panelOpen == true, layout.tab != .files, layout.tab != .changes {
+                    store.openPanels.insert(id)
+                }
             }
         }
         // Guard the selection change so its didSet neither captures the (still-default)
@@ -1783,11 +1865,18 @@ final class TermioStore: ObservableObject {
     /// these two methods (rather than assigning `openFileURL` directly) keeps the read-only flag and
     /// the URL in step.
     func openFileInEditor(_ url: URL, at line: Int? = nil) {
+        // A tool tab shows its own files: Open Quickly and links land in it, not in a
+        // panel it does not carry.
+        if let id = selectedSessionID, session(id)?.isTool == true {
+            openFile(url, inTool: id)
+            return
+        }
         filePresentationGeneration &+= 1
         remotePreviewLease = nil
         openFileRemote = nil
         openFileDisplayName = nil
-        openFileReadOnly = false
+        // Read-only while a tool tab edits the same file, so neither saves over the other.
+        openFileReadOnly = isEditedInTool(url)
         openFileAllowsActiveWebContent = true
         openFileLine = line
         openFileURL = url

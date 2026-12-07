@@ -12,6 +12,7 @@ import SwiftUI
 /// walk between files, and ⌘F, which opens the same `FileFindBar` the code editor uses.
 /// Escape or the close button dismisses it.
 struct GitDiffView: View {
+    @Environment(\.detailTakesFind) private var takesFind
     let request: GitDiffRequest
     @ObservedObject var settings: AppSettings
     let onClose: () -> Void
@@ -19,6 +20,8 @@ struct GitDiffView: View {
     /// without dropping back to the list (Quick Look's arrow-key walk; ↑ ↓ stay with
     /// scrolling, and the same keys in the focused Changes list walk via selection).
     var onNavigate: ((GitDiffRequest) -> Void)? = nil
+    /// Set by a Changes tab, which knows its own width; the panel asks the store.
+    var roomForTwoColumns: Bool? = nil
 
     /// For the right-click "Add to Chat": the gate and the prompt insertion live
     /// on the store.
@@ -35,7 +38,9 @@ struct GitDiffView: View {
     @State private var showsSpinner = false
 
     /// The docked inspector is too narrow for two columns; a maximized panel has the room.
-    private var hasRoomForTwoColumns: Bool { store.maximizedPanel == store.selectedSessionID && store.maximizedPanel != nil }
+    private var hasRoomForTwoColumns: Bool {
+        roomForTwoColumns ?? (store.maximizedPanel == store.selectedSessionID && store.maximizedPanel != nil)
+    }
     private var isSplitView: Bool { settings.diffSplitView && hasRoomForTwoColumns }
 
     // Find bar — the same `FileFindBar` the code editor uses. The page does the search.
@@ -68,16 +73,19 @@ struct GitDiffView: View {
         .onExitCommand(perform: onClose)
         .task(id: request) { await load() }
         .onReceive(NotificationCenter.default.publisher(for: .termioShowFindBar)) { _ in
+            guard takesFind else { return }
             openFindBar()
         }
         // ⌘G / ⇧⌘G reach the diff's find bar too — it is the same bar, over the same engine.
         // ⌘E is not wired here: the buffer is read-only, and the verb belongs to the editor
         // whose text view holds the keyboard.
         .onReceive(NotificationCenter.default.publisher(for: .termioFindNext)) { _ in
+            guard takesFind else { return }
             guard findBarVisible else { return }
             advanceFind(by: 1)
         }
         .onReceive(NotificationCenter.default.publisher(for: .termioFindPrevious)) { _ in
+            guard takesFind else { return }
             guard findBarVisible else { return }
             advanceFind(by: -1)
         }

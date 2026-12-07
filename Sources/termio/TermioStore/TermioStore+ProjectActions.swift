@@ -125,6 +125,8 @@ extension TermioStore {
         return Self.existingDirectory(termiodLinks[id]?.latestInformation?.childCwd)
             ?? Self.existingDirectory(workingDirectory(for: id))
             ?? Self.existingDirectory(session.lastWorkingDirectory)
+            // A tool tab has no shell; the folder it reads is where a split of it starts.
+            ?? (session.isTool ? Self.existingDirectory(session.spawnDirectory) : nil)
     }
 
     /// The same question for a session hosted on another machine: where the daemon
@@ -717,7 +719,7 @@ extension TermioStore {
             // Per machine: a name like `build` can exist on two boxes at once.
             // Read off each session, not the tree: a larger removal has
             // already taken some of these rows out of it.
-            let endingThere = ending.filter { isAuthored($0, for: device) }
+            let endingThere = ending.filter { !$0.isTool && isAuthored($0, for: device) }
             let closing = (
                 ids: Set(endingThere.compactMap(\.termiodDaemonID))
                     .union(otherIDs[device.id] ?? []),
@@ -921,7 +923,11 @@ extension TermioStore {
         // killed in the daemon too — unlike quit/detach, which keeps it alive.
         // By name, not through the link: a link exists only while a pane has
         // rendered, and a close must land whether or not one ever did (#528).
-        destroyDaemonSession(for: session, rememberClosed: true)
+        if session.isTool {
+            forgetTool(id)
+        } else {
+            destroyDaemonSession(for: session, rememberClosed: true)
+        }
         surfaces[id] = nil
         monitors[id] = nil
         removeRuntime(for: id)

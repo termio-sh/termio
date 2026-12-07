@@ -656,12 +656,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let name = note.object as? String, let tab = InspectorTab(rawValue: name) else { return }
         DispatchQueue.main.async { [self] in
             store.inspectorTab = tab
-            if !store.inspectorVisible { toggleFilesInspector(nil) }
+            store.inspectorVisible = true
         }
     }
 
+    /// Show Project Files: a Files tab beside the focused card, or away again.
     @objc func toggleFilesInspector(_ sender: Any?) {
-        store.inspectorVisible.toggle()
+        guard let id = store.selectedSessionID else { return }
+        store.toggleTool(.files, from: id)
     }
 
     /// Edit ▸ Paste. File URLs copied in Finder become absolute paths at the

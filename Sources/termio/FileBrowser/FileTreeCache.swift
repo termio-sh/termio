@@ -43,8 +43,11 @@ final class FileTreeCache {
         let model = DeviceFileTreeModel(checkout: checkout, root: root)
         models[key] = model
         touch(key)
-        while order.count > Self.capacity, let oldest = order.first {
-            order.removeFirst()
+        // A tree a viewer still watches stays, or that viewer would be left
+        // holding a model the next render replaces with a fresh, unstarted one.
+        while order.count > Self.capacity,
+              let oldest = order.first(where: { $0 != key && models[$0]?.isWatched != true }) {
+            order.removeAll { $0 == oldest }
             models[oldest] = nil
         }
         return model

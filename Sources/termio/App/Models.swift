@@ -602,6 +602,13 @@ struct Session: Identifiable, Hashable, Codable {
     /// first launch, and unused by the pinned-id agents (Claude Code, Pi).
     var launchedAt: Date?
 
+    /// The tool this tab shows instead of a terminal, or nil for a terminal. A tool
+    /// tab has no shell and no daemon session: it reads its checkout, the one
+    /// `TermioStore.checkout(forSession:)` derives from its slot and `spawnDirectory`.
+    var tool: ToolKind?
+
+    var isTool: Bool { tool != nil }
+
     init(title: String, agent: AgentPreset = .terminal, createdAt: Date = Date()) {
         self.title = title
         self.agent = agent
@@ -612,7 +619,7 @@ struct Session: Identifiable, Hashable, Codable {
         case id, title, agent, createdAt, resumeID, launched, launchedAt,
              liveTitle, promptTitle, lastWorkingDirectory, spawnDirectory, sshHost, pinned,
              termiodRemoteHost, termiodRemoteCwd, deviceID, termiodSessionName,
-             termiodDaemonID, givenTitle
+             termiodDaemonID, givenTitle, tool
     }
 
     /// Keys a state file may still carry from a removed feature, read once on decode.
@@ -674,6 +681,27 @@ struct Session: Identifiable, Hashable, Codable {
         termiodDaemonID = try container.decodeIfPresent(String.self, forKey: .termiodDaemonID)
         givenTitle = try container.decodeIfPresent(String.self, forKey: .givenTitle)
             ?? Self.recoveredGivenTitle(title, agent: agent, remoteHost: termiodRemoteHost)
+        tool = try container.decodeIfPresent(ToolKind.self, forKey: .tool)
+    }
+}
+
+/// What a tool tab shows.
+enum ToolKind: String, Codable, CaseIterable {
+    case files
+    case changes
+
+    var title: String {
+        switch self {
+        case .files: localized("Files")
+        case .changes: localized("Changes")
+        }
+    }
+
+    var icon: HugeIcon {
+        switch self {
+        case .files: .folder
+        case .changes: .gitBranch
+        }
     }
 }
 
