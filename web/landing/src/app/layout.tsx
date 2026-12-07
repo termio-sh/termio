@@ -39,7 +39,7 @@ export const metadata: Metadata = {
         type: "image/webp",
         width: 2400,
         height: 1260,
-        alt: "Termio — orchestrate your fleet of agents. A real Termio window with a sidebar of agent sessions beside a live Codex session.",
+        alt: "Termio — orchestrate your fleet of agents. A real Termio window with a sidebar of agent tabs beside a live Codex tab.",
       },
     ],
   },

@@ -20,22 +20,22 @@ const faqs: { question: string; answer: string }[] = [
     question:
       "What happens to a running agent when I quit Termio or close the laptop?",
     answer:
-      "Sessions are hosted by termiod, not the app window. Quit Termio, sleep the laptop, or reboot — the agent keeps running. Reattach restores the exact screen.",
+      "Tabs are hosted by termiod, not the app window. Quit Termio, sleep the laptop, or reboot — the agent keeps running. Reattach restores the exact screen.",
   },
   {
     question: "Can I run agents on a remote machine?",
     answer:
-      "Yes. Any Linux VPS you can ssh to — Termio reads ~/.ssh/config and never rewrites it. Set Up copies one binary over SSH, starts the daemon, and installs the agents’ hooks there. Local and remote sessions run through the same host.",
+      "Yes. Any Linux VPS you can ssh to — Termio reads ~/.ssh/config and never rewrites it. Set Up copies one binary over SSH, starts the daemon, and installs the agents’ hooks there. Local and remote tabs run through the same host.",
   },
   {
     question: "How is this different from Zed remote or VS Code Remote?",
     answer:
-      "The session lives on the machine, not in the connection. Drop the link and the agent keeps running; reattach restores the exact screen. Zed Remote and VS Code Remote keep remote work inside a live connection.",
+      "A tab lives on the machine, not in the connection. Drop the link and the agent keeps running; reattach restores the exact screen. Zed Remote and VS Code Remote keep remote work inside a live connection.",
   },
   {
     question: "How is this different from tmux?",
     answer:
-      "tmux is a prefix-key multiplexer you attach a terminal to. Termio is a native Mac app with its own session host — same sessions on this Mac, a remote box, or the iPhone companion. You don’t have to learn tmux. There is no prefix key to remember.",
+      "tmux is a prefix-key multiplexer you attach a terminal to. Termio is a native Mac app with its own session host — the same tabs on this Mac, a remote box, or the iPhone companion. You don’t have to learn tmux. There is no prefix key to remember.",
   },
   {
     question: "Is my code private?",

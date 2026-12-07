@@ -59,7 +59,7 @@ export default function PrivacyPage() {
 
               <h2>What Termio stores</h2>
               <p>
-                Settings and session metadata are stored locally on your Mac, in
+                Settings and tab metadata are stored locally on your Mac, in
                 your user library. They stay on your device and are removed when
                 you delete the app and its data.
               </p>

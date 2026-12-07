@@ -125,7 +125,7 @@ export async function DocPage({
   // The library's prev/next pager and a hand-authored `<Cards>` block answer the
   // same question, so a page carrying both offered the reader two stacked rows of
   // destination cards — and on Concepts they collided outright: the pager's
-  // *previous* page was "Your first session", which the Cards block was offering
+  // *previous* page was "Your first tab", which the Cards block was offering
   // as a next step. Four pages curate their own next steps; the other eleven rely
   // on the pager. So a page does one or the other, decided by what it contains.
   const curatesNextSteps = raw.includes("<Cards>");
