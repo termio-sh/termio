@@ -56,6 +56,61 @@ final class WorkspaceProjectFilingTests: XCTestCase {
         XCTAssertEqual(workspaces.map(\.device), [.thisMac, .ssh(alias: "ukvps")])
     }
 
+    /// One alias that recorded two different machines is two machines: the
+    /// workspaces stay apart rather than filing one box's projects on the other.
+    func testOneAliasWithTwoRecordedDevicesStaysApart() {
+        let before = Workspace(name: "vps", deviceAlias: "vps", deviceID: "h_aaaa")
+        let after = Workspace(name: "vps", deviceAlias: "vps", deviceID: "h_bbbb")
+
+        let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [before, after], projects: [])
+
+        XCTAssertEqual(Set(workspaces.compactMap(\.deviceID)), ["h_aaaa", "h_bbbb"])
+    }
+
+    /// A plain `ssh` shell an older build filed under a box is a PTY on this Mac,
+    /// so the load moves it to This Mac's section.
+    func testAPlainSSHShellFiledUnderABoxMovesToThisMac() {
+        var shell = Session(title: "vps")
+        shell.sshHost = "vps"
+        var durable = Session(title: "Terminal 1")
+        durable.termiodRemoteHost = "vps"
+        let box = Workspace(name: "vps", looseSessions: [shell, durable], deviceAlias: "vps")
+
+        let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [box], projects: [])
+
+        XCTAssertEqual(workspaces.first { $0.device.isThisMac }?.looseSessions.map(\.id), [shell.id])
+        XCTAssertEqual(workspaces.first { $0.id == box.id }?.looseSessions.map(\.id), [durable.id])
+    }
+
+    /// An orphan project in a tree that has only a box's workspace is filed on
+    /// This Mac, not on the box.
+    func testAnOrphanLandsOnThisMacWhenOnlyABoxExists() {
+        let box = Workspace(name: "vps", deviceAlias: "vps")
+        let orphan = Project(workspaceID: UUID(), name: "termio", path: "/code/termio",
+                             branch: "main", sessions: [])
+
+        let (workspaces, projects) = WorkspaceMigration.reconcile(workspaces: [box], projects: [orphan])
+
+        let home = workspaces.first { $0.device.isThisMac }
+        XCTAssertNotNil(home)
+        XCTAssertEqual(projects.first?.workspaceID, home?.id)
+    }
+
+    /// With nothing selected, the verbs with no row of their own land on This Mac,
+    /// not on the machine the last selection was on.
+    func testClearingTheSelectionReturnsToThisMac() {
+        var remote = Session(title: "Terminal 1")
+        remote.termiodRemoteHost = "vps"
+        let box = Workspace(name: "vps", looseSessions: [remote], deviceAlias: "vps")
+        let store = makeStore(workspaces: [Workspace(name: "Sessions"), box], projects: [])
+
+        store.selectedSessionID = remote.id
+        XCTAssertEqual(store.currentWorkspace.deviceAlias, "vps")
+        store.selectedSessionID = nil
+
+        XCTAssertTrue(store.currentWorkspace.device.isThisMac)
+    }
+
     // MARK: - What a checkout that names no machine means
 
     /// A checkout filed in a box's workspace and recording no machine of its own

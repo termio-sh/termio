@@ -195,7 +195,9 @@ extension TermioStore {
         let slot = locate(session.id)
         let isLooseTerminal: Bool
         if case .loose? = slot { isLooseTerminal = true } else { isLooseTerminal = false }
-        let restoredCwd = isLooseTerminal
+        // Shells only: an agent's last cwd can be `$HOME`, and an agent never
+        // respawns there.
+        let restoredCwd = isLooseTerminal && session.agent == .terminal
             ? Self.existingDirectory(session.lastWorkingDirectory)
             : nil
         // A session that runs on another machine works in a directory on *that*

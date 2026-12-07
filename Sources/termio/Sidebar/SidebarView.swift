@@ -185,7 +185,7 @@ struct SidebarView: View {
                     }
                 )
                 if !pinnedCollapsed {
-                    ForEach(pinnedProjects) { projectBlock($0, marksDevice: true) }
+                    ForEach(pinnedProjects) { projectBlock($0, in: nil) }
                     ForEach(pinnedSessions) { entry in
                         SessionRow(session: entry.session, chrome: chrome, leadingIndent: 16,
                                    breadcrumb: entry.project?.name)
@@ -232,8 +232,6 @@ struct SidebarView: View {
     /// drawn once, in Pinned.
     @ViewBuilder
     private func hostSection(_ host: Workspace, namesHost: Bool, isFirstSection: Bool) -> some View {
-        // The section names the machine, so a remote host's rows drop their marks.
-        let marksDevice = host.device.isThisMac
         let isCollapsed = namesHost && collapsedHosts.contains(host.id)
         if namesHost {
             SidebarSectionHeader(
@@ -258,10 +256,10 @@ struct SidebarView: View {
             let marks = splitLinkMarks(for: loose)
             ForEach(loose) { session in
                 SessionRow(session: session, chrome: chrome, splitLink: marks[session.id],
-                           marksDevice: marksDevice)
+                           marksDevice: marksDevice(session, in: host))
             }
             ForEach(store.projects(inWorkspace: host.id).filter { !$0.pinned }) {
-                projectBlock($0, marksDevice: marksDevice)
+                projectBlock($0, in: host)
             }
         }
     }
@@ -270,13 +268,13 @@ struct SidebarView: View {
     /// sessions. Factored out of `body`
     /// so the pinned and unpinned groups render identical project blocks.
     @ViewBuilder
-    private func projectBlock(_ project: Project, marksDevice: Bool) -> some View {
+    private func projectBlock(_ project: Project, in section: Workspace?) -> some View {
         ProjectHeader(
             project: project,
             isCollapsed: collapsedProjects.contains(project.id),
             toggleCollapsed: { toggleCollapsed(project.id) },
             chrome: chrome,
-            marksDevice: marksDevice
+            marksDevice: section?.device.isThisMac ?? true
         )
         if !collapsedProjects.contains(project.id) {
             // Every session the project owns, whichever machine it runs on. A session
@@ -286,9 +284,18 @@ struct SidebarView: View {
             let splitMarks = splitLinkMarks(for: sessions)
             ForEach(sessions) { session in
                 SessionRow(session: session, chrome: chrome,
-                           splitLink: splitMarks[session.id], marksDevice: marksDevice)
+                           splitLink: splitMarks[session.id],
+                           marksDevice: marksDevice(session, in: section))
             }
         }
+    }
+
+    /// Whether a row carries its machine's mark. Pinned and This Mac's section mark
+    /// every row that runs elsewhere; a remote host's section names its machine, so
+    /// only a row that runs on yet another machine is marked there.
+    private func marksDevice(_ session: Session, in section: Workspace?) -> Bool {
+        guard let section, let alias = section.deviceAlias else { return true }
+        return (session.termiodRemoteHost ?? session.sshHost) != alias
     }
 
     private func toggleCollapsed(_ id: Project.ID) {

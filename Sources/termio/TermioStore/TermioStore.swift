@@ -91,6 +91,11 @@ final class TermioStore: ObservableObject {
                 // A mid-turn `.working` keeps its spinner; only the resting
                 // "your turn" states are answered by looking.
                 markSeen(id)
+            } else {
+                // Nothing selected is no machine in particular, so the verbs with
+                // no row of their own fall back to this Mac rather than to the
+                // machine another window left behind.
+                currentWorkspaceID = workspaceForThisMac.id
             }
             // The title bar's branch chip follows the selection onto whatever
             // machine its checkout lives on.

@@ -141,7 +141,11 @@ enum WorkspaceMigration {
         workspaces: [Workspace], projects: [Project]
     ) -> (workspaces: [Workspace], projects: [Project]) {
         var workspaces = workspaces
-        if workspaces.isEmpty { workspaces = [Workspace(name: Workspace.defaultName)] }
+        // This Mac first, before anything is filed: an orphan below has to have a
+        // local home to land in, not a box's workspace.
+        if !workspaces.contains(where: { $0.device.isThisMac }) {
+            workspaces.insert(Workspace(name: Workspace.defaultName), at: 0)
+        }
         // A workspace on this Mac: an orphan is the user's work, and burying it
         // under a box they may never open again hides it. An orphan that turns out
         // to be a checkout over there is moved on by the device pass below.
@@ -161,20 +165,28 @@ enum WorkspaceMigration {
     /// machine. Builds before this one let a user keep several named workspaces on
     /// one machine; those fold into the first one listed for it, which keeps its
     /// id (wire ids and `ControlScope.id` embed it). Loose sessions keep their
-    /// order, workspace by workspace, and projects move by owner id only. This Mac
-    /// always has a workspace, so a local shell always has somewhere to go.
+    /// order, workspace by workspace, and projects move by owner id only.
     ///
-    /// Idempotent: run over its own output, every machine already has one
-    /// workspace and nothing moves.
+    /// Two workspaces under one alias that recorded different devices are two
+    /// machines the alias has pointed at, so they stay apart. Two aliases for one
+    /// device also stay apart: merging those waits on the cloned-VM case (§9.5 of
+    /// the device-architecture doc).
+    ///
+    /// A plain `ssh` shell is a PTY on this Mac, so one an older build filed under
+    /// a box moves to This Mac. This Mac always has a workspace.
+    ///
+    /// Idempotent: run over its own output, nothing moves.
     static func mergingByMachine(
         workspaces: [Workspace], projects: [Project]
     ) -> (workspaces: [Workspace], projects: [Project]) {
         var result: [Workspace] = []
-        var keeperByDevice: [WorkspaceDevice: Int] = [:]
         var renamed: [Workspace.ID: Workspace.ID] = [:]
         for workspace in workspaces {
-            guard let keeper = keeperByDevice[workspace.device] else {
-                keeperByDevice[workspace.device] = result.count
+            let keeper = result.firstIndex { kept in
+                kept.device == workspace.device
+                    && (kept.deviceID == nil || workspace.deviceID == nil || kept.deviceID == workspace.deviceID)
+            }
+            guard let keeper else {
                 result.append(workspace)
                 continue
             }
@@ -182,8 +194,19 @@ enum WorkspaceMigration {
             if result[keeper].deviceID == nil { result[keeper].deviceID = workspace.deviceID }
             renamed[workspace.id] = result[keeper].id
         }
-        if keeperByDevice[.thisMac] == nil {
+        if !result.contains(where: { $0.device.isThisMac }) {
             result.insert(Workspace(name: Workspace.defaultName), at: 0)
+        }
+        func isPlainSSH(_ session: Session) -> Bool {
+            session.sshHost != nil && session.termiodRemoteHost == nil
+        }
+        if let local = result.firstIndex(where: { $0.device.isThisMac }) {
+            for index in result.indices where !result[index].device.isThisMac {
+                let shells = result[index].looseSessions.filter(isPlainSSH)
+                guard !shells.isEmpty else { continue }
+                result[index].looseSessions.removeAll(where: isPlainSSH)
+                result[local].looseSessions.append(contentsOf: shells)
+            }
         }
         let projects = projects.map { project -> Project in
             guard let owner = renamed[project.workspaceID] else { return project }

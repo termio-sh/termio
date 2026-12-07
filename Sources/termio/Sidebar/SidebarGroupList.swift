@@ -46,6 +46,15 @@ func hostManagementItems(store: TermioStore) -> [SidebarMenuItem] {
     for host in store.orderedWorkspaces {
         items.append(.submenu(host.device.displayName, hostMenuItems(store: store, workspace: host.id)))
     }
+    // A machine whose section emptied out and went still belongs here: it is
+    // known, so Connect to… no longer lists it.
+    let sectioned = Set(store.workspaces.compactMap(\.deviceAlias))
+    for device in DeviceRoster.known(in: store) {
+        guard let alias = device.alias, !sectioned.contains(alias) else { continue }
+        items.append(.submenu(device.name, [
+            .action(localized("New Terminal")) { store.addRemoteTerminal(host: alias) },
+        ]))
+    }
     items.append(.separator)
     let unused = DeviceRoster.unusedAliases(known: DeviceRoster.known(in: store))
     if !unused.isEmpty {
