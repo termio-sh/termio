@@ -96,6 +96,8 @@
 	<string>%lld 分钟</string>
 	<key>%lldw</key>
 	<string>%lld 周</string>
+	<key>1 result</key>
+	<string>1 个结果</string>
 	<key>9:41</key>
 	<string>9:41</string>
 	<key>9:41, Full Signal and Battery</key>
@@ -146,6 +148,10 @@
 	<string>地址</string>
 	<key>Adds a Host block to ~/.ssh/config.</key>
 	<string>在 ~/.ssh/config 中添加一个 Host 配置块。</string>
+	<key>Adjust interface font family, text size, and row density.</key>
+	<string>调整界面字体、字号和行密度。</string>
+	<key>Adjust terminal padding and translucent background blur.</key>
+	<string>调整终端边距和半透明背景的模糊。</string>
 	<key>Agent</key>
 	<string>Agent</string>
 	<key>Agent Unavailable</key>
@@ -162,6 +168,8 @@
 	<string>%@ 上的 Agent 可以运行，并把状态报告回这里。</string>
 	<key>Agents on %@ can run.</key>
 	<string>%@ 上的 Agent 可以运行。</string>
+	<key>Agents roster &amp; permissions</key>
+	<string>Agent 列表与权限</string>
 	<key>Agents won’t show as working.</key>
 	<string>Agent 将不会显示为工作中。</string>
 	<key>Alias</key>
@@ -198,6 +206,8 @@
 	<string>应用语言</string>
 	<key>Appearance</key>
 	<string>外观</string>
+	<key>Appearance mode</key>
+	<string>外观模式</string>
 	<key>Appends a Host block to ~/.ssh/config, so the alias works in plain `ssh %@` too.</key>
 	<string>将 Host 块追加到 ~/.ssh/config，该别名也可直接用于 `ssh %@`。</string>
 	<key>Apply</key>
@@ -304,6 +314,8 @@
 	<string>正在检查设备…</string>
 	<key>Checking…</key>
 	<string>检查中…</string>
+	<key>Choose Block, Bar, or Underline and toggle cursor blinking.</key>
+	<string>选择方块、竖线或下划线光标，并开关光标闪烁。</string>
 	<key>Choose Xcode</key>
 	<string>选择 Xcode</string>
 	<key>Choose a Simulator</key>
@@ -320,12 +332,18 @@
 	<string>选取 App</string>
 	<key>Choose another branch to compare with.</key>
 	<string>请另选一个用于对比的分支。</string>
+	<key>Choose the display language for Termio.</key>
+	<string>选择 Termio 的显示语言。</string>
 	<key>Choose which repository’s issues to show</key>
 	<string>选择显示哪个仓库的 issue</string>
 	<key>Choose…</key>
 	<string>选取…</string>
 	<key>Clear</key>
 	<string>清除</string>
+	<key>Clear filter</key>
+	<string>清除过滤</string>
+	<key>Clear search</key>
+	<string>清除搜索</string>
 	<key>Click to show it here</key>
 	<string>点按以在此处显示</string>
 	<key>Clone</key>
@@ -378,6 +396,8 @@
 	<string>提交</string>
 	<key>Community</key>
 	<string>社区</string>
+	<key>Community &amp; feedback</key>
+	<string>社区与反馈</string>
 	<key>Compare</key>
 	<string>对比</string>
 	<key>Compare this branch with the branch it would merge into.</key>
@@ -386,12 +406,16 @@
 	<string>对比分支</string>
 	<key>Config file</key>
 	<string>配置文件</string>
+	<key>Configure scrollback memory limit and auto-copy selection.</key>
+	<string>设置回滚的内存上限和选中即拷贝。</string>
 	<key>Connect</key>
 	<string>连接</string>
 	<key>Connect GitHub</key>
 	<string>连接 GitHub</string>
 	<key>Connect Over</key>
 	<string>连接方式</string>
+	<key>Connect the iOS companion over local network or Tailscale.</key>
+	<string>通过局域网或 Tailscale 连接 iOS 端。</string>
 	<key>Connect to…</key>
 	<string>连接到…</string>
 	<key>Connect your GitHub account to read this project’s issues and pull requests here.</key>
@@ -492,6 +516,8 @@
 	<string>当前</string>
 	<key>Cursor</key>
 	<string>光标</string>
+	<key>Cursor style &amp; blink</key>
+	<string>光标样式与闪烁</string>
 	<key>Custom</key>
 	<string>自定义</string>
 	<key>Custom Agent…</key>
@@ -580,6 +606,8 @@
 	<string>编辑…</string>
 	<key>Enable</key>
 	<string>启用</string>
+	<key>Enable, reorder, add custom agents, or skip permission prompts.</key>
+	<string>启用、排序、添加自定义 Agent，或跳过权限确认。</string>
 	<key>Ended</key>
 	<string>已结束</string>
 	<key>Enter Code on GitHub</key>
@@ -620,6 +648,8 @@
 	<string>变更文件</string>
 	<key>Filter</key>
 	<string>过滤</string>
+	<key>Filter commands</key>
+	<string>过滤命令</string>
 	<key>Find</key>
 	<string>查找</string>
 	<key>Find Next</key>
@@ -642,6 +672,8 @@
 	<string>聚焦右侧窗格</string>
 	<key>Focus Pane Up</key>
 	<string>聚焦上方窗格</string>
+	<key>Follow System, or pin Termio to Light or Dark mode.</key>
+	<string>跟随系统，或把 Termio 固定为浅色或深色模式。</string>
 	<key>Font</key>
 	<string>字体</string>
 	<key>Font name</key>
@@ -662,6 +694,8 @@
 	<string>GitHub</string>
 	<key>GitHub Issues</key>
 	<string>GitHub Issues</string>
+	<key>GitHub integration</key>
+	<string>GitHub 集成</string>
 	<key>Grant Org Access…</key>
 	<string>授予组织访问权限…</string>
 	<key>Green</key>
@@ -730,6 +764,8 @@
 	<string>安装页面</string>
 	<key>Install Xcode</key>
 	<string>安装 Xcode</string>
+	<key>Install hooks to show sidebar spinners and menu-bar pulses.</key>
+	<string>安装 Hooks，在侧栏显示转圈、在菜单栏显示脉冲。</string>
 	<key>Install on %@</key>
 	<string>安装到 %@</string>
 	<key>Installed</key>
@@ -758,6 +794,8 @@
 	<string>它的 App、数据和设置都会被移除，就像一台新设备。抹掉完成后它会重新启动。</string>
 	<key>Join</key>
 	<string>加入</string>
+	<key>Join Discord, open GitHub, or scan the WeChat group QR.</key>
+	<string>加入 Discord、打开 GitHub，或扫码加入微信群。</string>
 	<key>Jump to tab, project, or file…</key>
 	<string>跳转到标签页、项目或文件…</string>
 	<key>Key</key>
@@ -780,6 +818,8 @@
 	<string>布局</string>
 	<key>Leave a path empty to launch the agent the way %@’s login shell would. Which agents appear at all is Settings ▸ Agents.</key>
 	<string>留空则按 %@ 的登录 shell 的方式启动该 Agent。要显示哪些 Agent 在“设置 ▸ Agents”中设定。</string>
+	<key>Let agents inspect and drive sibling tabs via the termio tab command.</key>
+	<string>让 Agent 通过 termio tab 命令查看和操作其他标签页。</string>
 	<key>Let your agents coordinate?</key>
 	<string>让你的 Agent 相互协作？</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</key>
@@ -788,6 +828,8 @@
 	<string>允许 Agent 通过 `termio tab` 命令查看并驱动本项目中的其他标签页。会将 termio 技能安装到各 Agent 的技能文件夹中。</string>
 	<key>Light</key>
 	<string>浅色</string>
+	<key>Light &amp; Dark themes</key>
+	<string>浅色与深色主题</string>
 	<key>Line height</key>
 	<string>行高</string>
 	<key>Line height applies to the file editor and diffs; the terminal keeps the font’s own.</key>
@@ -806,6 +848,8 @@
 	<string>本地</string>
 	<key>Local Network</key>
 	<string>局域网</string>
+	<key>Local server &amp; daemon</key>
+	<string>本机 server 与守护进程</string>
 	<key>Lock</key>
 	<string>锁定</string>
 	<key>Login shell</key>
@@ -818,6 +862,8 @@
 	<string>设备</string>
 	<key>Machines signed in to Tailscale. Choose one to fill in its address.</key>
 	<string>已登录 Tailscale 的机器。选择一台即可填入它的地址。</string>
+	<key>Manage SSH hosts from ~/.ssh/config and public keys.</key>
+	<string>管理 ~/.ssh/config 中的 SSH 主机和公钥。</string>
 	<key>Match Case</key>
 	<string>区分大小写</string>
 	<key>Match Whole Word</key>
@@ -832,6 +878,8 @@
 	<string>%lld 台设备上缺失</string>
 	<key>Missing on %lld machines</key>
 	<string>%lld 台设备上缺失</string>
+	<key>Monospace font family, size, line height, and glyph thickening.</key>
+	<string>等宽字体、字号、行高和字形加粗。</string>
 	<key>More</key>
 	<string>更多</string>
 	<key>Move Down</key>
@@ -948,6 +996,8 @@
 	<string>未找到 issues。</string>
 	<key>No matches</key>
 	<string>无匹配结果</string>
+	<key>No matching settings</key>
+	<string>没有匹配的设置</string>
 	<key>No network address found. Join a network, then reopen this pane.</key>
 	<string>未找到网络地址。接入网络后重新打开此面板。</string>
 	<key>No open issues right now.</key>
@@ -1082,6 +1132,8 @@
 %@</string>
 	<key>Opens the ~/.ssh/config entry this machine is defined in.</key>
 	<string>打开定义该设备的 ~/.ssh/config 条目。</string>
+	<key>Opt in or out of anonymous daily install counts.</key>
+	<string>选择是否参与匿名的每日安装统计。</string>
 	<key>Other machines</key>
 	<string>其他设备</string>
 	<key>Other tabs are running in this project. Close them, then remove the project again.</key>
@@ -1092,6 +1144,8 @@
 	<string>覆盖</string>
 	<key>Padding</key>
 	<string>边距</string>
+	<key>Padding, opacity &amp; blur</key>
+	<string>边距、不透明度与模糊</string>
 	<key>Pages</key>
 	<string>页面</string>
 	<key>Pair</key>
@@ -1124,6 +1178,8 @@
 	<string>物理尺寸</string>
 	<key>Pick a file on the left to see its changes.</key>
 	<string>在左侧选择一个文件以查看其更改。</string>
+	<key>Pick built-in or custom Ghostty color themes.</key>
+	<string>选择内置或自定义的 Ghostty 配色主题。</string>
 	<key>Pick how %@ is reached from outside. Termio runs it there over SSH and reads the address back — you never type one.</key>
 	<string>选择从外部访问 %@ 的方式。Termio 会通过 SSH 在那台机器上运行它，并把地址读回来——你不需要手输任何地址。</string>
 	<key>Pick the branch this one would merge into.</key>
@@ -1232,6 +1288,8 @@
 	<string>远程主机</string>
 	<key>Remote Hosts…</key>
 	<string>远程主机…</string>
+	<key>Remote hosts &amp; SSH</key>
+	<string>远程主机与 SSH</string>
 	<key>Remove</key>
 	<string>移除</string>
 	<key>Remove Highlight</key>
@@ -1292,6 +1350,8 @@
 	<string>从打包后的 App 运行 Termio 才能安装其命令行工具。</string>
 	<key>Run a command…</key>
 	<string>运行命令…</string>
+	<key>Running</key>
+	<string>运行中</string>
 	<key>Running terminal sessions will end. You can relaunch later instead.</key>
 	<string>正在运行的终端会话将会结束。你也可以稍后再重新启动。</string>
 	<key>Runs</key>
@@ -1324,6 +1384,8 @@
 	<string>截屏已存储</string>
 	<key>Scrollback</key>
 	<string>回滚</string>
+	<key>Scrollback &amp; copy on select</key>
+	<string>回滚与选中即拷贝</string>
 	<key>Search</key>
 	<string>搜索</string>
 	<key>Search %@</key>
@@ -1332,6 +1394,8 @@
 	<string>搜索文件</string>
 	<key>Search Project</key>
 	<string>搜索项目</string>
+	<key>Search Settings</key>
+	<string>搜索设置</string>
 	<key>Search commands</key>
 	<string>搜索命令</string>
 	<key>Search themes…</key>
@@ -1382,6 +1446,8 @@
 	<string>全部显示</string>
 	<key>Show Frame Rate</key>
 	<string>显示帧率</string>
+	<key>Show Git-ignored files and folders in a muted color.</key>
+	<string>用浅色显示被 Git 忽略的文件和文件夹。</string>
 	<key>Show On-Screen Keyboard</key>
 	<string>显示屏幕键盘</string>
 	<key>Show Original</key>
@@ -1398,6 +1464,8 @@
 	<string>在访达中显示</string>
 	<key>Show one column (inline diff)</key>
 	<string>显示单栏（行内差异）</string>
+	<key>Show the Issues pane in the inspector for GitHub repos.</key>
+	<string>为 GitHub 仓库在检查器中显示 Issues 面板。</string>
 	<key>Show two columns (side-by-side diff)</key>
 	<string>显示双栏（并排差异）</string>
 	<key>Showing in another window</key>
@@ -1418,6 +1486,8 @@
 	<string>侧栏</string>
 	<key>Sidebar font</key>
 	<string>侧栏字体</string>
+	<key>Sidebar font &amp; spacing</key>
+	<string>侧栏字体与间距</string>
 	<key>Sidebar row spacing</key>
 	<string>侧栏行距</string>
 	<key>Sidebar text size</key>
@@ -1498,6 +1568,8 @@
 	<string>样式</string>
 	<key>Switch between project files, search, changes, and info</key>
 	<string>在项目文件、搜索、更改和信息之间切换</string>
+	<key>Switch between vertical sidebar list and horizontal tabs.</key>
+	<string>在纵向侧栏列表和横向标签页之间切换。</string>
 	<key>System</key>
 	<string>系统</string>
 	<key>System (%@)</key>
@@ -1508,6 +1580,8 @@
 	<string>标签页</string>
 	<key>Tab control</key>
 	<string>标签页控制</string>
+	<key>Tab layout</key>
+	<string>标签页布局</string>
 	<key>Tabs</key>
 	<string>标签页</string>
 	<key>Tailscale Account</key>
@@ -1520,12 +1594,16 @@
 	<string>重新启动 Termio 后生效。</string>
 	<key>Task completion</key>
 	<string>任务完成</string>
+	<key>Task completion notifications</key>
+	<string>任务完成通知</string>
 	<key>Teaches agents the termio tab commands.</key>
 	<string>教 Agent 使用 termio 的标签页命令。</string>
 	<key>Terminal</key>
 	<string>终端</string>
 	<key>Terminal default</key>
 	<string>终端默认</string>
+	<key>Terminal font</key>
+	<string>终端字体</string>
 	<key>Termio could not append to the repository’s .gitignore. Check its permissions and try again.</key>
 	<string>Termio 无法将内容追加到该仓库的 .gitignore。请检查其权限后重试。</string>
 	<key>Termio couldn’t open a channel for the simulator’s screen.</key>
@@ -1624,6 +1702,8 @@
 	<string>这台 Mac 作为一台独立设备加入你的 tailnet，不需要 Tailscale 应用。</string>
 	<key>This Mac uses the Command Line Tools, which have no simulator. Switch to Xcode in Terminal.</key>
 	<string>这台 Mac 正在使用 Command Line Tools，其中没有模拟器。请在终端中切换到 Xcode。</string>
+	<key>This Mac’s termiod daemon, CLI, and iPhone pairing.</key>
+	<string>这台 Mac 的 termiod 守护进程、CLI 和 iPhone 配对。</string>
 	<key>This PDF carries no table of contents.</key>
 	<string>此 PDF 没有目录。</string>
 	<key>This address changes when the tunnel restarts, and every paired iPhone must scan again.</key>
@@ -1710,6 +1790,8 @@
 	<string>重试</string>
 	<key>Try another search term.</key>
 	<string>请尝试其他搜索词。</string>
+	<key>Try searching for theme, font, notification, ssh, or a shortcut.</key>
+	<string>试试搜索主题、字体、通知、ssh 或快捷键。</string>
 	<key>Tunnel</key>
 	<string>隧道</string>
 	<key>Turn On</key>
@@ -1848,6 +1930,8 @@
 	<string>在你重新登录之前，通过 tailnet 配对的 iPhone 无法连接。</string>
 	<key>issue.state.open</key>
 	<string>开放</string>
+	<key>macOS alerts and sound when an agent finishes or needs input.</key>
+	<string>Agent 完成或需要输入时，发出 macOS 提醒和声音。</string>
 	<key>macOS hasn’t been asked to allow Termio’s notifications yet.</key>
 	<string>macOS 尚未请求允许 Termio 发送通知。</string>
 	<key>machines</key>
