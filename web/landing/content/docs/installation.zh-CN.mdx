@@ -3,8 +3,8 @@ title: 安装
 description: 下载 macOS 版 Termio，拖进「应用程序」，之后交给 Sparkle 自动更新——无需账号，也没有许可证密钥。
 x-i18n:
   source_path: installation.mdx
-  source_hash: 18b226c02c35e16610c41333e245eaebbce1aed8b0714a90a48b28a61f6fc675
-  generated_at: 2026-10-25
+  source_hash: 2a28fedba1a83cb3df48be75a06a6630daf99857ab6c950112a58fa02ae1681e
+  generated_at: 2026-12-06
 ---
 
 Termio 用同一个下载包同时运行在 Apple 芯片和 Intel 的 Mac 上。安装就是普通的拖进「应用程序」——不用注册账号，
@@ -41,12 +41,12 @@ Termio 用同一个下载包同时运行在 Apple 芯片和 Intel 的 Mac 上。
 ## 确认装好了
 
 启动 Termio，你应该会看到欢迎界面，**打开项目**是那个主按钮。整个安装就到这儿——没有设置
-向导，没有账号步骤，第一个会话之前也没有什么要配置的。
+向导，没有账号步骤，第一个标签页之前也没有什么要配置的。
 
-首次启动时，Termio 会问你一次要不要让 Agent 互相协作——也就是**会话控制**，它会装一个小
-技能，教它们 `termio session` 这些命令。**Agent 实时状态**（侧栏状态点背后的那些 hooks）
+首次启动时，Termio 会问你一次要不要让 Agent 互相协作——也就是**标签页控制**，它会装一个小
+技能，教它们 `termio tab` 这些命令。**Agent 实时状态**（侧栏状态点背后的那些 hooks）
 是同一个标签页上另一个开关；当侧栏看到有 Agent 在跑时会提示你打开。两个都是可选的，也都
-可以关掉；参见[状态 hooks 与会话控制](/zh-CN/docs/session-control)。
+可以关掉；参见[状态 hooks 与标签页控制](/zh-CN/docs/tab-control)。
 
 如果你本来就在用 [Ghostty](https://ghostty.org)，那就没什么要挑的：Termio 会在首次启动时
 读你的 `~/.config/ghostty/config`，用你在那里选好的字体和主题开始。
@@ -75,15 +75,15 @@ Termio 不打包编程 Agent——它托管你 Mac 上已有的那些。装上�
 `claude`、`codex` 或 `amp`），确保它们在 `PATH` 上。Termio 会在登录 shell 里启动
 每一个，所以你 shell 配置里准备的一切都能用上。
 
-Agent 安装好之后，新建会话时它就会出现在可启动的选项里。另一台机器上的 Agent 也是一样
+Agent 安装好之后，新建标签页时它就会出现在可启动的选项里。另一台机器上的 Agent 也是一样
 ——Termio 会去那儿找它们，并把 hooks 装到那台机器上。见 [设备](/zh-CN/docs/devices)。
 
 ## `termio` 命令（可选）
 
 Termio 附带一个小巧的命令行工具。打开 **设置 ▸ Termio server**，开启 **命令行工具**，即可把
 `termio` 软链到你的 `PATH` 上。之后在任意目录执行 `termio` 就会把它作为项目打开，
-而 `termio session …` 让你的 Agent 彼此协作。这完全是可选的——参见
-[会话控制与命令行](/zh-CN/docs/session-control)。
+而 `termio tab …` 让你的 Agent 彼此协作。这完全是可选的——参见
+[标签页控制与命令行](/zh-CN/docs/tab-control)。
 
 ## Termio 把东西放在哪儿
 
@@ -99,7 +99,7 @@ Termio 附带一个小巧的命令行工具。打开 **设置 ▸ Termio server*
 ## 卸载
 
 退出 Termio，把它拖进废纸篓。想清掉它写在应用包外面的东西，先在**设置 ▸ Agent** 里关掉
-**Agent 实时状态**和**会话控制**——这两个开关会移除它们装在**本机**上的 hooks 和技能，而
+**Agent 实时状态**和**标签页控制**——这两个开关会移除它们装在**本机**上的 hooks 和技能，而
 你自己写的那些原封不动。然后如果你也想让状态消失，删掉 `~/.termio` 和
 `~/Library/Application Support/termio`。
 
@@ -115,7 +115,7 @@ rm -f ~/.local/bin/termiod ~/.local/bin/termio
 ## 下一步
 
 <Cards>
-  <Card href="/zh-CN/docs/first-session" title="你的第一个会话">
+  <Card href="/zh-CN/docs/first-tab" title="你的第一个标签页">
     打开项目，在真实终端里启动第一个 Agent。
   </Card>
   <Card href="/zh-CN/docs/agents" title="同时运行多个 Agent">

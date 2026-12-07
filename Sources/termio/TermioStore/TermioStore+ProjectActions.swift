@@ -759,7 +759,7 @@ extension TermioStore {
             let alert = NSAlert()
             alert.messageText = localized("Remove “\(project.name)”?")
             alert.informativeText = localized(
-                "Other sessions are running in this project. Removing it ends them too.")
+                "Other tabs are running in this project. Removing it ends them too.")
             alert.addButton(withTitle: localized("Remove"))
             alert.addButton(withTitle: localized("Cancel"))
             // Asked before the project's own sessions are read: the dialog runs
@@ -881,7 +881,7 @@ extension TermioStore {
         guard let session = session(id) else { return }
 
         let alert = NSAlert()
-        alert.messageText = localized("Rename Session")
+        alert.messageText = localized("Rename Tab")
         alert.addButton(withTitle: localized("Rename"))
         alert.addButton(withTitle: localized("Cancel"))
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
@@ -905,11 +905,11 @@ extension TermioStore {
         updateSession(id) { $0.givenTitle = composed ? nil : name }
     }
 
-    /// The user-facing "Close Session": the same teardown as `closeSession`, but it
+    /// The user-facing "Close Tab": the same teardown as `closeSession`, but it
     /// asks first in the one case that loses something with no other record — a plain
     /// shell with a command running in front of it. Only the interactive entry points
     /// (the sidebar row, the terminal's context menu) route through here — a session
-    /// whose process already exited, the `termio session close` CLI, and the phone's
+    /// whose process already exited, the `termio tab close` CLI, and the phone's
     /// stop button all closed deliberately and call `closeSession` directly.
     func requestCloseSession(_ id: Session.ID) {
         guard let session = session(id) else { return }
@@ -921,7 +921,7 @@ extension TermioStore {
         alert.alertStyle = .warning
         alert.messageText = "Close “\(displayTitle(for: session))”?"
         alert.informativeText = reason
-        alert.addButton(withTitle: "Close Session")
+        alert.addButton(withTitle: "Close Tab")
         alert.addButton(withTitle: "Cancel")
         Self.applyConfirmationKeys(to: alert)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -982,7 +982,7 @@ extension TermioStore {
         guard session.agent.isShell else { return nil }
         let running = termiodLinks[session.id]?.latestInformation?.foregroundJob
         guard running == true else { return nil }
-        return "A command is still running in this session. Closing it stops the command."
+        return "A command is still running in this tab. Closing it stops the command."
     }
 
     /// Closes a session: drops its cached surface (which tears down the PTY) and

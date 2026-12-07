@@ -86,9 +86,9 @@ struct SessionInfoView: View {
             }
         } else {
             PaneEmptyState(
-                localized("No Session"),
+                localized("No Tab"),
                 icon: .infoCircle,
-                message: localized("Select a session to see its info.")
+                message: localized("Select a tab to see its info.")
             )
         }
     }

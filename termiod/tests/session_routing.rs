@@ -1,4 +1,4 @@
-//! `termio session` with no Termio app: every verb that can act on a session
+//! `termio tab` with no Termio app: every verb that can act on a tab
 //! goes to this machine's termiod, and `--host` hands the typed words to the
 //! host's own termio.
 //!
@@ -61,7 +61,7 @@ fn termio(daemon: &Daemon, args: &[&str]) -> Output {
         .args(args)
         .env("HOME", &daemon.home)
         .env("TERMIOD_SOCK", &daemon.socket)
-        .env_remove("TERMIO_SESSION")
+        .env_remove("TERMIO_TAB")
         .env_remove("TERMIO_CHANNEL")
         .env("TERMIO_SESSION_CHANNEL", CHANNEL)
         .stdin(Stdio::null())
@@ -84,7 +84,7 @@ fn stdout(output: &Output) -> String {
 fn screen_shows(daemon: &Daemon, target: &str, needle: &str) -> bool {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
-        let read = termio(daemon, &["session", "read", target]);
+        let read = termio(daemon, &["tab", "read", target]);
         if read.status.success() && stdout(&read).contains(needle) {
             return true;
         }
@@ -97,39 +97,39 @@ fn screen_shows(daemon: &Daemon, target: &str, needle: &str) -> bool {
 fn without_the_app_every_session_verb_goes_to_termiod() {
     let daemon = start_daemon("verbs");
 
-    let created = termio(&daemon, &["session", "create", "--name", "build", "--json", "--", "/bin/cat"]);
+    let created = termio(&daemon, &["tab", "create", "--name", "build", "--json", "--", "/bin/cat"]);
     assert!(created.status.success(), "create failed: {created:?}");
     let reply: serde_json::Value = serde_json::from_slice(&created.stdout).expect("create --json");
     assert_eq!(reply["ok"], true);
 
     // `ls` lists the daemon's sessions, because there is no project to scope to.
-    let listed = termio(&daemon, &["session", "ls"]);
+    let listed = termio(&daemon, &["tab", "ls"]);
     assert!(listed.status.success(), "ls failed: {listed:?}");
     assert!(stdout(&listed).contains("build"), "ls: {}", stdout(&listed));
 
-    let sent = termio(&daemon, &["session", "send", "build", "routed-to-termiod"]);
+    let sent = termio(&daemon, &["tab", "send", "build", "routed-to-termiod"]);
     assert!(sent.status.success(), "send failed: {sent:?}");
     assert!(screen_shows(&daemon, "build", "routed-to-termiod"));
 
     // Named keys need the app's encoder; the daemon must refuse, not type text.
-    let keyed = termio(&daemon, &["session", "send", "build", "--key", "escape"]);
+    let keyed = termio(&daemon, &["tab", "send", "build", "--key", "escape"]);
     assert!(!keyed.status.success(), "--key without the app must fail");
 
-    let closed = termio(&daemon, &["session", "close", "build"]);
+    let closed = termio(&daemon, &["tab", "close", "build"]);
     assert!(closed.status.success(), "close failed: {closed:?}");
-    let listed = termio(&daemon, &["session", "ls", "--json"]);
+    let listed = termio(&daemon, &["tab", "ls", "--json"]);
     let reply: serde_json::Value = serde_json::from_slice(&listed.stdout).expect("ls --json");
     assert_eq!(reply["schema_version"], 1);
     assert_eq!(reply["sessions"].as_array().map(Vec::len), Some(0), "close left: {reply}");
 
-    let missing = termio(&daemon, &["session", "send", "build", "x"]);
+    let missing = termio(&daemon, &["tab", "send", "build", "x"]);
     assert!(!missing.status.success(), "a send to no session must fail");
 }
 
 #[test]
 fn run_without_the_app_starts_a_session_on_termiod() {
     let daemon = start_daemon("run");
-    let ran = termio(&daemon, &["session", "run", "--json", "echo ran-on-termiod"]);
+    let ran = termio(&daemon, &["tab", "run", "--json", "echo ran-on-termiod"]);
     assert!(ran.status.success(), "run failed: {ran:?}");
     let reply: serde_json::Value = serde_json::from_slice(&ran.stdout).expect("run --json");
     let id = reply["id"].as_str().expect("an id").to_string();
@@ -139,7 +139,7 @@ fn run_without_the_app_starts_a_session_on_termiod() {
     std::thread::sleep(Duration::from_millis(500));
     assert!(screen_shows(&daemon, &id, "ran-on-termiod"), "the session ended with its command");
 
-    let placed = termio(&daemon, &["session", "run", "--direction", "down", "--json", "true"]);
+    let placed = termio(&daemon, &["tab", "run", "--direction", "down", "--json", "true"]);
     assert!(!placed.status.success(), "placing a pane needs the app");
     let refusal: serde_json::Value = serde_json::from_slice(&placed.stdout).expect("a JSON refusal");
     assert_eq!(refusal["error"], "needs_app");
@@ -150,27 +150,27 @@ fn run_without_the_app_starts_a_session_on_termiod() {
 fn without_the_app_the_replies_keep_the_contract() {
     let daemon = start_daemon("contract");
     // A line the shell cannot finish still leaves a session, waiting for more.
-    let ran = termio(&daemon, &["session", "run", "--json", "echo 'unterminated"]);
+    let ran = termio(&daemon, &["tab", "run", "--json", "echo 'unterminated"]);
     let reply: serde_json::Value = serde_json::from_slice(&ran.stdout).expect("run --json");
     assert_eq!(reply["queued"], true);
     let id = reply["id"].as_str().expect("an id").to_string();
     std::thread::sleep(Duration::from_millis(500));
-    let read = termio(&daemon, &["session", "read", &id]);
+    let read = termio(&daemon, &["tab", "read", &id]);
     assert!(read.status.success(), "the session ended: {read:?}");
 
-    let created = termio(&daemon, &["session", "create", "--name", "Build", "--", "/bin/cat"]);
+    let created = termio(&daemon, &["tab", "create", "--name", "Build", "--", "/bin/cat"]);
     assert!(created.status.success(), "create failed: {created:?}");
-    let read = termio(&daemon, &["session", "read", "--json", "Build"]);
+    let read = termio(&daemon, &["tab", "read", "--json", "Build"]);
     let reply: serde_json::Value = serde_json::from_slice(&read.stdout).expect("read --json");
     let target = reply["target"].as_str().expect("a target").to_string();
-    let again = termio(&daemon, &["session", "read", &target]);
+    let again = termio(&daemon, &["tab", "read", &target]);
     assert!(again.status.success(), "the reply's target does not resolve: {again:?}");
 
-    let empty = termio(&daemon, &["session", "send", "--json", "Build"]);
+    let empty = termio(&daemon, &["tab", "send", "--json", "Build"]);
     let reply: serde_json::Value = serde_json::from_slice(&empty.stdout).expect("send --json");
     assert_eq!(reply["error"], "no_text");
 
-    let spawned = termio(&daemon, &["session", "spawn", "--json", "hello"]);
+    let spawned = termio(&daemon, &["tab", "spawn", "--json", "hello"]);
     assert!(!spawned.status.success());
     let reply: serde_json::Value = serde_json::from_slice(&spawned.stdout).expect("spawn --json");
     assert_eq!(reply["error"], "needs_app");
@@ -179,13 +179,13 @@ fn without_the_app_the_replies_keep_the_contract() {
     let mut ids = Vec::new();
     for word in ["first-dup", "second-dup"] {
         let script = format!("echo {word}; exec cat");
-        let made = termio(&daemon, &["session", "create", "--json", "--name", "Dup", "--", "sh", "-c", &script]);
+        let made = termio(&daemon, &["tab", "create", "--json", "--name", "Dup", "--", "sh", "-c", &script]);
         let reply: serde_json::Value = serde_json::from_slice(&made.stdout).expect("create --json");
         ids.push(reply["id"].as_str().expect("an id").to_string());
     }
     assert!(screen_shows(&daemon, &ids[0], "first-dup"), "the first id read another screen");
     assert!(screen_shows(&daemon, &ids[1], "second-dup"));
-    let shared = termio(&daemon, &["session", "read", "--json", "Dup"]);
+    let shared = termio(&daemon, &["tab", "read", "--json", "Dup"]);
     let reply: serde_json::Value = serde_json::from_slice(&shared.stdout).expect("read --json");
     assert_eq!(reply["error"], "ambiguous", "a shared name: {reply}");
 
@@ -193,23 +193,21 @@ fn without_the_app_the_replies_keep_the_contract() {
     // session's UUID.
     for (name, word) in [("1aaaaaaa-0000-4000-8000-000000000001", "uuid-named"), ("1", "named-one")] {
         let script = format!("echo {word}; exec cat");
-        let made = termio(&daemon, &["session", "create", "--name", name, "--", "sh", "-c", &script]);
+        let made = termio(&daemon, &["tab", "create", "--name", name, "--", "sh", "-c", &script]);
         assert!(made.status.success(), "create {name}: {made:?}");
     }
     assert!(screen_shows(&daemon, "1", "named-one"), "read 1 took the UUID session");
 
-    let listed = termio(&daemon, &["session", "ls", "--all", "--json"]);
+    let listed = termio(&daemon, &["tab", "ls", "--all", "--json"]);
     assert!(!stdout(&listed).contains("null"), "ls --all --json: {}", stdout(&listed));
 }
 
-/// The old names still parse: shipped hooks, skills and apps run them.
+/// The hidden `server` verbs still parse: shipped apps run them on boxes.
 #[test]
 fn the_old_names_still_work() {
     let daemon = start_daemon("aliases");
     let created = termio(&daemon, &["server", "create", "--name", "old", "--", "/bin/cat"]);
     assert!(created.status.success(), "server create failed: {created:?}");
-    let listed = termio(&daemon, &["sessions", "list"]);
-    assert!(stdout(&listed).contains("old"), "sessions list: {listed:?}");
     let listed = termio(&daemon, &["server", "ls"]);
     assert!(stdout(&listed).contains("old"), "server ls: {listed:?}");
     let killed = termio(&daemon, &["server", "kill", "old"]);
@@ -242,19 +240,18 @@ fn host_runs_the_same_words_on_the_host() {
         stdout(&output)
     };
 
-    // `session` goes out under its old name, which every build parses.
-    let remote = run(&["-H", "box", "session", "ls", "--all"]);
+    let remote = run(&["-H", "box", "tab", "ls", "--all"]);
     let lines: Vec<&str> = remote.lines().collect();
     assert!(lines.contains(&"box"), "ssh host: {remote}");
     let command = lines.last().expect("a remote command");
-    assert!(command.ends_with(" sessions ls --all"), "remote command: {command}");
+    assert!(command.ends_with(" tab ls --all"), "remote command: {command}");
 
     let remote = run(&["server", "--host", "box", "status", "--json"]);
     assert!(remote.trim_end().ends_with(" server status --json"), "remote command: {remote}");
 
     // After the command word, `-H` is the verb's text, never a host.
     let text = Command::new(CLIENT)
-        .args(["session", "send", "8de0b387", "-Hello"])
+        .args(["tab", "send", "tab_01h2xcej", "-Hello"])
         .env("HOME", &daemon.home)
         .env("PATH", &path)
         .output()
@@ -270,7 +267,7 @@ fn host_runs_the_same_words_on_the_host() {
     assert!(!refused.status.success(), "`open` with --host must refuse");
 }
 
-/// A stand-in for the app's control socket. It knows one session, `8de0b387`,
+/// A stand-in for the app's control socket. It knows one tab, `tab_01h2xcej`,
 /// whose screen reads like an error, answers "not found" for any other target
 /// the way the app words it, and counts the requests it receives. With
 /// `no_scope`, it answers every request as the app does outside any project.
@@ -304,16 +301,16 @@ fn fake_app(home: &Path, no_scope: bool) -> std::sync::Arc<std::sync::atomic::At
                     "error: Couldn’t tell which project you’re in. Run this from inside a Termio session.\n"
                         .to_string()
                 }
-            } else if request["op"] == "read" && target == "8de0b387" {
-                "{\"ok\":true,\"schema_version\":1,\"screen\":\"error: No session 'x' in this project.\"}\n"
+            } else if request["op"] == "read" && target == "tab_01h2xcej" {
+                "{\"ok\":true,\"schema_version\":1,\"screen\":\"error: No tab 'x' in this project.\"}\n"
                     .to_string()
-            } else if target.is_empty() || target == "8de0b387" {
+            } else if target.is_empty() || target == "tab_01h2xcej" {
                 "{\"ok\":true}\n".to_string()
             } else if request["format"] == "json" {
                 "{\"error\":\"not_found\",\"message\":\"x\",\"ok\":false,\"schema_version\":1}\n"
                     .to_string()
             } else {
-                format!("error: No session '{target}' in this project.\n")
+                format!("error: No tab '{target}' in this project.\n")
             };
             let _ = stream.write_all(reply.as_bytes());
         }
@@ -328,40 +325,44 @@ fn fake_app(home: &Path, no_scope: bool) -> std::sync::Arc<std::sync::atomic::At
 fn with_the_app_the_app_answers() {
     use std::sync::atomic::Ordering;
     let daemon = start_daemon("app");
-    let created = termio(&daemon, &["session", "create", "--name", "headless", "--json", "--", "/bin/cat"]);
+    let created = termio(&daemon, &["tab", "create", "--name", "headless", "--json", "--", "/bin/cat"]);
     assert!(created.status.success(), "create failed: {created:?}");
     let reply: serde_json::Value = serde_json::from_slice(&created.stdout).expect("create --json");
     let id = reply["id"].as_str().expect("an id").to_string();
     let app = fake_app(&daemon.home, false);
 
-    let sent = termio(&daemon, &["session", "send", &id, "not-for-termiod"]);
+    let sent = termio(&daemon, &["tab", "send", &id, "not-for-termiod"]);
     assert!(!sent.status.success(), "the app's not-found must stand: {sent:?}");
     assert_eq!(app.load(Ordering::SeqCst), 1);
-    let read = termio(&daemon, &["session", "ls", "--all"]);
+    let read = termio(&daemon, &["tab", "ls", "--all"]);
     assert!(read.status.success() && stdout(&read).contains("headless"), "{read:?}");
     assert_eq!(app.load(Ordering::SeqCst), 1, "`ls --all` asked the app");
 
-    let closed = termio(&daemon, &["session", "close", "headless"]);
+    let closed = termio(&daemon, &["tab", "close", "headless"]);
     assert!(!closed.status.success(), "the app's not-found must stand: {closed:?}");
-    let listed = termio(&daemon, &["session", "ls", "--all"]);
+    let listed = termio(&daemon, &["tab", "ls", "--all"]);
     assert!(stdout(&listed).contains("headless"), "termiod closed it behind the app: {listed:?}");
 
-    let sent = termio(&daemon, &["session", "send", "8de0b387", "to-the-app"]);
+    let sent = termio(&daemon, &["tab", "send", "tab_01h2xcej", "to-the-app"]);
     assert!(sent.status.success(), "send failed: {sent:?}");
 
     // A name is prompt text when the app runs: it starts an agent there.
     let before = app.load(Ordering::SeqCst);
-    let spawned = termio(&daemon, &["session", "send", "headless", "the-prompt"]);
+    let spawned = termio(&daemon, &["tab", "send", "headless", "the-prompt"]);
     assert!(spawned.status.success(), "send failed: {spawned:?}");
     assert_eq!(app.load(Ordering::SeqCst), before + 1);
 
-    // An app session's daemon name is its uppercase UUID, which is also its
-    // TERMIO_SESSION: read by it, the screen comes from termiod.
+    // An app tab's daemon name is its uppercase UUID. Read by its tab id or
+    // link, the screen comes from termiod.
     let uuid = "1AAAAAAA-0000-4000-8000-0000000000AB";
-    let made = termio(&daemon, &["session", "create", "--name", uuid, "--", "sh", "-c", "echo app-session; exec cat"]);
+    let tab = "tab_0tnanam000800800000000005b";
+    let made = termio(&daemon, &["tab", "create", "--name", uuid, "--", "sh", "-c", "echo app-session; exec cat"]);
     assert!(made.status.success(), "create failed: {made:?}");
     let before = app.load(Ordering::SeqCst);
-    assert!(screen_shows(&daemon, uuid, "app-session"), "read by the uppercase UUID went to the app");
+    assert!(screen_shows(&daemon, tab, "app-session"), "read by the tab id went to the app");
+    let link = format!("termio-{CHANNEL}:{tab}");
+    assert!(screen_shows(&daemon, &link, "app-session"), "read by the tab link went to the app");
+    assert!(screen_shows(&daemon, "tab_0tnanam0", "app-session"), "read by a tab id prefix went to the app");
     assert_eq!(app.load(Ordering::SeqCst), before, "read asked the app");
 }
 
@@ -369,12 +370,12 @@ fn with_the_app_the_app_answers() {
 #[test]
 fn the_app_declining_is_the_answer() {
     let daemon = start_daemon("scope");
-    let created = termio(&daemon, &["session", "create", "--name", "headless", "--", "/bin/cat"]);
+    let created = termio(&daemon, &["tab", "create", "--name", "headless", "--", "/bin/cat"]);
     assert!(created.status.success(), "create failed: {created:?}");
     let _app = fake_app(&daemon.home, true);
-    let closed = termio(&daemon, &["session", "close", "headless"]);
+    let closed = termio(&daemon, &["tab", "close", "headless"]);
     assert!(!closed.status.success(), "{closed:?}");
-    let listed = termio(&daemon, &["session", "ls", "--all"]);
+    let listed = termio(&daemon, &["tab", "ls", "--all"]);
     assert!(stdout(&listed).contains("headless"), "termiod closed it behind the app: {listed:?}");
 }
 
@@ -382,11 +383,11 @@ fn the_app_declining_is_the_answer() {
 #[test]
 fn close_tries_every_target() {
     let daemon = start_daemon("close");
-    let created = termio(&daemon, &["session", "create", "--name", "alpha", "--", "/bin/cat"]);
+    let created = termio(&daemon, &["tab", "create", "--name", "alpha", "--", "/bin/cat"]);
     assert!(created.status.success(), "create failed: {created:?}");
-    let closed = termio(&daemon, &["session", "close", "nosuch", "alpha"]);
+    let closed = termio(&daemon, &["tab", "close", "nosuch", "alpha"]);
     assert!(!closed.status.success(), "a missing target fails the command");
-    let listed = termio(&daemon, &["session", "ls", "--all"]);
+    let listed = termio(&daemon, &["tab", "ls", "--all"]);
     assert!(!stdout(&listed).contains("alpha"), "alpha was skipped: {listed:?}");
 }
 
@@ -398,9 +399,9 @@ fn a_socket_file_with_no_listener_is_no_app() {
     let directory = app_directory(&daemon.home);
     std::fs::create_dir_all(&directory).expect("the app's support directory");
     drop(std::os::unix::net::UnixListener::bind(directory.join("app.sock")).expect("bind"));
-    let created = termio(&daemon, &["session", "create", "--name", "left", "--", "/bin/cat"]);
+    let created = termio(&daemon, &["tab", "create", "--name", "left", "--", "/bin/cat"]);
     assert!(created.status.success(), "create failed: {created:?}");
-    let listed = termio(&daemon, &["session", "ls"]);
+    let listed = termio(&daemon, &["tab", "ls"]);
     assert!(listed.status.success(), "ls failed: {listed:?}");
     assert!(stdout(&listed).contains("left"), "ls: {listed:?}");
 }
@@ -413,15 +414,15 @@ fn a_failed_lookup_starts_no_daemon() {
     std::fs::create_dir_all(&home).expect("a home directory");
     let socket = home.join("d.sock");
     for args in [
-        &["session", "read", "nosuch"][..],
-        &["session", "close", "nosuch"][..],
-        &["session", "send", "nosuch", "x"][..],
+        &["tab", "read", "nosuch"][..],
+        &["tab", "close", "nosuch"][..],
+        &["tab", "send", "nosuch", "x"][..],
     ] {
         let output = Command::new(CLIENT)
             .args(args)
             .env("HOME", &home)
             .env("TERMIOD_SOCK", &socket)
-            .env_remove("TERMIO_SESSION")
+            .env_remove("TERMIO_TAB")
             .env("TERMIO_SESSION_CHANNEL", CHANNEL)
             .stdin(Stdio::null())
             .output()

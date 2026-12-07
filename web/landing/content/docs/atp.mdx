@@ -50,19 +50,19 @@ One JSON file per agent. This is Termio’s bundled Grok manifest, verbatim:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Stable identifier. Sessions persist it, so it never changes once shipped. |
+| `id` | Stable identifier. Tabs persist it, so it never changes once shipped. |
 | `name` | Display name in the picker and sidebar. |
 | `command` | The CLI to launch, resolved on your login shell’s `PATH`. |
 | `permissionBypassFlag` | The vendor’s skip-permissions flag, wired to a one-click toggle. Optional. |
 | `icon` | `vector` (a built-in brand mark), `path` (your PNG/SVG file), or `symbol` (an SF Symbol), with an optional `tint`. |
 | `install` | The vendor’s install page, offered when the command isn’t found. Optional. |
 | `order` | Position in the agent picker. Optional; omitted manifests sort last. |
-| `skills` | The agent’s user-level skills directory (`{"dir": "~/.claude/skills"}`), which is where Termio writes its session-control skill. Optional; omit it for an agent with no skills ecosystem. |
+| `skills` | The agent’s user-level skills directory (`{"dir": "~/.claude/skills"}`), which is where Termio writes its `termio` skill. Optional; omit it for an agent with no skills ecosystem. |
 | `configHome` | The environment variable the agent documents for moving its config tree, and the path that variable replaces (`{"env": "CLAUDE_CONFIG_DIR", "path": "~/.claude"}`). Set it and Termio installs where the agent actually reads, rather than at the literal default. Optional. |
 
 ## Status
 
-A session is always in one of four states — `working`, `attention` (blocked on
+A tab is always in one of four states — `working`, `attention` (blocked on
 you), `done`, or `idle` — shown in the sidebar, the menu bar, and on your
 iPhone. The manifest declares how the agent reports them, through three
 channels:
@@ -76,12 +76,12 @@ channels:
 `hooks.conversation` names where the agent’s own session id appears in its hook
 payloads (a stdin JSON field for shell hooks, an event key path for plugins).
 With it, each status report also carries conversation *identity* — so when the
-agent rotates to a new conversation mid-session (`/new`, `/clear`), Termio
+agent rotates to a new conversation inside the same tab (`/new`, `/clear`), Termio
 re-binds the tab to the live one the moment the next event fires.
 
 ## Resume
 
-Reopening a session relaunches the agent into the same conversation. Resume is
+Reopening a tab relaunches the agent into the same conversation. Resume is
 **exact-or-nothing**: Termio either resumes the precise conversation a tab is
 bound to, or launches fresh — it never guesses. Two families, inferred from
 which fields are present:

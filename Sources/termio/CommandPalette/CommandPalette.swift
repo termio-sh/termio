@@ -111,7 +111,7 @@ struct CommandPaletteView: View {
 
     private var placeholder: String {
         switch mode {
-        case .openQuickly: return localized("Jump to session, project, or file…")
+        case .openQuickly: return localized("Jump to tab, project, or file…")
         case .commands: return localized("Run a command…")
         case .themes: return localized("Search themes…")
         }
@@ -139,7 +139,7 @@ struct CommandPaletteView: View {
                 LazyVStack(spacing: 1) {
                     let items = filtered
                     // Headers only when the list actually spans sections —
-                    // a lone "Sessions" banner over everything is noise.
+                    // a lone "Tabs" banner over everything is noise.
                     let sectioned = Set(items.map(\.section)).count > 1
                     if items.isEmpty {
                         Text(localized("No matches"))
@@ -305,7 +305,7 @@ struct CommandPaletteView: View {
         // Close Session takes the selected row, so it is listed only when there is
         // one — unlike ⌘W, which stays live so it can fall through to the window.
         if let sid = store.selectedSessionID {
-            actions.append(.init(id: "close-session", title: localized("Close Session"),
+            actions.append(.init(id: "close-session", title: localized("Close Tab"),
                                  icon: .close, shortcut: keys.display(for: .closeSession)) {
                 $0.requestCloseSession(sid)
             })
@@ -337,7 +337,7 @@ struct CommandPaletteView: View {
         // page's behaviour).
         for agent in enabledAgentPresets(store.settings) where agent != .terminal {
             actions.append(.init(id: "new-session-\(agent.id)",
-                                 title: localized("New \(agent.displayName) Session"),
+                                 title: localized("New \(agent.displayName) Tab"),
                                  icon: nil, agent: agent, shortcut: nil) { store in
                 if let sid = store.selectedSessionID, let project = store.project(for: sid) {
                     store.addSession(to: project.id, agent: agent)
@@ -634,7 +634,7 @@ private enum PaletteSection: Int, Hashable {
 
     var title: String? {
         switch self {
-        case .sessions: return localized("Sessions")
+        case .sessions: return localized("Tabs")
         case .recentProjects: return localized("Recent")
         case .files: return localized("Files")
         case .commands: return nil

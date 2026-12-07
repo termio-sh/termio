@@ -1,6 +1,6 @@
 ---
 title: Devices
-description: Run your agents on machines you already own — this Mac, the Mac mini on the desk, a VPS. Termio copies one binary there over SSH, sets up the agents, and the sessions keep running whether or not you’re attached.
+description: Run your agents on machines you already own — this Mac, the Mac mini on the desk, a VPS. Termio copies one binary there over SSH, sets up the agents, and the tabs keep running whether or not you’re attached.
 ---
 
 Termio runs your agents on machines you already own: this Mac, the Mac mini on
@@ -13,7 +13,7 @@ Everything in the app files under one hierarchy:
 Device        a machine you can reach, this Mac included
   └ Workspace   a named scope in the sidebar
       └ Project    a checkout on that machine
-          └ Session   one real terminal
+          └ Tab       one real terminal
 ```
 
 Each level belongs to exactly one level above it. That is what makes the machine
@@ -34,7 +34,7 @@ you can already `ssh` to is a machine Termio can reach:
   worked on yet. Connecting opens a terminal there.
 - **Add Host…** appends a `Host` block for a box that isn’t in your config yet.
   Lead with the address; the name is what you’ll type after `ssh`. A key is the
-  credential that works everywhere, including for the sessions running on the
+  credential that works everywhere, including for the tabs running on the
   box. A password is saved to your Keychain, never to `ssh` config, and read
   only when `ssh` asks for it.
 
@@ -61,17 +61,17 @@ password isn’t enough, what each rung installs, and how to repair one.
   agent a shell on a private repo.
 </Callout>
 
-## Sessions live on the machine
+## Tabs live on the machine
 
-Every session runs inside `termiod` on the machine that owns it — including the
-sessions on this Mac, which run in the local daemon. The app is a viewer that
+Every tab runs inside `termiod` on the machine that owns it — including the
+tabs on this Mac, which run in the local daemon. The app is a viewer that
 attaches and detaches.
 
 That’s why closing the window leaves everything running, and why a remote
-session isn’t tied to the SSH connection that opened it: dropping the link
+tab isn’t tied to the SSH connection that opened it: dropping the link
 detaches you, it doesn’t kill the agent. Reattaching restores the screen.
 
-Only **Close Session** (`⌘W`) ends a session on purpose. Quitting Termio detaches
+Only **Close Tab** (`⌘W`) ends a tab on purpose. Quitting Termio detaches
 instead, and the next launch reattaches.
 
 ## What reaches across
@@ -92,8 +92,8 @@ the project is on:
 - **Paste an image** into an agent running on the machine and Termio carries the
   file across.
 
-Sessions started outside Termio show up by themselves — `ssh` in, launch
-something with `termiod`, and the sidebar files it as an ordinary session. The
+Terminals started outside Termio show up by themselves — `ssh` in, launch
+something with `termiod`, and the sidebar files it as an ordinary tab. The
 machine’s own roster is the source, so nothing running on the box goes missing.
 
 <Cards>
@@ -103,10 +103,10 @@ machine’s own roster is the source, so nothing running on the box goes missing
   <Card href="/docs/workspaces" title="Workspaces">
     The scope that decides which machine a project opens on.
   </Card>
-  <Card href="/docs/session-control" title="Session control & the CLI">
+  <Card href="/docs/tab-control" title="Tab control & the CLI">
     The hooks that make status honest, on this Mac and on every machine.
   </Card>
   <Card href="/docs/iphone" title="The iOS app">
-    Pair the phone with a machine and reach its sessions from anywhere.
+    Pair the phone with a machine and reach its tabs from anywhere.
   </Card>
 </Cards>

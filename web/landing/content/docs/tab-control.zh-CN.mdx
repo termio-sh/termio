@@ -1,14 +1,14 @@
 ---
-title: 状态 hooks 与会话控制
-description: 侧栏实时状态背后的两个可选开关——让 Agent 汇报自己在做什么的 hooks，以及教它们驱动兄弟会话的技能。
+title: 状态 hooks 与标签页控制
+description: 侧栏实时状态背后的两个可选开关——让 Agent 汇报自己在做什么的 hooks，以及教它们驱动兄弟标签页的技能。
 x-i18n:
-  source_path: session-control.mdx
-  source_hash: b3dbac650659ae5d2dba5ecf164a43273cc9c6b0cd03ffd346ff38297f43ca70
-  generated_at: 2026-10-25
+  source_path: tab-control.mdx
+  source_hash: e8745d07b5adb6b0c88f1ed02b518b25b969463a7d783d7eeafe8af7d9820b9d
+  generated_at: 2026-12-06
 ---
 
 你在侧栏看到的实时状态背后，是两个相关的可选开关：让 Agent 汇报自己在做什么的**状态
-hooks**，以及教它们驱动兄弟会话的**会话控制**技能。用 Termio 并不需要它们；但它们让一支
+hooks**，以及教它们驱动兄弟标签页的**标签页控制**技能。用 Termio 并不需要它们；但它们让一支
 Agent 队伍好带得多。它们暴露出来的命令，记在[命令行工具](/docs/cli)。
 
 ## Agent 实时状态
@@ -25,17 +25,17 @@ Cursor 以及基于插件的那些）。当 Agent 开始工作、完成，或者
 设备，按 **设置**——或者在它的 **Agents** 页面按 **重新安装 Hooks 和技能**——把 hooks 装到那台机器上。这正是
 让跑在 VPS 上的 Agent 拥有和本机一样的状态点的原因。见 [设备](/zh-CN/docs/devices)。
 
-## 会话控制
+## 标签页控制
 
-**设置 ▸ Agents ▸ 会话控制** 打开下面这套 `termio session` 编排 API，并通过往每个 Agent 的
+**设置 ▸ Agents ▸ 标签页控制** 打开下面这套 `termio tab` 编排 API，并通过往每个 Agent 的
 技能文件夹（`~/.claude/skills`、`~/.codex/skills`）里安装一个 `termio` **Agent 技能**，
 来告诉你的 Agent 它存在。技能按需加载——Agent 平时只带着那一行描述，直到某个任务真的需要
-驱动同伴会话——而 Termio 每次启动都会重新确认它，因此应用更新会自动传播，手改过的内容也会
+驱动同伴标签页——而 Termio 每次启动都会重新确认它，因此应用更新会自动传播，手改过的内容也会
 自愈。关掉它会把技能移除。
 
 <DocsImage
   src="/screenshots/docs/25-session-control-settings.png?v=20261017"
-  alt="Agent 设置中已启用实时 Agent 状态与会话控制"
+  alt="Agent 设置中已启用实时 Agent 状态与标签页控制"
   width={1964}
   height={1614}
 />
@@ -49,5 +49,5 @@ npx skills add termio-sh/termio --skill termio
 
 <Callout type="note">
   这两个开关只在你的 Mac 上写文件——Agent 配置里的 hook 条目，以及技能文件。没有任何东西
-  离开你的机器：状态汇报和会话命令都通过本地套接字发给 Termio 应用，仅此而已。
+  离开你的机器：状态汇报和标签页命令都通过本地套接字发给 Termio 应用，仅此而已。
 </Callout>

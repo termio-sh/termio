@@ -1,15 +1,15 @@
 ---
 title: 命令行工具
-description: termio 命令——从 shell 打开项目，以及让你或另一个 Agent 派生、驱动、监督会话的 termio session 编排 API。
+description: termio 命令——从 shell 打开项目，以及让你或另一个 Agent 派生、驱动、监督标签页的 termio tab 编排 API。
 x-i18n:
   source_path: cli.mdx
-  source_hash: 12cf140f9621029f8404e12d3bd2f4e2bee53737dcb920e784dc52b01b57743d
-  generated_at: 2026-10-30
+  source_hash: 100d8ab6b0efa4eff03748d67464ffcb123676cb4419f7fdd66cb56fcc88b1e8
+  generated_at: 2026-12-06
 ---
 
-`termio` 是这个应用在 shell 一侧的入口：它打开项目，而通过 `termio session`，它就是
-一个 Agent 用来查看和驱动兄弟会话的编排 API。开关在
-[会话控制](/docs/session-control)。
+`termio` 是这个应用在 shell 一侧的入口：它打开项目，而通过 `termio tab`，它就是
+一个 Agent 用来查看和驱动兄弟标签页的编排 API。开关在
+[标签页控制](/docs/tab-control)。
 
 打开 **设置 ▸ Termio server ▸ 命令行 ▸ 命令行工具**。它会把一个 `termio` 命令软链到你的 `PATH` 上
 （位于 `/usr/local/bin/termio`；macOS 会要求授权一次），关掉则移除这个链接。
@@ -25,57 +25,61 @@ termio ~/code/myapp    # 打开指定文件夹
 
 ## 编排模型
 
-`termio session` 这一族命令是 Termio 的编排 API：它让一个 Agent——或你自己的脚本——看见并
-指挥同一个项目里的同伴会话。在动词参考之前，先说下面一切都遵循的设计规则：
+`termio tab` 这一族命令是 Termio 的编排 API：它让一个 Agent——或你自己的脚本——看见并
+指挥同一个项目里的同伴标签页。在动词参考之前，先说下面一切都遵循的设计规则：
 
-- **默认按项目限定作用域。** 每条命令都会把调用方解析到它自己的项目（通过 PTY 携带的会话
-  id，或工作目录），并且只能看见和驱动那里的同伴——绝不触及无关项目里的会话。
-- **一个地址，一个目标。** 会话用创建时生成、由 `list` 打印的 `termio://session/<uuid>`
-  深链寻址（裸 id 或唯一的 id 前缀也行）。这个链接命名的是窗格，而不是它可变的内容，所以
-  一个拷走的地址能在会话被提升、降级或改名后继续有效——粘到任何地方也仍然自带说明。
+- **默认按项目限定作用域。** 每条命令都会把调用方解析到它自己的项目（通过 PTY 在
+  `TERMIO_TAB` 里携带的标签页 id，或工作目录），并且只能看见和驱动那里的同伴——绝不触及
+  无关项目里的标签页。
+- **一个地址，一个目标。** 标签页用创建时生成、由 `list` 打印的 `termio:tab_<id>` 链接寻址。
+  单独的标签页 id 也行，比如 `tab_01h2xcejqtf2nbrexx3vqjhp41`，或者 `tab_` 之后 8 个及以上
+  字符的前缀。这个链接命名的是窗格，而不是它可变的内容，所以一个拷走的地址能在标签页被提升、
+  降级或改名后继续有效——粘到任何地方也仍然自带说明。
 - **对话记录才是事实。** Agent 的*结果*从它自己的结构化对话记录里读（路径和行号区间由回复
   交回给你），绝不从屏幕上刮。屏幕只在普通 `run` 终端里充当结果通道，因为它们没有对话记录。
 - **等待必须显式。** 除非你传 `--wait`，没有命令会阻塞；而 `--wait` 在任何地方都是同一个
   意思：等这一轮的*结果*，在不可能有结果时快速失败，并用退出码区分结果类型。
 - **只发信号，绝不杀。** 监督平面只观察和汇报——`watch` 事件、`stalled` 警报——但绝不终止
-  会话，也不替它作答。要不要对信号采取行动，永远是监督者的决定。
+  标签页，也不替它作答。要不要对信号采取行动，永远是监督者的决定。
 
-## 驱动会话
+## 驱动标签页
 
 任何命令加上 `--json` 都能得到机器可读的输出。
 
 | 命令 | 作用 |
 | --- | --- |
-| `termio session list` | 列出本项目里的会话及其实时状态。 |
-| `termio session watch` | 阻塞并按行流式输出每次状态变化——轮询 `list` 的推送式替代。 |
-| `termio session spawn "<prompt>"` | 用这段提示启动一个新的 Agent 会话；立即返回它的会话链接。 |
-| `termio session run "<command>"` | 启动一个新的普通终端会话并输入那条 shell 命令——开发服务器、跑测试——在一个可见窗格里，不涉及 LLM。 |
-| `termio session send <link> "<text>"` | 往已有会话里输入文本，并用一次真实的回车提交——可以是驱动它的提示，也可以是回答权限确认的选项（`"1"`、`"yes"`）。 |
-| `termio session read <link>` | 打印会话当前的屏幕内容而不聚焦它（`--lines N` 只取尾部）——这是 `run` 会话的结果通道。 |
-| `termio session close <link>` | 关闭一个或多个会话，其中的程序随之结束。 |
-| `termio session focus <link>` | 在应用里把某个会话带到最前。 |
-| `termio session create -- <program>` | 在本机的 Termio server 上启动一个没有任何应用窗口显示的会话，并打印它的 id。 |
-| `termio session attach <link>` | 把当前终端接入一个会话。Ctrl-\ 断开，会话继续运行。 |
+| `termio tab list` | 列出本项目里的标签页及其实时状态。 |
+| `termio tab watch` | 阻塞并按行流式输出每次状态变化——轮询 `list` 的推送式替代。 |
+| `termio tab spawn "<prompt>"` | 用这段提示启动一个新的 Agent 标签页；立即返回它的标签页链接。 |
+| `termio tab run "<command>"` | 启动一个新的普通终端标签页并输入那条 shell 命令——开发服务器、跑测试——在一个可见窗格里，不涉及 LLM。 |
+| `termio tab send <tab> "<text>"` | 往已有标签页里输入文本，并用一次真实的回车提交——可以是驱动它的提示，也可以是回答权限确认的选项（`"1"`、`"yes"`）。 |
+| `termio tab read <tab>` | 打印标签页当前的屏幕内容而不聚焦它（`--lines N` 只取尾部）——这是 `run` 标签页的结果通道。 |
+| `termio tab close <tab>` | 关闭一个或多个标签页，其中的程序随之结束。 |
+| `termio tab focus <tab>` | 在应用里选中这个标签页，并把 Termio 带到最前。 |
+| `termio tab create -- <program>` | 在本机的 Termio server 上启动一个没有任何应用窗口显示的终端，并打印它的 termiod id。 |
+| `termio tab attach <tab>` | 把当前终端接入一个标签页。Ctrl-\ 断开，标签页继续运行。 |
 
-`<link>` 就是 `list` 打印的 `termio://session/<uuid>` 地址（裸 id、唯一 id 前缀、会话标题
-或会话名同样可用）。命令会自动限定在当前项目里，而 `termio session <verb> --help` 会为任意
-单个动词打印针对性的帮助。`ls` 是 `list` 的简写，`sessions` 是 `session` 的旧名，两者都仍然可用。
+`<tab>` 就是 `list` 打印的 `termio:tab_<id>` 链接。标签页 id 也可以，比如
+`tab_01h2xcejqtf2nbrexx3vqjhp41`；`tab_` 之后 8 个及以上字符的前缀，或者一个名字，同样可用。
+匹配到不止一个标签页的前缀会报 `ambiguous` 错误。命令会自动限定在当前项目里，而
+`termio tab <verb> --help` 会为任意单个动词打印针对性的帮助。`ls` 是 `list` 的简写，`kill`
+和 `close` 是同一个命令。
 
 <DocsImage
   src="/screenshots/docs/18-sessions-list.png?v=20261017"
-  alt="termio session list 命令在 Codex 和 Claude Code 下方列出八个项目会话"
+  alt="termio tab list 命令在 Codex 和 Claude Code 下方列出八个项目标签页"
   width={2584}
   height={1714}
 />
 
 <Callout type="note">
-  `answer` 是 `send` 的已弃用别名（只对 Agent 会话有意义），而不带目标的 `send` 行为等同于
+  `answer` 是 `send` 的已弃用别名（只对 Agent 标签页有意义），而不带目标的 `send` 行为等同于
   `spawn`——两者都保留是为了让现有脚本继续可用。请优先用 `spawn` 和 `send`。
 </Callout>
 
 ## 派生而不等待
 
-`spawn` 在会话存在的那一刻就返回：回复里带着新会话的链接，而提示本身会在 Agent 启动完成后
+`spawn` 在标签页存在的那一刻就返回：回复里带着新标签页的链接，而提示本身会在 Agent 启动完成后
 输入进去。加 `--agent <id>`（例如 `codex`、`grok`、`pi`）来选择 Agent；默认与调用方同类。
 
 `--direction right` 或 `--direction down` 把新窗格放在你的窗格右边或下方。`--ratio` 是它在
@@ -83,19 +87,19 @@ termio ~/code/myapp    # 打开指定文件夹
 派生中保持不变；没写比例的窗格平分它们所在的那一列。`run` 接受同样的两个参数。
 
 是否就绪是看屏幕判断的。一个停在启动提示上的 Agent（比如信任提示或首次运行说明）看起来已经
-就绪，会把你的提示当成对那个提示的回答。回复无法知道这件事。此时 `list --json` 会把这个会话
+就绪，会把你的提示当成对那个提示的回答。回复无法知道这件事。此时 `list --json` 会把这个标签页
 标记为 `prompt_undelivered`：在等待回复之前先查一下，然后用 `send` 把提示再发一次。
 
 ## 运行普通命令
 
-队伍里并非什么都是 Agent。`run` 用一条 shell 命令启动一个*终端*会话——开发服务器、测试
+队伍里并非什么都是 Agent。`run` 用一条 shell 命令启动一个*终端*标签页——开发服务器、测试
 watcher、构建——放在一个你能看、也能接手的可见窗格里；而 `read` 可以在不聚焦的情况下打印
-任意会话当前的屏幕。普通命令没有对话记录，所以屏幕就是它的结果通道；Agent 的结果仍然走
+任意标签页当前的屏幕。普通命令没有对话记录，所以屏幕就是它的结果通道；Agent 的结果仍然走
 对话记录。
 
 ```bash
-termio session run "pnpm test"
-termio session read 1a2b3c4d --lines 40
+termio tab run "pnpm test"
+termio tab read tab_01h2xcej --lines 40
 ```
 
 ## 按键
@@ -124,15 +128,15 @@ termio session read 1a2b3c4d --lines 40
 1000–600000）：
 
 ```bash
-termio session send termio://session/ab12cd34-9f2e-4c31-b8d7-3e5a12c90f44 "run the tests" --wait
-termio session spawn "summarize the failing CI job" --wait --timeout 120000
+termio tab send termio:tab_01h2xcejqtf2nbrexx3vqjhp41 "run the tests" --wait
+termio tab spawn "summarize the failing CI job" --wait --timeout 120000
 ```
 
-调用会阻塞到这一轮尘埃落定——会话被观察到处于 `working`，随后离开该状态——回复里带着最终的
+调用会阻塞到这一轮尘埃落定——标签页被观察到处于 `working`，随后离开该状态——回复里带着最终的
 `status`、`transcript` 路径，以及回应落在的 `cursor`..`cursor_end` 行号区间，于是调用方可以
 用自己的文件工具精确读到新增内容。两种特殊情况：
 
-- 停下来提问的会话会立即让等待短路：回复是 `status: "needs-you"`，屏幕上的问题放在
+- 停下来提问的标签页会立即让等待短路：回复是 `status: "needs-you"`，屏幕上的问题放在
   `prompt` 里——再用一次 `send` 回答它。
 - 没有状态信号的普通终端会退化为屏幕稳定判定：发送之后屏幕变了，然后不再变。
 
@@ -140,54 +144,55 @@ termio session spawn "summarize the failing CI job" --wait --timeout 120000
 
 - 提示在 5 秒内毫无反应——状态没动、屏幕没变——会以 `prompt_stalled` 报错：输入被吞了
   （Agent 还在启动，或者程序忽略输入的文本），不会有任何一轮到来。
-- 等待中途关闭的会话报 `session_closed`；等待中途退回 shell 的 Agent 报 `agent_gone`。
+- 等待中途关闭的标签页报 `session_closed`；等待中途退回 shell 的 Agent 报 `agent_gone`。
 
-超时时回复依然会返回（`timed_out: true`），带上当前的状态；会话继续运行。退出码把三种结果
+超时时回复依然会返回（`timed_out: true`），带上当前的状态；标签页继续运行。退出码把三种结果
 分开，脚本无需解析即可分支：**0** 已落定，**1** 出错（含卡住/消失），**3** 超时。
 
 ## 用 `watch` 做监督
 
 `watch` 的设计目标是让一个 Agent 无需轮询就能监督整支队伍：
 
-- **接入时先给快照。** 它首先为每个会话打印一行*当前*状态（在 `--json` 里标记为
-  `"snapshot":true`），这样迟到接入的监督者也能得知某个会话已经在等输入。用 `--no-snapshot`
+- **接入时先给快照。** 它首先为每个标签页打印一行*当前*状态（在 `--json` 里标记为
+  `"snapshot":true`），这样迟到接入的监督者也能得知某个标签页已经在等输入。用 `--no-snapshot`
   可以跳过。
 - **默认已过滤。** 实时事件默认只包含监督者会采取行动的两种状态，`done` 和 `needs-you`；
   用 `--state working,idle,done,needs-you` 放宽。
 - **卡住警报，需显式开启。** `--state stalled` 为无人照看的失控情形加上一个监督平面信号：
-  一个仍处于 `working`、但**20 分钟以上没有仓库改动、对话记录几乎不增长**的会话。持续的
+  一个仍处于 `working`、但**20 分钟以上没有仓库改动、对话记录几乎不增长**的标签页。持续的
   输出——比如一个不断打日志的长构建——会抑制它。事件在 `evidence` 里带上检测器的判断依据
   （`"working 42m, no repo change, transcript +3 lines"`），每段安静期只触发一次，进展恢复
-  后重新武装。Termio 只发信号，绝不杀进程——会话真实状态仍是 `working`，侧栏也不受影响。
+  后重新武装。Termio 只发信号，绝不杀进程——标签页真实状态仍是 `working`，侧栏也不受影响。
   它不在默认过滤里。
-- **事件可直接行动。** `needs-you` 事件在 `prompt` 里带着屏幕上的问题；`done` 事件带着会话的
+- **事件可直接行动。** `needs-you` 事件在 `prompt` 里带着屏幕上的问题；`done` 事件带着标签页的
   `transcript` 路径和 `cursor_end`——足够你去回答，或者去读结果，不必再多跑一趟。
 - **心跳。** 在 `--json` 模式下，应用会在安静 30 秒后写出 `{"heartbeat":true}`，这样安静的流
   和死掉的流可以区分。
 - **退出码。** Ctrl-C 之后是 `0`（监督的正常结束），流从应用侧关闭时是 `2`——「我选择停止」
   和「Termio 不见了」是两种不同的结果。
 
-## 没有应用时的会话
+## 没有应用时的标签页
 
-每个会话都运行在 [Termio server](/docs/server) 上，应用只是看到它的一种方式。所以
-`termio session` 完全不依赖应用：
+每个标签页都作为一个终端运行在 [Termio server](/docs/server) 上，应用只是看到它的一种方式。
+所以 `termio tab` 完全不依赖应用：
 
-- 应用在运行时，命令作用于你所在项目的会话，如上文所述。项目范围和会话控制开关照常生效，
-  只有一个例外：对应用打开的会话执行 `read`，直接由 Termio server 回答。
-- 没有应用在运行时，所有命令都交给 Termio server。`list` 列出这台设备上的全部会话，`run`
-  在那里新开一个 shell 会话并把命令输入进去。只要没有别的会话同名，会话名也可以当作地址。
+- 应用在运行时，命令作用于你所在项目的标签页，如上文所述。项目范围和标签页控制开关照常生效，
+  只有一个例外：对应用打开的标签页执行 `read`，直接由 Termio server 回答。
+- 没有应用在运行时，所有命令都交给 Termio server。`list` 列出这台设备上的全部终端，`run`
+  在那里的一个新终端里运行它的命令，并回复这个终端的 termiod id。只要没有别的终端同名，终端名
+  也可以当作地址。
 
-即使应用在运行，`list --all` 也会列出这台设备上的全部会话。`create` 和 `attach` 总是作用于
+即使应用在运行，`list --all` 也会列出这台设备上的全部终端。`create` 和 `attach` 总是作用于
 server：
 
 ```bash
-termio session create --name build -- cargo watch -x test
-termio session attach build          # Ctrl-\ 断开
-termio session ls --all
+termio tab create --name build -- cargo watch -x test
+termio tab attach build          # Ctrl-\ 断开
+termio tab ls --all
 ```
 
-应用运行时，`send`、`read` 和 `close` 只有在应用把 `create` 建的会话显示在你的项目里时才能找到它。
-这时 `send` 要用 `termio session ls` 给出的链接：单写一个名字会被当成提示词。
+应用运行时，`send`、`read` 和 `close` 只有在应用把 `create` 建的终端显示在你的项目里时才能找到它。
+这时 `send` 要用 `termio tab ls` 给出的链接：单写一个名字会被当成提示词。
 
 只有应用才有的：`spawn`、`watch`、`focus`、窗格摆放、`--key` 和 `--wait`。需要其中之一的命令
 会直接说明。
@@ -198,8 +203,8 @@ termio session ls --all
 命令。主机是 `~/.ssh/config` 里的别名，或者 `user@host`。`-H` 写在命令之前。
 
 ```bash
-termio -H mybox session ls
-termio -H mybox session attach api
+termio -H mybox tab ls
+termio -H mybox tab attach api
 termio -H mybox server deploy        # 先在那边安装或更新 server
 ```
 
@@ -208,8 +213,8 @@ termio -H mybox server deploy        # 先在那边安装或更新 server
 
 ## 我在哪儿：`whoami`
 
-`termio whoami` 显示当前 shell 所在的会话、项目、分组和窗格，以及它连接的主机、channel 和
-socket。shell 没有的值显示为 `none`。在对「这个会话」执行命令之前先运行它，就能知道命令会落在
+`termio whoami` 显示当前 shell 所在的标签页、项目、分组和窗格，以及它连接的主机、channel 和
+socket。shell 没有的值显示为 `none`。在对「这个标签页」执行命令之前先运行它，就能知道命令会落在
 哪里。
 
 ```bash
@@ -230,23 +235,23 @@ termio skill uninstall   # 移除它；hooks 保留
 
 `termio agent install` 会同时安装技能和状态 hooks。
 
-## 被派生的会话知道谁派生了它
+## 被派生的标签页知道谁派生了它
 
-当一个 Termio 会话派生另一个时，送达的提示会以一小段来源说明开头：它写明调用方的链接，并且
+当一个 Termio 标签页派生另一个时，送达的提示会以一小段来源说明开头：它写明调用方的链接，并且
 只允许一条回传通道——任务中途的一个问题，或一行完成提示，通过
-`termio session send <caller-link> …` 发送。除此之外什么都不走这条路：没有对话，也不能把
+`termio tab send <caller-link> …` 发送。除此之外什么都不走这条路：没有对话，也不能把
 任务反向委派回去。结果仍然以对话记录为事实——监督者去读工人的对话记录，`watch` 作为兜底。
-从普通 shell（不在任何 Termio 会话里）发起的 `spawn` 不会带这段说明。
+从普通 shell（不在任何 Termio 标签页里）发起的 `spawn` 不会带这段说明。
 
 ## 大声失败
 
 这个命令行是为信任退出码、而不是信任散文的调用方设计的。跑起来又失败的命令——错误回复、空
 回复——以 `1` 退出；解析不了的命令不会联系应用，以 `2` 退出。选项两种写法都收，
 `--agent codex` 和 `--agent=codex`；`--` 结束选项解析——以短横线开头的文本就是这样送进
-会话的：
+标签页的：
 
 ```sh
-termio session send <session> -- --force
+termio tab send <tab> -- --force
 ```
 
 一次性命令会在 15 秒的客户端超时后放弃，而不是在应用繁忙时一直挂着（可用
@@ -274,25 +279,25 @@ server 没有应答）——以及仅在 `--wait` 上出现的 `prompt_stalled`�
 
 | 动词 | 回复字段 |
 | --- | --- |
-| `list` | `project`、`sessions: [{link, id, title, agent, status, description, transcript?}]` —— `link` 是规范地址，`id` 是它 8 个字符的短形式 |
+| `list` | `project`、`sessions: [{link, id, title, agent, status, description, transcript?}]` —— `link` 是规范地址，`id` 是标签页 id（`tab_…`） |
 | `spawn` / `run` | `target`、`title`、`created: true`、`queued: true` —— 载荷仍在送达途中 |
 | `send` | `target`、`title`、`transcript?`、`cursor?` —— 从 `cursor` 往后读回应 |
 | `read` | `target`、`title`、`screen` —— 当前视口，右侧已裁空白，末尾空行已去掉 |
 | `send`/`spawn`/`run` 加 `--wait` | `target`、`title`、`status`、`timed_out`、`created?`、`transcript?`、`cursor?`、`cursor_end?`、`prompt?` |
 | `close` | `closed`、`title` |
 | `focus` | `focused` |
-| `list --all`，以及没有应用时的 `list` | `sessions: [{id, name, cwd, command, pid, status, …}]`——Termio server 自己的行 |
+| `list --all`，以及没有应用时的 `list` | `sessions: [{id, name, cwd, command, pid, status, link?, …}]`——Termio server 自己的行；应用作为标签页打开的终端带有 `link` |
 | `create` | `id` |
-| 没有应用时的 `run`、`send`、`read`、`close` | 同上，`target` 为会话的 id；对应用打开的会话执行 `read` 时保留它的链接 |
+| 没有应用时的 `run`、`send`、`read`、`close` | 同上，`target` 为终端的 termiod id；对应用打开的标签页执行 `read` 时保留它的链接 |
 
 两个等待型动词共用同一种回复结构（`--wait` 在任何地方都是同一个意思）：最终的 `status`，以及
 承载回应的对话记录行号区间 `cursor`..`cursor_end`。`prompt` 只在 `needs-you` 结果里出现——
-也就是会话正显示在屏幕上的那个问题。
+也就是标签页正显示在屏幕上的那个问题。
 
 `watch` 流式输出以换行分隔的 JSON 事件，而不是单个回复：
 
 ```json
-{"schema_version": 1, "link": "termio://session/ab12cd34-9f2e-4c31-b8d7-3e5a12c90f44",
+{"schema_version": 1, "link": "termio:tab_01h2xcejqtf2nbrexx3vqjhp41",
  "status": "done", "title": "…", "cwd": "…", "snapshot": true, "prompt": "…",
  "transcript": "…", "cursor_end": 42}
 ```
@@ -301,12 +306,12 @@ server 没有应答）——以及仅在 `--wait` 上出现的 `prompt_stalled`�
 事件出现，`transcript` 与 `cursor_end` 随 `done` 事件出现（与等待回复中完全一致），而
 `evidence` 随 `stalled` 事件出现——那是卡住检测器的判断依据，例如
 `"working 42m, no repo change, transcript +3 lines"`。`stalled` 只出现在 watch 流里，绝不会
-作为某个会话在 `list` 或等待回复中的 `status`。安静 30 秒后应用会写出
+作为某个标签页在 `list` 或等待回复中的 `status`。安静 30 秒后应用会写出
 `{"heartbeat": true}`。
 
 <Callout type="tip">
-  正是这套东西让一个 Agent 能把活交给另一个——在同伴会话里 `spawn` 一个任务，然后 `watch`
+  正是这套东西让一个 Agent 能把活交给另一个——在同伴标签页里 `spawn` 一个任务，然后 `watch`
   （或轮询 `list`）直到它汇报 **完成**，再去读结果。同时盯着好几个时，
-  `termio session watch` 会在其中任何一个变成 **完成** 或 **需要你** 的那一刻打印出它的
+  `termio tab watch` 会在其中任何一个变成 **完成** 或 **需要你** 的那一刻打印出它的
   链接——一个 Agent 监督一支队伍，全都在你自己的机器上。
 </Callout>

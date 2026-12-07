@@ -163,7 +163,7 @@ final class ProjectDetailViewController: UIViewController {
     /// bundled mock cannot start anything.
     private func configureAddButton() {
         addButton.applyGlassIcon(.add, boxSize: 24)
-        addButton.accessibilityLabel = localized("New session in \(project.name)")
+        addButton.accessibilityLabel = localized("New tab in \(project.name)")
         addButton.showsMenuAsPrimaryAction = true
         addButton.menu = UIMenu(children: [
             UIDeferredMenuElement.uncached { [weak self] completion in
@@ -225,9 +225,9 @@ final class ProjectDetailViewController: UIViewController {
         guard !emptyState.isHidden else { return }
         emptyState.configure(
             icon: .inbox,
-            title: localized("No sessions"),
+            title: localized("No tabs"),
             message: addButton.isHidden
-                ? localized("Start a session on your Mac and it'll show up here.")
+                ? localized("Start a tab on your Mac and it'll show up here.")
                 : localized("Tap ＋ to start an agent in this project."),
             actionTitle: nil,
             busy: false
@@ -264,7 +264,7 @@ extension ProjectDetailViewController: UITableViewDataSource, UITableViewDelegat
         store.openSession(project.sessions[indexPath.row])
     }
 
-    /// Trailing swipe: the Mac session menu's "Close Session".
+    /// Trailing swipe: the Mac session menu's "Close Tab".
     func tableView(
         _ tableView: UITableView,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
@@ -292,7 +292,7 @@ extension ProjectDetailViewController: UITableViewDataSource, UITableViewDelegat
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             UIMenu(title: title, children: [
                 UIAction(
-                    title: localized("Close Session"),
+                    title: localized("Close Tab"),
                     image: UIImage(systemName: "xmark.circle"),
                     attributes: .destructive
                 ) { _ in

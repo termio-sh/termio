@@ -3,8 +3,8 @@ title: 远程主机
 description: 在另一台机器上跑 Agent 的操作那一半——添加主机、测试线路、为什么密码不够用、Set Up 究竟装了什么，以及怎么读那一行说明机器是否就绪的话。
 x-i18n:
   source_path: remote-hosts.mdx
-  source_hash: 905025abcfb92386771e10dece9a7406c9963c4a15cd636bfdce5574f5c911b5
-  generated_at: 2026-10-25
+  source_hash: 36a27707f5d8b69615cb6ed23bb55860f371d4666bf12648eb3ad860df0b8b83
+  generated_at: 2026-12-06
 ---
 
 [设备](/zh-CN/docs/devices)讲的是模型：一台机器就是一台你能 `ssh` 上去的机器，其余的一切
@@ -49,7 +49,7 @@ Termio 读 `~/.ssh/config`，并且从不背着你改写它。任何你已经能
 ## 为什么密码不够用 [#why-a-password-isnt-enough]
 
 一台需要密码的主机，只会让你打开一个普通终端，别的都不行。这不是什么策略选择——这是算出来
-的。承载会话、文件树、搜索和 Git 面板的那些连接全都是非交互式运行的（`BatchMode=yes`），
+的。承载标签页、文件树、搜索和 Git 面板的那些连接全都是非交互式运行的（`BatchMode=yes`），
 也就是说它们永远没法回答一个提示。密码只在有个人坐在那儿打字的地方管用，在其他任何地方
 都不管用。
 
@@ -101,8 +101,8 @@ Termio 读 `~/.ssh/config`，并且从不背着你改写它。任何你已经能
   Agent 汇报自己的状态）和**技能**。一个**重新安装 Hooks 和技能**按钮修好这两样；手改过
   其中一个之后，或者状态点不动了的时候，就用它。
 
-  一台机器拿到的技能，和本机拿到的不是同一个。这里的 Agent 学的是 `termio session`，
-  限定在它自己的项目里；一台机器上的 Agent 学的是 `termio session ls --all`、`read`、`send`、
+  一台机器拿到的技能，和本机拿到的不是同一个。这里的 Agent 学的是 `termio tab`，
+  限定在它自己的项目里；一台机器上的 Agent 学的是 `termio tab ls --all`、`read`、`send`、
   `create` 和 `close`，作用范围是整台机器——因为那些才是那边能用的命令。
 
 *无法检查*是有意留的第三个答案，而且它从来不是 Agent 的毛病：它的意思是 Termio 连不上这台
@@ -110,9 +110,9 @@ Termio 读 `~/.ssh/config`，并且从不背着你改写它。任何你已经能
 在承诺一次根本发生不了的启动。
 
 <Callout type="note">
-  这两个开关本身——**Agent 实时状态**和**会话控制**——在**设置 ▸ Agents** 上，因为想不想
+  这两个开关本身——**Agent 实时状态**和**标签页控制**——在**设置 ▸ Agents** 上，因为想不想
   要这个功能是一种偏好。而它装到哪儿是一次机器操作，所以那件事在这里发生，一台机器一次。
-  参见[状态 hooks 与会话控制](/zh-CN/docs/session-control)。
+  参见[状态 hooks 与标签页控制](/zh-CN/docs/tab-control)。
 </Callout>
 
 ## 让一台主机保持最新 [#keeping-a-host-current]
@@ -121,7 +121,7 @@ Termio 读 `~/.ssh/config`，并且从不背着你改写它。任何你已经能
 daemon 还没接过去的版本——而且如果新的那个不应答，它会把旧的二进制放回去。机器页面显示的是
 它真正在跑的版本。
 
-一次会打断正在进行的工作的更新不会被执行。那一行会写**更新就绪**，点名那个挡着它的会话，
+一次会打断正在进行的工作的更新不会被执行。那一行会写**更新就绪**，点名那个挡着它的标签页，
 并在旁边给出**仍然更新**。放着不管，新版本会在 daemon 下一次自己停下来时接手。你自己闲着的
 终端从不挡更新；一条还在跑的命令或者一个干到一半的 Agent 才会。
 
@@ -140,11 +140,11 @@ termio -H mybox server deploy
 
 ```bash
 ssh mybox true                # SSH 本身通不通？
-termio -H mybox session ls --all      # 那边的 server 在应答吗？
+termio -H mybox tab ls --all      # 那边的 server 在应答吗？
 termio -H mybox server deploy    # 重装并校验一遍
 ```
 
-连接断了只是把你脱离，不会杀掉任何东西。会话在那台机器上、在它的 daemon 里，重新附着会
+连接断了只是把你脱离，不会杀掉任何东西。标签页在那台机器上、在它的 daemon 里，重新附着会
 恢复屏幕——参见[什么会留下来](/zh-CN/docs/persistence)。如果重启之后它们是真的没了，那台
 机器缺的是一个服务：`termio server service install`。
 
@@ -158,7 +158,7 @@ termio -H mybox server deploy    # 重装并校验一遍
   <Card href="/zh-CN/docs/server" title="Termio server">
     `termiod` 本身——怎么装、怎么让它一直活着、怎么看它。
   </Card>
-  <Card href="/zh-CN/docs/session-control" title="状态 hooks 与会话控制">
+  <Card href="/zh-CN/docs/tab-control" title="状态 hooks 与标签页控制">
     这两个开关的文件会落到你设置过的每一台机器上。
   </Card>
 </Cards>

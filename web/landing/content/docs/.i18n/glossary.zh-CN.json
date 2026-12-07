@@ -3,7 +3,7 @@
   "note": "Fixed translations for Termio's product vocabulary. Values come from the app's own Simplified Chinese UI strings (Sources/termio/Resources/Localization/zh-Hans.lproj), so a reader sees one word for one thing across the app and the docs. When a term is deliberately left in English — Agent, worktree, Hooks — that is the app's choice, not an omission. Translators and translation tooling must not paraphrase around these.",
   "terms": {
     "Termio": "Termio",
-    "session": "会话",
+    "tab": "标签页",
     "terminal": "终端",
     "project": "项目",
     "workspace": "工作区",
@@ -31,7 +31,7 @@
     "Zoom Split": "缩放拆分",
     "Group with": "编组到",
     "Ungroup": "取消编组",
-    "Close Session": "关闭会话",
+    "Close Tab": "关闭标签页",
     "agent": "Agent",
     "worktree": "worktree",
     "Git worktree": "Git worktree",
@@ -62,7 +62,7 @@
     "Issues": "Issues",
     "Files": "文件",
     "command line": "命令行",
-    "session control": "会话控制",
+    "tab control": "标签页控制",
     "companion": "伴侣应用",
     "menu-bar tray": "菜单栏托盘"
   },

@@ -1,10 +1,10 @@
 ---
 title: 问题排查
-description: 真正会出问题的那些事——状态点不动、Agent 起不来、重启之后会话不见了、一台机器不应答了、手机连不上——每一条都给一个去看而不是去猜的办法。
+description: 真正会出问题的那些事——状态点不动、Agent 起不来、重启之后标签页不见了、一台机器不应答了、手机连不上——每一条都给一个去看而不是去猜的办法。
 x-i18n:
   source_path: troubleshooting.mdx
-  source_hash: ace371d0cb3b4bbf095ad4367959e0cb88d399011050f68b1e9ede5e7cb92c99
-  generated_at: 2026-10-28
+  source_hash: a8f4338dddfcc9cee9120de4f9205eb7557cb1c0afa13a031e8c27f25c7a0654
+  generated_at: 2026-12-06
 ---
 
 几乎所有看起来像 Termio bug 的东西，都是下面这些情况之一，而每一条都有一个去查而不是去猜的
@@ -16,7 +16,7 @@ x-i18n:
 
 ```bash
 termio server status           # 这里装了什么，有没有 daemon 在应答？
-termio session ls --all        # 它手上有哪些会话？
+termio tab ls --all        # 它手上有哪些终端？
 termio server logs -n 200      # 没人看着的时候发生了什么
 ```
 
@@ -32,7 +32,7 @@ termio server logs -n 200      # 没人看着的时候发生了什么
 
 打开**设置 ▸ 远程主机**，选中那台机器，进入它的 **Agent** 页面，按**重新安装 Hooks 和技能**。
 本机上对应的修法是**设置 ▸ Agent** 里的**安装到本机**。参见
-[状态 hooks 与会话控制](/zh-CN/docs/session-control)。
+[状态 hooks 与标签页控制](/zh-CN/docs/tab-control)。
 
 ## Agent 停在「要信任这些 hooks 吗？」的提示上
 
@@ -40,7 +40,7 @@ termio server logs -n 200      # 没人看着的时候发生了什么
 **Modified since last trusted** 然后停在那里等。这一条很难受，因为 hooks *就是*状态通道：
 在你回答之前，Agent 什么也不汇报，所以侧栏显示的是它最后知道的状态，而不是**需要你**。
 
-如果一个会话看起来空闲但什么也没发生，去看那个窗格本身。回答一次提示，状态就恢复了。Termio
+如果一个标签页看起来空闲但什么也没发生，去看那个窗格本身。回答一次提示，状态就恢复了。Termio
 会在启动时重新写入自己的 hooks（正是这件事让别的工具没法悄悄替换掉它们），所以这个提示可能
 在一次更新之后再来一次。
 
@@ -64,9 +64,9 @@ Termio 会在启动时、以及在你把它切回前台时重新写入自己的 
 好。这一遍只扫本机：另一台机器上是什么样就一直是什么样，直到你去那边修——在那台机器的
 **Agent** 页面上按**重新安装 Hooks 和技能**。
 
-## `termio session` 说 `disabled`
+## `termio tab` 说 `disabled`
 
-编排 API 是可选的。打开**设置 ▸ Agents ▸ 会话控制**，它同时会安装 `termio` 技能，让 Agent
+编排 API 是可选的。打开**设置 ▸ Agents ▸ 标签页控制**，它同时会安装 `termio` 技能，让 Agent
 知道这些命令存在。
 
 每一个 CLI 错误都是同一个形状，并带一个非零退出码，所以脚本可以基于 `error` 分支而不用去解
@@ -76,10 +76,10 @@ Termio 会在启动时、以及在你把它切回前台时重新写入自己的 
 
 这个命令是应用替你装的一个软链：**设置 ▸ Termio server ▸ 命令行 ▸ 命令行工具**，它把
 `termio` 链接到 `/usr/local/bin`（macOS 会问你一次）。如果开关本来就是开的，开一个新的
-shell——在软链存在之前就起的会话里，`PATH` 的缓存是旧的。`termiod` 是另一个命令，它住在
+shell——在软链存在之前就起的标签页里，`PATH` 的缓存是旧的。`termiod` 是另一个命令，它住在
 每台机器上；参见 [Termio server](/zh-CN/docs/server)。
 
-## 重启之后会话不见了
+## 重启之后标签页不见了
 
 没有服务的话，server 只活到你这次登录会话结束为止。装一个，它就能扛过登出、崩溃和重启：
 
@@ -98,12 +98,12 @@ termio server service status
 
 ```bash
 ssh mybox true                 # SSH 本身通不通？
-termio -H mybox session ls --all       # 那边的 server 在应答吗？
+termio -H mybox tab ls --all       # 那边的 server 在应答吗？
 termio -H mybox server deploy     # 重装并校验一遍
 ```
 
 `deploy` 是一次对账，所以对一台状态糟糕的机器跑它是安全的。密钥是到处都能用的那种凭据，
-包括给那台机器上已经在跑的会话用；一个带密码短语的密钥需要先加载进 `ssh-agent`，和任何
+包括给那台机器上已经在跑的标签页用；一个带密码短语的密钥需要先加载进 `ssh-agent`，和任何
 非交互式的 `ssh` 一样。那台机器自己的页面上有一个**测试**按钮，会说出你遇到的是哪一种
 结果——参见[远程主机](/zh-CN/docs/remote-hosts#testing-the-route)。
 
@@ -151,4 +151,4 @@ termio server logs --path      # 文件本身，用来提 bug
 
 去 [github.com/termio-sh/termio](https://github.com/termio-sh/termio/issues) 开一个
 issue，附上 `termio server status` 的输出和 `termio server logs` 的尾部。这两样回答了维护者本来要问的
-大部分问题。再加上 macOS 版本、Termio 版本，以及会话是在本机还是在另一台机器上。
+大部分问题。再加上 macOS 版本、Termio 版本，以及标签页是在本机还是在另一台机器上。

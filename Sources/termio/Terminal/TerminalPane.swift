@@ -653,7 +653,7 @@ struct TerminalPane: View {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
                 alert.messageText = localized("Couldn’t add the dropped item")
-                alert.informativeText = localized("This session has no running terminal.")
+                alert.informativeText = localized("This tab has no running terminal.")
                 alert.runModal()
             }
         }
@@ -1969,7 +1969,7 @@ private struct PaneCardChrome: View {
                             }
                             .buttonStyle(.plain)
                             .onHover { isOverClose = $0 }
-                            .help(localized("Close Session"))
+                            .help(localized("Close Tab"))
                         } else if session.isSSH {
                             HugeIconView(icon: .serverStack, size: 13, color: .secondary)
                         } else {

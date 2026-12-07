@@ -114,7 +114,7 @@ curly apostrophe, consistently.
 
 The label says what happens when you click it. No trailing punctuation.
 
-**Do:** `Show Original` · `Group with` · `Ungroup` · `Close Session` ·
+**Do:** `Show Original` · `Group with` · `Ungroup` · `Close Tab` ·
 `Remove from List` · `Reveal in Finder`
 
 **Don't:** `OK` on a destructive action · `Submit` · `Click here` ·
@@ -130,8 +130,8 @@ Decided. A synonym is a bug, not a style choice.
 | Use | Never |
 | --- | --- |
 | Group with / Ungroup | Split / Unsplit |
-| Close Session | Close Pane |
-| session | tab, window (for a session) |
+| Close Tab | Close Pane, Close Session |
+| tab | session, window (for a sidebar row: one terminal). `session` survives only in termiod's protocol. |
 | project | folder (for a checkout in the sidebar) |
 | workspace | space, group, profile (for the sidebar's scope) |
 | checkout | workspace (for a repo on a machine) |
@@ -141,7 +141,7 @@ Decided. A synonym is a bug, not a style choice.
 **Termio** in prose, `termio` on the command line. The brand is capitalized
 wherever it names the product in a sentence. It stays lowercase wherever it is a
 literal someone types or the system reads: the `termio` CLI and its subcommands,
-`sh.termio.app`, `~/.termio`, `TERMIO_SESSION`, termio.sh, and the skill's own
+`sh.termio.app`, `~/.termio`, `TERMIO_TAB`, termio.sh, and the skill's own
 `name: termio`. Never `TermIO`.
 
 The landing site, the README, the UI strings, and the `termio` skill follow this.
@@ -159,7 +159,7 @@ replies to users. The words that give it away: "upgrade", "unlock", "pro",
 
 ### Pronouns
 
-- **"you"** for the reader: "You can drag a session onto another to group them."
+- **"you"** for the reader: "You can drag a tab onto another to group them."
 - **"termio"** or **"the app"** for the software: "termio reads each agent's
   hooks." Not "we read" — that conflates the software with the person writing.
 - **"we"** only in docs and essays where a person is genuinely speaking:
@@ -180,7 +180,7 @@ that uniformity is itself a tell, independent of any individual word.
 
 > `TermioStore` owns the session tree. The sidebar renders it, the watcher
 > reloads directories that actually changed, and a surface cache keeps each
-> shell alive across view rebuilds — which is why switching sessions doesn't
+> shell alive across view rebuilds — which is why switching tabs doesn't
 > restart your agent.
 
 ### The landing site
@@ -251,7 +251,7 @@ tell that matters most, because the result reads fine and says nothing.
 **Don't:** "The inspector is a powerful and versatile pane that helps you
 review your agents' work efficiently."
 
-**Do:** "The inspector shows changes, a file tree, and the session's transcript.
+**Do:** "The inspector shows changes, a file tree, and the tab's transcript.
 The git pane is read-only — you commit in the terminal."
 
 If you don't know the specific, look it up or drop the claim. A vague
@@ -311,13 +311,13 @@ sentence, a label, or a commit message is always wrong.
 - **Sentence case** for descriptive sentences, headings, PR titles, and doc
   titles. **Title Case** for the names of features, panes, and menu items —
   Apple writes "Users & Groups", "Internet Sharing", "Remote Management", and
-  termio writes "Group with", "Close Session", "Reveal in Finder".
+  termio writes "Group with", "Close Tab", "Reveal in Finder".
 - **Curly quotes and apostrophes** in user-facing strings. Straight quotes only
   inside code, paths, and identifiers.
 - **Backticks** in UI copy for literal commands, flags, and paths the user could
-  type: `--agent`, `~/.ssh/config`, `termio session`.
+  type: `--agent`, `~/.ssh/config`, `termio tab`.
 - **Contractions** are preferred: "won't", "doesn't", "couldn't".
-- **Numerals** in UI: "2 sessions", not "two sessions".
+- **Numerals** in UI: "2 tabs", not "two tabs".
 - **No trailing periods** on labels, buttons, or table cells. Full sentences in
   subtexts and errors take one.
 
@@ -330,7 +330,7 @@ sentence, a label, or a commit message is always wrong.
 - [ ] **Honest** — does it say what the control won't do, or what it costs?
 - [ ] **Next action** — do empty states and errors tell the user what to do?
 - [ ] **Rhythm** — do the sentences vary in length, or all run the same?
-- [ ] **Vocabulary** — Group with / Ungroup / Close Session / session / project
+- [ ] **Vocabulary** — Group with / Ungroup / Close Tab / tab / project
       / agent, `Termio` in prose and `termio` in commands?
 - [ ] **Case** — sentence case for sentences, Title Case for feature names?
 - [ ] **Apostrophes** — curly, and `Couldn't` over `Could not`?

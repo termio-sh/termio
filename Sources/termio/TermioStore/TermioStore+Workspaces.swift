@@ -584,10 +584,10 @@ extension TermioStore {
         let message: String
         if let alias = device.alias {
             title = localized("New Workspace on \(alias)")
-            message = localized("Name the workspace. It starts empty; sessions and projects you open on \(alias) from now on are filed under it.")
+            message = localized("Name the workspace. It starts empty; tabs and projects you open on \(alias) from now on are filed under it.")
         } else {
             title = localized("New Workspace")
-            message = localized("Name the workspace. It starts empty; sessions and projects you open on this Mac from now on are filed under it.")
+            message = localized("Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.")
         }
         guard let name = promptForWorkspaceName(
             title: title,
@@ -644,8 +644,8 @@ extension TermioStore {
         alert.alertStyle = .warning
         alert.messageText = localized("Remove “\(workspace.name)”?")
         alert.informativeText = count == 0
-            ? localized("The workspace is empty. Projects and sessions you open later go to another workspace.")
-            : localized("Closing it stops \(count) session(s). The folders on disk are left alone.")
+            ? localized("The workspace is empty. Projects and tabs you open later go to another workspace.")
+            : localized("Closing it stops \(count) tab(s). The folders on disk are left alone.")
         // Cancel first so it owns both Return and Escape; the destructive button
         // takes a deliberate click.
         alert.addButton(withTitle: localized("Cancel"))

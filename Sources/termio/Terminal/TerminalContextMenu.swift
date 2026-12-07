@@ -134,12 +134,12 @@ final class TerminalContextMenu: NSObject {
         // an image aimed at a remote session.
         menu.addItem(surfaceItem(localized("Copy"), action: "copy:", symbol: "doc.on.doc"))
         menu.addItem(storeItem(localized("Paste"), action: #selector(paste), symbol: "doc.on.clipboard"))
-        // The session's deep link (`termio://session/<uuid>`) — the canonical
-        // address every `termio session` command takes and the form that stays
+        // The tab's deep link (`termio:tab_…`) — the canonical
+        // address every `termio tab` command takes and the form that stays
         // self-describing when pasted into an agent prompt, so wiring one agent
         // to drive another is a right-click instead of a `list` round-trip.
         if clickedSessionID != nil {
-            menu.addItem(storeItem(localized("Copy Session Link"), action: #selector(copyLink), symbol: "link"))
+            menu.addItem(storeItem(localized("Copy Tab Link"), action: #selector(copyLink), symbol: "link"))
         }
         menu.addItem(.separator())
         // Ghostty's own split glyphs and order (Right, Left, Down, Up): the filled
@@ -156,7 +156,7 @@ final class TerminalContextMenu: NSObject {
         // "Ungroup" is the layout half: the pane leaves the split group but its
         // session stays alive in the sidebar — the same action the sidebar row
         // names "Ungroup" (the inverse of "Group with"). Its glyph is Split
-        // Right's with a slash through it: un-split. "Close Session" is the
+        // Right's with a slash through it: un-split. "Close Tab" is the
         // destructive half and is always offered; closing a split session
         // prunes its pane on the way out, so the layout needs no separate
         // cleanup.
@@ -165,7 +165,7 @@ final class TerminalContextMenu: NSObject {
                                    symbol: "rectangle.split.2x1.slash"))
         }
         if clickedSessionID != nil {
-            menu.addItem(storeItem(localized("Close Session"), action: #selector(closeSession), symbol: "xmark"))
+            menu.addItem(storeItem(localized("Close Tab"), action: #selector(closeSession), symbol: "xmark"))
         }
         return menu
     }

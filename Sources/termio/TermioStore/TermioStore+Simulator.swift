@@ -219,7 +219,7 @@ extension TermioStore {
         let mine = request.callerSession.flatMap { $0.isEmpty ? nil : host.binding(for: $0) }
         let lines = devices.map { device in
             let marker = device.udid == current ? "*" : " "
-            let owner = device.udid == mine ? "  (this session)" : ""
+            let owner = device.udid == mine ? "  (this tab)" : ""
             return "\(marker) \(device.udid)  \(device.state.padding(toLength: 9, withPad: " ", startingAt: 0))  \(device.name) (\(device.os))\(owner)"
         }
         let rows: [[String: Any]] = devices.map {

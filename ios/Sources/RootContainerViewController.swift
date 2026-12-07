@@ -160,7 +160,7 @@ final class RootContainerViewController: UIViewController {
         }
         store.onStartError = { [weak self] reason in
             let alert = UIAlertController(
-                title: localized("Couldn't start session"), message: reason, preferredStyle: .alert
+                title: localized("Couldn't start tab"), message: reason, preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: localized("OK"), style: .default))
             self?.present(alert, animated: true)

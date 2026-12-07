@@ -368,7 +368,7 @@ struct FileBrowserView: View {
         PaneEmptyState(
             localized("No Project"),
             icon: .folder,
-            message: localized("Select a session to browse its files.")
+            message: localized("Select a tab to browse its files.")
         )
     }
 

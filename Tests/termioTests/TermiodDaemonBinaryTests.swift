@@ -168,7 +168,7 @@ final class TermiodDaemonBinaryTests: XCTestCase {
 
     /// A shipped `.app` ignores a pinned socket and stays on its channel.
     ///
-    /// Every termio session exports `TERMIOD_SOCK`, and macOS `open` hands the
+    /// Every termio tab exports `TERMIOD_SOCK`, and macOS `open` hands the
     /// caller's environment to the app it launches, so without this a dev build
     /// started from a release session bound to the *release* daemon while
     /// keeping its dev bundle id, dev state directory and dev companion port.
