@@ -47,7 +47,7 @@ export default function TermsPage() {
               <h2>About Termio</h2>
               <p>
                 Termio is a native Mac workspace for running AI coding agents,
-                with an iPhone companion app for controlling sessions on your
+                with an iPhone companion app for controlling tabs on your
                 own Mac. It is free to use and provided as-is, without
                 warranties or guarantees of any kind.
               </p>

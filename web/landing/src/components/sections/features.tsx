@@ -14,7 +14,7 @@ import { testflightUrl } from "@/lib/site";
 const rows = [
   {
     title: "See which agent needs you.",
-    blurb: "Every session shows working, done or waiting on you.",
+    blurb: "Every tab shows working, done or waiting on you.",
     video: "session-status",
     label:
       "Termio's sidebar: one agent turns orange because it needs you, two turn green as they finish",
@@ -22,10 +22,10 @@ const rows = [
   {
     title: "Quit Termio. Agents keep going.",
     blurb:
-      "Sessions live in the background, so reopening brings back the same screen.",
+      "Tabs keep running in the background, so reopening brings back the same screen.",
     video: "survive-quit",
     label:
-      "Termio quits with Command-Q and reopens on the same session, where the agent has read further",
+      "Termio quits with Command-Q and reopens on the same tab, where the agent has read further",
   },
   {
     title: "Agents test your iOS app in a pane.",
@@ -50,7 +50,7 @@ const rows = [
       "Agent settings: the switches for OpenCode, Amp, Droid, Copilot, Kimi and Qwen Code turn on one by one",
   },
   {
-    title: "Your sessions, on your phone.",
+    title: "Your tabs, on your phone.",
     blurb: "Check progress and answer prompts from your iPhone.",
     video: "phone",
     label:

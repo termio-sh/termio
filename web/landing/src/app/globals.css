@@ -895,7 +895,7 @@ html[data-theme="light"]:has(.docs-surface) {
   .docs-surface article .prose table tbody tr:last-child td {
     border-bottom: none;
   }
-  /* A command or a shortcut is one token. Wrapped, `termio sessions spawn
+  /* A command or a shortcut is one token. Wrapped, `termio tab spawn
      "<prompt>"` reads as two. */
   .docs-surface article .prose table code {
     white-space: nowrap;
