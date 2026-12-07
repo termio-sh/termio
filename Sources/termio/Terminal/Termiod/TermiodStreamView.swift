@@ -315,19 +315,11 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
         if markedText.length == 0, let appearance = renderer?.appearance,
            let key = TermiodStreamKeyboard.optionAsAlt(
                event, action: action, left: appearance.leftOptionAsAlt, right: appearance.rightOptionAsAlt) {
-            // Not through the input method: it would type ∫ for ⌥B.
+            // Not through the input method: it would type ∫ for ⌥B. Only to a
+            // host that encodes it: an older one types the key without Alt,
+            // so there Option types as it does without the setting.
             if hostEncodesOptionAsAlt() {
                 pressKey(key, keyCode: event.keyCode)
-                return
-            }
-            // An older host types Alt keys as plain text. A program on legacy
-            // keys gets the bytes Alt means; one on the Kitty protocol must get
-            // events, so Option types as it does without the setting.
-            if terminal()?.usesKittyKeyboard == false,
-               let bytes = TermiodSessionLink.optionAsAltBytes(key), !bytes.isEmpty {
-                consumedKeys.insert(event.keyCode)
-                terminal()?.scrollViewportToBottom()
-                send(bytes)
                 return
             }
         }

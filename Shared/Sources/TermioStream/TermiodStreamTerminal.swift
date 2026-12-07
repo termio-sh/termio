@@ -1017,16 +1017,6 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
         }
     }
 
-    /// Whether the program turned on the Kitty keyboard protocol, under which
-    /// a key must arrive as an event, never as legacy bytes.
-    public var usesKittyKeyboard: Bool {
-        locked {
-            var flags: UInt8 = 0
-            return ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_KITTY_KEYBOARD_FLAGS, &flags) == GHOSTTY_SUCCESS
-                && flags != 0
-        }
-    }
-
     public var hasSelection: Bool {
         locked {
             var selection = GhosttySelection()

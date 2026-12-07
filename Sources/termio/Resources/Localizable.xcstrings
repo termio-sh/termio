@@ -10372,6 +10372,16 @@
           }
         }
       }
+    },
+    "On a host running an older Termio server, Option types special characters.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机上的 Termio server 较旧时，Option 键输入特殊字符。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

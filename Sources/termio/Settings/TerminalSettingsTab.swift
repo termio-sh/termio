@@ -118,6 +118,10 @@ struct TerminalSettingsTab: View {
                 }
             } header: {
                 SectionHeaderLabel(title: localized("Keyboard"))
+            } footer: {
+                Text(localized("On a host running an older Termio server, Option types special characters."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
             }
             Section {
                 SettingsStepper(

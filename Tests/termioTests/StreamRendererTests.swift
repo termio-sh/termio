@@ -410,18 +410,6 @@ final class StreamRendererTests: XCTestCase {
         XCTAssertEqual(try TermiodStreamRenderer(appearance: styled, scale: 2).pixelFormat, .bgra8Unorm)
     }
 
-    /// The pane reads the program's Kitty keyboard flags from its own VT, to
-    /// keep legacy bytes away from a program that asked for key events.
-    func testTheMirrorSeesTheKittyKeyboardProtocol() throws {
-        let terminal = try terminal()
-        terminal.write(Data("\u{1b}[<u".utf8))
-        XCTAssertFalse(terminal.usesKittyKeyboard)
-        terminal.write(Data("\u{1b}[>1u".utf8))
-        XCTAssertTrue(terminal.usesKittyKeyboard)
-        terminal.write(Data("\u{1b}[<u".utf8))
-        XCTAssertFalse(terminal.usesKittyKeyboard)
-    }
-
     /// Force theme palette moves an RGB color to the nearest of the 16.
     func testNearestThemeColor() {
         var colors = GhosttyRenderStateColors()

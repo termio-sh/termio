@@ -1138,6 +1138,8 @@
 	<string>Offline · %@</string>
 	<key>On Your Tailnet</key>
 	<string>On Your Tailnet</string>
+	<key>On a host running an older Termio server, Option types special characters.</key>
+	<string>On a host running an older Termio server, Option types special characters.</string>
 	<key>On a host running an older Termio server, the cursor blinks at Normal speed.</key>
 	<string>On a host running an older Termio server, the cursor blinks at Normal speed.</string>
 	<key>On iPhone, tap the Mac pill ▸ Scan QR Code.</key>
