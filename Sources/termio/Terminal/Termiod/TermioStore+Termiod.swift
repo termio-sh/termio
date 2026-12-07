@@ -450,6 +450,10 @@ extension TermioStore {
         // An answered argv that matches nothing is that demotion, correctly.
         if identifiesAgent, let argv = information.foregroundArgv {
             noteForegroundAgent(AgentCatalog.shared.agent(forForegroundArguments: argv), for: id)
+            let command = CommandIconCatalog.shared.icon(forForegroundArguments: argv)
+            if runtime(for: id).foregroundCommand != command {
+                runtime(for: id).foregroundCommand = command
+            }
         } else if !identifiesAgent {
             // A declared row's identity never follows its foreground, but its
             // *liveness* does (§D2): an agent that ran as a child of a shell that

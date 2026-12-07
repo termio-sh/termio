@@ -331,16 +331,15 @@ private struct TabIconStack: View {
     @ViewBuilder
     private func tile(for id: Session.ID, isLead: Bool) -> some View {
         ZStack {
-            GlassTile()
             if isLead, status == .working {
+                GlassTile()
                 WorkingIndicator(tint: .sidebarWorkingInk)
                     .frame(width: 12, height: 12)
             } else if let session = store.session(id) {
-                if let tool = session.tool {
-                    HugeIconView(icon: tool.icon, size: 12, color: .secondary)
-                } else {
-                    AgentIconView(agent: store.effectiveAgent(for: session), size: 12)
-                }
+                TabIconTile(session: session, agent: store.effectiveAgent(for: session),
+                        foreground: store.foregroundCommand(for: session.id), size: Self.tile)
+            } else {
+                GlassTile()
             }
         }
         .frame(width: Self.tile, height: Self.tile)

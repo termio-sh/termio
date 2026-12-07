@@ -174,7 +174,9 @@ struct SidebarView: View {
             let loose = host.looseSessions.filter(\.pinned).map { PinnedSessionEntry(project: nil, session: $0) }
             return filed + loose
         }
-        let hasPinned = !pinnedProjects.isEmpty || !pinnedSessions.isEmpty
+        let shownPinnedProjects = pinnedProjects.filter { !sessionsShown(in: $0).isEmpty || projectMatches($0) }
+        let shownPinnedSessions = pinnedSessions.filter { matches($0.session) }
+        let hasPinned = !shownPinnedProjects.isEmpty || !shownPinnedSessions.isEmpty
         return List {
             // Nudge when agents are running but the status hooks are off — without them
             // the sidebar spinner stays dark. One tap enables (and reinstalls) them.
@@ -193,9 +195,9 @@ struct SidebarView: View {
                         withAnimation(.easeInOut(duration: 0.18)) { pinnedCollapsed.toggle() }
                     }
                 )
-                if !pinnedCollapsed {
-                    ForEach(pinnedProjects) { projectBlock($0, in: nil) }
-                    ForEach(pinnedSessions) { entry in
+                if !pinnedCollapsed || isFiltering {
+                    ForEach(shownPinnedProjects) { projectBlock($0, in: nil) }
+                    ForEach(shownPinnedSessions) { entry in
                         SessionRow(session: entry.session, chrome: chrome, leadingIndent: 16,
                                    breadcrumb: entry.project?.name)
                     }
@@ -244,7 +246,7 @@ struct SidebarView: View {
         // This Mac's rows lead without a header, as in Rex: the machine you sit at needs
         // no name. Another machine keeps its header, which carries its menu.
         let showsHeader = namesHost && !host.device.isThisMac
-        let isCollapsed = showsHeader && collapsedHosts.contains(host.id)
+        let isCollapsed = showsHeader && collapsedHosts.contains(host.id) && !isFiltering
         if showsHeader {
             SidebarSectionHeader(
                 title: host.device.displayName,
@@ -264,13 +266,15 @@ struct SidebarView: View {
             )
         }
         if !isCollapsed {
-            let loose = store.sidebarOrder(host.looseSessions)
+            let loose = store.sidebarOrder(host.looseSessions).filter(matches)
             let marks = splitLinkMarks(for: loose)
             ForEach(loose) { session in
                 SessionRow(session: session, chrome: chrome, splitLink: marks[session.id],
                            marksDevice: marksDevice(session, in: host))
             }
-            ForEach(store.projects(inWorkspace: host.id).filter { !$0.pinned }) {
+            ForEach(store.projects(inWorkspace: host.id).filter {
+                !$0.pinned && (!sessionsShown(in: $0).isEmpty || projectMatches($0))
+            }) {
                 projectBlock($0, in: host)
             }
         }
@@ -291,11 +295,11 @@ struct SidebarView: View {
             leadingIndent: 16,
             marksDevice: section?.device.isThisMac ?? true
         )
-        if !collapsedProjects.contains(project.id) {
+        if !collapsedProjects.contains(project.id) || isFiltering {
             // Every session the project owns, whichever machine it runs on. A session
             // opened from this row with "New Terminal ▸ <device>" belongs to the row
             // that opened it; the device mark on the row is what says it is elsewhere.
-            let sessions = store.sidebarOrder(project.sessions)
+            let sessions = store.sidebarOrder(sessionsShown(in: project))
             let splitMarks = splitLinkMarks(for: sessions)
             ForEach(sessions) { session in
                 SessionRow(session: session, chrome: chrome,
@@ -303,6 +307,26 @@ struct SidebarView: View {
                            marksDevice: marksDevice(session, in: section))
             }
         }
+    }
+
+    private var filterQuery: String {
+        window.sidebarFilter.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// While a filter is typed, folded sections and projects open so a match is never hidden.
+    private var isFiltering: Bool { !filterQuery.isEmpty }
+
+    private func matches(_ session: Session) -> Bool {
+        filterQuery.isEmpty || store.displayTitle(for: session).localizedCaseInsensitiveContains(filterQuery)
+    }
+
+    private func projectMatches(_ project: Project) -> Bool {
+        filterQuery.isEmpty || project.name.localizedCaseInsensitiveContains(filterQuery)
+    }
+
+    /// A project whose name matches shows all its rows; otherwise only the rows that match.
+    private func sessionsShown(in project: Project) -> [Session] {
+        projectMatches(project) ? project.sessions : project.sessions.filter(matches)
     }
 
     /// Whether a row carries its machine's mark. Pinned and This Mac's section mark
@@ -866,12 +890,10 @@ private struct AgentQuickAddButton: View {
             // The same glass tile as the session rows below, so a kind you can start looks like
             // the sessions it makes. Hover lights the tile's face, painted the frame the pointer
             // arrives.
-            AgentIconView(agent: preset, size: 12)
-                .frame(width: 20, height: 20)
-                .background {
-                    GlassTile()
-                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill((chrome?.foreground ?? .primary).opacity(isHovering ? 0.14 : 0)))
+            TabIconTile(agent: preset, size: 20)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 20 * TabIconTile.cornerRatio, style: .continuous)
+                        .fill(Color.white.opacity(isHovering ? 0.18 : 0))
                 }
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
@@ -1008,21 +1030,9 @@ private struct SessionRow: View {
             // The leading mark is always the row's identity: the vendor's brand mark in
             // its own color, or the server glyph for an SSH terminal. The working
             // spinner rides the trailing edge instead, so the mark never swaps out.
-            Group {
-                if let tool = session.tool {
-                    HugeIconView(icon: tool.icon, size: 12, color: .secondary)
-                } else if session.isSSH {
-                    // An SSH terminal is a machine, so it carries the same server
-                    // glyph as its host row in Settings ▸ Devices (a globe reads as
-                    // "web", not "that box").
-                    HugeIconView(icon: .serverStack, size: 12, color: .secondary)
-                } else {
-                    AgentIconView(agent: store.effectiveAgent(for: session), size: 12)
-                }
-            }
-            .frame(width: 20, height: 20)
-            // The same glass tile the horizontal tab strip draws behind each session's mark.
-            .background(GlassTile())
+            // The tile is the icon, as in Rex: a square plate and a one-colour glyph.
+            TabIconTile(session: session, agent: store.effectiveAgent(for: session),
+                        foreground: store.foregroundCommand(for: session.id), size: 20)
             .help(store.statusDescription(for: session.id))
             VStack(alignment: .leading, spacing: 0) {
                 Text(store.displayTitle(for: session))
@@ -1232,8 +1242,8 @@ private struct EndedSessionRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            AgentIconView(agent: store.effectiveAgent(for: session), size: 15)
-                .frame(width: 16)
+            TabIconTile(session: session, agent: store.effectiveAgent(for: session), size: 20)
+                .saturation(0)
                 .opacity(0.5)
             VStack(alignment: .leading, spacing: 0) {
                 Text(store.displayTitle(for: session))
@@ -1438,3 +1448,4 @@ private struct AgentHooksOffBanner: View {
         .padding(.vertical, 4)
     }
 }
+

@@ -384,7 +384,7 @@ struct SidebarControlRow: View {
             // As in Rex: a new terminal in the session you are in — its project, its
             // directory, its machine — the same verb as ⌘T. The other ways in — a
             // chat, an SSH host, a project — are in the File menu and the host bar.
-            ChromeIconButton(icon: .add, help: localized("New Terminal")) {
+            ChromeIconButton(icon: .add, help: localized("New Terminal"), prominence: .glass) {
                 (NSApp.delegate as? AppDelegate)?.newTerminalHere(nil)
             }
         }

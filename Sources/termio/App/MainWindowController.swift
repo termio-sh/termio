@@ -18,6 +18,8 @@ final class WindowContext: ObservableObject {
     /// False while the window is closed. The first window survives its close for a Dock
     /// reopen, and a closed window must not keep showing, or sizing, a session.
     @Published fileprivate(set) var isOpen = true
+    /// The sidebar's filter text. Empty shows every row.
+    @Published var sidebarFilter = ""
 
     init(selectedSessionID: Session.ID?) {
         self.selectedSessionID = selectedSessionID
