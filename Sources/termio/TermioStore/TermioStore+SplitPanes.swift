@@ -20,6 +20,19 @@ enum PaneMotion {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
         return .timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: duration)
     }
+
+    /// Motions still moving: pane changes and the sidebar slide, which can overlap. Only the last
+    /// to land declares the sizes. The stream view reports its viewport from its moving frame, so a
+    /// flush while another motion still runs would declare a size from mid-flight.
+    @MainActor private static var inFlight = 0
+
+    @MainActor static func begin() { inFlight += 1 }
+
+    /// Ends one motion. Every `begin` needs exactly one `end`.
+    @MainActor static func end(flush: () -> Void) {
+        inFlight = max(0, inFlight - 1)
+        if inFlight == 0 { flush() }
+    }
 }
 
 /// Split-pane actions. The groups themselves live on the store as `splitGroups`
@@ -50,9 +63,10 @@ extension TermioStore {
     @discardableResult
     func withPaneMotion<Result>(_ change: () -> Result) -> Result {
         guard let animation = PaneMotion.animation else { return change() }
+        PaneMotion.begin()
         return withAnimation(animation, completionCriteria: .logicallyComplete, change) { [weak self] in
             // Next turn, once SwiftUI has laid the panes out at their final size.
-            DispatchQueue.main.async { self?.flushViewports() }
+            DispatchQueue.main.async { PaneMotion.end { self?.flushViewports() } }
         }
     }
 

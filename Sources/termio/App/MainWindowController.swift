@@ -649,6 +649,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         let collapsing = !item.isCollapsed
         let duration = Self.navigatorDuration
         navigatorAnimating = true
+        PaneMotion.begin()
         sidebarSlide?.holdsWidth = true
         let openPaneMinX = max(sidebarSlide?.restingWidth ?? 0, item.minimumThickness)
             + (splitViewController?.splitView.dividerThickness ?? 0)
@@ -666,7 +667,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             item.animator().isCollapsed = collapsing
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                // The slide's `begin` still needs its `end`, or no later motion would ever flush.
+                guard let self else { PaneMotion.end {}; return }
                 self.navigatorAnimating = false
                 self.sidebarSlide?.holdsWidth = false
                 self.navigatorGeometry.slide = nil
@@ -675,7 +677,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 // now: left to the 400ms debounce that keeps layout animations from declaring
                 // passing sizes, the shell repainted at the new width ~650ms after the click.
                 // Next turn, once SwiftUI has laid the panes out at their final width.
-                DispatchQueue.main.async { self.store.flushViewports() }
+                // Unless a pane motion is still moving: the last motion to land declares.
+                DispatchQueue.main.async { PaneMotion.end { self.store.flushViewports() } }
             }
         })
     }
