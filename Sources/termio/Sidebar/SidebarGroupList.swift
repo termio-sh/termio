@@ -55,21 +55,22 @@ private struct SidebarGroupRow: View {
         let members = store.sessions(in: group, of: store.workspace(shownIn: window.workspaceID))
         let status = store.combinedStatus(of: members.map(\.id))
         HStack(spacing: 8) {
-            Group {
-                if status == .working {
-                    WorkingIndicator(tint: .sidebarWorkingInk)
-                } else {
-                    HugeIconView(icon: icon, size: 15, color: .secondary)
-                }
-            }
-            .frame(width: 16)
-            .overlay { StatusDot(status: status) }
+            HugeIconView(icon: icon, size: 15, color: .secondary)
+                .frame(width: 16)
             Text(store.title(of: group))
                 .font(settings.interfaceFont)
                 .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary))
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 4)
+            // Working spins at the row's end, as on a session row; the icon stays put.
+            if status == .working {
+                WorkingIndicator(tint: .sidebarWorkingInk)
+                    .frame(width: 12, height: 12)
+            } else if status.showsTrailingMark {
+                StatusDot(status: status, isBadge: false)
+                    .frame(width: 12, height: 12)
+            }
             if !members.isEmpty {
                 Text("\(members.count)")
                     .font(.caption.monospacedDigit())

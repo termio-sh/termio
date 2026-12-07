@@ -1085,33 +1085,15 @@ private struct SessionRow: View {
         // status, and reading it three times is three lookups for one fact.
         let status = store.status(for: session.id)
         return HStack(spacing: 6) {
-            // While the agent is working, the leading mark becomes a small rotating
-            // nine-dot grid — the row's own "thinking" spinner — and reverts to the
-            // brand mark when the turn ends. No ambient tint on the brand mark: it
-            // must keep its own vendor color (the same full-strength logo the
-            // settings page shows), and the plain terminal symbol carries its own
-            // muted grey from AgentIconView.
+            // The leading mark is always the row's identity: the vendor's brand mark in
+            // its own color, or the server glyph for an SSH terminal. The working
+            // spinner rides the trailing edge instead, so the mark never swaps out.
             Group {
-                if session.isSSH, status != .working {
+                if session.isSSH {
                     // An SSH terminal is a machine, so it carries the same server
                     // glyph as its host row in Settings ▸ Devices (a globe reads as
-                    // "web", not "that box") — except while a detected remote
-                    // agent is working, when it falls through to the spinner below.
-                    // Size 15 like the folder and agent marks sharing this
-                    // 16-wide column — HugeIconShape normalizes ink width, so
-                    // equal size is what makes the glyphs read as one family.
+                    // "web", not "that box").
                     HugeIconView(icon: .serverStack, size: 12, color: .secondary)
-                } else if status == .working {
-                    // The spinner carries no status color — its motion already
-                    // says "working", so color stays reserved for the states
-                    // that need the user (the green done / orange attention
-                    // dots, whose only channel is color), and per-agent brand
-                    // tints read as noise. It draws in the same primary ink as
-                    // the sidebar's folder and terminal glyphs; the comet's own
-                    // opacity ramp provides all the fade, so the head reads at
-                    // full icon strength instead of a double-discounted grey.
-                    WorkingIndicator(tint: .sidebarWorkingInk)
-                        .frame(width: 12, height: 12)
                 } else {
                     AgentIconView(agent: store.effectiveAgent(for: session), size: 12)
                 }
@@ -1119,12 +1101,6 @@ private struct SessionRow: View {
             .frame(width: 20, height: 20)
             // The same glass tile the horizontal tab strip draws behind each session's mark.
             .background(GlassTile())
-            // The resting "your turn" status now rides the leading mark itself — a green dot when
-            // the agent just finished, orange when it's blocked on you — so all of a row's status
-            // (spinner = working, corner dot = your turn, nothing = idle) reads from one place on the
-            // left instead of at the row's end. An overlay, so the dot never shifts the row's layout,
-            // and it sits on the tile's corner so the vendor color stays intact.
-            .overlay { StatusDot(status: status) }
             .help(store.statusDescription(for: session.id))
             VStack(alignment: .leading, spacing: 0) {
                 Text(store.displayTitle(for: session))
@@ -1161,7 +1137,7 @@ private struct SessionRow: View {
             // On hover the close button in the trailing overlay takes room, and the
             // title truncates before it instead of running under it, as a Safari tab's does.
             Spacer(minLength: 4)
-            if isHovering {
+            if isHovering || status.showsTrailingMark {
                 Color.clear.frame(width: Self.closeButtonReserve)
             }
             // The machine the row runs on, when that is not this Mac. Almost
@@ -1177,12 +1153,27 @@ private struct SessionRow: View {
                     name: device.name)
             }
         }
-        // VSCode-style trailing edge: the close button appears here on hover only, with room
-        // reserved in the flow only while it shows. Status no longer trails the title — it moved to the leading mark's ring (above)
-        // — so at rest the trailing edge is empty and the title spans the full row. Reordering is a
-        // drag of the whole row (no separate handle), so the cluster carries only the close.
+        // VSCode-style trailing edge: the status mark rests here, and the close button takes its
+        // place on hover. Room is reserved in the flow only while one of them shows. Reordering
+        // is a drag of the whole row (no separate handle), so the cluster carries no handle.
         .overlay(alignment: .trailing) {
             ZStack(alignment: .trailing) {
+                // The status mark holds the close button's slot and gives it up on hover.
+                // No status color: its motion already says "working", and color
+                // stays reserved for the done / attention dots.
+                if status == .working {
+                    WorkingIndicator(tint: .sidebarWorkingInk)
+                        .frame(width: 12, height: 12)
+                        .frame(width: 22, height: 22)
+                        .opacity(isHovering ? 0 : 1)
+                        .allowsHitTesting(false)
+                        .help(store.statusDescription(for: session.id))
+                } else if status.showsTrailingMark {
+                    StatusDot(status: status, isBadge: false)
+                        .frame(width: 22, height: 22)
+                        .opacity(isHovering ? 0 : 1)
+                        .help(store.statusDescription(for: session.id))
+                }
                 SessionRowCloseButton(help: localized("Close tab"), chrome: chrome) {
                     store.requestCloseSession(session.id)
                 }
@@ -1453,21 +1444,23 @@ struct SidebarRowHighlight: View {
     }
 }
 
-/// The resting "your turn" status, drawn as a badge dot on the leading mark's top-trailing corner:
-/// green when the agent just finished, orange when it's blocked on you. Working is the leading
-/// spinner and idle is nothing, so only those two states show the dot. An overlay sized to the
-/// mark's frame, so it never shifts the row; the dark rim cuts it out of the tile underneath.
+/// The resting "your turn" status: green when the agent just finished, orange when it's
+/// blocked on you. Working is the spinner and idle is nothing, so only those two states show
+/// the dot. As a badge it sits on a mark's top-trailing corner, an overlay that never shifts
+/// the layout, with a dark rim that cuts it out of the tile underneath. Otherwise it is a plain
+/// dot centered in its frame, as at a sidebar row's end.
 struct StatusDot: View {
     let status: SessionStatus
+    var isBadge = true
 
     var body: some View {
         Circle()
             .fill(color)
             .frame(width: 7, height: 7)
             .padding(1.5)
-            .background(Circle().fill(Color(nsColor: .windowBackgroundColor)))
-            .offset(x: 3, y: -3)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).opacity(isBadge ? 1 : 0))
+            .offset(x: isBadge ? 3 : 0, y: isBadge ? -3 : 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isBadge ? .topTrailing : .center)
             .opacity(status == .done || status == .needsAttention ? 1 : 0)
             .allowsHitTesting(false)
     }
@@ -1475,6 +1468,11 @@ struct StatusDot: View {
     private var color: Color {
         status == .needsAttention ? .orange : .green
     }
+}
+
+extension SessionStatus {
+    /// A sidebar row ends in a mark for these: the spinner, or the done / attention dot.
+    var showsTrailingMark: Bool { self == .working || self == .done || self == .needsAttention }
 }
 
 extension Color {
