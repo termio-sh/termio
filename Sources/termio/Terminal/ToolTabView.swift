@@ -37,6 +37,29 @@ struct ToolTabView: View {
     private var checkout: Checkout? { store.checkout(forSession: session.id) }
 
     var body: some View {
+        content
+            .background(Color(nsColor: settings.terminalBackgroundColor))
+            .background(ToolTabAnchor(sessionID: session.id,
+                                      isSelected: store.selectedSessionID == session.id,
+                                      isVisible: isVisible))
+            .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
+            .environment(\.detailClose, close)
+            .environment(\.detailShowsListToggle, false)
+            .environment(\.detailShowsClose, false)
+            .environment(\.detailOwner, session.id)
+            .environment(\.detailTakesFind, store.selectedSessionID == session.id)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if kind == .screen {
+            ScreenTabView(session: session, isVisible: isVisible)
+        } else {
+            listAndDetail
+        }
+    }
+
+    private var listAndDetail: some View {
         GeometryReader { geometry in
             let detailOpen = openFile != nil || openDiff != nil
             let fits = geometry.size.width >= Self.minListWidth + Self.minDetailWidth
@@ -62,16 +85,6 @@ struct ToolTabView: View {
             }
             .opacity(fade)
         }
-        .background(Color(nsColor: settings.terminalBackgroundColor))
-        .background(ToolTabAnchor(sessionID: session.id,
-                                  isSelected: store.selectedSessionID == session.id,
-                                  isVisible: isVisible))
-        .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
-        .environment(\.detailClose, close)
-        .environment(\.detailShowsListToggle, false)
-        .environment(\.detailShowsClose, false)
-        .environment(\.detailOwner, session.id)
-        .environment(\.detailTakesFind, store.selectedSessionID == session.id)
     }
 
     @ViewBuilder
@@ -88,6 +101,8 @@ struct ToolTabView: View {
                 .environmentObject(store.toolBrowserState(for: session.id))
         case .changes:
             changes
+        case .screen:
+            EmptyView()
         }
     }
 

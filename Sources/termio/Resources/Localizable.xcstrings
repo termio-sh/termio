@@ -10572,6 +10572,186 @@
           }
         }
       }
+    },
+    "Screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屏幕"
+          }
+        }
+      }
+    },
+    "No Screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无屏幕"
+          }
+        }
+      }
+    },
+    "Connecting…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接…"
+          }
+        }
+      }
+    },
+    "Watching": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在观看"
+          }
+        }
+      }
+    },
+    "Controlling": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制中"
+          }
+        }
+      }
+    },
+    "Sign in required": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要登录"
+          }
+        }
+      }
+    },
+    "Couldn’t connect to Screen Sharing on this Mac. Turn on Screen Sharing in System Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接到这台 Mac 上的“屏幕共享”。请在“系统设置”中打开“屏幕共享”。"
+          }
+        }
+      }
+    },
+    "Couldn’t save the screenshot.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存截屏。"
+          }
+        }
+      }
+    },
+    "Open Sharing Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开共享设置"
+          }
+        }
+      }
+    },
+    "Release Control": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交还控制"
+          }
+        }
+      }
+    },
+    "Screen Sharing disconnected. Try again once the server is running.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屏幕共享已断开连接。待服务器运行后再试。"
+          }
+        }
+      }
+    },
+    "Take Control": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接管控制"
+          }
+        }
+      }
+    },
+    "The password wasn’t accepted. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码未被接受，请重试。"
+          }
+        }
+      }
+    },
+    "Try again once the server is running.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待服务器运行后再试。"
+          }
+        }
+      }
+    },
+    "User Name": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户名"
+          }
+        }
+      }
+    },
+    "Couldn’t connect to %@ over SSH. Check your SSH configuration and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法通过 SSH 连接到 %@。请检查 SSH 配置后重试。"
+          }
+        }
+      }
+    },
+    "Sign in to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 %@"
+          }
+        }
+      }
+    },
+    "Start a VNC server on %@ that listens on port 5900.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 %@ 上启动监听 5900 端口的 VNC 服务器。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

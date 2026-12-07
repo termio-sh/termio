@@ -464,12 +464,16 @@
 	<string>Connected and authenticated</string>
 	<key>Connected · %@</key>
 	<string>Connected · %@</string>
+	<key>Connecting…</key>
+	<string>Connecting…</string>
 	<key>Connection failed</key>
 	<string>Connection failed</string>
 	<key>Connection refused</key>
 	<string>Connection refused</string>
 	<key>Contents</key>
 	<string>Contents</string>
+	<key>Controlling</key>
+	<string>Controlling</string>
 	<key>Conversation</key>
 	<string>Conversation</string>
 	<key>Copied</key>
@@ -508,6 +512,10 @@
 	<string>Couldn’t add the dropped item</string>
 	<key>Couldn’t change the Themes folder</key>
 	<string>Couldn’t change the Themes folder</string>
+	<key>Couldn’t connect to %@ over SSH. Check your SSH configuration and try again.</key>
+	<string>Couldn’t connect to %@ over SSH. Check your SSH configuration and try again.</string>
+	<key>Couldn’t connect to Screen Sharing on this Mac. Turn on Screen Sharing in System Settings.</key>
+	<string>Couldn’t connect to Screen Sharing on this Mac. Turn on Screen Sharing in System Settings.</string>
 	<key>Couldn’t copy the capture.</key>
 	<string>Couldn’t copy the capture.</string>
 	<key>Couldn’t draw the annotations onto the screenshot.</key>
@@ -536,6 +544,8 @@
 	<string>Couldn’t remove “%@” from %@</string>
 	<key>Couldn’t save the password to your Keychain.</key>
 	<string>Couldn’t save the password to your Keychain.</string>
+	<key>Couldn’t save the screenshot.</key>
+	<string>Couldn’t save the screenshot.</string>
 	<key>Couldn’t start %@ on %@.</key>
 	<string>Couldn’t start %@ on %@.</string>
 	<key>Couldn’t start termiod on %@ with a listener.</key>
@@ -1052,6 +1062,8 @@
 	<string>No Pull Requests</string>
 	<key>No Results</key>
 	<string>No Results</string>
+	<key>No Screen</key>
+	<string>No Screen</string>
 	<key>No Simulator Running</key>
 	<string>No Simulator Running</string>
 	<key>No Tab</key>
@@ -1192,6 +1204,8 @@
 	<string>Open Project…</string>
 	<key>Open Quickly…</key>
 	<string>Open Quickly…</string>
+	<key>Open Sharing Settings</key>
+	<string>Open Sharing Settings</string>
 	<key>Open System Settings</key>
 	<string>Open System Settings</string>
 	<key>Open Tailscale</key>
@@ -1386,6 +1400,8 @@
 	<string>Relaunch Now</string>
 	<key>Relaunch Termio to switch language?</key>
 	<string>Relaunch Termio to switch language?</string>
+	<key>Release Control</key>
+	<string>Release Control</string>
 	<key>Reload</key>
 	<string>Reload</string>
 	<key>Remote</key>
@@ -1492,6 +1508,10 @@
 	<string>Saving to %@…</string>
 	<key>Scan the QR code with WeChat to join the Chinese community group.</key>
 	<string>Scan the QR code with WeChat to join the Chinese community group.</string>
+	<key>Screen</key>
+	<string>Screen</string>
+	<key>Screen Sharing disconnected. Try again once the server is running.</key>
+	<string>Screen Sharing disconnected. Try again once the server is running.</string>
 	<key>Screenshot Saved</key>
 	<string>Screenshot Saved</string>
 	<key>Scrollback</key>
@@ -1616,6 +1636,10 @@
 	<string>Sign Out</string>
 	<key>Sign Out…</key>
 	<string>Sign Out…</string>
+	<key>Sign in required</key>
+	<string>Sign in required</string>
+	<key>Sign in to %@</key>
+	<string>Sign in to %@</string>
 	<key>Sign in with the Tailscale account your iPhone uses.</key>
 	<string>Sign in with the Tailscale account your iPhone uses.</string>
 	<key>Sign this Mac out of Tailscale?</key>
@@ -1668,6 +1692,8 @@
 	<string>Split Up</string>
 	<key>Staged — the next git commit takes this file</key>
 	<string>Staged — the next git commit takes this file</string>
+	<key>Start a VNC server on %@ that listens on port 5900.</key>
+	<string>Start a VNC server on %@ that listens on port 5900.</string>
 	<key>Start an agent in a project.</key>
 	<string>Start an agent in a project.</string>
 	<key>Starting %@ on %@…</key>
@@ -1714,6 +1740,8 @@
 	<string>Tailscale Account</string>
 	<key>Tailscale isn’t connected on this Mac. Connect it, then reopen this pane.</key>
 	<string>Tailscale isn’t connected on this Mac. Connect it, then reopen this pane.</string>
+	<key>Take Control</key>
+	<string>Take Control</string>
 	<key>Takes %@ out of the new-tab menu. Its settings are kept.</key>
 	<string>Takes %@ out of the new-tab menu. Its settings are kept.</string>
 	<key>Takes effect after Termio relaunches.</key>
@@ -1784,6 +1812,8 @@
 	<string>The machine couldn’t read this comparison.</string>
 	<key>The machine everything filed under this workspace lives on.</key>
 	<string>The machine everything filed under this workspace lives on.</string>
+	<key>The password wasn’t accepted. Try again.</key>
+	<string>The password wasn’t accepted. Try again.</string>
 	<key>The public keys in ~/.ssh. Copy one to paste into a server’s authorized_keys — private keys are never read.</key>
 	<string>The public keys in ~/.ssh. Copy one to paste into a server’s authorized_keys — private keys are never read.</string>
 	<key>The read failed.</key>
@@ -1918,6 +1948,8 @@
 	<string>Traffic crosses the relay you run yourself — no third party in the path.</string>
 	<key>Try Again</key>
 	<string>Try Again</string>
+	<key>Try again once the server is running.</key>
+	<string>Try again once the server is running.</string>
 	<key>Try another search term.</key>
 	<string>Try another search term.</string>
 	<key>Try searching for theme, font, notification, ssh, or a shortcut.</key>
@@ -1978,6 +2010,8 @@
 	<string>Used in order for characters the terminal font doesn’t have.</string>
 	<key>User</key>
 	<string>User</string>
+	<key>User Name</key>
+	<string>User Name</string>
 	<key>Uses %@</key>
 	<string>Uses %@</string>
 	<key>Version %@ on %@. Sessions keep running there after you disconnect.</key>
@@ -1996,6 +2030,8 @@
 	<string>Waiting for the agent’s first status report.</string>
 	<key>Wants a password</key>
 	<string>Wants a password</string>
+	<key>Watching</key>
+	<string>Watching</string>
 	<key>WeChat</key>
 	<string>WeChat</string>
 	<key>WeChat group</key>

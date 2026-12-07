@@ -1801,6 +1801,8 @@ final class TermioStore: ObservableObject {
     /// freeze a remote row at `<project> · <host>` for the rest of its life.
     func displayTitle(for session: Session) -> String {
         if let given = session.givenTitle { return given }
+        // A tool tab has no shell, so the terminal rules below would call it `Terminal`.
+        if let tool = session.tool { return tool.title }
         if session.agent != .terminal {
             return AgentSessionTitle.automatic(
                 native: runtimes[session.id]?.liveTitle ?? session.liveTitle,

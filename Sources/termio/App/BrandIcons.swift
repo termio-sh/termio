@@ -464,6 +464,7 @@ extension HugeIcon {
         case .smartPhone: "iphone"
         case .home: "house"
         case .laptop: "laptopcomputer"
+        case .computer: "display"
         case .dashboardSquareAdd: "plus.rectangle.on.rectangle"
         }
     }

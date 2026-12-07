@@ -464,12 +464,16 @@
 	<string>已连接并通过认证</string>
 	<key>Connected · %@</key>
 	<string>已连接 · %@</string>
+	<key>Connecting…</key>
+	<string>正在连接…</string>
 	<key>Connection failed</key>
 	<string>连接失败</string>
 	<key>Connection refused</key>
 	<string>连接被拒绝</string>
 	<key>Contents</key>
 	<string>目录</string>
+	<key>Controlling</key>
+	<string>控制中</string>
 	<key>Conversation</key>
 	<string>对话</string>
 	<key>Copied</key>
@@ -508,6 +512,10 @@
 	<string>无法添加拖入的项目</string>
 	<key>Couldn’t change the Themes folder</key>
 	<string>无法修改主题文件夹</string>
+	<key>Couldn’t connect to %@ over SSH. Check your SSH configuration and try again.</key>
+	<string>无法通过 SSH 连接到 %@。请检查 SSH 配置后重试。</string>
+	<key>Couldn’t connect to Screen Sharing on this Mac. Turn on Screen Sharing in System Settings.</key>
+	<string>无法连接到这台 Mac 上的“屏幕共享”。请在“系统设置”中打开“屏幕共享”。</string>
 	<key>Couldn’t copy the capture.</key>
 	<string>无法拷贝截取内容。</string>
 	<key>Couldn’t draw the annotations onto the screenshot.</key>
@@ -536,6 +544,8 @@
 	<string>无法从 %2$@ 移除“%1$@”</string>
 	<key>Couldn’t save the password to your Keychain.</key>
 	<string>无法把密码保存到钥匙串。</string>
+	<key>Couldn’t save the screenshot.</key>
+	<string>无法保存截屏。</string>
 	<key>Couldn’t start %@ on %@.</key>
 	<string>无法在 %2$@ 上启动 %1$@。</string>
 	<key>Couldn’t start termiod on %@ with a listener.</key>
@@ -1052,6 +1062,8 @@
 	<string>没有 PR</string>
 	<key>No Results</key>
 	<string>无结果</string>
+	<key>No Screen</key>
+	<string>无屏幕</string>
 	<key>No Simulator Running</key>
 	<string>没有正在运行的模拟器</string>
 	<key>No Tab</key>
@@ -1192,6 +1204,8 @@
 	<string>打开项目…</string>
 	<key>Open Quickly…</key>
 	<string>快速打开…</string>
+	<key>Open Sharing Settings</key>
+	<string>打开共享设置</string>
 	<key>Open System Settings</key>
 	<string>打开“系统设置”</string>
 	<key>Open Tailscale</key>
@@ -1386,6 +1400,8 @@
 	<string>立即重新启动</string>
 	<key>Relaunch Termio to switch language?</key>
 	<string>重新启动 Termio 以切换语言？</string>
+	<key>Release Control</key>
+	<string>交还控制</string>
 	<key>Reload</key>
 	<string>重新载入</string>
 	<key>Remote</key>
@@ -1492,6 +1508,10 @@
 	<string>正在保存到 %@…</string>
 	<key>Scan the QR code with WeChat to join the Chinese community group.</key>
 	<string>用微信扫描二维码加入中文社区群。</string>
+	<key>Screen</key>
+	<string>屏幕</string>
+	<key>Screen Sharing disconnected. Try again once the server is running.</key>
+	<string>屏幕共享已断开连接。待服务器运行后再试。</string>
 	<key>Screenshot Saved</key>
 	<string>截屏已存储</string>
 	<key>Scrollback</key>
@@ -1616,6 +1636,10 @@
 	<string>退出登录</string>
 	<key>Sign Out…</key>
 	<string>退出登录…</string>
+	<key>Sign in required</key>
+	<string>需要登录</string>
+	<key>Sign in to %@</key>
+	<string>登录 %@</string>
 	<key>Sign in with the Tailscale account your iPhone uses.</key>
 	<string>用你的 iPhone 所用的 Tailscale 账号登录。</string>
 	<key>Sign this Mac out of Tailscale?</key>
@@ -1668,6 +1692,8 @@
 	<string>向上拆分</string>
 	<key>Staged — the next git commit takes this file</key>
 	<string>已暂存：下一次 git 提交将包含此文件</string>
+	<key>Start a VNC server on %@ that listens on port 5900.</key>
+	<string>请在 %@ 上启动监听 5900 端口的 VNC 服务器。</string>
 	<key>Start an agent in a project.</key>
 	<string>在项目中启动一个 Agent。</string>
 	<key>Starting %@ on %@…</key>
@@ -1714,6 +1740,8 @@
 	<string>Tailscale 账号</string>
 	<key>Tailscale isn’t connected on this Mac. Connect it, then reopen this pane.</key>
 	<string>这台 Mac 上的 Tailscale 未连接。连接后重新打开此面板。</string>
+	<key>Take Control</key>
+	<string>接管控制</string>
 	<key>Takes %@ out of the new-tab menu. Its settings are kept.</key>
 	<string>将 %@ 从新建标签页菜单中移除，其设置会保留。</string>
 	<key>Takes effect after Termio relaunches.</key>
@@ -1784,6 +1812,8 @@
 	<string>该设备无法读取这个对比。</string>
 	<key>The machine everything filed under this workspace lives on.</key>
 	<string>归入这个工作区的一切所在的机器。</string>
+	<key>The password wasn’t accepted. Try again.</key>
+	<string>密码未被接受，请重试。</string>
 	<key>The public keys in ~/.ssh. Copy one to paste into a server’s authorized_keys — private keys are never read.</key>
 	<string>~/.ssh 中的公钥。可拷贝一个粘贴到服务器的 authorized_keys——私钥永远不会被读取。</string>
 	<key>The read failed.</key>
@@ -1918,6 +1948,8 @@
 	<string>流量经由你自己运行的中继，路径中没有第三方。</string>
 	<key>Try Again</key>
 	<string>重试</string>
+	<key>Try again once the server is running.</key>
+	<string>待服务器运行后再试。</string>
 	<key>Try another search term.</key>
 	<string>请尝试其他搜索词。</string>
 	<key>Try searching for theme, font, notification, ssh, or a shortcut.</key>
@@ -1978,6 +2010,8 @@
 	<string>终端字体缺少的字符，按顺序用这些字体显示。</string>
 	<key>User</key>
 	<string>用户</string>
+	<key>User Name</key>
+	<string>用户名</string>
 	<key>Uses %@</key>
 	<string>使用 %@</string>
 	<key>Version %@ on %@. Sessions keep running there after you disconnect.</key>
@@ -1996,6 +2030,8 @@
 	<string>正在等待 Agent 的首次状态报告。</string>
 	<key>Wants a password</key>
 	<string>需要密码</string>
+	<key>Watching</key>
+	<string>正在观看</string>
 	<key>WeChat</key>
 	<string>微信</string>
 	<key>WeChat group</key>
