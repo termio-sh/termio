@@ -577,20 +577,18 @@ fn a_client_arranges_panes_through_the_host() {
     let view = client.view();
     assert!(view["loose"][0].get("zoomed").is_none(), "focus moving ends the zoom: {view}");
 
-    // The client's own shape, with a pane forged to show another session.
+    // The client's own shape: each pane by its id alone.
     let group_id = view["loose"][0]["id"].clone();
     let arranged = client.request(json!({
         "op": "group_arrange", "group": group_id, "focused": a,
         "root": {"split": {"id": "split:mine", "direction": "down", "ratio": 0.3, "pinned": true,
-            "before": {"pane": {"id": b, "kind": "terminal", "session": "forged"}},
-            "after": {"pane": {"id": a, "kind": "terminal", "session": "forged"}}}},
+            "before": {"pane": b}, "after": {"pane": a}}},
     }));
     assert_eq!(arranged["op"], "revised", "{arranged}");
     let view = client.view();
     let group = &view["loose"][0];
     assert_eq!(pane_ids_in(group), vec![b.clone(), a.clone()]);
     assert_eq!(group["root"]["split"]["ratio"], json!(0.3));
-    assert!(!sessions_in(group).contains(&"forged".to_string()), "{view}");
 
     let ungrouped = client.request(json!({"op": "pane_move", "pane": b, "to": "new_group"}));
     assert_eq!(ungrouped["op"], "revised", "{ungrouped}");

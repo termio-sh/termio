@@ -1189,7 +1189,7 @@ pub enum Control {
     /// moves a divider, swaps two panes or evens out a group. Capability `arrange`.
     GroupArrange {
         group: String,
-        root: crate::view::Node,
+        root: crate::view::Arrangement,
         focused: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         zoomed: Option<String>,
