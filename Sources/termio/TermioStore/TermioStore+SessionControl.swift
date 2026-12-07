@@ -1071,13 +1071,13 @@ extension TermioStore {
         if let index = projects.firstIndex(where: { contains($0.path) }) {
             return scope(at: .project(project: index, session: 0))
         }
-        // A shell started inside the loose-chat directory is one of the Chats
-        // rows, or something the user ran there by hand; either way its siblings
-        // are the current workspace's chats.
+        // A shell started inside the loose-chat directory is one of the loose
+        // agents, or something the user ran there by hand; either way its
+        // siblings are this Mac's loose sessions.
         guard contains(Self.looseChatRoot),
-              let index = workspaces.firstIndex(where: { $0.id == currentWorkspace.id })
+              let index = workspaces.firstIndex(where: { $0.id == workspaceForThisMac.id })
         else { return nil }
-        return scope(at: .chats(workspace: index, session: 0))
+        return scope(at: .loose(workspace: index, session: 0))
     }
 
     /// The roster one slot belongs to, named the way `list` prints it.
@@ -1087,14 +1087,10 @@ extension TermioStore {
             let project = projects[index]
             return ControlScope(id: project.id, name: project.name,
                                 sessions: project.sessions, project: project)
-        case .terminals(let index, _):
+        case .loose(let index, _):
             let workspace = workspaces[index]
-            return ControlScope(id: workspace.id, name: "\(workspace.name) — Terminals",
-                                sessions: workspace.terminals, project: nil)
-        case .chats(let index, _):
-            let workspace = workspaces[index]
-            return ControlScope(id: workspace.id, name: "\(workspace.name) — Chats",
-                                sessions: workspace.chats, project: nil)
+            return ControlScope(id: workspace.id, name: workspace.device.displayName,
+                                sessions: workspace.looseSessions, project: nil)
         }
     }
 

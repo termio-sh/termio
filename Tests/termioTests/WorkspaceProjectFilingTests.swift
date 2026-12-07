@@ -1,13 +1,8 @@
 import XCTest
 @testable import termio
 
-/// Where a project may be filed, now that the workspace is what says which
-/// machine it is on.
-///
-/// Two consequences the hierarchy has and the flat model did not: a project
-/// cannot be moved to a workspace on another machine, because the move would not
-/// move the directory; and a checkout that records no machine of its own is on
-/// its workspace's, which is what every project written from here on looks like.
+/// Where a project is filed, now that each machine has one workspace and the
+/// workspace is what says which machine a checkout is on.
 @MainActor
 final class WorkspaceProjectFilingTests: XCTestCase {
     private func makeStore(workspaces: [Workspace], projects: [Project]) -> TermioStore {
@@ -23,79 +18,42 @@ final class WorkspaceProjectFilingTests: XCTestCase {
                 branch: "main", sessions: [])
     }
 
-    /// The rows a submenu offers, so a test can read the menu the way a user does.
-    private func rows(of item: SidebarMenuItem?) -> [String] {
-        guard case .submenu(_, let rows) = item else { return [] }
-        return rows.compactMap { row in
-            if case .action(let label, _) = row { return label }
-            return nil
-        }
+    // MARK: - One section per machine
+
+    /// The sidebar draws This Mac first, then each other machine by name.
+    func testThisMacComesFirstThenMachinesByName() {
+        let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps")
+        let devbox = Workspace(name: "devbox", deviceAlias: "devbox")
+        let local = Workspace(name: "Sessions")
+        let store = makeStore(workspaces: [ukvps, devbox, local], projects: [])
+
+        XCTAssertEqual(store.orderedWorkspaces.map(\.deviceAlias), [nil, "devbox", "ukvps"])
     }
 
-    // MARK: - Moving between workspaces
-
-    func testAProjectMovesToAnotherWorkspaceOnItsOwnMachine() {
-        let work = Workspace(name: "Work", isAutoCreated: false)
-        let side = Workspace(name: "Side", isAutoCreated: false)
+    /// Two workspaces a user named on one machine fold into one section. The
+    /// first keeps its id, its projects stay, and the second's projects follow.
+    func testWorkspacesOnOneMachineMergeIntoOne() {
+        let work = Workspace(name: "Work", looseSessions: [Session(title: "Terminal 1")])
+        let side = Workspace(name: "Side", looseSessions: [Session(title: "Terminal 2")])
         let api = project("api", in: work)
-        let store = makeStore(workspaces: [work, side], projects: [api])
+        let web = project("web", in: side)
 
-        store.moveProject(api.id, toWorkspace: side.id)
+        let (workspaces, projects) = WorkspaceMigration.reconcile(
+            workspaces: [work, side], projects: [api, web])
 
-        XCTAssertEqual(store.projects.first?.workspaceID, side.id)
+        XCTAssertEqual(workspaces.map(\.id), [work.id])
+        XCTAssertEqual(workspaces.first?.looseSessions.map(\.title), ["Terminal 1", "Terminal 2"])
+        XCTAssertEqual(projects.map(\.workspaceID), [work.id, work.id])
     }
 
-    /// A checkout is a directory on one box. Moving its row to a workspace on
-    /// another machine would leave the row naming a path that machine has never
-    /// had — putting the repo over there is a clone, a different verb.
-    func testAProjectIsNotMovedToAWorkspaceOnAnotherMachine() {
-        let work = Workspace(name: "Work", isAutoCreated: false)
-        let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps", isAutoCreated: true)
-        let api = project("api", in: work)
-        let store = makeStore(workspaces: [work, ukvps], projects: [api])
+    /// A tree with only a box's workspace still gets one for This Mac, so a local
+    /// shell always has a section to land in.
+    func testThisMacAlwaysHasAWorkspace() {
+        let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps")
 
-        store.moveProject(api.id, toWorkspace: ukvps.id)
+        let (workspaces, _) = WorkspaceMigration.reconcile(workspaces: [ukvps], projects: [])
 
-        XCTAssertEqual(store.projects.first?.workspaceID, work.id, "the row stays where it is")
-    }
-
-    /// The menu offers only what the move would accept: a row that is refused on
-    /// click is worse than no row.
-    func testTheMoveMenuOffersOnlyWorkspacesOnTheSameMachine() {
-        let work = Workspace(name: "Work", isAutoCreated: false)
-        let side = Workspace(name: "Side", isAutoCreated: false)
-        let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps", isAutoCreated: true)
-        let api = project("api", in: work)
-        let store = makeStore(workspaces: [work, side, ukvps], projects: [api])
-
-        let menu = moveToWorkspaceMenuItem(store: store, project: api)
-
-        XCTAssertEqual(rows(of: menu), ["Side"])
-    }
-
-    /// And disappears when the only other workspaces are on other machines.
-    func testTheMoveMenuIsAbsentWithNoTargetOnTheSameMachine() {
-        let work = Workspace(name: "Work", isAutoCreated: false)
-        let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps", isAutoCreated: true)
-        let api = project("api", in: work)
-        let store = makeStore(workspaces: [work, ukvps], projects: [api])
-
-        XCTAssertNil(moveToWorkspaceMenuItem(store: store, project: api))
-    }
-
-    // MARK: - The order the switcher shows
-
-    /// Ordered by who made it, not by which machine it is on: every workspace
-    /// names a machine now, so ordering by the device would push a workspace the
-    /// user named and filled with checkouts on one box to the bottom of their own
-    /// list.
-    func testTermiosOwnWorkspacesSortAfterTheOnesTheUserMade() {
-        let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps", isAutoCreated: true)
-        let onABox = Workspace(name: "Ship auth", deviceAlias: "devbox", isAutoCreated: false)
-        let work = Workspace(name: "Work", isAutoCreated: false)
-        let store = makeStore(workspaces: [ukvps, onABox, work], projects: [])
-
-        XCTAssertEqual(store.orderedWorkspaces.map(\.name), ["Ship auth", "Work", "ukvps"])
+        XCTAssertEqual(workspaces.map(\.device), [.thisMac, .ssh(alias: "ukvps")])
     }
 
     // MARK: - What a checkout that names no machine means
@@ -105,14 +63,15 @@ final class WorkspaceProjectFilingTests: XCTestCase {
     /// in a file written before the hierarchy — would tear every remote checkout
     /// off its workspace.
     func testACheckoutThatRecordsNoMachineIsOnItsWorkspacesMachine() {
-        let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps", isAutoCreated: true)
+        let ukvps = Workspace(name: "ukvps", deviceAlias: "ukvps")
         let api = project("api", in: ukvps)
 
         let (workspaces, projects) = WorkspaceMigration.reconcile(
             workspaces: [ukvps], projects: [api])
 
-        XCTAssertEqual(workspaces.count, 1, "nothing to split: the checkout claims nothing")
-        XCTAssertEqual(workspaces.first?.device, .ssh(alias: "ukvps"))
+        XCTAssertEqual(workspaces.filter { $0.deviceAlias == "ukvps" }.count, 1,
+                       "nothing to split: the checkout claims nothing")
+        XCTAssertEqual(workspaces.first { $0.id == ukvps.id }?.device, .ssh(alias: "ukvps"))
         XCTAssertEqual(projects.first?.workspaceID, ukvps.id)
     }
 
@@ -122,7 +81,7 @@ final class WorkspaceProjectFilingTests: XCTestCase {
     /// second launch must then leave the same tree alone — the round trip is what
     /// makes this a different input from the first pass.
     func testTheLaunchAfterAnUpgradeChangesNothing() throws {
-        let scope = Workspace(name: "Work", terminals: [Session(title: "Terminal 1")])
+        let scope = Workspace(name: "Work", looseSessions: [Session(title: "Terminal 1")])
         var remote = project("api", in: scope)
         remote.legacyDevice = KnownDevice(alias: "ukvps", deviceID: "h_aaaa")
 

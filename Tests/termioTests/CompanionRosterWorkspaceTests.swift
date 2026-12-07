@@ -26,7 +26,7 @@ final class CompanionRosterWorkspaceTests: XCTestCase {
     }
 
     func testEveryContainerNamesItsWorkspaceAndMachine() {
-        let home = Workspace(name: "Sessions", terminals: [Session(title: "Terminal 1")])
+        let home = Workspace(name: "Sessions", looseSessions: [Session(title: "Terminal 1")])
         let box = Workspace(name: "ukvps", deviceAlias: "ukvps")
         let store = makeStore(
             workspaces: [home, box],
@@ -37,30 +37,31 @@ final class CompanionRosterWorkspaceTests: XCTestCase {
         XCTAssertEqual(
             roster.projects.map { [$0.name, $0.workspaceName, $0.deviceAlias ?? "—"] },
             [
-                ["Terminals", "Sessions", "—"],
-                ["termio", "Sessions", "—"],
+                ["Terminals", "This Mac", "—"],
+                ["termio", "This Mac", "—"],
                 ["api", "ukvps", "ukvps"],
             ],
-            "containers ride in workspace order, each naming its scope and machine"
+            "containers ride in machine order, each named for its machine"
         )
         XCTAssertEqual(
             roster.projects.map(\.workspaceID),
             [home.id.uuidString, home.id.uuidString, box.id.uuidString])
     }
 
-    /// The loose sections used to have their workspace spliced into the name
-    /// ("Work — Terminals") because there was nowhere else to put it. With the
-    /// workspace on the wire that is the same job done twice.
-    func testLooseSectionsAreNotNamedAfterTheirWorkspace() {
-        let work = Workspace(
-            name: "Work", terminals: [Session(title: "Terminal 1")],
-            chats: [Session(title: "Chat 1")])
+    /// The Mac keeps one loose list; the wire still carries the two sections the
+    /// phone draws, split by what each session runs, and named for the machine.
+    func testLooseSessionsSplitIntoTheTwoWireSections() {
+        let shell = Session(title: "Terminal 1")
+        let agent = Session(title: "Codex", agent: .codex)
+        let work = Workspace(name: "Work", looseSessions: [shell, agent])
         let store = makeStore(workspaces: [work, Workspace(name: "Personal")], projects: [])
 
         let roster = store.companionRoster()
 
         XCTAssertEqual(roster.projects.map(\.name), ["Terminals", "Chats"])
-        XCTAssertEqual(roster.projects.map(\.workspaceName), ["Work", "Work"])
+        XCTAssertEqual(roster.projects.map(\.workspaceName), ["This Mac", "This Mac"])
+        XCTAssertEqual(roster.projects.map { $0.sessions.map(\.id) },
+                       [[shell.id.uuidString], [agent.id.uuidString]])
     }
 
     /// A folder that is not a repo has no branch, and the sidebar's "—" is a glyph

@@ -1262,16 +1262,14 @@ extension TermioStore {
         let preset = AgentPreset.allCases.first { $0.wireName == wireAgent } ?? .terminal
         if let project = projects.first(where: { $0.id.uuidString.lowercased().hasPrefix(prefix) }) {
             addSession(to: project.id, agent: preset)
-        } else if let workspace = workspaces.first(where: {
+        } else if workspaces.contains(where: {
             // A loose section's wire id is its workspace's uuid plus a suffix, and
             // which of the two sections the row lands in follows from the agent —
             // so only the workspace half has to match.
             prefix.hasPrefix($0.id.uuidString.lowercased())
         }) {
             // A loose section, not a folder: the phone's ＋ on the Terminals or
-            // Chats card. Move into that workspace first so the row lands where
-            // the phone is looking rather than wherever the Mac was left.
-            switchToWorkspace(workspace.id)
+            // Chats card. The session runs on this Mac, so it is filed there.
             addScratchSession(agent: preset)
         } else {
             return nil
@@ -1280,28 +1278,16 @@ extension TermioStore {
         return (sessionID, preset.wireName)
     }
 
-    /// Open a plain login shell in the loose `.terminals` funnel for the phone's
+    /// Open a plain login shell among This Mac's loose sessions for the phone's
     /// Terminals-tab ＋ → "New Terminal" (`.startTerminal`). Unlike `.start` this
-    /// carries no project: `addScratchSession` finds-or-creates the funnel by
-    /// kind, so the phone can seed the very first terminal too. Returns the new
+    /// carries no project, so the phone can seed the very first terminal too. Returns the new
     /// session's wire id and the `"terminal"` echo.
     ///
-    /// `workspaceID` is the workspace the phone user is looking at. There is one
-    /// funnel per workspace, so without it the destination would be whichever
-    /// workspace this Mac happens to be showing — a decision taken on a screen
-    /// the phone user cannot see. An older phone sends none and keeps that
-    /// behaviour.
+    /// `workspaceID` is the workspace the phone user is looking at. The shell
+    /// runs on this Mac, so it is filed under This Mac whichever one it names.
     func companionStartScratchTerminal(
         workspaceID: String?
     ) -> (sessionID: String, agentID: String)? {
-        // Switching, not filing directly: `addScratchSession` files against the
-        // current workspace, so moving there first is what makes the row land
-        // where the phone said — the same move `companionStartSession` makes for
-        // a loose-section start. A shell that runs here still cannot be filed
-        // under a workspace on a box, and `addScratchSession` keeps that rule.
-        if let workspace = companionWorkspace(workspaceID) {
-            switchToWorkspace(workspace.id)
-        }
         addScratchSession(agent: .terminal)
         guard let sessionID = selectedSessionID?.uuidString else { return nil }
         return (sessionID, AgentPreset.terminal.wireName)
@@ -1309,29 +1295,19 @@ extension TermioStore {
 
     /// Open an SSH terminal to `host` for the phone's Terminals-tab ＋ → "New
     /// SSH" (`.startSSH`) — the same `addSSHSession` the desktop's SSH picker
-    /// uses. It lands in the `.terminals` funnel too, so it needs no project.
+    /// uses. It lands among the loose sessions too, so it needs no project.
     /// Returns the new session's wire id and the `"terminal"` echo.
     ///
-    /// `workspaceID` is the workspace the phone is showing, and an `ssh` shell is
-    /// filed where the person asking for it already is (see `sshShellWorkspace`) —
-    /// so the row appears in the list they started from rather than in a workspace
-    /// they would have to go and find.
+    /// `workspaceID` is the workspace the phone is showing. An `ssh` shell is a
+    /// PTY on this Mac, so it is filed under This Mac whichever one it names.
     func companionStartSSHSession(
         host: String, workspaceID: String?
     ) -> (sessionID: String, agentID: String)? {
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else { return nil }
-        addSSHSession(host: host, preferring: companionWorkspace(workspaceID)?.id)
+        addSSHSession(host: host)
         guard let sessionID = selectedSessionID?.uuidString else { return nil }
         return (sessionID, AgentPreset.terminal.wireName)
-    }
-
-    /// The workspace a phone request names, by the uuid the roster gave it. nil
-    /// for an absent id (an older phone), and for one naming a workspace that is
-    /// gone — both mean "this Mac decides", the behaviour that predates the field.
-    private func companionWorkspace(_ wireID: String?) -> Workspace? {
-        guard let wireID else { return nil }
-        return workspaces.first { $0.id.uuidString.caseInsensitiveCompare(wireID) == .orderedSame }
     }
 
     /// Close a session for a phone `stop` request — the same `closeSession`
@@ -1379,33 +1355,38 @@ extension TermioStore {
         // The roster stays one flat list of containers, but each one names the
         // workspace it belongs to and the machine that workspace is on, so the
         // phone can group by workspace instead of pouring every machine's
-        // checkouts into a single column. Containers are emitted workspace by
-        // workspace, in sidebar order, so the pushed order is already the
-        // grouping order.
+        // checkouts into a single column. There is one workspace per machine, so
+        // each is named for its machine. Containers are emitted machine by
+        // machine, in sidebar order, so the pushed order is already the grouping
+        // order. The Mac keeps one loose list; the wire still carries the two
+        // sections the phone draws, split by what each session runs.
         var projects: [RosterProject] = []
-        for workspace in workspaces {
+        for workspace in orderedWorkspaces {
             let alias = workspace.deviceAlias
-            if !workspace.terminals.isEmpty {
+            let name = workspace.device.displayName
+            let terminals = workspace.looseSessions.filter { $0.agent == .terminal }
+            let chats = workspace.looseSessions.filter { $0.agent != .terminal }
+            if !terminals.isEmpty {
                 projects.append(RosterProject(
                     id: Self.looseWireID(workspace: workspace, chats: false),
                     name: "Terminals",
                     path: Self.looseTerminalRoot,
                     workspaceID: workspace.id.uuidString,
-                    workspaceName: workspace.name,
+                    workspaceName: name,
                     deviceAlias: alias,
                     kind: "terminals",
-                    sessions: workspace.terminals.map(rosterSession)))
+                    sessions: terminals.map(rosterSession)))
             }
-            if !workspace.chats.isEmpty {
+            if !chats.isEmpty {
                 projects.append(RosterProject(
                     id: Self.looseWireID(workspace: workspace, chats: true),
                     name: "Chats",
                     path: Self.looseChatRoot,
                     workspaceID: workspace.id.uuidString,
-                    workspaceName: workspace.name,
+                    workspaceName: name,
                     deviceAlias: alias,
                     kind: "chats",
-                    sessions: workspace.chats.map(rosterSession)))
+                    sessions: chats.map(rosterSession)))
             }
             projects += self.projects(inWorkspace: workspace.id).map { project in
                 RosterProject(
@@ -1413,7 +1394,7 @@ extension TermioStore {
                     name: project.name,
                     path: project.path,
                     workspaceID: workspace.id.uuidString,
-                    workspaceName: workspace.name,
+                    workspaceName: name,
                     deviceAlias: alias,
                     // "—" is the desktop's own no-branch placeholder; the wire
                     // says empty so the phone has one thing to test.

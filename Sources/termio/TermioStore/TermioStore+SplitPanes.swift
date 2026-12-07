@@ -479,8 +479,7 @@ extension TermioStore {
             if let gathered = gather(projects[index].sessions) { projects[index].sessions = gathered }
         }
         for index in workspaces.indices {
-            if let gathered = gather(workspaces[index].terminals) { workspaces[index].terminals = gathered }
-            if let gathered = gather(workspaces[index].chats) { workspaces[index].chats = gathered }
+            if let gathered = gather(workspaces[index].looseSessions) { workspaces[index].looseSessions = gathered }
         }
     }
 

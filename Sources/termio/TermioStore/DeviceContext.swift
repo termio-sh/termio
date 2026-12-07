@@ -28,7 +28,7 @@ struct KnownDevice: Identifiable, Hashable {
     static let thisMac = KnownDevice(alias: nil, deviceID: nil)
 
     var isLocal: Bool { alias == nil }
-    /// The switcher and every menu row name a device this way. This Mac has no
+    /// The sidebar's host sections and every menu row name a device this way. This Mac has no
     /// alias to show, and the host never supplies a display name (device
     /// architecture §4), so the client picks one.
     var name: String { alias ?? localized("This Mac") }

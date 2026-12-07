@@ -245,7 +245,7 @@ final class TermiodViewImportTests: XCTestCase {
         XCTAssertEqual(rows[1].path, "/work/alpha", "a row keeps this Mac's spelling")
         XCTAssertTrue(rows[1].sessions.contains { $0.id.uuidString == betaSession },
                       "moved between registered rows")
-        XCTAssertTrue(store.workspaces.flatMap(\.terminals).contains { $0.id.uuidString == loose },
+        XCTAssertTrue(store.workspaces.flatMap(\.looseSessions).contains { $0.id.uuidString == loose },
                       "a loose row stays loose: the host placed it by its cwd")
         XCTAssertNil(store.projects.first { $0.id == gone }, "removed elsewhere")
         XCTAssertTrue(store.projects.contains { $0.path == "/home/me/app" },
@@ -383,7 +383,7 @@ final class TermiodViewImportTests: XCTestCase {
         store.drawFromHostView(view, on: .thisMac, live: [try information("s_run", name: running)])
 
         XCTAssertNil(store.projects.first { $0.name == "gone" })
-        XCTAssertTrue(store.workspaces.flatMap(\.terminals).contains { $0.id.uuidString == running })
+        XCTAssertTrue(store.workspaces.flatMap(\.looseSessions).contains { $0.id.uuidString == running })
     }
 
     /// The pane goes where the row is: the row's project once it is
@@ -393,7 +393,7 @@ final class TermiodViewImportTests: XCTestCase {
         let store = makeStore(snapshot)
         let project = try XCTUnwrap(store.projects.firstIndex { $0.name == "alpha" })
         let session = store.projects[project].sessions[0]
-        let looseSession = try XCTUnwrap(store.workspaces[0].terminals.first)
+        let looseSession = try XCTUnwrap(store.workspaces[0].looseSessions.first)
 
         XCTAssertNil(store.hostPlace(for: session), "no view and no id: the host uses the cwd")
         XCTAssertEqual(store.hostPlace(for: looseSession), .loose)

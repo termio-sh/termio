@@ -36,7 +36,7 @@ final class TermioStoreSelectionTests: XCTestCase {
     /// the settings file or the defaults domain of the termio the user is running.
     private func makeStore(sessions: [Session]) -> TermioStore {
         var workspace = Workspace(name: "Default")
-        workspace.terminals = sessions
+        workspace.looseSessions = sessions
         let settings = AppSettings(
             defaults: defaults,
             settingsStore: SettingsStore(

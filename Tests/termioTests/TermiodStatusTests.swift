@@ -176,7 +176,7 @@ final class TermiodStatusTests: XCTestCase {
     /// A session that answers to no folder — the only kind whose cwd is its own.
     private func makeLooseStore(with session: Session) -> TermioStore {
         var workspace = Workspace(name: "Sessions")
-        workspace.terminals = [session]
+        workspace.looseSessions = [session]
         let defaults = UserDefaults(suiteName: "termiod-status-\(UUID().uuidString)")
         return TermioStore(workspaces: [workspace], projects: [],
                            settings: AppSettings(defaults: defaults ?? .standard))

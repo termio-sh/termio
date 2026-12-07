@@ -66,17 +66,11 @@ struct AgentSettingsTab: View {
         // A grouped `Form`, like every other pane. It was a `List` because
         // `onMove` is only honoured by an editable list — in a `Form` the same
         // rows render and silently stop reordering, and agent order is what
-        // the New Chat menu reads. That is a real constraint, so reordering
+        // every agent menu reads. That is a real constraint, so reordering
         // was rebuilt rather than dropped: rows are draggable onto each other,
         // and the context menu carries Move Up / Move Down, which works
         // whatever a drag does.
         Form {
-            Section {
-                DefaultChatAgentRow(settings: settings)
-            } header: {
-                SectionHeaderLabel(title: localized("New chat"))
-            }
-
             Section {
                 Toggle(isOn: $settings.agentHooksEnabled) {
                     SettingsLabel(
@@ -805,48 +799,6 @@ private struct MissingAgentPane: View {
         } description: {
             Text(localized("This agent is no longer on your list."))
         }
-    }
-}
-
-/// The "New chat" default-agent picker: which agent the single New Chat action
-/// (⌘N, the `+` menu, the Chats header) launches. "Last used" keeps it adaptive
-/// (the last agent you started a chat with); picking a specific agent pins it.
-/// Only enabled agents are offered — a disabled one can't run a chat — and a
-/// previously-pinned agent that is now disabled reads back as "Last used".
-private struct DefaultChatAgentRow: View {
-    @ObservedObject var settings: AppSettings
-
-    /// Empty-string tag stands for "Last used" (agent ids are always non-empty),
-    /// so the picker can carry the `nil` choice as a plain `String` selection.
-    private let lastUsedTag = ""
-
-    private var chatAgents: [AgentPreset] {
-        enabledAgentPresets(settings).filter { !$0.isShell }
-    }
-
-    var body: some View {
-        Picker(selection: selection) {
-            Text(localized("Last used")).tag(lastUsedTag)
-            ForEach(chatAgents) { Text($0.displayName).tag($0.id) }
-        } label: {
-            SettingsLabel(
-                title: localized("Default agent"),
-                subtext: localized("The agent New Chat (⌘N) starts. “Last used” follows whichever agent you most recently chatted with.")
-            )
-        }
-    }
-
-    /// Reads back the pinned id only while that agent is still enabled; otherwise
-    /// falls to "Last used" so the control never shows a stale, unlaunchable choice.
-    private var selection: Binding<String> {
-        Binding(
-            get: {
-                if let id = settings.defaultChatAgentID,
-                   chatAgents.contains(where: { $0.id == id }) { return id }
-                return lastUsedTag
-            },
-            set: { settings.defaultChatAgentID = $0 == lastUsedTag ? nil : $0 }
-        )
     }
 }
 

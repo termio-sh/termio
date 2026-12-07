@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TermioShared
 
@@ -8,18 +9,61 @@ struct SidebarColumn: View {
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
-        Group {
-            switch settings.tabLayout {
-            case .vertical: SidebarView()
-            case .horizontal: SidebarGroupList()
+        VStack(spacing: 0) {
+            Group {
+                switch settings.tabLayout {
+                case .vertical: SidebarView()
+                case .horizontal: SidebarGroupList()
+                }
             }
+            SidebarHostBar()
         }
         .glassTileTheme(settings)
     }
 }
 
-/// The horizontal layout's sidebar: one row per group — Terminals, Chats, each project — the
-/// way Safari lists its tab groups. Clicking a group opens it on the session last left in it.
+/// The strip under the sidebar's list, where the machines are managed — the way Rex keeps
+/// its hosts at the foot of the column. The list above already shows every host's sessions;
+/// this is where a host is reached, added, or configured.
+private struct SidebarHostBar: View {
+    @EnvironmentObject var store: TermioStore
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 0)
+            ChromeMenuButton(icon: .network, help: localized("Hosts"),
+                             makeMenu: { sidebarMenu(hostManagementItems(store: store)) })
+        }
+        .padding(.horizontal, 8)
+        .frame(height: WindowChrome.rowHeight)
+    }
+}
+
+/// The host bar's menu: every machine with its own verbs, then the ways a new one joins.
+@MainActor
+func hostManagementItems(store: TermioStore) -> [SidebarMenuItem] {
+    var items: [SidebarMenuItem] = [.section(localized("Hosts"))]
+    for host in store.orderedWorkspaces {
+        items.append(.submenu(host.device.displayName, hostMenuItems(store: store, workspace: host.id)))
+    }
+    items.append(.separator)
+    let unused = DeviceRoster.unusedAliases(known: DeviceRoster.known(in: store))
+    if !unused.isEmpty {
+        items.append(.submenu(localized("Connect to…"), unused.map { alias in
+            .action(alias) { store.addRemoteTerminal(host: alias) }
+        }))
+    }
+    items.append(.action(localized("Add Host…")) {
+        (NSApp.delegate as? AppDelegate)?.addSSHHost(nil)
+    })
+    items.append(.action(localized("Remote Hosts…")) {
+        (NSApp.delegate as? AppDelegate)?.openSettings(initialTab: .remoteHosts)
+    })
+    return items
+}
+
+/// The horizontal layout's sidebar: one row per group — each host's loose sessions, each
+/// project — the way Safari lists its tab groups. Clicking a group opens it on the session last left in it.
 struct SidebarGroupList: View {
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var window: WindowContext
@@ -30,7 +74,7 @@ struct SidebarGroupList: View {
         let selected = window.selectedSessionID.flatMap(store.group(of:))
         let chrome = settings.chromeTheme(for: colorScheme)
         List {
-            ForEach(store.sessionGroups(of: store.workspace(shownIn: window.workspaceID)), id: \.self) { group in
+            ForEach(store.sessionGroups, id: \.self) { group in
                 SidebarGroupRow(group: group, isSelected: group == selected, chrome: chrome)
             }
         }
@@ -52,7 +96,7 @@ private struct SidebarGroupRow: View {
     @State private var isMenuOpen = false
 
     var body: some View {
-        let members = store.sessions(in: group, of: store.workspace(shownIn: window.workspaceID))
+        let members = store.sessions(in: group)
         let status = store.combinedStatus(of: members.map(\.id))
         HStack(spacing: 8) {
             Group {
@@ -94,17 +138,15 @@ private struct SidebarGroupRow: View {
         case .project(let id):
             guard let project = store.projects.first(where: { $0.id == id }) else { return [] }
             return projectMenuItems(store: store, settings: settings, project: project)
-        // The window's workspace: a right-click does not make its window active.
-        case .terminals: return terminalsMenuItems(store: store, workspace: store.workspace(shownIn: window.workspaceID).id)
-        case .chats: return chatsMenuItems(store: store, workspace: store.workspace(shownIn: window.workspaceID).id)
+        case .loose(let id): return hostMenuItems(store: store, workspace: id)
         }
     }
 
     private var icon: HugeIcon {
         switch group {
         case .project: .folder
-        case .terminals: .terminal
-        case .chats: .bubbleChat
+        case .loose(let id):
+            store.workspaces.first { $0.id == id }?.device.isThisMac == false ? .network : .laptop
         }
     }
 }

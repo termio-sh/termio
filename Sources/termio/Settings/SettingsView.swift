@@ -283,7 +283,6 @@ struct SettingsView: View {
         case .general: GeneralSettingsTab(settings: settings)
         case .appearance: AppearanceSettingsTab(settings: settings)
         case .terminal: TerminalSettingsTab(settings: settings)
-        case .workspaces: WorkspaceSettingsTab(store: store)
         case .server: ServerSettingsTab(settings: settings)
         case .remoteHosts:
             RemoteHostsSettingsTab(

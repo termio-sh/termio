@@ -194,7 +194,7 @@ extension TermioStore {
         // a stale path falls through rather than dropping the shell at `/`.
         let slot = locate(session.id)
         let isLooseTerminal: Bool
-        if case .terminals? = slot { isLooseTerminal = true } else { isLooseTerminal = false }
+        if case .loose? = slot { isLooseTerminal = true } else { isLooseTerminal = false }
         let restoredCwd = isLooseTerminal
             ? Self.existingDirectory(session.lastWorkingDirectory)
             : nil
@@ -208,7 +208,9 @@ extension TermioStore {
             localRoot = Self.looseTerminalRoot
         } else if case .project(let index, _)? = slot {
             localRoot = projects[index].path
-        } else if case .chats? = slot {
+        } else if case .loose? = slot, session.agent != .terminal {
+            // A loose agent's fallback is the scoped scratch directory, created
+            // here if it went missing, so it never falls through to `$HOME`.
             localRoot = ensureLooseChatRoot()
         } else {
             localRoot = Self.looseTerminalRoot
@@ -1007,7 +1009,7 @@ extension TermioStore {
     /// shell respawns there next launch; see docs/design/20260713-loose-terminal-entity.md).
     func noteWorkingDirectory(_ cwd: String, for id: Session.ID) {
         setWorkingDirectory(cwd, for: id)
-        guard let slot = locate(id), case .terminals = slot,
+        guard let slot = locate(id), case .loose = slot,
               self[slot].lastWorkingDirectory != cwd else { return }
         self[slot].lastWorkingDirectory = cwd
     }

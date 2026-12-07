@@ -119,7 +119,7 @@ DEVBOX              ⌄        +
 - A shell that becomes an agent stays in its row.
 - A plain `ssh` shell is a PTY on this Mac, so it is filed under This Mac. Its
   row names the host it reaches.
-- Close Loose Sessions in the host section's menu replaces Close All Terminals
+- Close Loose Tabs in the host section's menu replaces Close All Terminals
   and Close All Chats.
 
 ## What goes

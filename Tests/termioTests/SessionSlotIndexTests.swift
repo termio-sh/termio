@@ -11,23 +11,19 @@ import XCTest
 /// the index must return exactly what the walk it replaced would have returned,
 /// for every session and for an id nothing holds.
 ///
-/// `linearLocate` below is that walk, kept verbatim from the implementation this
-/// replaced, so the comparison has a real reference rather than a restatement of
-/// the new code.
+/// `linearLocate` below is that walk, so the comparison has a real reference
+/// rather than a restatement of the new code.
 final class SessionSlotIndexTests: XCTestCase {
     // MARK: - The reference
 
-    /// The pre-index `locate(_:)`, unchanged: workspaces first (terminals, then
-    /// chats), then projects, first match winning.
+    /// The pre-index `locate(_:)`: workspaces first (their loose sessions), then
+    /// projects, first match winning.
     private func linearLocate(
         _ id: Session.ID, workspaces: [Workspace], projects: [Project]
     ) -> SessionSlot? {
         for (w, workspace) in workspaces.enumerated() {
-            if let s = workspace.terminals.firstIndex(where: { $0.id == id }) {
-                return .terminals(workspace: w, session: s)
-            }
-            if let s = workspace.chats.firstIndex(where: { $0.id == id }) {
-                return .chats(workspace: w, session: s)
+            if let s = workspace.looseSessions.firstIndex(where: { $0.id == id }) {
+                return .loose(workspace: w, session: s)
             }
         }
         for (p, project) in projects.enumerated() {
@@ -72,10 +68,9 @@ final class SessionSlotIndexTests: XCTestCase {
 
     func testTheIndexAgreesWithTheWalkThroughEveryTreeEdit() {
         var alpha = Workspace(name: "Alpha")
-        alpha.terminals = [session("a1"), session("a2")]
-        alpha.chats = [session("ac1")]
+        alpha.looseSessions = [session("a1"), session("a2"), session("ac1")]
         var beta = Workspace(name: "Beta")
-        beta.terminals = [session("b1")]
+        beta.looseSessions = [session("b1")]
         var workspaces = [alpha, beta]
         var projects = [
             project("termio", in: alpha.id, sessions: [session("p1"), session("p2")]),
@@ -88,28 +83,28 @@ final class SessionSlotIndexTests: XCTestCase {
         projects[0].sessions.insert(session("p1.5"), at: 1)
         assertAgreement(workspaces, projects, "insert into a project")
 
-        // Insert at the head of a workspace's terminals.
-        workspaces[0].terminals.insert(session("a0"), at: 0)
-        assertAgreement(workspaces, projects, "insert into terminals")
+        // Insert at the head of a workspace's loose sessions.
+        workspaces[0].looseSessions.insert(session("a0"), at: 0)
+        assertAgreement(workspaces, projects, "insert into loose sessions")
 
         // Remove from the head of a project's roster.
         projects[0].sessions.remove(at: 0)
         assertAgreement(workspaces, projects, "remove from a project")
 
         // Reorder within one roster — the sidebar's drag-to-reorder.
-        workspaces[0].terminals.swapAt(0, workspaces[0].terminals.count - 1)
-        assertAgreement(workspaces, projects, "reorder terminals")
+        workspaces[0].looseSessions.swapAt(0, workspaces[0].looseSessions.count - 1)
+        assertAgreement(workspaces, projects, "reorder loose sessions")
 
-        // Move a session between workspaces, and between the two loose
-        // collections while it travels: its slot changes case, not just its index.
-        let travelling = workspaces[0].terminals.removeLast()
-        workspaces[1].chats.append(travelling)
+        // Move a session between workspaces: its slot's owner changes, not just
+        // its index.
+        let travelling = workspaces[0].looseSessions.removeLast()
+        workspaces[1].looseSessions.append(travelling)
         assertAgreement(workspaces, projects, "move between workspaces")
 
-        // Move a project's session into a workspace's chats — a project row
-        // becoming a loose one, which crosses from the second pass to the first.
+        // Move a project's session into a workspace's loose sessions — a project
+        // row becoming a loose one, which crosses from the second pass to the first.
         let promoted = projects[1].sessions.removeFirst()
-        workspaces[0].chats.insert(promoted, at: 0)
+        workspaces[0].looseSessions.insert(promoted, at: 0)
         assertAgreement(workspaces, projects, "project session becomes loose")
 
         // Reorder the projects themselves: no session moves inside its roster,
@@ -126,8 +121,7 @@ final class SessionSlotIndexTests: XCTestCase {
         assertAgreement(workspaces, projects, "remove a project")
         projects.removeAll()
         for i in workspaces.indices {
-            workspaces[i].terminals.removeAll()
-            workspaces[i].chats.removeAll()
+            workspaces[i].looseSessions.removeAll()
         }
         assertAgreement(workspaces, projects, "empty tree")
     }
@@ -138,10 +132,10 @@ final class SessionSlotIndexTests: XCTestCase {
     func testADuplicatedSessionResolvesToTheWorkspaceCopy() {
         var workspace = Workspace(name: "Alpha")
         let duplicate = session("both")
-        workspace.terminals = [session("a1"), duplicate]
+        workspace.looseSessions = [session("a1"), duplicate]
         let projects = [project("termio", in: workspace.id, sessions: [duplicate])]
         let index = SessionSlotIndex(workspaces: [workspace], projects: projects)
-        XCTAssertEqual(index[duplicate.id], .terminals(workspace: 0, session: 1))
+        XCTAssertEqual(index[duplicate.id], .loose(workspace: 0, session: 1))
         XCTAssertEqual(index[duplicate.id],
                        linearLocate(duplicate.id, workspaces: [workspace], projects: projects))
     }
@@ -158,8 +152,7 @@ final class SessionSlotIndexTests: XCTestCase {
     func testLookupCostAgainstTheWalkItReplaced() {
         for count in [100, 200, 400] {
             var workspace = Workspace(name: "Alpha")
-            workspace.terminals = (0..<(count / 4)).map { session("t\($0)") }
-            workspace.chats = (0..<(count / 4)).map { session("c\($0)") }
+            workspace.looseSessions = (0..<(count / 2)).map { session("t\($0)") }
             let filed = (0..<(count / 2)).map { session("p\($0)") }
             let projects = (0..<10).map { p in
                 project("repo\(p)", in: workspace.id,

@@ -34,18 +34,9 @@ private struct PinnedSessionEntry: Identifiable {
     var id: Session.ID { session.id }
 }
 
-/// One session blocked on the user in a workspace the sidebar is not showing,
-/// lifted into the working set with the name of the scope it lives in.
-private struct WaitingElsewhereEntry: Identifiable {
-    let workspaceName: String
-    let session: Session
-    var id: Session.ID { session.id }
-}
-
-/// A muted top-level *section* header — the tier above project folders. Used for the
-/// two special groupings, Terminals and Pinned: a small leading SF Symbol in the same
-/// icon column as the rows below, plus an uppercase, tracked, grey label. Collapsible
-/// (tap the row), with an optional right-click menu (Terminals' New/Close actions).
+/// A muted top-level *section* header — the tier above project folders. Used for Pinned
+/// and for each host: an uppercase, tracked, grey label. Collapsible (tap the row), with
+/// an optional right-click menu (a host's New/Close actions).
 /// Deliberately distinct from `ProjectHeader` so a section never reads as a folder.
 private struct SidebarSectionHeader: View {
     @EnvironmentObject var settings: AppSettings
@@ -106,7 +97,7 @@ private struct SidebarSectionHeader: View {
         .contentShape(Rectangle())
         .onTapGesture { toggleCollapsed() }
         .background {
-            // Only sections that offer actions (Terminals) get a right-click menu; the
+            // Only sections that offer actions (a host) get a right-click menu; the
             // Pinned label has none, so it stays a passive divider.
             if !menuItems.isEmpty {
                 SidebarRowContextMenu(items: { menuItems }) { isMenuOpen = $0 }
@@ -135,9 +126,7 @@ struct SidebarView: View {
     // fold and omit the collapsed project's rows.
     @State private var collapsedProjects: Set<Project.ID> = []
     @State private var pinnedCollapsed = false
-    @State private var projectsCollapsed = false
-    @State private var terminalsCollapsed = false
-    @State private var chatsCollapsed = false
+    @State private var collapsedHosts: Set<Workspace.ID> = []
 
     // Chrome colors borrowed from the selected terminal theme; `nil` keeps the
     // default system look untouched.
@@ -152,51 +141,31 @@ struct SidebarView: View {
         // selection truth and `SidebarRowHighlight` its only visual cue.
         // A flat list rather than `Section`s: the sidebar's section spacing leaves
         // a big empty band between a collapsed project's header and the next, and
-        // macOS has no `listSectionSpacing`. So the pinned grouping is hand-rolled
-        // too — our own quiet "Pinned" label + a hairline — keeping folded rows tight.
+        // macOS has no `listSectionSpacing`. So the grouping is hand-rolled — our
+        // own quiet section labels — keeping folded rows tight.
         //
         // Row order: the "Pinned" working set first (above everything — the curated,
-        // deliberately-elevated items); then the loose Terminals and Chats sections; then
-        // the rest. A project's membership in the pinned group is itself the pin cue, so
-        // pinned rows carry no per-row badge. Both groups keep the user's chosen sort
-        // (already applied by `orderedProjects`, which we only partition here — never reorder).
+        // deliberately-elevated items, from every host); then one section per host,
+        // This Mac first: its loose sessions, then its projects. A project's
+        // membership in the pinned group is itself the pin cue, so pinned rows carry
+        // no per-row badge.
         //
-        // The sidebar shows one WORKSPACE, and the window says which: each window
-        // keeps its own, and only the active window's is `store.currentWorkspace`.
-        // A workspace spans machines: a project row's session that runs on a VPS
-        // draws here, beside its siblings, wearing that machine's mark — the device
-        // is a property of the row now, not a filter over the column.
-        let workspace = store.workspace(shownIn: window.workspaceID)
-        let ordered = store.projects(inWorkspace: workspace.id)
-        let pinnedProjects = ordered.filter(\.pinned)
-        let others = ordered.filter { !$0.pinned }
-        // Pinned sessions, minus any already shown inside a pinned project (excluded by
-        // iterating `others`), so the working set never shows the same session twice.
-        var pinnedSessions: [PinnedSessionEntry] = others.flatMap { project in
-            project.sessions.filter(\.pinned).map { PinnedSessionEntry(project: project, session: $0) }
+        // Every window shows every host. The machine a row runs on is its section,
+        // so rows in a remote host's section carry no device mark; rows in This
+        // Mac's section and in Pinned still mark a session that runs elsewhere.
+        let hosts = store.orderedWorkspaces
+        let namesHosts = hosts.count > 1
+        let pinnedProjects = hosts.flatMap { store.projects(inWorkspace: $0.id) }.filter(\.pinned)
+        // Pinned sessions, minus any already shown inside a pinned project, so the
+        // working set never shows the same session twice.
+        let pinnedSessions: [PinnedSessionEntry] = hosts.flatMap { host -> [PinnedSessionEntry] in
+            let filed = store.projects(inWorkspace: host.id).filter { !$0.pinned }.flatMap { project in
+                project.sessions.filter(\.pinned).map { PinnedSessionEntry(project: project, session: $0) }
+            }
+            let loose = host.looseSessions.filter(\.pinned).map { PinnedSessionEntry(project: nil, session: $0) }
+            return filed + loose
         }
-        pinnedSessions += (workspace.terminals + workspace.chats)
-            .filter(\.pinned)
-            .map { PinnedSessionEntry(project: nil, session: $0) }
-        // Agents blocked on the user in *other* workspaces, lifted into the working
-        // set. The scope bounds the panes — terminal, files, git, issues — and never
-        // the needs-you surface: an agent waiting on an answer that the user cannot
-        // see because they are in a different workspace is the one failure this
-        // feature must not introduce. They carry their workspace's name as the
-        // breadcrumb, so the row says where clicking will take you.
-        let waitingElsewhere = elsewhereNeedingYou(currentWorkspace: workspace.id)
-        // Whether any row in this column wears a machine mark. Suppressed only
-        // where the band above the column already answers it: a workspace Termio
-        // named after a box repeats that one fact down every row. A workspace the
-        // *user* named keeps its marks however remote it is — "Ship auth" names no
-        // machine, so the rows are the only thing that can. Decided here, once,
-        // and handed to the rows.
-        let bandNamesTheMachine = workspace.isAutoCreated == true && !workspace.device.isThisMac
-        let marksDevice = !bandNamesTheMachine
-        let hasPinned = !pinnedProjects.isEmpty
-            || !pinnedSessions.isEmpty || !waitingElsewhere.isEmpty
-        let hasTerminals = !workspace.terminals.isEmpty
-        let hasChats = !workspace.chats.isEmpty
+        let hasPinned = !pinnedProjects.isEmpty || !pinnedSessions.isEmpty
         return List {
             // Nudge when agents are running but the status hooks are off — without them
             // the sidebar spinner stays dark. One tap enables (and reinstalls) them.
@@ -205,12 +174,6 @@ struct SidebarView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
-            // The top "Pinned" working set, under its own section header: pinned projects
-            // as full blocks, then pinned sessions as shortcut rows — each tagged
-            // with its origin breadcrumb. Nested items stay in the tree below too; only
-            // whole projects move up here. This curated working set sits at the very top —
-            // above the ephemeral Terminals/Chats sections — because it's the items the user
-            // deliberately elevated (mirroring the iOS "Needs You" strip at the home top).
             if hasPinned {
                 SidebarSectionHeader(
                     title: localized("Pinned"),
@@ -222,83 +185,16 @@ struct SidebarView: View {
                     }
                 )
                 if !pinnedCollapsed {
-                    ForEach(waitingElsewhere) { entry in
-                        SessionRow(session: entry.session, chrome: chrome, leadingIndent: 16,
-                                   breadcrumb: entry.workspaceName, marksDevice: marksDevice)
-                    }
-                    ForEach(pinnedProjects) { projectBlock($0, marksDevice: marksDevice) }
+                    ForEach(pinnedProjects) { projectBlock($0, marksDevice: true) }
                     ForEach(pinnedSessions) { entry in
                         SessionRow(session: entry.session, chrome: chrome, leadingIndent: 16,
-                                   breadcrumb: entry.project?.name,
-                                   marksDevice: marksDevice)
+                                   breadcrumb: entry.project?.name)
                     }
                 }
             }
-            // The workspace's loose shells, as a section (not a project folder): its
-            // header carries the New/Close actions; its sessions render below. Hidden
-            // entirely while it holds no terminals — an empty section label is just
-            // noise (a new loose terminal reappears the section, via the + / File menu).
-            if hasTerminals {
-                SidebarSectionHeader(
-                    title: localized("Terminals"),
-                    chrome: chrome,
-                    isCollapsed: terminalsCollapsed,
-                    isFirstSection: !hasPinned,
-                    toggleCollapsed: {
-                        withAnimation(.easeInOut(duration: 0.18)) { terminalsCollapsed.toggle() }
-                    },
-                    menuItems: terminalsMenuItems(store: store, workspace: workspace.id)
-                )
-                if !terminalsCollapsed {
-                    let terminals = store.sidebarOrder(workspace.terminals)
-                    let marks = splitLinkMarks(for: terminals)
-                    ForEach(terminals) { session in
-                        SessionRow(session: session, chrome: chrome, splitLink: marks[session.id],
-                                   marksDevice: marksDevice)
-                    }
-                }
-            }
-            // The workspace's loose agent sessions — the agent-side twin of Terminals,
-            // paired directly above Projects (the "Chats vs Projects" split: one-off
-            // agent sessions vs. real folder-scoped work). They spawn in the scoped
-            // scratch directory (`~/.termio/chats`); the header offers a single "New
-            // Chat" (the default agent — see `addDefaultChat`) plus a Close All,
-            // mirroring the Terminals header's "New Terminal". Hidden while empty.
-            if hasChats {
-                SidebarSectionHeader(
-                    title: localized("Chats"),
-                    chrome: chrome,
-                    isCollapsed: chatsCollapsed,
-                    isFirstSection: !hasPinned && !hasTerminals,
-                    toggleCollapsed: {
-                        withAnimation(.easeInOut(duration: 0.18)) { chatsCollapsed.toggle() }
-                    },
-                    menuItems: chatsMenuItems(store: store, workspace: workspace.id)
-                )
-                if !chatsCollapsed {
-                    let chats = store.sidebarOrder(workspace.chats)
-                    let marks = splitLinkMarks(for: chats)
-                    ForEach(chats) { session in
-                        SessionRow(session: session, chrome: chrome, splitLink: marks[session.id],
-                                   marksDevice: marksDevice)
-                    }
-                }
-            }
-            // The user's opened projects, under their own section header — the same
-            // section treatment as Terminals and Pinned, one tier above the folder rows.
-            if !others.isEmpty {
-                SidebarSectionHeader(
-                    title: localized("Projects"),
-                    chrome: chrome,
-                    isCollapsed: projectsCollapsed,
-                    isFirstSection: !hasPinned && !hasTerminals && !hasChats,
-                    toggleCollapsed: {
-                        withAnimation(.easeInOut(duration: 0.18)) { projectsCollapsed.toggle() }
-                    }
-                )
-                if !projectsCollapsed {
-                    ForEach(others) { projectBlock($0, marksDevice: marksDevice) }
-                }
+            ForEach(Array(hosts.enumerated()), id: \.element.id) { index, host in
+                hostSection(host, namesHost: namesHosts,
+                            isFirstSection: !hasPinned && index == 0)
             }
             // A session the device reports that no row accounts for gets a row
             // of its own automatically (`reconcileExternalSessions`) — there is
@@ -331,17 +227,42 @@ struct SidebarView: View {
         .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
     }
 
-    /// Agents blocked on the user outside the workspace on screen. Sorted by the
-    /// order they appear in the tree so the list is stable between renders.
-    private func elsewhereNeedingYou(currentWorkspace: Workspace.ID) -> [WaitingElsewhereEntry] {
-        store.workspaces.filter { $0.id != currentWorkspace }.flatMap { workspace in
-            let loose = workspace.looseSessions
-            let filed = store.projects
-                .filter { $0.workspaceID == workspace.id }
-                .flatMap(\.sessions)
-            return (loose + filed)
-                .filter { store.status(for: $0.id) == .needsAttention }
-                .map { WaitingElsewhereEntry(workspaceName: workspace.name, session: $0) }
+    /// One host's rows: its header when there is more than one host, then its
+    /// loose sessions, then its projects that are not pinned. A pinned project is
+    /// drawn once, in Pinned.
+    @ViewBuilder
+    private func hostSection(_ host: Workspace, namesHost: Bool, isFirstSection: Bool) -> some View {
+        // The section names the machine, so a remote host's rows drop their marks.
+        let marksDevice = host.device.isThisMac
+        let isCollapsed = namesHost && collapsedHosts.contains(host.id)
+        if namesHost {
+            SidebarSectionHeader(
+                title: host.device.displayName,
+                chrome: chrome,
+                isCollapsed: isCollapsed,
+                isFirstSection: isFirstSection,
+                toggleCollapsed: {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        if collapsedHosts.contains(host.id) {
+                            collapsedHosts.remove(host.id)
+                        } else {
+                            collapsedHosts.insert(host.id)
+                        }
+                    }
+                },
+                menuItems: hostMenuItems(store: store, workspace: host.id)
+            )
+        }
+        if !isCollapsed {
+            let loose = store.sidebarOrder(host.looseSessions)
+            let marks = splitLinkMarks(for: loose)
+            ForEach(loose) { session in
+                SessionRow(session: session, chrome: chrome, splitLink: marks[session.id],
+                           marksDevice: marksDevice)
+            }
+            ForEach(store.projects(inWorkspace: host.id).filter { !$0.pinned }) {
+                projectBlock($0, marksDevice: marksDevice)
+            }
         }
     }
 
@@ -354,7 +275,8 @@ struct SidebarView: View {
             project: project,
             isCollapsed: collapsedProjects.contains(project.id),
             toggleCollapsed: { toggleCollapsed(project.id) },
-            chrome: chrome
+            chrome: chrome,
+            marksDevice: marksDevice
         )
         if !collapsedProjects.contains(project.id) {
             // Every session the project owns, whichever machine it runs on. A session
@@ -491,26 +413,24 @@ private struct ProjectHeader: View {
     let toggleCollapsed: () -> Void
     let chrome: ChromeTheme?
     var leadingIndent: CGFloat = 0
+    /// Whether the header carries its machine's mark. Off in a remote host's own
+    /// section, whose header already names the machine.
+    var marksDevice: Bool = true
     @State private var isHovering = false
     /// True while this header's right-click menu is open, so the row paints a light
     /// lift marking it as the menu's target.
     @State private var isMenuOpen = false
 
-    /// A project header swaps closed/open folders as its collapse cue; the Terminals
-    /// section keeps its own terminal glyph.
+    /// A project header swaps closed/open folders as its collapse cue.
     private var headerIcon: HugeIcon {
         isCollapsed ? .folder : .folderOpen
     }
 
     /// The machine this project's checkout lives on, when that is not this Mac.
     /// It is the machine of the workspace the project is filed under — a checkout
-    /// records none of its own. `nil` in a workspace Termio named after a box, for
-    /// the same reason a session row's mark is: the name in the band above the
-    /// column already says it.
+    /// records none of its own.
     private var remoteDevice: KnownDevice? {
-        guard let workspace = store.workspace(owning: project),
-              workspace.isAutoCreated != true
-        else { return nil }
+        guard marksDevice, let workspace = store.workspace(owning: project) else { return nil }
         return workspace.knownDevice
     }
 
@@ -648,37 +568,34 @@ func headerSessionPresets(_ settings: AppSettings) -> [AgentPreset] {
     [.terminal] + enabledAgentPresets(settings).filter { $0 != .terminal }
 }
 
-/// The Terminals section's right-click menu, wherever the section is listed.
+/// A host section's menu: a new session or project on that machine, then closing
+/// the sessions that answer to no project there.
 @MainActor
-func terminalsMenuItems(store: TermioStore, workspace: Workspace.ID) -> [SidebarMenuItem] {
-    [
-        newTerminalMenuItem(store: store) { store.addScratchSession(agent: .terminal) },
-        .separator,
-        .action(localized("Close All Terminals")) {
-            store.closeLooseSessions(inWorkspace: workspace, chats: false)
-        },
-    ]
-}
-
-/// The Chats section's right-click menu, wherever the section is listed.
-@MainActor
-func chatsMenuItems(store: TermioStore, workspace: Workspace.ID) -> [SidebarMenuItem] {
-    [
-        .action(localized("New Chat")) { store.addDefaultChat() },
-        .separator,
-        .action(localized("Close All Chats")) {
-            store.closeLooseSessions(inWorkspace: workspace, chats: true)
-        },
-    ]
+func hostMenuItems(store: TermioStore, workspace id: Workspace.ID) -> [SidebarMenuItem] {
+    guard let workspace = store.workspaces.first(where: { $0.id == id }) else { return [] }
+    var items: [SidebarMenuItem] = []
+    if let alias = workspace.deviceAlias {
+        items.append(.action(localized("New Terminal")) { store.addRemoteTerminal(host: alias) })
+    } else {
+        items.append(.action(localized("New Terminal")) { store.addScratchSession(agent: .terminal) })
+    }
+    items.append(.action(localized("Open Project…")) { store.presentOpenProjectPanel(on: workspace) })
+    if !workspace.looseSessions.isEmpty {
+        items.append(.separator)
+        items.append(.action(localized("Close Loose Tabs")) {
+            store.closeLooseSessions(inWorkspace: id)
+        })
+    }
+    return items
 }
 
 /// The right-click menu of a project: New Terminal, a
 /// "New Agent Session ▸" submenu with one row per enabled agent (the same row shape
 /// as File ▸ New Chat), then the project's own actions. Mirrors the header's hover
-/// controls so both routes stay in sync. The Terminals section is not a folder
+/// controls so both routes stay in sync. A host's loose sessions are not a folder
 /// project — agents don't belong in `$HOME` (they get a real project or the scoped
-/// scratch workspace), and Finder actions are about a project's
-/// directory — so its menu is `terminalsMenuItems`.
+/// scratch directory), and Finder actions are about a project's directory — so a
+/// host section's menu is `hostMenuItems`.
 @MainActor
 func projectMenuItems(store: TermioStore, settings: AppSettings, project: Project) -> [SidebarMenuItem] {
     // `TermioStore.addSession` routes a project on another machine to the remote
@@ -703,9 +620,6 @@ func projectMenuItems(store: TermioStore, settings: AppSettings, project: Projec
                 store.togglePinned(project.id)
             },
         ]
-        if let move = moveToWorkspaceMenuItem(store: store, project: project) {
-            items.append(move)
-        }
         items.append(.action(localized("Copy Path")) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(project.path, forType: .string)
@@ -731,11 +645,6 @@ func projectMenuItems(store: TermioStore, settings: AppSettings, project: Projec
     items.append(.action(project.pinned ? localized("Unpin") : localized("Pin to Top")) {
         store.togglePinned(project.id)
     })
-    // Filing is what a workspace is for, so a project can be moved into
-    // another one. Absent with a single workspace — there is nowhere to move to.
-    if let move = moveToWorkspaceMenuItem(store: store, project: project) {
-        items.append(move)
-    }
     items.append(.action(localized("Reveal in Finder")) {
         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: project.path)
     })

@@ -118,8 +118,6 @@
 	<string>手机也可以直接连到其中一台，这台 Mac 睡眠时仍能继续用。</string>
 	<key>A port is a number from 1 to 65535.</key>
 	<string>端口是 1 到 65535 之间的数字。</string>
-	<key>A workspace scopes the sidebar to the projects and tabs filed under it, on the machine it belongs to.</key>
-	<string>工作区把侧栏限定在归入它的项目和标签页上，都在它所属的那台机器上。</string>
 	<key>Accept the Xcode License</key>
 	<string>接受 Xcode 许可协议</string>
 	<key>Access</key>
@@ -294,8 +292,6 @@
 	<string>渠道</string>
 	<key>Chat with the developer and other users.</key>
 	<string>与开发者和其他用户交流。</string>
-	<key>Chats</key>
-	<string>聊天</string>
 	<key>Check Again</key>
 	<string>重新检查</string>
 	<key>Check for Updates…</key>
@@ -316,8 +312,6 @@
 	<string>在上方选取一台设备以启动它。</string>
 	<key>Choose a different name.</key>
 	<string>请选取其他名称。</string>
-	<key>Choose a name for this workspace.</key>
-	<string>为这个工作区取个名字。</string>
 	<key>Choose a project folder on %@.</key>
 	<string>选取 %@ 上的项目文件夹。</string>
 	<key>Choose a project folder to open in Termio.</key>
@@ -352,10 +346,8 @@
 	<string>关闭（Esc）</string>
 	<key>Close All</key>
 	<string>全部关闭</string>
-	<key>Close All Chats</key>
-	<string>关闭所有聊天</string>
-	<key>Close All Terminals</key>
-	<string>关闭所有终端</string>
+	<key>Close Loose Tabs</key>
+	<string>关闭项目外的标签页</string>
 	<key>Close Panel</key>
 	<string>关闭面板</string>
 	<key>Close Tab</key>
@@ -366,8 +358,6 @@
 	<string>关闭标签页</string>
 	<key>Closed</key>
 	<string>已关闭</string>
-	<key>Closes every tab in it. The folders on disk are left alone.</key>
-	<string>会关闭其中的所有标签页。磁盘上的文件夹不受影响。</string>
 	<key>Closing it stops %lld tab(s). The folders on disk are left alone.</key>
 	<string>关闭它会停止 %lld 个标签页。磁盘上的文件夹不受影响。</string>
 	<key>Collapse All</key>
@@ -500,8 +490,6 @@
 	<string>登录凭据</string>
 	<key>Current</key>
 	<string>当前</string>
-	<key>Current workspace</key>
-	<string>当前工作区</string>
 	<key>Cursor</key>
 	<string>光标</string>
 	<key>Custom</key>
@@ -522,8 +510,6 @@
 	<string>默认深色主题</string>
 	<key>Default Light Theme</key>
 	<string>默认浅色主题</string>
-	<key>Default agent</key>
-	<string>默认 Agent</string>
 	<key>Default keys</key>
 	<string>默认密钥</string>
 	<key>Delete</key>
@@ -788,8 +774,6 @@
 	<string>语言</string>
 	<key>Language, notifications, and GitHub</key>
 	<string>语言、通知和 GitHub</string>
-	<key>Last used</key>
-	<string>上次使用</string>
 	<key>Later</key>
 	<string>稍后</string>
 	<key>Launch</key>
@@ -832,8 +816,6 @@
 	<string>正在查找 Agent 命令行工具…</string>
 	<key>Lost the connection to %@. The session is still running there — reconnecting…</key>
 	<string>与 %@ 的连接已断开。会话仍在那台机器上运行 —— 正在重连…</string>
-	<key>Machine</key>
-	<string>设备</string>
 	<key>Machines</key>
 	<string>设备</string>
 	<key>Machines signed in to Tailscale. Choose one to fill in its address.</key>
@@ -860,8 +842,6 @@
 	<string>上移</string>
 	<key>Move to Trash</key>
 	<string>移到废纸篓</string>
-	<key>Move to Workspace</key>
-	<string>移到工作区</string>
 	<key>Move “%@” to the Trash?</key>
 	<string>要将“%@”移到废纸篓吗？</string>
 	<key>My Agent</key>
@@ -870,8 +850,6 @@
 	<string>名称</string>
 	<key>Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.</key>
 	<string>为工作区取个名字。它一开始是空的，此后你在 %@ 上打开的标签页和项目都归入其中。</string>
-	<key>Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.</key>
-	<string>为工作区取个名字。它一开始是空的，此后你在这台 Mac 上打开的标签页和项目都归入其中。</string>
 	<key>Navigation</key>
 	<string>导航</string>
 	<key>Navigator</key>
@@ -894,8 +872,6 @@
 	<string>新建 Agent</string>
 	<key>New Agent Tab</key>
 	<string>新建 Agent 标签页</string>
-	<key>New Chat</key>
-	<string>新建聊天</string>
 	<key>New File</key>
 	<string>新建文件</string>
 	<key>New Folder</key>
@@ -908,30 +884,16 @@
 	<string>新建 SSH 连接…</string>
 	<key>New Simulator</key>
 	<string>新建模拟器</string>
-	<key>New Tab</key>
-	<string>新建标签页</string>
 	<key>New Terminal</key>
 	<string>新建终端</string>
-	<key>New Terminal at Home</key>
-	<string>在个人文件夹新建终端</string>
 	<key>New Window</key>
 	<string>新建窗口</string>
-	<key>New Workspace</key>
-	<string>新建工作区</string>
 	<key>New Workspace on %@</key>
 	<string>在 %@ 上新建工作区</string>
-	<key>New Workspace…</key>
-	<string>新建工作区…</string>
-	<key>New chat</key>
-	<string>新建聊天</string>
-	<key>New terminal or project</key>
-	<string>新建终端或项目</string>
 	<key>Next Match</key>
 	<string>下一个匹配项</string>
 	<key>Next Tab</key>
 	<string>下一个标签页</string>
-	<key>No Agents Enabled</key>
-	<string>未启用任何 Agent</string>
 	<key>No Base Branch</key>
 	<string>未选择基础分支</string>
 	<key>No Changes</key>
@@ -1056,8 +1018,6 @@
 	<string>好</string>
 	<key>Off — SSH only</key>
 	<string>关闭 — 仅 SSH</string>
-	<key>Offline</key>
-	<string>离线</string>
 	<key>Offline · %@</key>
 	<string>离线 · %@</string>
 	<key>On Your Tailnet</key>
@@ -1208,8 +1168,6 @@
 	<string>隐私</string>
 	<key>Project Files</key>
 	<string>项目文件</string>
-	<key>Projects</key>
-	<string>项目</string>
 	<key>Public address</key>
 	<string>公网地址</string>
 	<key>Public keys</key>
@@ -1280,14 +1238,14 @@
 	<string>远程</string>
 	<key>Remote Hosts</key>
 	<string>远程主机</string>
+	<key>Remote Hosts…</key>
+	<string>远程主机…</string>
 	<key>Remove</key>
 	<string>移除</string>
 	<key>Remove Highlight</key>
 	<string>移除标注</string>
 	<key>Remove Project</key>
 	<string>移除项目</string>
-	<key>Remove Workspace</key>
-	<string>移除工作区</string>
 	<key>Remove from List</key>
 	<string>从列表中移除</string>
 	<key>Remove “%@”?</key>
@@ -1296,16 +1254,12 @@
 	<string>已从 PATH 中移除。</string>
 	<key>Removes this custom agent and its configuration file. Existing tabs keep running.</key>
 	<string>移除此自定义 Agent 及其配置文件。现有标签页会继续运行。</string>
-	<key>Remove…</key>
-	<string>移除…</string>
 	<key>Rename</key>
 	<string>重命名</string>
 	<key>Rename Simulator</key>
 	<string>重命名模拟器</string>
 	<key>Rename Tab</key>
 	<string>重命名标签页</string>
-	<key>Rename Workspace</key>
-	<string>重命名工作区</string>
 	<key>Rename “%@”</key>
 	<string>重命名“%@”</string>
 	<key>Rename…</key>
@@ -1580,8 +1534,6 @@
 	<string>终端</string>
 	<key>Terminal default</key>
 	<string>终端默认</string>
-	<key>Terminals</key>
-	<string>终端</string>
 	<key>Termio could not append to the repository’s .gitignore. Check its permissions and try again.</key>
 	<string>Termio 无法将内容追加到该仓库的 .gitignore。请检查其权限后重试。</string>
 	<key>Termio couldn’t open a channel for the simulator’s screen.</key>
@@ -1602,8 +1554,6 @@
 	<string>模拟器窗格需要搭载 Apple 芯片的 Mac。</string>
 	<key>The Simulator pane needs macOS 15 or later.</key>
 	<string>模拟器窗格需要 macOS 15 或更高版本。</string>
-	<key>The agent New Chat (⌘N) starts. “Last used” follows whichever agent you most recently chatted with.</key>
-	<string>新建聊天（⌘N）启动的 Agent。“上次使用”跟随你最近一次聊天所用的 Agent。</string>
 	<key>The base branch has commits this branch doesn’t have, as of the last fetch.</key>
 	<string>截至上次 fetch，基础分支上有当前分支还没有的提交。</string>
 	<key>The clone runs on %@ and opens as a project there.</key>
@@ -1648,8 +1598,6 @@
 	<string>Termio server 已停止</string>
 	<key>The session host went away</key>
 	<string>Termio server 消失了</string>
-	<key>The sidebar shows this workspace</key>
-	<string>侧栏显示的是这个工作区</string>
 	<key>The simulator and everything on it are removed from this Mac.</key>
 	<string>这台模拟器及其中的所有内容都会从这台 Mac 上移除。</string>
 	<key>The simulator didn’t finish booting.</key>
@@ -1670,8 +1618,6 @@
 	<string>隧道地址可在任意网络使用，并终结于服务商的服务器。若要改用自己的中继，请选择“自定义”。</string>
 	<key>The working tree is clean.</key>
 	<string>工作树中没有任何更改。</string>
-	<key>The workspace is empty. Projects and tabs you open later go to another workspace.</key>
-	<string>这个工作区是空的。之后打开的项目和标签页会归入别的工作区。</string>
 	<key>Theme</key>
 	<string>主题</string>
 	<key>Themes</key>
@@ -1686,8 +1632,6 @@
 	<string>这台 Mac 作为一台独立设备加入你的 tailnet，不需要 Tailscale 应用。</string>
 	<key>This Mac uses the Command Line Tools, which have no simulator. Switch to Xcode in Terminal.</key>
 	<string>这台 Mac 正在使用 Command Line Tools，其中没有模拟器。请在终端中切换到 Xcode。</string>
-	<key>This Mac…</key>
-	<string>本机…</string>
 	<key>This PDF carries no table of contents.</key>
 	<string>此 PDF 没有目录。</string>
 	<key>This address changes when the tunnel restarts, and every paired iPhone must scan again.</key>
@@ -1758,8 +1702,6 @@
 	<string>这个标签页没能启动。</string>
 	<key>This tab has no running terminal.</key>
 	<string>此标签页没有正在运行的终端。</string>
-	<key>This workspace is no longer on your list.</key>
-	<string>这个工作区已不在你的列表中。</string>
 	<key>Timed out</key>
 	<string>连接超时</string>
 	<key>Toggle Appearance</key>
@@ -1848,14 +1790,10 @@
 	<string>Termio 写入 %@ 上每个 Agent 配置里的内容，让它能回报状态。手工改过某个配置后请重新安装。</string>
 	<key>What the daemon said</key>
 	<string>守护进程的原始输出</string>
-	<key>What this workspace is called in the sidebar.</key>
-	<string>这个工作区在侧栏中显示的名称。</string>
 	<key>Where each device launches %@ from. Leave empty to use its default.</key>
 	<string>每台设备从哪里启动 %@。留空则使用其默认值。</string>
 	<key>Where each machine launches %@ from. Leave empty to use its default.</key>
 	<string>每台设备从哪里启动 %@。留空则使用其默认值。</string>
-	<key>Where everything filed under this workspace lives.</key>
-	<string>归入这个工作区的一切所在的位置。</string>
 	<key>Whether you want these at all, and putting them on every device.</key>
 	<string>是否启用这些功能，以及把它们装到每台设备上。</string>
 	<key>Whether you want these at all, and putting them on this Mac.</key>
@@ -1874,14 +1812,6 @@
 	<string>两台设备都连接 Tailscale 时，可在任意网络使用。流量只经过你的 tailnet。</string>
 	<key>Works from any network while Tailscale is connected on your iPhone. Traffic stays on your tailnet.</key>
 	<string>只要 iPhone 上的 Tailscale 已连接，在任何网络下都能用。流量只走你的 tailnet。</string>
-	<key>Workspace</key>
-	<string>工作区</string>
-	<key>Workspace Settings…</key>
-	<string>工作区设置…</string>
-	<key>Workspace Unavailable</key>
-	<string>工作区不可用</string>
-	<key>Workspaces</key>
-	<string>工作区</string>
 	<key>Xcode hasn’t finished installing its components. Open Xcode once, or finish in Terminal.</key>
 	<string>Xcode 尚未装完组件。请打开 Xcode 一次，或在终端中完成。</string>
 	<key>Xcode needs its license accepted before the simulator runs. Open Xcode, or accept it in Terminal.</key>

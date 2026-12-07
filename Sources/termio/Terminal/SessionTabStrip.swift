@@ -22,7 +22,7 @@ struct SessionTabStrip: View {
     @State private var hoveredIndex: Int?
 
     /// Fixed at the press: which tab, from where, in which group. The roster can change under a
-    /// drag (a session closes, the workspace switches), and the drop checks it still holds.
+    /// drag (a session closes, another client rearranges it), and the drop checks it still holds.
     private struct TabDrag {
         let ids: [Session.ID]
         let origin: Int
