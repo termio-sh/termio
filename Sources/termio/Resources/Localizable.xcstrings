@@ -5430,6 +5430,16 @@
         }
       }
     },
+    "Project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目"
+          }
+        }
+      }
+    },
     "Project Files": {
       "localizations": {
         "zh-Hans": {
@@ -8396,6 +8406,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "标注"
+          }
+        }
+      }
+    },
+    "App": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用"
           }
         }
       }

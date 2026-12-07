@@ -208,6 +208,8 @@
 	<string>Annotate</string>
 	<key>Anyone</key>
 	<string>Anyone</string>
+	<key>App</key>
+	<string>App</string>
 	<key>App Logs</key>
 	<string>App Logs</string>
 	<key>App language</key>
@@ -1310,6 +1312,8 @@
 	<string>Previous Tab</string>
 	<key>Privacy</key>
 	<string>Privacy</string>
+	<key>Project</key>
+	<string>Project</string>
 	<key>Project Files</key>
 	<string>Project Files</string>
 	<key>Public address</key>
