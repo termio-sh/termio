@@ -32,6 +32,11 @@ extension AppSettings {
 /// pill carries around its items.
 private let sidebarLeadingTrim: CGFloat = 7.5
 
+/// How far a row's icon and a project's title sit in from the trim: about 9pt inside the
+/// row's highlight, as Rex insets them, which also puts them on the column of the
+/// navigator toggle above.
+private let sidebarRowInset: CGFloat = 7
+
 
 /// Left column: projects, each a section containing its sessions. Hovering a
 /// project header reveals VSCode-style quick-add buttons (one per agent preset).
@@ -275,7 +280,7 @@ struct SidebarView: View {
         if !isCollapsed {
             let loose = store.sidebarOrder(host.looseSessions)
             ForEach(groupedRows(loose)) { row in
-                SessionRow(session: row.shown, chrome: chrome, leadingIndent: 0,
+                SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
                            marksDevice: marksDevice(row.shown, in: host), groupMembers: row.members)
             }
             ForEach(store.projects(inWorkspace: host.id).filter { !$0.pinned }) {
@@ -296,7 +301,7 @@ struct SidebarView: View {
             chrome: chrome,
             // On the rows' icon column, so the title and the rows under it share one
             // left edge.
-            leadingIndent: 0,
+            leadingIndent: sidebarRowInset,
             marksDevice: section?.device.isThisMac ?? true
         )
         if !collapsedProjects.contains(project.id) {
@@ -305,7 +310,7 @@ struct SidebarView: View {
             // that opened it; the device mark on the row is what says it is elsewhere.
             let sessions = store.sidebarOrder(project.sessions)
             ForEach(groupedRows(sessions)) { row in
-                SessionRow(session: row.shown, chrome: chrome, leadingIndent: 0,
+                SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
                            marksDevice: marksDevice(row.shown, in: section), groupMembers: row.members)
             }
         }
@@ -1053,12 +1058,14 @@ private struct SessionRow: View {
             .background(GlassTile())
             // A group's tile sits on a second one peeking out above it, Rex's mark for
             // a tab that holds more than one pane.
-            .background(alignment: .top) {
+            .background {
                 if isGroup {
-                    GlassTile(cornerRadius: 5)
-                        .frame(width: 16, height: 16)
-                        .offset(y: -3)
-                        .opacity(0.7)
+                    // Fanned out behind the front tile from its bottom edge, the way the
+                    // sidebar fans rows held over a group.
+                    GlassTile()
+                        .frame(width: 20, height: 20)
+                        .rotationEffect(.degrees(-12), anchor: .bottom)
+                        .opacity(0.75)
                 }
             }
             .help(store.statusDescription(for: session.id))
