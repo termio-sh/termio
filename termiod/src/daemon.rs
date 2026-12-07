@@ -4,29 +4,67 @@
 
 use crate::paths;
 use crate::protocol::{
-    encode_file_chunk, read_frame, write_control, write_data, write_event, write_file_payload,
-    write_grid_payload, write_history_payload, write_snapshot, AttachMode, Control, ErrorCode,
-    Event, FileChunk, Frame, SessionInfo, Snapshot, FILE_CHUNK_HEADER_SIZE, HOST_CAPABILITIES,
+    encode_file_chunk, read_frame, write_control, write_control_unflushed, write_data_unflushed,
+    write_event_unflushed, write_file_payload_unflushed, write_grid_payload_unflushed,
+    write_history_payload_unflushed, write_snapshot_unflushed, AttachMode, Control, ErrorCode,
+    Event, FileChunk, Frame, SessionInfo, FILE_CHUNK_HEADER_SIZE, HOST_CAPABILITIES,
     MAX_FILE_FRAME_SIZE, PROTOCOL_VERSION, SUPPORTED_PROTOCOLS,
 };
 use crate::id::{ClientId, SessionId};
 use crate::resource::Registry;
 use crate::session::{
-    self, ClientBacklog, ClientEvent, Metered, SessionEnded, SessionHandle, SessionMsg,
+    self, ClientBacklog, ClientEvent, SessionEnded, SessionHandle, SessionMsg,
 };
 use crate::tombstone::{EndReason, Graveyard};
-use crate::view::Place;
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
-use std::collections::{HashMap, HashSet};
+use futures_util::future::join_all;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, BufWriter};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{broadcast, mpsc, oneshot, watch, Notify};
 
 const EVENT_BUFFER: usize = 1024;
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
+const IO_READ_BUF_CAP: usize = 64 * 1024;
+/// Large enough to hold a full 64 KiB PTY `D` frame plus its 5-byte header
+/// without splitting across buffer boundaries, while staying cache-friendly.
+const IO_WRITE_BUF_CAP: usize = 128 * 1024;
+/// Stop draining `try_recv` and flush once this many bytes are buffered.
+/// Matches macOS's default 8 KiB `AF_UNIX` socket buffer so even untuned
+/// clients stay pipelined instead of ping-ponging on `EAGAIN`.
+const WRITE_BATCH_BYTES: usize = 8 * 1024;
+const WRITE_BATCH_LIMIT: usize = 64;
+const UNIX_SOCK_BUF_SIZE: libc::c_int = 256 * 1024;
+const RESPONSE_CACHE_CAP: usize = 256;
+
+/// Raise `SO_SNDBUF`/`SO_RCVBUF` above macOS's 8 KiB `AF_UNIX` default so
+/// high-throughput terminal bursts do not stall on small kernel socket buffers.
+pub(crate) fn tune_unix_stream(stream: &UnixStream) {
+    use std::os::fd::AsRawFd;
+    let fd = stream.as_raw_fd();
+    let size = UNIX_SOCK_BUF_SIZE;
+    let len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    unsafe {
+        let _ = libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_SNDBUF,
+            &size as *const libc::c_int as *const libc::c_void,
+            len,
+        );
+        let _ = libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_RCVBUF,
+            &size as *const libc::c_int as *const libc::c_void,
+            len,
+        );
+    }
+}
 /// How long a handoff waits for its own `ok` to reach the requesting socket
 /// before exec'ing anyway.
 const HANDOFF_FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
@@ -126,13 +164,7 @@ impl Manager {
         }
     }
 
-    /// Ask every session for its PTY, so an `execve` can carry them.
-    ///
-    /// Sequential rather than concurrent, and bounded: a session that does not
-    /// answer within `handoff::CARRY_TIMEOUT` is left out of the blob and
-    /// returned as stranded. It loses its PTY at the exec, and naming it in the
-    /// log is the difference between an upgrade with a known cost and an
-    /// upgrade that quietly ate someone's work.
+    /// Ask every session for its PTY in parallel, bounded by `handoff::CARRY_TIMEOUT`.
     async fn carry_all(&self) -> (Vec<session::Carried>, Vec<String>) {
         let handles: Vec<SessionHandle> = {
             let mut guard = self.inner.lock().unwrap();
@@ -141,17 +173,33 @@ impl Manager {
             guard.draining = true;
             guard.sessions.values().cloned().collect()
         };
+        let pending: Vec<(String, Option<oneshot::Receiver<session::Carried>>)> = handles
+            .into_iter()
+            .map(|handle| {
+                let id = handle.id.to_string();
+                let (reply_tx, reply_rx) = oneshot::channel();
+                let rx = handle
+                    .send(SessionMsg::Carry { reply: reply_tx })
+                    .then_some(reply_rx);
+                (id, rx)
+            })
+            .collect();
+        let results = join_all(pending.into_iter().map(|(id, rx)| async move {
+            let Some(reply_rx) = rx else {
+                return Err(id);
+            };
+            match tokio::time::timeout(crate::handoff::CARRY_TIMEOUT, reply_rx).await {
+                Ok(Ok(one)) => Ok(one),
+                _ => Err(id),
+            }
+        }))
+        .await;
         let mut carried = Vec::new();
         let mut stranded = Vec::new();
-        for handle in handles {
-            let (reply_tx, reply_rx) = oneshot::channel();
-            if !handle.send(SessionMsg::Carry { reply: reply_tx }) {
-                stranded.push(handle.id.to_string());
-                continue;
-            }
-            match tokio::time::timeout(crate::handoff::CARRY_TIMEOUT, reply_rx).await {
-                Ok(Ok(one)) => carried.push(one),
-                _ => stranded.push(handle.id.to_string()),
+        for item in results {
+            match item {
+                Ok(one) => carried.push(one),
+                Err(id) => stranded.push(id),
             }
         }
         (carried, stranded)
@@ -163,22 +211,24 @@ impl Manager {
     }
 
     fn create(&self, spec: crate::protocol::CreateSpec) -> Result<SessionId> {
-        // The lock makes the transition to draining an exact boundary: a
-        // create either installs its handle before the shutdown snapshot or
-        // observes `draining` and never spawns a child.
-        let mut guard = self.inner.lock().unwrap();
-        if guard.draining {
-            anyhow::bail!("daemon is draining");
-        }
-        let seed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.subsec_nanos())
-            .unwrap_or(0);
-        guard.id_counter = guard.id_counter.wrapping_add(1);
-        let id = SessionId::new(format!(
-            "{:08x}",
-            seed ^ guard.id_counter.wrapping_mul(2654435761)
-        ));
+        // Reserve an id under the lock, then release it across `session::spawn`
+        // (which forks, allocates a PTY, and starts the VT sidecar) so creating
+        // one session never stalls `list`/`find`/`resolve` across the daemon.
+        let id = {
+            let mut guard = self.inner.lock().unwrap();
+            if guard.draining {
+                anyhow::bail!("daemon is draining");
+            }
+            let seed = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.subsec_nanos())
+                .unwrap_or(0);
+            guard.id_counter = guard.id_counter.wrapping_add(1);
+            SessionId::new(format!(
+                "{:08x}",
+                seed ^ guard.id_counter.wrapping_mul(2654435761)
+            ))
+        };
         let name = spec.name.clone().unwrap_or_else(|| id.to_string());
         let cwd = spec.cwd.clone().unwrap_or_default();
         let argv = resolve_spawn_argv(&spec);
@@ -206,6 +256,13 @@ impl Manager {
             self.events.clone(),
         )
         .context("spawning session")?;
+        let mut guard = self.inner.lock().unwrap();
+        if guard.draining {
+            handle.send(SessionMsg::Kill {
+                reason: EndReason::DaemonStopped,
+            });
+            anyhow::bail!("daemon is draining");
+        }
         guard.sessions.insert(id.clone(), handle);
         Ok(id)
     }
@@ -393,12 +450,11 @@ impl Manager {
 
     pub(crate) async fn list(&self) -> Vec<SessionInfo> {
         let handles = self.handles();
-        let mut infos = Vec::new();
-        for handle in handles {
-            if let Some(info) = self.info(&handle).await {
-                infos.push(info);
-            }
-        }
+        let mut infos: Vec<SessionInfo> = join_all(handles.iter().map(|h| self.info(h)))
+            .await
+            .into_iter()
+            .flatten()
+            .collect();
         infos.sort_by_key(|info| info.created_unix);
         infos
     }
@@ -411,11 +467,11 @@ impl Manager {
         if let Some(handle) = self.find(&SessionId::new(target)) {
             return Some(handle);
         }
-        for handle in self.handles() {
-            if let Some(info) = self.info(&handle).await {
-                if info.name == target {
-                    return Some(handle);
-                }
+        let handles = self.handles();
+        let infos = join_all(handles.iter().map(|h| self.info(h))).await;
+        for (handle, info) in handles.into_iter().zip(infos) {
+            if info.is_some_and(|info| info.name == target) {
+                return Some(handle);
             }
         }
         None
@@ -486,7 +542,18 @@ impl Manager {
                     {
                         return Ok(("exited".to_string(), Some(status)));
                     }
-                    Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Ok(_) => {}
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        match self.info(&handle).await {
+                            None if until.iter().any(|wanted| wanted == "exited") => {
+                                return Ok(("exited".to_string(), None));
+                            }
+                            Some(info) if until.iter().any(|wanted| wanted == &info.status) => {
+                                return Ok((info.status, None));
+                            }
+                            _ => {}
+                        }
+                    }
                     Err(broadcast::error::RecvError::Closed) => {
                         return Err("event stream closed");
                     }
@@ -949,7 +1016,7 @@ pub async fn serve(
     // already burying its sessions.
     let (wss_shutdown, wss_shutdown_rx) = watch::channel(false);
     if let Some(config) = wss {
-        match crate::wss::start(config, wss_shutdown_rx).await {
+        match crate::wss::start(config, manager.clone(), wss_shutdown_rx).await {
             Ok(()) => {}
             // On a cold start, an operator who asked for a listener and did not
             // get one wants to know immediately, and nothing is lost by
@@ -965,7 +1032,7 @@ pub async fn serve(
     }
 
     // The tailnet helper stops on the same signal as the WebSocket listener.
-    let tailnet = crate::tailnet::start(wss_shutdown.subscribe());
+    let tailnet = crate::tailnet::start(manager.clone(), wss_shutdown.subscribe());
 
     // Other platforms never spawn this: the boxes termiod serves there are
     // servers that do not idle-sleep, and the mechanism is caffeinate anyway.
@@ -1015,9 +1082,11 @@ pub async fn serve(
                 }
                 accepted = listener.accept() => {
                     let (stream, _addr) = accepted?;
+                    tune_unix_stream(&stream);
                     let manager = manager.clone();
                     tokio::spawn(async move {
-                        if let Err(e) = handle_conn(stream, manager).await {
+                        let (rd, wr) = stream.into_split();
+                        if let Err(e) = handle_io(rd, wr, manager).await {
                             eprintln!("termiod: connection error: {e:#}");
                         }
                     });
@@ -1305,69 +1374,241 @@ struct Connection {
     capabilities: HashSet<String>,
 }
 
+struct AttachedStream {
+    rx: mpsc::UnboundedReceiver<ClientEvent>,
+    supports_snapshot: bool,
+    supports_scrollback: bool,
+    supports_grid_diff: bool,
+    supports_events: bool,
+    negotiated: bool,
+    session_id: String,
+    done: oneshot::Sender<()>,
+}
+
 enum Outbound {
     Control(Control),
-    Data(Metered),
     Event(Event),
-    Snapshot(Snapshot),
-    History(Metered),
-    Grid(Metered),
     File(Bytes),
+    /// Hand the session's `ClientEvent` channel straight to the writer task,
+    /// avoiding an intermediate bridge task and second channel hop per PTY chunk.
+    AttachStream(AttachedStream),
     /// Not a message: a marker the writer answers once everything queued ahead
     /// of it is on the socket. One caller needs it — `handoff`, which must not
     /// replace the process image while its own `ok` is still in a channel.
     Flushed(oneshot::Sender<()>),
 }
 
-async fn write_outbound(
-    mut wr: tokio::net::unix::OwnedWriteHalf,
+async fn write_one_outbound<W: AsyncWrite + Unpin>(
+    wr: &mut BufWriter<W>,
+    message: Outbound,
+    attached: &mut Option<AttachedStream>,
+) -> Result<bool> {
+    match message {
+        Outbound::Control(control) => write_control_unflushed(wr, &control).await?,
+        Outbound::Event(event) => write_event_unflushed(wr, &event).await?,
+        Outbound::File(payload) => write_file_payload_unflushed(wr, &payload).await?,
+        Outbound::AttachStream(stream) => {
+            *attached = Some(stream);
+            return Ok(true);
+        }
+        Outbound::Flushed(signal) => {
+            wr.flush().await?;
+            let _ = signal.send(());
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+async fn write_one_client_event<W: AsyncWrite + Unpin>(
+    wr: &mut BufWriter<W>,
+    event: ClientEvent,
+    backlog: &ClientBacklog,
+    stream: &AttachedStream,
+) -> Result<bool> {
+    match event {
+        ClientEvent::Data(payload) => {
+            if !backlog.is_current(&payload) {
+                return Ok(false);
+            }
+            let result = write_data_unflushed(wr, &payload.bytes).await;
+            backlog.release(&payload);
+            result?;
+        }
+        ClientEvent::Snapshot(snapshot) if stream.supports_snapshot => {
+            write_snapshot_unflushed(wr, &snapshot).await?;
+        }
+        ClientEvent::Snapshot(_) => {}
+        ClientEvent::History(payload) if stream.supports_scrollback => {
+            if !backlog.is_current(&payload) {
+                return Ok(false);
+            }
+            let result = write_history_payload_unflushed(wr, &payload.bytes).await;
+            backlog.release(&payload);
+            result?;
+        }
+        ClientEvent::History(payload) => backlog.release(&payload),
+        ClientEvent::Grid(payload) if stream.supports_grid_diff => {
+            if !backlog.is_current(&payload) {
+                return Ok(false);
+            }
+            let result = write_grid_payload_unflushed(wr, &payload.bytes).await;
+            backlog.release(&payload);
+            result?;
+        }
+        ClientEvent::Grid(payload) => backlog.release(&payload),
+        ClientEvent::Control(control) if stream.negotiated => {
+            write_control_unflushed(wr, &control).await?;
+        }
+        ClientEvent::Control(_) => {}
+        // Part of the stream itself, not the event plane: dropping one
+        // leaves the client's VT at the wrong size.
+        ClientEvent::Event(event @ Event::VtResize { .. }) => {
+            write_event_unflushed(wr, &event).await?;
+        }
+        ClientEvent::Event(event @ Event::Ready { .. }) if stream.supports_snapshot => {
+            write_event_unflushed(wr, &event).await?;
+        }
+        ClientEvent::Event(event) if stream.supports_events => {
+            write_event_unflushed(wr, &event).await?;
+        }
+        ClientEvent::Event(_) => {}
+        ClientEvent::Exited(status) => {
+            write_control_unflushed(
+                wr,
+                &Control::Exited {
+                    id: stream.session_id.clone(),
+                    status,
+                },
+            )
+            .await?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+async fn write_outbound<W: AsyncWrite + Unpin>(
+    mut wr: BufWriter<W>,
     mut rx: mpsc::UnboundedReceiver<Outbound>,
     backlog: Arc<ClientBacklog>,
 ) {
-    while let Some(message) = rx.recv().await {
-        // A forced resync retires everything queued under the old epoch. Those
-        // payloads precede a snapshot that supersedes them, so writing them
-        // would only make the client that could not keep up wait longer.
-        if let Outbound::Data(payload) | Outbound::History(payload) | Outbound::Grid(payload) =
-            &message
-        {
-            if !backlog.is_current(payload) {
-                continue;
+    let mut attached: Option<AttachedStream> = None;
+    loop {
+        if let Some(stream) = attached.as_mut() {
+            let mut stream_ended = false;
+            tokio::select! {
+                maybe = rx.recv() => {
+                    let Some(first) = maybe else { break };
+                    match write_one_outbound(&mut wr, first, &mut attached).await {
+                        Ok(stop_batch) => {
+                            if !stop_batch {
+                                for _ in 1..WRITE_BATCH_LIMIT {
+                                    if wr.buffer().len() >= WRITE_BATCH_BYTES {
+                                        break;
+                                    }
+                                    match rx.try_recv() {
+                                        Ok(next) => match write_one_outbound(&mut wr, next, &mut attached).await {
+                                            Ok(true) => break,
+                                            Ok(false) => {}
+                                            Err(_) => return,
+                                        },
+                                        Err(_) => break,
+                                    }
+                                }
+                            }
+                        }
+                        Err(_) => return,
+                    }
+                    if wr.flush().await.is_err() {
+                        return;
+                    }
+                }
+                maybe = stream.rx.recv() => {
+                    match maybe {
+                        Some(first) => {
+                            match write_one_client_event(&mut wr, first, &backlog, stream).await {
+                                Ok(true) => stream_ended = true,
+                                Ok(false) => {
+                                    for _ in 1..WRITE_BATCH_LIMIT {
+                                        if wr.buffer().len() >= WRITE_BATCH_BYTES {
+                                            break;
+                                        }
+                                        match stream.rx.try_recv() {
+                                            Ok(next) => match write_one_client_event(&mut wr, next, &backlog, stream).await {
+                                                Ok(true) => {
+                                                    stream_ended = true;
+                                                    break;
+                                                }
+                                                Ok(false) => {}
+                                                Err(_) => return,
+                                            },
+                                            Err(_) => break,
+                                        }
+                                    }
+                                }
+                                Err(_) => return,
+                            }
+                            if wr.flush().await.is_err() {
+                                return;
+                            }
+                        }
+                        None => stream_ended = true,
+                    }
+                }
             }
-        }
-        let result = match message {
-            Outbound::Control(control) => write_control(&mut wr, &control).await,
-            Outbound::Data(payload) => {
-                let result = write_data(&mut wr, &payload.bytes).await;
-                backlog.release(&payload);
-                result
+            if stream_ended {
+                if let Some(ended) = attached.take() {
+                    let _ = ended.done.send(());
+                }
             }
-            Outbound::Event(event) => write_event(&mut wr, &event).await,
-            Outbound::Snapshot(snapshot) => write_snapshot(&mut wr, &snapshot).await,
-            Outbound::History(payload) => {
-                let result = write_history_payload(&mut wr, &payload.bytes).await;
-                backlog.release(&payload);
-                result
+        } else {
+            let Some(first) = rx.recv().await else { break };
+            match write_one_outbound(&mut wr, first, &mut attached).await {
+                Ok(stop_batch) => {
+                    if !stop_batch {
+                        for _ in 1..WRITE_BATCH_LIMIT {
+                            if wr.buffer().len() >= WRITE_BATCH_BYTES {
+                                break;
+                            }
+                            match rx.try_recv() {
+                                Ok(next) => match write_one_outbound(&mut wr, next, &mut attached).await {
+                                    Ok(true) => break,
+                                    Ok(false) => {}
+                                    Err(_) => return,
+                                },
+                                Err(_) => break,
+                            }
+                        }
+                    }
+                }
+                Err(_) => return,
             }
-            Outbound::Grid(payload) => {
-                let result = write_grid_payload(&mut wr, &payload.bytes).await;
-                backlog.release(&payload);
-                result
+            if wr.flush().await.is_err() {
+                return;
             }
-            Outbound::File(payload) => write_file_payload(&mut wr, &payload).await,
-            Outbound::Flushed(signal) => {
-                let _ = signal.send(());
-                Ok(())
-            }
-        };
-        if result.is_err() {
-            break;
         }
     }
 }
 
-async fn handle_conn(stream: UnixStream, manager: Manager) -> Result<()> {
-    let (mut rd, mut wr) = stream.into_split();
+/// Serve one framed Session Protocol stream. Used for in-process
+/// WebSocket/tailnet duplex splices; Unix sockets call `handle_io` directly
+/// with `UnixStream::into_split()` to avoid `tokio::io::split`'s `BiLock`.
+pub(crate) async fn serve_stream<S>(stream: S, manager: Manager) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let (rd, wr) = tokio::io::split(stream);
+    handle_io(rd, wr, manager).await
+}
+
+async fn handle_io<R, W>(rd: R, wr: W, manager: Manager) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
+    let mut rd = BufReader::with_capacity(IO_READ_BUF_CAP, rd);
+    let mut wr = BufWriter::with_capacity(IO_WRITE_BUF_CAP, wr);
     let client_id = manager.alloc_client_id();
 
     let first = match read_frame(&mut rd).await {
@@ -1427,7 +1668,14 @@ async fn handle_conn(stream: UnixStream, manager: Manager) -> Result<()> {
             // Input events are the stream plane's; any other plane types bytes.
             if !negotiated_caps.iter().any(|cap| cap == "vt_stream") {
                 negotiated_caps.retain(|cap| cap != "vt_input");
+                negotiated_caps.retain(|cap| cap != "vt_input_bin");
                 negotiated_caps.retain(|cap| cap != "vt_resume");
+            }
+            if !negotiated_caps.iter().any(|cap| cap == "vt_input") {
+                negotiated_caps.retain(|cap| cap != "vt_input_bin");
+            }
+            if !negotiated_caps.iter().any(|cap| cap == "upload") {
+                negotiated_caps.retain(|cap| cap != "upload_window");
             }
             // The answers arrive as an event, and `vt_stale` hands answering
             // back: neither reaches a client without events.
@@ -1536,8 +1784,37 @@ enum ControlFlow {
     Close,
 }
 
-async fn run_connection(
-    mut rd: tokio::net::unix::OwnedReadHalf,
+struct ResponseCache {
+    map: HashMap<u64, Control>,
+    order: VecDeque<u64>,
+}
+
+impl ResponseCache {
+    fn new() -> Self {
+        Self {
+            map: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+
+    fn get(&self, seq: &u64) -> Option<&Control> {
+        self.map.get(seq)
+    }
+
+    fn insert(&mut self, seq: u64, control: Control) {
+        if self.map.insert(seq, control).is_none() {
+            self.order.push_back(seq);
+            while self.order.len() > RESPONSE_CACHE_CAP {
+                if let Some(evicted) = self.order.pop_front() {
+                    self.map.remove(&evicted);
+                }
+            }
+        }
+    }
+}
+
+async fn run_connection<R: AsyncRead + Unpin>(
+    mut rd: BufReader<R>,
     out: mpsc::UnboundedSender<Outbound>,
     connection: Connection,
     mut pending: Option<Control>,
@@ -1546,7 +1823,7 @@ async fn run_connection(
 ) -> Result<()> {
     let mut subscriptions = HashSet::new();
     let mut events = manager.events.subscribe();
-    let mut response_cache: HashMap<u64, Control> = HashMap::new();
+    let mut response_cache = ResponseCache::new();
     // Resource and search events are addressed to this connection alone, so
     // they take a dedicated channel rather than the roster broadcast every
     // client sees.
@@ -1644,11 +1921,17 @@ async fn run_connection(
                         // The ack is the credit: it goes back only once the
                         // chunk is written, so a client honoring credit-of-one
                         // can never queue more than one chunk in the pipe.
-                        let outcome = manager.uploads.chunk(
-                            &chunk.upload_id,
-                            chunk.offset,
-                            &chunk.data,
-                        );
+                        // Run off the Tokio worker so disk writes and lock
+                        // waits never stall terminal output.
+                        let uploads = manager.uploads.clone();
+                        let upload_id = chunk.upload_id.clone();
+                        let offset = chunk.offset;
+                        let data = chunk.data;
+                        let outcome = tokio::task::spawn_blocking(move || {
+                            uploads.chunk(&upload_id, offset, &data)
+                        })
+                        .await
+                        .unwrap_or_else(|e| Err(anyhow!("upload worker failed: {e}")));
                         let reply = match outcome {
                             Ok(offset) => Control::UploadAck {
                                 upload_id: chunk.upload_id,
@@ -1704,7 +1987,7 @@ async fn process_control(
     connection: &Connection,
     manager: &Manager,
     subscriptions: &mut HashSet<String>,
-    response_cache: &mut HashMap<u64, Control>,
+    response_cache: &mut ResponseCache,
     resource_tx: &mpsc::UnboundedSender<Event>,
     searches: &SearchMap,
 ) -> Result<ControlFlow> {
@@ -2632,10 +2915,13 @@ async fn process_control(
                     .await
                 {
                     Ok((resolved, session_id)) => {
-                        match manager
-                            .uploads
-                            .open(resolved, size, &sha256, mode, session_id)
-                        {
+                        let uploads = manager.uploads.clone();
+                        let opened = tokio::task::spawn_blocking(move || {
+                            uploads.open(resolved, size, &sha256, mode, session_id)
+                        })
+                        .await
+                        .unwrap_or_else(|e| Err(anyhow!("upload worker failed: {e}")));
+                        match opened {
                             Ok((upload_id, offset)) => Control::UploadOpened {
                                 upload_id,
                                 offset,
@@ -2662,7 +2948,13 @@ async fn process_control(
                     false,
                 )
             } else {
-                match manager.uploads.commit(&upload_id, if_unmodified_since) {
+                let uploads = manager.uploads.clone();
+                let committed = tokio::task::spawn_blocking(move || {
+                    uploads.commit(&upload_id, if_unmodified_since)
+                })
+                .await
+                .unwrap_or_else(|e| Err(anyhow!("upload worker failed: {e}")));
+                match committed {
                     Ok((path, mtime)) => Control::UploadCommitted {
                         path: path.display().to_string(),
                         mtime,
@@ -3091,7 +3383,7 @@ fn send_file_chunks(out: &mpsc::UnboundedSender<Outbound>, re: u64, offset: u64,
 
 fn send_response(
     out: &mpsc::UnboundedSender<Outbound>,
-    cache: &mut HashMap<u64, Control>,
+    cache: &mut ResponseCache,
     seq: Option<u64>,
     response: Control,
 ) {
@@ -3209,8 +3501,8 @@ fn subscribed_to(subscriptions: &HashSet<String>, event: &Event) -> bool {
 
 /// Bridge one attached client to a session. Disconnect removes only the
 /// attachment; the session continues.
-async fn run_attach(
-    mut rd: tokio::net::unix::OwnedReadHalf,
+async fn run_attach<R: AsyncRead + Unpin>(
+    mut rd: BufReader<R>,
     out: mpsc::UnboundedSender<Outbound>,
     request: AttachRequest,
     connection: Connection,
@@ -3218,7 +3510,7 @@ async fn run_attach(
 ) -> Result<()> {
     let handle = request.handle;
     let client_id = connection.client_id;
-    let (client_out, mut client_events) = mpsc::unbounded_channel::<ClientEvent>();
+    let (client_out, client_events) = mpsc::unbounded_channel::<ClientEvent>();
     let (reply_tx, reply_rx) = oneshot::channel();
     handle.send(SessionMsg::AddClient {
         id: client_id.clone(),
@@ -3279,76 +3571,22 @@ async fn run_attach(
     let supports_grid_diff = supports_snapshot && connection.capabilities.contains("grid_diff");
     let answers_negotiated = connection.capabilities.contains("vt_answers");
     let negotiated = connection.negotiated;
-    let event_out = out.clone();
     let session_id = handle.id.to_string();
-    let bridge_backlog = backlog;
-    let mut bridge = tokio::spawn(async move {
-        while let Some(event) = client_events.recv().await {
-            match event {
-                ClientEvent::Data(payload) => {
-                    if event_out.send(Outbound::Data(payload.clone())).is_err() {
-                        bridge_backlog.release(&payload);
-                        break;
-                    }
-                }
-                ClientEvent::Snapshot(snapshot) if supports_snapshot => {
-                    if event_out.send(Outbound::Snapshot(snapshot)).is_err() {
-                        break;
-                    }
-                }
-                ClientEvent::Snapshot(_) => {}
-                ClientEvent::History(payload) if supports_scrollback => {
-                    if event_out.send(Outbound::History(payload.clone())).is_err() {
-                        bridge_backlog.release(&payload);
-                        break;
-                    }
-                }
-                ClientEvent::History(payload) => bridge_backlog.release(&payload),
-                ClientEvent::Grid(payload) if supports_grid_diff => {
-                    if event_out.send(Outbound::Grid(payload.clone())).is_err() {
-                        bridge_backlog.release(&payload);
-                        break;
-                    }
-                }
-                ClientEvent::Grid(payload) => bridge_backlog.release(&payload),
-                ClientEvent::Control(control) if negotiated => {
-                    if event_out.send(Outbound::Control(control)).is_err() {
-                        break;
-                    }
-                }
-                ClientEvent::Control(_) => {}
-                // Part of the stream itself, not the event plane: dropping one
-                // leaves the client's VT at the wrong size.
-                ClientEvent::Event(event @ Event::VtResize { .. }) => {
-                    if event_out.send(Outbound::Event(event)).is_err() {
-                        break;
-                    }
-                }
-                ClientEvent::Event(event @ Event::Ready { .. }) if supports_snapshot => {
-                    if event_out.send(Outbound::Event(event)).is_err() {
-                        break;
-                    }
-                }
-                ClientEvent::Event(event) if supports_events => {
-                    if event_out.send(Outbound::Event(event)).is_err() {
-                        break;
-                    }
-                }
-                ClientEvent::Event(_) => {}
-                ClientEvent::Exited(status) => {
-                    let _ = event_out.send(Outbound::Control(Control::Exited {
-                        id: session_id.clone(),
-                        status,
-                    }));
-                    break;
-                }
-            }
-        }
-    });
+    let (stream_done_tx, mut stream_done_rx) = oneshot::channel();
+    let _ = out.send(Outbound::AttachStream(AttachedStream {
+        rx: client_events,
+        supports_snapshot,
+        supports_scrollback,
+        supports_grid_diff,
+        supports_events,
+        negotiated,
+        session_id,
+        done: stream_done_tx,
+    }));
 
     loop {
         let frame = tokio::select! {
-            _ = &mut bridge => break,
+            _ = &mut stream_done_rx => break,
             frame = read_frame(&mut rd) => frame,
         };
         match frame {
@@ -3548,7 +3786,6 @@ async fn run_attach(
     }
 
     handle.send(SessionMsg::RemoveClient { id: client_id });
-    bridge.abort();
     Ok(())
 }
 

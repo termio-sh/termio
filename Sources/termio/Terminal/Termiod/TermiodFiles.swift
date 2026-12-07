@@ -801,7 +801,7 @@ extension Termiod {
     private static func withFilesChannel<Result>(
         route: TermiodRoute, _ body: (ChannelCall) throws -> Result
     ) throws -> Result {
-        try withPooledRequest(route: route, caps: ["files"]) { call, channel in
+        try withPooledRequest(route: route, caps: workspaceControlCapabilities) { call, channel in
             guard channel.capabilities.contains("files") else {
                 throw DeviceFileError.unsupported
             }
@@ -959,7 +959,7 @@ struct DeviceFileProvider: Sendable {
         onUpdate: @escaping @Sendable (Termiod.ResourceWatch.Update) -> Void
     ) -> Termiod.ResourceWatch {
         Termiod.ResourceWatch(
-            route: route, caps: ["files", Termiod.ResourceWatch.capability],
+            route: route, caps: Termiod.workspaceControlCapabilities,
             resource: "fs:" + root, onUpdate: onUpdate)
     }
 

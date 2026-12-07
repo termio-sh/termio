@@ -34,7 +34,10 @@ pub(crate) use backlog::{ClientBacklog, Metered};
 
 mod sidecar;
 
-pub(crate) use sidecar::{SidecarCapture, SidecarCommand, SidecarQueue, SidecarResult, Vt};
+pub(crate) use sidecar::{
+    vt_park_timeout, ParkedVt, SidecarCapture, SidecarCommand, SidecarQueue, SidecarResult,
+    SnapshotFormat, Vt,
+};
 
 mod foreground;
 
@@ -1121,16 +1124,17 @@ impl Session {
             self.finish_snapshot(&client_id, request_id, Err(reason));
             return;
         }
-        let native = self
-            .clients
-            .get(&client_id)
-            .is_some_and(|entry| entry.plane.is_stream());
+        let format = match self.clients.get(&client_id) {
+            Some(entry) if entry.plane.is_stream() => SnapshotFormat::Native,
+            Some(entry) if entry.plane.is_grid() => SnapshotFormat::Cells,
+            _ => SnapshotFormat::Vt,
+        };
         if !self.send_sidecar(SidecarCommand::Snapshot {
             client_id: client_id.clone(),
             request_id,
             // The native snapshot already carries the scrollback.
-            scrollback: scrollback && !native,
-            native,
+            scrollback: scrollback && format != SnapshotFormat::Native,
+            format,
         }) {
             self.finish_snapshot(&client_id, request_id, Err(sidecar::UNAVAILABLE.to_string()));
         }
@@ -1913,6 +1917,11 @@ impl Session {
         vt: Option<Vec<u8>>,
         native: Option<Vec<u8>>,
     ) -> Snapshot {
+        let cells = if native.is_some() {
+            Vec::new()
+        } else {
+            engine.cells.into_iter().map(wire_cell).collect()
+        };
         Snapshot {
             native,
             vt,
@@ -1925,11 +1934,7 @@ impl Session {
                 .title
                 .or_else(|| self.title.clone())
                 .unwrap_or_else(|| self.name.clone()),
-            cells: engine
-                .cells
-                .into_iter()
-                .map(wire_cell)
-                .collect(),
+            cells,
         }
     }
 
@@ -2281,20 +2286,13 @@ pub fn spawn(
     };
     let env = daemon_owned_env(&id, env);
     let (pty, child) = Pty::spawn(&argv, cwd_opt, &env, rows, cols)?;
+    let pid = child.id() as libc::pid_t;
+    drop(child);
     let created_unix = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let waiter = tokio::task::spawn_blocking(move || {
-        let mut child = child;
-        match child.wait() {
-            Ok(status) => status.code().unwrap_or_else(|| {
-                use std::os::unix::process::ExitStatusExt;
-                status.signal().map(|s| 128 + s).unwrap_or(-1)
-            }),
-            Err(_) => -1,
-        }
-    });
+    let waiter = reap(pid);
     start(
         Facts {
             id,
@@ -2375,29 +2373,256 @@ pub fn adopt(
     )
 }
 
-/// Reap a child this process still owns but no longer has a `Child` for — the
-/// shape every carried session is in, because `execve` kept the parentage and
-/// destroyed the bookkeeping.
-fn reap(pid: i32) -> tokio::task::JoinHandle<i32> {
-    tokio::task::spawn_blocking(move || loop {
-        let mut status: libc::c_int = 0;
-        let reaped = unsafe { libc::waitpid(pid, &mut status, 0) };
-        if reaped < 0 {
-            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
-                continue;
+/// Shared SIGCHLD-driven child reaper so N live sessions consume 1 OS thread
+/// total instead of N permanently parked `spawn_blocking` threads. Only calls
+/// `waitpid(pid, ..., WNOHANG)` on explicitly registered PTY child PIDs, never
+/// `waitpid(-1, ...)`, so `std::process::Command` subprocesses are untouched.
+struct ChildExitWatch {
+    pid: libc::pid_t,
+    rx: oneshot::Receiver<i32>,
+}
+
+impl Drop for ChildExitWatch {
+    fn drop(&mut self) {
+        if let Some(reaper) = CHILD_REAPER.get() {
+            if let Ok(mut map) = reaper.waiters.lock() {
+                map.remove(&self.pid);
             }
-            return -1;
         }
+    }
+}
+
+struct ChildReaper {
+    waiters: Arc<Mutex<HashMap<libc::pid_t, oneshot::Sender<i32>>>>,
+    #[cfg(target_os = "macos")]
+    kq: libc::c_int,
+    wake_fd: libc::c_int,
+}
+
+static CHILD_REAPER: std::sync::OnceLock<ChildReaper> = std::sync::OnceLock::new();
+#[cfg(not(target_os = "macos"))]
+static REAPER_PIPE_WRITE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+#[cfg(not(target_os = "macos"))]
+extern "C" fn sigchld_wake_handler(_sig: libc::c_int) {
+    let fd = REAPER_PIPE_WRITE.load(std::sync::atomic::Ordering::Relaxed);
+    if fd >= 0 {
+        let byte = b'C';
+        unsafe {
+            let _ = libc::write(fd, &byte as *const u8 as *const libc::c_void, 1);
+        }
+    }
+}
+
+fn try_reap_pid(pid: libc::pid_t) -> Option<i32> {
+    let mut status: libc::c_int = 0;
+    let reaped = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+    if reaped == pid {
         if libc::WIFEXITED(status) {
-            return libc::WEXITSTATUS(status);
+            Some(libc::WEXITSTATUS(status))
+        } else if libc::WIFSIGNALED(status) {
+            Some(128 + libc::WTERMSIG(status))
+        } else {
+            None
         }
-        if libc::WIFSIGNALED(status) {
-            return 128 + libc::WTERMSIG(status);
+    } else if reaped < 0 {
+        let err = std::io::Error::last_os_error();
+        if err.raw_os_error() == Some(libc::ECHILD) {
+            Some(-1)
+        } else {
+            None
         }
-        // Stopped or continued. Neither was asked for — no `WUNTRACED`, no
-        // `WCONTINUED` — but a spurious wake is cheaper to loop on than to
-        // reason about.
+    } else {
+        None
+    }
+}
+
+fn child_reaper() -> &'static ChildReaper {
+    CHILD_REAPER.get_or_init(|| {
+        let mut fds = [-1i32; 2];
+        let pipe_ok = unsafe { libc::pipe(fds.as_mut_ptr()) == 0 };
+        let (read_fd, write_fd) = if pipe_ok {
+            for fd in fds {
+                unsafe {
+                    let flags = libc::fcntl(fd, libc::F_GETFL);
+                    if flags >= 0 {
+                        let _ = libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+                    }
+                    let _ = libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                }
+            }
+            (fds[0], fds[1])
+        } else {
+            (-1, -1)
+        };
+
+        #[cfg(target_os = "macos")]
+        let kq = unsafe {
+            let fd = libc::kqueue();
+            if fd >= 0 {
+                let _ = libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                if read_fd >= 0 {
+                    let ev = libc::kevent {
+                        ident: read_fd as libc::uintptr_t,
+                        filter: libc::EVFILT_READ,
+                        flags: libc::EV_ADD,
+                        fflags: 0,
+                        data: 0,
+                        udata: std::ptr::null_mut(),
+                    };
+                    let _ = libc::kevent(fd, &ev, 1, std::ptr::null_mut(), 0, std::ptr::null());
+                }
+            }
+            fd
+        };
+
+        #[cfg(not(target_os = "macos"))]
+        if write_fd >= 0 {
+            REAPER_PIPE_WRITE.store(write_fd, std::sync::atomic::Ordering::Release);
+            unsafe {
+                let mut action: libc::sigaction = std::mem::zeroed();
+                action.sa_sigaction = sigchld_wake_handler as *const () as usize;
+                action.sa_flags = libc::SA_RESTART | libc::SA_NOCLDSTOP;
+                libc::sigemptyset(&mut action.sa_mask);
+                let _ = libc::sigaction(libc::SIGCHLD, &action, std::ptr::null_mut());
+            }
+        }
+
+        let waiters: Arc<Mutex<HashMap<libc::pid_t, oneshot::Sender<i32>>>> =
+            Arc::new(Mutex::new(HashMap::new()));
+        let thread_waiters = waiters.clone();
+        let _ = std::thread::Builder::new()
+            .name("termiod-reaper".to_string())
+            .spawn(move || {
+                let mut drain = [0u8; 64];
+                #[cfg(target_os = "macos")]
+                let mut fast_poll = false;
+                loop {
+                    let pids: Vec<libc::pid_t> = thread_waiters
+                        .lock()
+                        .map(|map| map.keys().copied().collect())
+                        .unwrap_or_default();
+                    let mut reaped_any = false;
+                    for pid in pids {
+                        if let Some(code) = try_reap_pid(pid) {
+                            reaped_any = true;
+                            if let Ok(mut map) = thread_waiters.lock() {
+                                if let Some(tx) = map.remove(&pid) {
+                                    let _ = tx.send(code);
+                                }
+                            }
+                        }
+                    }
+
+                    #[cfg(target_os = "macos")]
+                    if kq >= 0 {
+                        if reaped_any {
+                            fast_poll = false;
+                        }
+                        let mut events = [libc::kevent {
+                            ident: 0,
+                            filter: 0,
+                            flags: 0,
+                            fflags: 0,
+                            data: 0,
+                            udata: std::ptr::null_mut(),
+                        }; 32];
+                        // `NOTE_EXIT` on Darwin can fire microseconds before
+                        // `waitpid(WNOHANG)` sees the zombie. When a `NOTE_EXIT`
+                        // arrives and isn't reapable yet, use a 1 ms poll until
+                        // reaped instead of waiting 250 ms.
+                        let timeout = libc::timespec {
+                            tv_sec: 0,
+                            tv_nsec: if fast_poll { 1_000_000 } else { 250_000_000 },
+                        };
+                        let n = unsafe {
+                            libc::kevent(
+                                kq,
+                                std::ptr::null(),
+                                0,
+                                events.as_mut_ptr(),
+                                events.len() as libc::c_int,
+                                &timeout,
+                            )
+                        };
+                        if n > 0 {
+                            for ev in &events[..n as usize] {
+                                if ev.filter == libc::EVFILT_PROC {
+                                    fast_poll = true;
+                                } else if ev.filter == libc::EVFILT_READ && read_fd >= 0 {
+                                    while unsafe {
+                                        libc::read(
+                                            read_fd,
+                                            drain.as_mut_ptr() as *mut libc::c_void,
+                                            drain.len(),
+                                        )
+                                    } > 0
+                                    {}
+                                }
+                            }
+                        } else if n == 0 && fast_poll {
+                            // Still waiting on an exiting process; check once more
+                            // on the next loop iteration (staying fast only briefly).
+                        }
+                        continue;
+                    }
+
+                    if read_fd >= 0 {
+                        let mut pfd = libc::pollfd {
+                            fd: read_fd,
+                            events: libc::POLLIN,
+                            revents: 0,
+                        };
+                        let _ = unsafe { libc::poll(&mut pfd, 1, 250) };
+                        while unsafe {
+                            libc::read(read_fd, drain.as_mut_ptr() as *mut libc::c_void, drain.len())
+                        } > 0
+                        {}
+                    } else {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    }
+                }
+            });
+
+        ChildReaper {
+            waiters,
+            #[cfg(target_os = "macos")]
+            kq,
+            wake_fd: write_fd,
+        }
     })
+}
+
+fn reap(pid: i32) -> ChildExitWatch {
+    let reaper = child_reaper();
+    let (tx, rx) = oneshot::channel();
+    if let Ok(mut map) = reaper.waiters.lock() {
+        map.insert(pid, tx);
+    }
+    #[cfg(target_os = "macos")]
+    if reaper.kq >= 0 {
+        let ev = libc::kevent {
+            ident: pid as libc::uintptr_t,
+            filter: libc::EVFILT_PROC,
+            flags: libc::EV_ADD | libc::EV_ONESHOT,
+            fflags: libc::NOTE_EXIT,
+            data: 0,
+            udata: std::ptr::null_mut(),
+        };
+        let rc = unsafe {
+            libc::kevent(reaper.kq, &ev, 1, std::ptr::null_mut(), 0, std::ptr::null())
+        };
+        if rc == 0 {
+            return ChildExitWatch { pid, rx };
+        }
+    }
+    if reaper.wake_fd >= 0 {
+        let byte = b'R';
+        unsafe {
+            let _ = libc::write(reaper.wake_fd, &byte as *const u8 as *const libc::c_void, 1);
+        }
+    }
+    ChildExitWatch { pid, rx }
 }
 
 /// Output this session has already produced, for an actor that is taking over
@@ -2500,7 +2725,7 @@ struct Facts {
 fn start(
     facts: Facts,
     pty: Pty,
-    waiter: tokio::task::JoinHandle<i32>,
+    waiter: ChildExitWatch,
     replay: Replay,
     on_exit: mpsc::UnboundedSender<SessionEnded>,
     events: broadcast::Sender<Event>,
@@ -2855,28 +3080,101 @@ fn spawn_sidecar_sharing(
             let mut screen_signature: Option<u64> = None;
             let mut pending_bytes = 0u64;
             let mut next_tick = std::time::Instant::now() + sidecar::STATUS_TICK;
+            let park_after = vt_park_timeout();
+            let mut last_activity = std::time::Instant::now();
+            let mut parked: Option<ParkedVt> = None;
+            let mut saved_answering = false;
+            let mut saved_alone = true;
+            let mut saved_answers: Option<termiod_vt::Answers> = None;
+
+            let ensure_live = |terminal: &mut Option<termiod_vt::VtTerminal>,
+                               parked: &mut Option<ParkedVt>,
+                               fault: &mut Option<String>,
+                               saved_answering: bool,
+                               saved_alone: bool,
+                               saved_answers: &Option<termiod_vt::Answers>| {
+                if terminal.is_some() || fault.is_some() {
+                    return;
+                }
+                if let Some(mut state) = parked.take() {
+                    match state.unpark() {
+                        Ok(mut restored) => {
+                            restored.set_answering(saved_answering);
+                            restored.set_alone(saved_alone);
+                            if let Some(answers) = saved_answers {
+                                let _ = restored.set_answers(answers);
+                            }
+                            *terminal = Some(restored);
+                        }
+                        Err(error) => {
+                            eprintln!("termiod: failed to unpark VT sidecar: {error:#}");
+                            *fault = Some(format!("VT unpark failed: {error}"));
+                        }
+                    }
+                }
+            };
 
             loop {
                 let command = match pending.take() {
                     Some(command) => command,
                     None => {
-                        if watch_screen {
-                            let now = std::time::Instant::now();
-                            if now >= next_tick {
-                                next_tick = now + sidecar::STATUS_TICK;
-                                let tick = screen_tick(
+                        let now = std::time::Instant::now();
+                        if let Some(limit) = park_after {
+                            if parked.is_none()
+                                && fault.is_none()
+                                && now.duration_since(last_activity) >= limit
+                            {
+                                if let Some(live) = terminal.as_ref() {
+                                    let cached_text =
+                                        watch_text.then(|| live.screen_text().ok()).flatten();
+                                    match ParkedVt::park(live, cached_text) {
+                                        Ok(state) => {
+                                            parked = Some(state);
+                                            terminal = None;
+                                        }
+                                        Err(_) => {
+                                            // Defer parking if mid-sequence; retry next idle window.
+                                            last_activity = now;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if watch_screen && now >= next_tick {
+                            next_tick = now + sidecar::STATUS_TICK;
+                            let tick = if let Some(state) = parked.as_ref() {
+                                sidecar::ScreenTick {
+                                    changed: false,
+                                    bytes: std::mem::take(&mut pending_bytes),
+                                    text: watch_text.then(|| state.screen_text.clone()).flatten(),
+                                }
+                            } else {
+                                screen_tick(
                                     terminal.as_ref(),
                                     fault.is_some(),
                                     watch_text,
                                     &mut screen_signature,
                                     &mut pending_bytes,
-                                );
-                                if result_tx.send(SidecarResult::Screen(tick)).is_err() {
-                                    break;
-                                }
-                                continue;
+                                )
+                            };
+                            if result_tx.send(SidecarResult::Screen(tick)).is_err() {
+                                break;
                             }
-                            match command_rx.recv_timeout(next_tick - now) {
+                            continue;
+                        }
+
+                        let park_deadline = park_after.and_then(|limit| {
+                            (parked.is_none() && fault.is_none() && terminal.is_some())
+                                .then(|| last_activity + limit)
+                        });
+                        let wake_at = match (watch_screen.then_some(next_tick), park_deadline) {
+                            (Some(a), Some(b)) => Some(a.min(b)),
+                            (a, b) => a.or(b),
+                        };
+                        if let Some(deadline) = wake_at {
+                            let wait = deadline.saturating_duration_since(now);
+                            match command_rx.recv_timeout(wait) {
                                 Ok(command) => command,
                                 Err(std_mpsc::RecvTimeoutError::Timeout) => continue,
                                 Err(std_mpsc::RecvTimeoutError::Disconnected) => break,
@@ -2891,6 +3189,15 @@ fn spawn_sidecar_sharing(
                 };
                 match command {
                     SidecarCommand::Write(bytes) => {
+                        last_activity = std::time::Instant::now();
+                        ensure_live(
+                            &mut terminal,
+                            &mut parked,
+                            &mut fault,
+                            saved_answering,
+                            saved_alone,
+                            &saved_answers,
+                        );
                         let mut signals = osc.scan(&bytes);
                         pending_bytes = pending_bytes.saturating_add(bytes.len() as u64);
                         let mut replies = Vec::new();
@@ -2970,6 +3277,15 @@ fn spawn_sidecar_sharing(
                         }
                     }
                     SidecarCommand::Resize { rows, cols, reflow } => {
+                        last_activity = std::time::Instant::now();
+                        ensure_live(
+                            &mut terminal,
+                            &mut parked,
+                            &mut fault,
+                            saved_answering,
+                            saved_alone,
+                            &saved_answers,
+                        );
                         if fault.is_none() {
                             if let Some(terminal) = terminal.as_mut() {
                                 let resized = if reflow {
@@ -2994,41 +3310,98 @@ fn spawn_sidecar_sharing(
                         client_id,
                         request_id,
                         scrollback,
-                        native,
+                        format,
                     } => {
-                        let result = match (&fault, terminal.as_mut()) {
-                            (Some(error), _) => Err(error.clone()),
-                            (None, Some(terminal)) => match terminal.snapshot() {
-                                Ok(snapshot) => {
-                                    let history = scrollback.then(|| {
-                                        terminal
-                                            .scrollback(scrollback_row_limit(snapshot.cols))
-                                            .map_err(|error| error.to_string())
-                                    });
-                                    // Captured at the same FIFO boundary as the
-                                    // cell snapshot so both describe one screen.
-                                    let vt = terminal.format_vt().ok();
-                                    let native = native
-                                        .then(|| match terminal.native_snapshot() {
-                                            Ok(bytes) => Some(bytes),
-                                            Err(error) => {
-                                                eprintln!(
-                                                    "termiod: native snapshot unavailable: {error}; sending the VT repaint"
-                                                );
-                                                None
-                                            }
-                                        })
-                                        .flatten();
-                                    Ok(SidecarCapture {
-                                        snapshot,
-                                        vt,
-                                        native,
-                                        scrollback: history,
-                                    })
+                        // A parked terminal serves `vt_stream` native snapshots
+                        // straight from its encrypted temp file without ever
+                        // rehydrating `VtTerminal`.
+                        let result = if format == SnapshotFormat::Native {
+                            if let Some(state) = parked.as_mut() {
+                                match state.read_native() {
+                                    Ok(bytes) => Ok(SidecarCapture {
+                                        snapshot: state.header.clone(),
+                                        vt: None,
+                                        native: Some(bytes),
+                                        scrollback: None,
+                                    }),
+                                    Err(error) => Err(error.to_string()),
                                 }
-                                Err(error) => Err(error.to_string()),
-                            },
-                            (None, None) => Err("VT sidecar is unavailable".to_string()),
+                            } else {
+                                match (&fault, terminal.as_mut()) {
+                                    (Some(error), _) => Err(error.clone()),
+                                    (None, Some(terminal)) => match terminal.snapshot_header() {
+                                        Ok(snapshot) => {
+                                            let native = match terminal.native_snapshot() {
+                                                Ok(bytes) => Some(bytes),
+                                                Err(error) => {
+                                                    eprintln!(
+                                                        "termiod: native snapshot unavailable: {error}; sending the VT repaint"
+                                                    );
+                                                    None
+                                                }
+                                            };
+                                            Ok(SidecarCapture {
+                                                snapshot,
+                                                vt: None,
+                                                native,
+                                                scrollback: None,
+                                            })
+                                        }
+                                        Err(error) => Err(error.to_string()),
+                                    },
+                                    (None, None) => Err("VT sidecar is unavailable".to_string()),
+                                }
+                            }
+                        } else {
+                            last_activity = std::time::Instant::now();
+                            ensure_live(
+                                &mut terminal,
+                                &mut parked,
+                                &mut fault,
+                                saved_answering,
+                                saved_alone,
+                                &saved_answers,
+                            );
+                            match (&fault, terminal.as_mut()) {
+                                (Some(error), _) => Err(error.clone()),
+                                (None, Some(terminal)) => match format {
+                                    SnapshotFormat::Native => unreachable!(),
+                                    SnapshotFormat::Cells => match terminal.snapshot() {
+                                        Ok(snapshot) => {
+                                            let history = scrollback.then(|| {
+                                                terminal
+                                                    .scrollback(scrollback_row_limit(snapshot.cols))
+                                                    .map_err(|error| error.to_string())
+                                            });
+                                            Ok(SidecarCapture {
+                                                snapshot,
+                                                vt: None,
+                                                native: None,
+                                                scrollback: history,
+                                            })
+                                        }
+                                        Err(error) => Err(error.to_string()),
+                                    },
+                                    SnapshotFormat::Vt => match terminal.snapshot() {
+                                        Ok(snapshot) => {
+                                            let history = scrollback.then(|| {
+                                                terminal
+                                                    .scrollback(scrollback_row_limit(snapshot.cols))
+                                                    .map_err(|error| error.to_string())
+                                            });
+                                            let vt = terminal.format_vt().ok();
+                                            Ok(SidecarCapture {
+                                                snapshot,
+                                                vt,
+                                                native: None,
+                                                scrollback: history,
+                                            })
+                                        }
+                                        Err(error) => Err(error.to_string()),
+                                    },
+                                },
+                                (None, None) => Err("VT sidecar is unavailable".to_string()),
+                            }
                         };
                         if result_tx
                             .send(SidecarResult::Snapshot {
@@ -3055,16 +3428,19 @@ fn spawn_sidecar_sharing(
                     }
                     SidecarCommand::SetGridDiff(wanted) => grid_diff_wanted = wanted,
                     SidecarCommand::SetAlone(alone) => {
+                        saved_alone = alone;
                         if let Some(terminal) = terminal.as_mut() {
                             terminal.set_alone(alone);
                         }
                     }
                     SidecarCommand::SetAnswering(on) => {
+                        saved_answering = on;
                         if let Some(terminal) = terminal.as_mut() {
                             terminal.set_answering(on);
                         }
                     }
                     SidecarCommand::SetAnswers(answers) => {
+                        saved_answers = Some(answers.clone());
                         if let Some(terminal) = terminal.as_mut() {
                             if let Err(error) = terminal.set_answers(&answers) {
                                 eprintln!("termiod: VT answers not applied: {error}");
@@ -3077,9 +3453,13 @@ fn spawn_sidecar_sharing(
                     }
                     SidecarCommand::Shutdown => break,
                     SidecarCommand::Carry(reply) => {
-                        let native = match (&fault, terminal.as_ref()) {
-                            (None, Some(terminal)) => terminal.native_snapshot().ok(),
-                            _ => None,
+                        let native = if let Some(state) = parked.as_mut() {
+                            state.read_native().ok()
+                        } else {
+                            match (&fault, terminal.as_ref()) {
+                                (None, Some(terminal)) => terminal.native_snapshot().ok(),
+                                _ => None,
+                            }
                         };
                         let _ = reply.send(native);
                         break;
@@ -3107,7 +3487,7 @@ struct StallResult {
 async fn run(
     mut session: Session,
     mut rx: mpsc::UnboundedReceiver<SessionMsg>,
-    waiter: tokio::task::JoinHandle<i32>,
+    waiter: ChildExitWatch,
     on_exit: mpsc::UnboundedSender<SessionEnded>,
     mut sidecar_results: mpsc::UnboundedReceiver<SidecarResult>,
     sidecar_thread: JoinHandle<()>,
@@ -3485,12 +3865,12 @@ async fn run(
 async fn reap_answering(
     session: &mut Session,
     rx: &mut mpsc::UnboundedReceiver<SessionMsg>,
-    mut waiter: tokio::task::JoinHandle<i32>,
+    mut waiter: ChildExitWatch,
 ) -> i32 {
     let mut messages_open = true;
     loop {
         tokio::select! {
-            code = &mut waiter => return code.unwrap_or(-1),
+            code = &mut waiter.rx => return code.unwrap_or(-1),
             msg = rx.recv(), if messages_open => match msg {
                 Some(SessionMsg::Info { reply }) => {
                     let mut info = session.info();
@@ -4110,7 +4490,7 @@ mod tests {
                 client_id: ClientId::new("client"),
                 request_id: 1,
                 scrollback: false,
-                native: false,
+                format: super::SnapshotFormat::Cells,
             })
             .unwrap();
         sidecar

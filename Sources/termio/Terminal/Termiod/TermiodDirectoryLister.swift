@@ -8,7 +8,9 @@ extension Termiod {
     /// before it can show the user anywhere at all.
     ///
     /// Blocking; call it off the main thread.
-    static func deviceHome(route: TermiodRoute, caps: [String] = ["files"]) throws -> String {
+    static func deviceHome(
+        route: TermiodRoute, caps: [String] = workspaceControlCapabilities
+    ) throws -> String {
         let channel = try ControlPool.channel(route: route, caps: caps)
         guard channel.capabilities.contains("files") else {
             throw DeviceFileError.unsupported

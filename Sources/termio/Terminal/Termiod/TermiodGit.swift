@@ -22,7 +22,7 @@ extension Termiod {
     /// with the file tree or gets its own — deliberately its own, because the
     /// tree's `["files"]` channel could not answer a `git` verb and handing it
     /// one would hang on a reply the daemon will never send.
-    static let gitCapabilities = ["resources", "git"]
+    static let gitCapabilities = workspaceControlCapabilities
 
     /// The `git:` resource id for a checkout — `resource.rs` `GIT_PREFIX`.
     static func gitResource(root: String) -> String { "git:\(root)" }

@@ -96,7 +96,11 @@ extension Termiod {
     ) throws -> (path: String, mtime: UInt64) {
         let transport = try Transport.open(route)
         defer { transport.close() }
-        try performHello(transport, role: "control", caps: ["upload"])
+        let handshake = try performHello(
+            transport, role: "control", caps: ["upload", uploadWindowCapability])
+        // Pipeline up to 8 chunks (~512 KiB) in flight when the daemon grants
+        // `upload_window`, falling back to strict credit-of-one on older hosts.
+        let maxInFlight = handshake.capabilities.contains(uploadWindowCapability) ? 8 : 1
 
         let opened = try request(transport, UploadOpenOperation(
             dest: dest,
@@ -110,31 +114,40 @@ extension Termiod {
             return nil
         }
 
-        var offset = Int(clamping: opened.offset)
+        var startOffset = Int(clamping: opened.offset)
         // A daemon that reports more bytes than we hold is describing a
         // different transfer under the same name; start over rather than
         // commit something we cannot account for.
-        if offset > data.count { offset = 0 }
-        while offset < data.count {
-            let end = min(offset + uploadChunkSize, data.count)
-            try writeFrame(transport.writeDescriptor, kind: .upload,
-                           payload: uploadChunkPayload(
-                               uploadID: opened.uploadId,
-                               offset: UInt64(offset),
-                               data: data.subdata(in: offset ..< end)))
-            let ack = try readReply(transport) { control in
-                if case .uploadAck(let payload) = control { return payload }
-                return nil
+        if startOffset > data.count { startOffset = 0 }
+        var nextSendOffset = startOffset
+        var ackedOffset = startOffset
+        var inFlight = 0
+        while nextSendOffset < data.count || inFlight > 0 {
+            while nextSendOffset < data.count && inFlight < maxInFlight {
+                let end = min(nextSendOffset + uploadChunkSize, data.count)
+                try writeFrame(transport.writeDescriptor, kind: .upload,
+                               payload: uploadChunkPayload(
+                                   uploadID: opened.uploadId,
+                                   offset: UInt64(nextSendOffset),
+                                   data: data.subdata(in: nextSendOffset ..< end)))
+                nextSendOffset = end
+                inFlight += 1
             }
-            let acked = Int(clamping: ack.offset)
-            // The ack is the daemon's own running total, so it — not our
-            // arithmetic — decides where the next chunk starts. Refusing to go
-            // backwards keeps a confused daemon from looping us forever.
-            guard acked > offset else {
-                throw TermiodClientError.requestFailed(
-                    "transfer stalled at \(offset) of \(data.count) bytes")
+            if inFlight > 0 {
+                let ack = try readReply(transport) { control in
+                    if case .uploadAck(let payload) = control { return payload }
+                    return nil
+                }
+                let acked = Int(clamping: ack.offset)
+                // The ack is the daemon's own running total, so it — not our
+                // arithmetic — decides forward progress.
+                guard acked > ackedOffset else {
+                    throw TermiodClientError.requestFailed(
+                        "transfer stalled at \(ackedOffset) of \(data.count) bytes")
+                }
+                ackedOffset = acked
+                inFlight -= 1
             }
-            offset = acked
         }
 
         let committed = try request(

@@ -9,6 +9,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -181,43 +182,30 @@ func serve(arguments []string) {
 // acceptCommands reads one word per line from termiod. Closing stdin is how
 // termiod says it is gone, so the helper never outlives its daemon.
 func acceptCommands(ctx context.Context, client *local.Client, stop context.CancelFunc) {
-	buffer := make([]byte, 256)
-	pending := ""
-	for {
-		n, err := os.Stdin.Read(buffer)
-		pending += string(buffer[:n])
-		for {
-			index := strings.IndexByte(pending, '\n')
-			if index < 0 {
-				break
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		command := strings.TrimSpace(scanner.Text())
+		switch command {
+		case "logout":
+			logoutContext, cancel := context.WithTimeout(ctx, 15*time.Second)
+			if err := client.Logout(logoutContext); err != nil {
+				log.Printf("signing out: %v", err)
 			}
-			command := strings.TrimSpace(pending[:index])
-			pending = pending[index+1:]
-			switch command {
-			case "logout":
-				logoutContext, cancel := context.WithTimeout(ctx, 15*time.Second)
-				if err := client.Logout(logoutContext); err != nil {
-					log.Printf("signing out: %v", err)
-				}
-				cancel()
-				emit(status{State: "logged_out"})
-				stop()
-				return
-			case "login":
-				if err := client.StartLoginInteractive(ctx); err != nil {
-					log.Printf("starting sign-in: %v", err)
-				}
-			case "":
-			default:
-				log.Printf("unknown command %q", command)
-			}
-		}
-		if err != nil {
-			log.Printf("stopping: termiod closed its end (%v)", err)
+			cancel()
+			emit(status{State: "logged_out"})
 			stop()
 			return
+		case "login":
+			if err := client.StartLoginInteractive(ctx); err != nil {
+				log.Printf("starting sign-in: %v", err)
+			}
+		case "":
+		default:
+			log.Printf("unknown command %q", command)
 		}
 	}
+	log.Printf("stopping: termiod closed its end (%v)", scanner.Err())
+	stop()
 }
 
 func watch(ctx context.Context, client *local.Client, report func(status)) error {
@@ -358,6 +346,10 @@ func handle(ctx context.Context, conn net.Conn, client *local.Client, forward st
 		return
 	}
 
+	if tcp, ok := conn.(interface{ SetNoDelay(bool) error }); ok {
+		_ = tcp.SetNoDelay(true)
+	}
+
 	upstream, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: forward, Net: "unix"})
 	if err != nil {
 		log.Printf("reaching termiod: %v", err)
@@ -365,6 +357,13 @@ func handle(ctx context.Context, conn net.Conn, client *local.Client, forward st
 	}
 	defer upstream.Close()
 	pipe(conn, upstream)
+}
+
+var copyBufPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, 64*1024)
+		return &buf
+	},
 }
 
 // pipe forwards both ways between a caller and termiod. termiod decides when
@@ -376,14 +375,18 @@ func pipe(caller net.Conn, termiod *net.UnixConn) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if _, err := io.Copy(termiod, caller); err != nil && !errors.Is(err, net.ErrClosed) {
+		bufPtr := copyBufPool.Get().(*[]byte)
+		defer copyBufPool.Put(bufPtr)
+		if _, err := io.CopyBuffer(termiod, caller, *bufPtr); err != nil && !errors.Is(err, net.ErrClosed) {
 			log.Printf("forwarding to termiod: %v", err)
 		}
 		_ = termiod.CloseWrite()
 	}()
-	if _, err := io.Copy(caller, termiod); err != nil && !errors.Is(err, net.ErrClosed) {
+	bufPtr := copyBufPool.Get().(*[]byte)
+	if _, err := io.CopyBuffer(caller, termiod, *bufPtr); err != nil && !errors.Is(err, net.ErrClosed) {
 		log.Printf("forwarding from termiod: %v", err)
 	}
+	copyBufPool.Put(bufPtr)
 	caller.Close()
 	termiod.Close()
 	<-done

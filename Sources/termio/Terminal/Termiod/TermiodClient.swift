@@ -320,6 +320,10 @@ extension Termiod {
             close(descriptor)
             return nil
         }
+        var bufferSize: Int32 = 256 * 1024
+        let optionLength = socklen_t(MemoryLayout<Int32>.size)
+        _ = setsockopt(descriptor, SOL_SOCKET, SO_SNDBUF, &bufferSize, optionLength)
+        _ = setsockopt(descriptor, SOL_SOCKET, SO_RCVBUF, &bufferSize, optionLength)
         return descriptor
     }
 
@@ -1687,6 +1691,8 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// an older host that reads `R` as "set the PTY size", and the five-byte
     /// form it has never seen would drop the connection.
     private var hostSizesByPolicy = false
+    /// Whether this attachment negotiated compact binary `I` input frames.
+    private var usesBinaryInput = false
     /// The PTY's real size, from `attached` and then every `E resized`. This is
     /// the authority — §C.5: a client that parses at its own window size instead
     /// of this one wraps the same bytes differently and diverges from the host.
@@ -2210,11 +2216,17 @@ final class TermiodSessionLink: @unchecked Sendable {
             let handshake = try Termiod.performHello(
                 channel, role: "attach",
                 caps: Termiod.attachCapabilities
-                    + (offering ? [Termiod.streamCapability, Termiod.inputCapability, Termiod.resumeCapability,
-                                   Termiod.optionAsAltCapability] : [])
+                    + (offering ? [
+                        Termiod.streamCapability,
+                        Termiod.inputCapability,
+                        Termiod.binaryInputCapability,
+                        Termiod.resumeCapability,
+                        Termiod.optionAsAltCapability,
+                    ] : [])
                     // Only with answers to give: a pane whose theme did not
                     // resolve answers for itself, or both would answer.
                     + (offersAnswers && answersToSend != nil ? [Termiod.answersCapability] : []))
+            usesBinaryInput = handshake.capabilities.contains(Termiod.binaryInputCapability)
             clientID = handshake.clientID
             // A daemon that streams but does not take input events has already
             // put this connection on the stream plane, so the link cannot
@@ -2479,7 +2491,13 @@ final class TermiodSessionLink: @unchecked Sendable {
 
     private func sendEventLocked(_ event: Termiod.InputEvent) throws {
         guard let transport else { return }
-        try Termiod.writeFrame(transport.writeDescriptor, kind: .event, payload: try event.payload())
+        if usesBinaryInput {
+            try Termiod.writeFrame(
+                transport.writeDescriptor, kind: .input, payload: event.binaryPayload())
+        } else {
+            try Termiod.writeFrame(
+                transport.writeDescriptor, kind: .event, payload: try event.payload())
+        }
     }
 
     /// Takes the write token for this attachment because its user is now here.
@@ -3039,6 +3057,10 @@ final class TermiodSessionLink: @unchecked Sendable {
 
     private func sendDataLocked(_ data: Data) throws {
         guard let transport else { return }
+        if data.count <= Termiod.maximumDataFrameSize {
+            try Termiod.writeFrame(transport.writeDescriptor, kind: .data, payload: data)
+            return
+        }
         var offset = 0
         while offset < data.count {
             let end = min(offset + Termiod.maximumDataFrameSize, data.count)
@@ -3127,10 +3149,11 @@ final class TermiodSessionLink: @unchecked Sendable {
             // traffic — logged once per kind so a misbehaving daemon is visible
             // without a stream of identical lines.
             var reportedUnexpected = Set<Termiod.FrameKind>()
+            let reader = Termiod.BufferedFrameReader(descriptor: socket)
             while true {
                 let frame: (kind: Termiod.FrameKind, payload: Data)
                 do {
-                    frame = try Termiod.readFrame(socket)
+                    frame = try reader.readFrame()
                 } catch {
                     self?.handleStreamEnd()
                     return
@@ -3179,7 +3202,7 @@ final class TermiodSessionLink: @unchecked Sendable {
                     if self.handleControl(frame.payload) { return }
                 case .event:
                     if self.handleEvent(frame.payload, generation: generation) { return }
-                case .file, .upload:
+                case .file, .upload, .input:
                     // `F`/`U` never ride an attach channel at all — transfers use
                     // their own control channel, so the hot path stays raw.
                     break

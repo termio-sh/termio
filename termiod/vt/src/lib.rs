@@ -811,6 +811,28 @@ impl VtTerminal {
         Ok(formatted)
     }
 
+    /// Capture screen header metadata without walking every cell or updating
+    /// render damage. Used when a native binary snapshot or VT repaint stands
+    /// alone and packed cells would be discarded.
+    pub fn snapshot_header(&self) -> Result<Snapshot> {
+        let rows = check(self.terminal.rows(), "Terminal::rows")?;
+        let cols = check(self.terminal.cols(), "Terminal::cols")?;
+        let cursor_x = check(self.terminal.cursor_x(), "Terminal::cursor_x")?;
+        let cursor_y = check(self.terminal.cursor_y(), "Terminal::cursor_y")?;
+        let alt_screen =
+            check(self.terminal.active_screen(), "Terminal::active_screen")? == Screen::Alternate;
+        let title = self.title()?;
+        Ok(Snapshot {
+            rows,
+            cols,
+            cursor_x,
+            cursor_y,
+            alt_screen,
+            title,
+            cells: Vec::new(),
+        })
+    }
+
     pub fn snapshot(&mut self) -> Result<Snapshot> {
         let rows = check(self.terminal.rows(), "Terminal::rows")?;
         let cols = check(self.terminal.cols(), "Terminal::cols")?;

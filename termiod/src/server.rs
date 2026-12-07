@@ -437,7 +437,9 @@ async fn run_here(cmd: ServerCmd) -> Result<()> {
             text,
             no_enter,
             json,
-        } => send_to_session(&target, &text.join(" "), !no_enter, json).await,
+        } => send_to_session(&target, &text.join(" "), !no_enter, false, None, json)
+            .await
+            .map(|_| ()),
 
         ServerCmd::Watch { root, since } => client::watch(&root, since).await,
     }
@@ -674,17 +676,66 @@ pub async fn close_session(target: &str, json: bool) -> Result<()> {
 }
 
 /// Types `text` into a session, with a Return after it when `enter` is set.
-/// The bytes go as they are: the daemon's one-shot `send` has no key encoder,
-/// so named keys and `--wait` belong to the app.
-pub async fn send_to_session(target: &str, text: &str, enter: bool, json: bool) -> Result<()> {
+/// When `submit` is true, wraps `text` (stripping one trailing `\n`) in
+/// bracketed-paste delimiters followed by Return so multiline prompts submit
+/// atomically into coding agents. When `wait_timeout_ms` is `Some`, blocks via
+/// `Control::Wait` until the turn settles or the session exits, returning
+/// `Ok(true)` if the wait timed out.
+pub async fn send_to_session(
+    target: &str,
+    text: &str,
+    enter: bool,
+    submit: bool,
+    wait_timeout_ms: Option<u64>,
+    json: bool,
+) -> Result<bool> {
     // The app refuses an empty send too: a bare Return is rarely what was meant.
     if text.is_empty() {
         bail!("send needs text to send");
     }
     let info = resolve_running_or_fail(target).await?;
-    let mut data = text.as_bytes().to_vec();
-    if enter {
-        data.push(b'\r');
+    let mut data = if submit {
+        let trimmed = text.strip_suffix('\n').unwrap_or(text);
+        let mut out = Vec::with_capacity(trimmed.len() + 13);
+        out.extend_from_slice(b"\x1b[200~");
+        out.extend_from_slice(trimmed.as_bytes());
+        out.extend_from_slice(b"\x1b[201~\r");
+        out
+    } else {
+        let mut out = text.as_bytes().to_vec();
+        if enter {
+            out.push(b'\r');
+        }
+        out
+    };
+    if let Some(timeout_ms) = wait_timeout_ms {
+        let until = vec![
+            "done".to_string(),
+            "needs-you".to_string(),
+            "exited".to_string(),
+        ];
+        let (status, timed_out, exit_status) =
+            client::send_and_wait(&info.id, std::mem::take(&mut data), until, timeout_ms).await?;
+        if json {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "ok": true,
+                    "schema_version": 1,
+                    "id": info.id,
+                    "target": info.id,
+                    "title": shown_name(&info.name),
+                    "status": status,
+                    "timed_out": timed_out,
+                    "exit_status": exit_status,
+                })
+            );
+        } else if timed_out {
+            println!("timed out waiting on {} (status: {status})", info.id);
+        } else {
+            println!("{} {status}", info.id);
+        }
+        return Ok(timed_out);
     }
     client::send(&info.id, data).await?;
     if json {
@@ -695,7 +746,7 @@ pub async fn send_to_session(target: &str, text: &str, enter: bool, json: bool) 
     } else {
         println!("sent to {}", info.id);
     }
-    Ok(())
+    Ok(false)
 }
 
 /// A session's name as a person reads it: a tab's id for a session the app

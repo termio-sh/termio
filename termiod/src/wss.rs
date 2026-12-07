@@ -14,16 +14,18 @@
 //!
 //! Specified by `docs/design/20260818-termiod-web-client-ghostty-wasm.md`.
 
+use crate::daemon::Manager;
 use crate::paths;
 use anyhow::{bail, Context, Result};
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::{TcpListener, UnixStream};
+use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::{HeaderValue, StatusCode};
@@ -360,7 +362,11 @@ fn parse_origin_list(raw: &str, source: &str) -> Vec<Origin> {
 /// An explicit `--wss` that cannot bind fails the whole start, because the
 /// operator asked for it in this process's argv. An inherited one logs and
 /// leaves the Unix socket serving.
-pub async fn start(config: Listener, shutdown: watch::Receiver<bool>) -> Result<()> {
+pub async fn start(
+    config: Listener,
+    manager: Manager,
+    shutdown: watch::Receiver<bool>,
+) -> Result<()> {
     let tcp = match TcpListener::bind(config.addr).await {
         Ok(tcp) => tcp,
         Err(error) if !config.explicit => {
@@ -389,11 +395,16 @@ pub async fn start(config: Listener, shutdown: watch::Receiver<bool>) -> Result<
             config.addr
         );
     }
-    tokio::spawn(accept_loop(tcp, config.origins, shutdown));
+    tokio::spawn(accept_loop(tcp, config.origins, manager, shutdown));
     Ok(())
 }
 
-async fn accept_loop(tcp: TcpListener, origins: Vec<Origin>, mut shutdown: watch::Receiver<bool>) {
+async fn accept_loop(
+    tcp: TcpListener,
+    origins: Vec<Origin>,
+    manager: Manager,
+    mut shutdown: watch::Receiver<bool>,
+) {
     let origins = Arc::new(origins);
     let rotation = start_rotation_watch();
     loop {
@@ -405,12 +416,14 @@ async fn accept_loop(tcp: TcpListener, origins: Vec<Origin>, mut shutdown: watch
         match accepted {
             Ok((stream, peer)) => {
                 let policy = OriginPolicy::Listed(origins.clone());
+                let manager = manager.clone();
                 let shutdown = shutdown.clone();
                 let rotation = rotation.subscribe();
                 // Keystrokes are one-byte writes; Nagle would batch them into lag.
                 let _ = stream.set_nodelay(true);
                 tokio::spawn(async move {
-                    if let Err(error) = serve_connection(stream, policy, shutdown, rotation).await
+                    if let Err(error) =
+                        serve_connection(stream, policy, manager, shutdown, rotation).await
                     {
                         eprintln!("termiod: wss {peer}: {error:#}");
                     }
@@ -468,6 +481,7 @@ pub fn origin_names_host(origin: Option<&str>, host: Option<&str>) -> bool {
 pub(crate) async fn serve_connection<S>(
     stream: S,
     policy: OriginPolicy,
+    manager: Manager,
     shutdown: watch::Receiver<bool>,
     rotation: watch::Receiver<u64>,
 ) -> Result<()>
@@ -552,7 +566,7 @@ where
         Err(_) => bail!("handshake timed out"),
     };
 
-    splice(websocket, shutdown, rotation).await
+    splice(websocket, manager, shutdown, rotation).await
 }
 
 fn header<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
@@ -594,100 +608,133 @@ fn secret_eq(candidate: &str, expected: &str) -> bool {
 // The splice
 // ---------------------------------------------------------------------------
 
-enum Step {
-    FromClient(Option<Result<Message, tokio_tungstenite::tungstenite::Error>>),
-    FromDaemon(std::io::Result<usize>),
-    Ping,
-    Stop,
-}
+const DUPLEX_BUF: usize = 256 * 1024;
 
-/// Copy bytes between the WebSocket and a connected `UnixStream`, understanding
-/// no frames — the same shape as `client::stdio()`, so `handle_conn` stays
-/// Unix-only and every backlog, snapshot and writer rule keeps working.
+/// Copy bytes full-duplex between the WebSocket and an in-process duplex pipe
+/// into `daemon::serve_stream`, avoiding both a loopback Unix socket hop and
+/// half-duplex head-of-line blocking when outbound traffic stalls on a WAN link.
 async fn splice<S>(
-    mut websocket: WebSocketStream<S>,
+    websocket: WebSocketStream<S>,
+    manager: Manager,
     mut shutdown: watch::Receiver<bool>,
     mut rotation: watch::Receiver<u64>,
 ) -> Result<()>
 where
-    S: AsyncRead + AsyncWrite + Unpin,
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    // Not `client::connect()`: that auto-spawns a daemon, and a listener living
-    // inside one must never fork a second.
-    let socket_path = paths::socket_path()?;
-    let daemon = UnixStream::connect(&socket_path)
-        .await
-        .with_context(|| format!("connecting {}", socket_path.display()))?;
-    let (mut daemon_read, mut daemon_write) = daemon.into_split();
+    let (ws_side, daemon_side) = tokio::io::duplex(DUPLEX_BUF);
+    tokio::spawn(async move {
+        if let Err(error) = crate::daemon::serve_stream(daemon_side, manager).await {
+            eprintln!("termiod: wss connection error: {error:#}");
+        }
+    });
+    let (mut daemon_read, mut daemon_write) = tokio::io::split(ws_side);
+    let (mut ws_tx, mut ws_rx) = websocket.split();
 
-    let mut buffer = vec![0u8; SPLICE_CHUNK];
-    let mut ping = tokio::time::interval(PING_INTERVAL);
-    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    ping.tick().await;
-    let mut awaiting_pong = false;
-    let mut text_frame = false;
+    let awaiting_pong = Arc::new(AtomicBool::new(false));
+    let text_frame = Arc::new(AtomicBool::new(false));
+    let (pong_tx, mut pong_rx) = mpsc::channel::<Bytes>(8);
 
-    loop {
-        let step = tokio::select! {
-            // The daemon signals shutdown exactly once, and a dropped sender
-            // means it is already going away, so either resolution is a stop.
-            _ = shutdown.changed() => Step::Stop,
-            _ = rotation.changed() => Step::Stop,
-            incoming = websocket.next() => Step::FromClient(incoming),
-            read = daemon_read.read(&mut buffer) => Step::FromDaemon(read),
-            _ = ping.tick() => Step::Ping,
-        };
-
-        match step {
-            Step::Stop => break,
-            Step::FromClient(None) | Step::FromClient(Some(Err(_))) => break,
-            Step::FromClient(Some(Ok(message))) => match message {
+    let in_pong = awaiting_pong.clone();
+    let in_text = text_frame.clone();
+    let inbound = async move {
+        while let Some(incoming) = ws_rx.next().await {
+            let Ok(message) = incoming else { break };
+            match message {
                 Message::Binary(bytes) => {
                     if daemon_write.write_all(&bytes).await.is_err() {
                         break;
                     }
                 }
-                // A text message is a protocol error: the stream is framed
-                // bytes, and anything else means the far end is speaking
-                // something this is not.
                 Message::Text(_) => {
-                    text_frame = true;
+                    in_text.store(true, Ordering::Relaxed);
                     break;
                 }
-                Message::Pong(_) => awaiting_pong = false,
+                Message::Pong(_) => in_pong.store(false, Ordering::Relaxed),
+                Message::Ping(payload) => {
+                    let _ = pong_tx.try_send(payload);
+                }
                 Message::Close(_) => break,
-                Message::Ping(_) | Message::Frame(_) => {}
-            },
-            Step::FromDaemon(Ok(0)) | Step::FromDaemon(Err(_)) => break,
-            Step::FromDaemon(Ok(count)) => {
-                let chunk = Bytes::copy_from_slice(&buffer[..count]);
-                if websocket.send(Message::Binary(chunk)).await.is_err() {
-                    break;
-                }
+                Message::Frame(_) => {}
             }
-            Step::Ping => {
-                // A missing pong is a detach, never a kill: the session outlives
-                // the socket by design.
-                if awaiting_pong {
-                    break;
+        }
+        // Half-closing is what tells the daemon this was a clean detach, so the
+        // session keeps running.
+        let _ = daemon_write.shutdown().await;
+    };
+
+    let out_pong = awaiting_pong.clone();
+    let outbound = async move {
+        let mut buffer = vec![0u8; SPLICE_CHUNK];
+        let mut ping = tokio::time::interval(PING_INTERVAL);
+        ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        ping.tick().await;
+        loop {
+            tokio::select! {
+                Some(payload) = pong_rx.recv() => {
+                    if ws_tx.send(Message::Pong(payload)).await.is_err() {
+                        break;
+                    }
                 }
-                awaiting_pong = true;
-                if websocket.send(Message::Ping(Bytes::new())).await.is_err() {
-                    break;
+                read = daemon_read.read(&mut buffer) => match read {
+                    Ok(0) | Err(_) => break,
+                    Ok(count) => {
+                        let chunk = Bytes::copy_from_slice(&buffer[..count]);
+                        if ws_tx.send(Message::Binary(chunk)).await.is_err() {
+                            break;
+                        }
+                    }
+                },
+                _ = ping.tick() => {
+                    // A missing pong is a detach, never a kill: the session outlives
+                    // the socket by design.
+                    if out_pong.swap(true, Ordering::Relaxed) {
+                        break;
+                    }
+                    if ws_tx.send(Message::Ping(Bytes::new())).await.is_err() {
+                        break;
+                    }
                 }
             }
         }
-    }
+        ws_tx
+    };
 
-    // Half-closing is what tells the daemon this was a clean detach, so the
-    // session keeps running.
-    let _ = daemon_write.shutdown().await;
-    let close = text_frame.then(|| CloseFrame {
-        code: CloseCode::Unsupported,
-        reason: "the session protocol is binary".into(),
-    });
-    let _ = websocket.close(close).await;
-    if text_frame {
+    tokio::pin!(inbound);
+    tokio::pin!(outbound);
+
+    let ws_tx = tokio::select! {
+        _ = shutdown.changed() => None,
+        _ = rotation.changed() => None,
+        _ = &mut inbound => None,
+        tx = &mut outbound => Some(tx),
+    };
+
+    let saw_text = text_frame.load(Ordering::Relaxed);
+    if let Some(mut ws_tx) = ws_tx {
+        let close = saw_text.then(|| CloseFrame {
+            code: CloseCode::Unsupported,
+            reason: "the session protocol is binary".into(),
+        });
+        let _ = ws_tx.send(Message::Close(close)).await;
+        let _ = ws_tx.close().await;
+    } else if saw_text {
+        // Complete the close frame when inbound aborted due to a text frame.
+        // Dropping `inbound` closes `daemon_write` (clean detach); wait briefly
+        // for outbound to observe EOF and hand back `ws_tx` so the peer sees
+        // CloseCode::Unsupported.
+        drop(inbound);
+        if let Ok(mut ws_tx) = tokio::time::timeout(Duration::from_millis(500), outbound).await {
+            let _ = ws_tx
+                .send(Message::Close(Some(CloseFrame {
+                    code: CloseCode::Unsupported,
+                    reason: "the session protocol is binary".into(),
+                })))
+                .await;
+            let _ = ws_tx.close().await;
+        }
+    }
+    if saw_text {
         bail!("closed: text message on a binary framed stream");
     }
     Ok(())

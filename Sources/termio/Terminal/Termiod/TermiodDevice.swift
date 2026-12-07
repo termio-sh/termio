@@ -112,6 +112,16 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
     /// device: a reinstall (new `host_id` behind the same alias) moves it rather
     /// than leaving the alias pointing at two machines.
     private var deviceIDByRoute: [TermiodRoute: String] = [:]
+    private struct DiskSignature: Equatable {
+        let inode: UInt64
+        let seconds: Int
+        let nanoseconds: Int
+        let size: Int64
+    }
+
+    private var lastDiskSignature: DiskSignature?
+    private var lastPersistedAt: Date?
+    private static let unchangedPersistInterval: TimeInterval = 60
 
     init(fileURL: URL) {
         self.fileURL = fileURL
@@ -128,18 +138,30 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
-        // The registry has a second, occasional writer: a CLI deploy stamps
-        // what its handshake revealed (termiod/src/remote.rs). Its stamp may be
-        // newer than this app's picture, and `save` writes the whole map from
-        // memory — so newer on-disk observations are folded in first, or the
-        // next handshake with *any* device would silently undo the deploy's.
-        mergeNewerObservationsFromDiskLocked()
+        // Only re-read `devices.json` when another writer (such as `termio deploy`)
+        // actually changed the file on disk since our last read/write.
+        let diskSignature = currentDiskSignature()
+        let diskChanged = diskSignature != lastDiskSignature
+        var mergedExternal = false
+        if diskChanged {
+            mergedExternal = mergeNewerObservationsFromDiskLocked()
+            lastDiskSignature = diskSignature
+        }
+
+        let previousRouteOwner = deviceIDByRoute[route]
+        let existing = devicesByID[hostID]
+        let factsChanged = existing == nil
+            || previousRouteOwner != hostID
+            || existing?.daemonVersion != daemonVersion
+            || (negotiatedProtocol != nil && existing?.negotiatedProtocol != negotiatedProtocol)
+            || existing?.routes.first != route
 
         // A route that used to lead elsewhere is taken away from its old device
         // first, so the two never both claim it.
         claimLocked(route, for: hostID)
 
-        var device = devicesByID[hostID]
+        let now = Date()
+        var device = existing
             ?? TermiodDevice(id: hostID, daemonVersion: daemonVersion, routes: [], lastSeen: nil)
         device.daemonVersion = daemonVersion
         // A handshake that did not carry the version keeps the last one that
@@ -151,11 +173,19 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
         // again before probing the others.
         device.routes.removeAll { $0 == route }
         device.routes.insert(route, at: 0)
-        device.observedAt = Date()
-        device.lastSeen = Date()
-        devicesByID[hostID] = device
+        device.lastSeen = now
 
-        save()
+        let staleObservation = lastPersistedAt.map {
+            now.timeIntervalSince($0) >= Self.unchangedPersistInterval
+        } ?? true
+        if factsChanged || mergedExternal || staleObservation {
+            device.observedAt = now
+            devicesByID[hostID] = device
+            save()
+            lastPersistedAt = now
+        } else {
+            devicesByID[hostID] = device
+        }
         return device
     }
 
@@ -168,22 +198,36 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
         deviceIDByRoute[route] = id
     }
 
+    private func currentDiskSignature() -> DiskSignature? {
+        var info = stat()
+        guard stat(fileURL.path, &info) == 0 else { return nil }
+        return DiskSignature(
+            inode: info.st_ino,
+            seconds: info.st_mtimespec.tv_sec,
+            nanoseconds: info.st_mtimespec.tv_nsec,
+            size: info.st_size
+        )
+    }
+
     /// Must hold `lock`. Folds observations written to `devices.json` since the
     /// last load into memory, newest per device winning: a row this app has
     /// never seen is adopted whole, and a row observed more recently than the
     /// copy in memory updates the facts a handshake learns (version, protocol,
     /// routes, the stamp). Memory wins ties, so a normal app-only lifetime is
     /// byte-for-byte what it was before this existed.
-    private func mergeNewerObservationsFromDiskLocked() {
+    @discardableResult
+    private func mergeNewerObservationsFromDiskLocked() -> Bool {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let data = try? Data(contentsOf: fileURL),
               let devices = try? decoder.decode([TermiodDevice].self, from: data)
-        else { return }
+        else { return false }
+        var merged = false
         for disk in devices {
             guard var memory = devicesByID[disk.id] else {
                 devicesByID[disk.id] = disk
                 for route in disk.routes { claimLocked(route, for: disk.id) }
+                merged = true
                 continue
             }
             guard (disk.observedAt ?? .distantPast) > (memory.observedAt ?? .distantPast) else {
@@ -199,7 +243,9 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
             }
             devicesByID[disk.id] = memory
             for route in disk.routes { claimLocked(route, for: disk.id) }
+            merged = true
         }
+        return merged
     }
 
     /// The device a route is known to lead to, from an earlier handshake. `nil`
@@ -253,6 +299,7 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
             encoder.dateEncodingStrategy = .iso8601
             let devices = devicesByID.values.sorted { $0.id < $1.id }
             try encoder.encode(devices).write(to: fileURL, options: .atomic)
+            lastDiskSignature = currentDiskSignature()
         } catch {
             Log.termiod.error("""
             persisting device map failed: \(error.localizedDescription, privacy: .public)
@@ -266,6 +313,7 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
         guard let data = try? Data(contentsOf: fileURL),
               let devices = try? decoder.decode([TermiodDevice].self, from: data)
         else { return }
+        lastDiskSignature = currentDiskSignature()
         for device in devices {
             devicesByID[device.id] = device
             for route in device.routes {

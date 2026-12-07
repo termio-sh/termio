@@ -87,7 +87,7 @@ extension Termiod {
         /// single long wait would sleep past a deadline that has already passed.
         /// Slicing bounds the overshoot to one slice no matter how far the clock
         /// jumps, while the bound itself stays on `ContinuousClock`.
-        private static let waitSlice = 0.25
+        private static let waitSlice = 2.0
 
         func next(timeoutSeconds: Int, operation: String) throws
             -> (kind: FrameKind, payload: Data) {
@@ -386,10 +386,11 @@ extension Termiod {
         /// spans several reads.
         private func startReader() {
             let thread = Thread { [self] in
+                let reader = BufferedFrameReader(descriptor: transport.readDescriptor)
                 while true {
                     let frame: (kind: FrameKind, payload: Data)
                     do {
-                        frame = try readFrame(transport.readDescriptor)
+                        frame = try reader.readFrame()
                     } catch {
                         close(error)
                         return
@@ -688,6 +689,11 @@ extension Termiod {
     /// at the handshake: a channel that negotiated `files` cannot answer a `git`
     /// request, and handing it one would hang on a reply the daemon will never
     /// send.
+    /// Unified workspace control capabilities shared by the file tree, file
+    /// reader/search, directory picker, resource watches, and git pane so one
+    /// remote device uses one multiplexed SSH channel instead of three.
+    static let workspaceControlCapabilities = ["files", "resources", "git"]
+
     enum ControlPool {
         private struct Key: Hashable {
             let route: TermiodRoute

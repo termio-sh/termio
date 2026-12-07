@@ -290,6 +290,10 @@ final class AppSocketListener: @unchecked Sendable {
     /// instead of being answered and closed.
     private let onWatch: @MainActor (ControlRequest) -> (UUID?, Data?, [SessionWatchEvent])
     private let queue = DispatchQueue(label: "sh.termio.app-socket")
+    /// Concurrent I/O queue so a slow/stalled CLI reader or writer cannot block
+    /// `accept()` or head-of-line stall other CLI commands.
+    private let ioQueue = DispatchQueue(
+        label: "sh.termio.app-socket.io", qos: .userInitiated, attributes: .concurrent)
     private var source: DispatchSourceRead?
     private var listenDescriptor: Int32 = -1
     /// Watches the socket *file* we bound, so an instance that loses the path to
@@ -407,7 +411,7 @@ final class AppSocketListener: @unchecked Sendable {
             // that Ctrl-C'd mid-transfer and would otherwise raise SIGPIPE.
             var on: Int32 = 1
             setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-            handle(client)
+            ioQueue.async { [weak self] in self?.handle(client) }
         }
     }
 
@@ -428,8 +432,15 @@ final class AppSocketListener: @unchecked Sendable {
         readLoop: while data.count < 256 * 1024 {
             let count = read(descriptor, &buffer, buffer.count)
             if count > 0 {
-                data.append(contentsOf: buffer[0..<count])
-                if let decoded = Self.decode(data) { request = decoded; break }
+                let chunk = buffer[0..<count]
+                data.append(contentsOf: chunk)
+                // Clients send single-line JSON terminated by `\n`; only attempt
+                // decoding once a newline lands (falling back on EOF/EAGAIN for
+                // hand-rolled clients without a trailing newline).
+                if chunk.contains(0x0A), let decoded = Self.decode(data) {
+                    request = decoded
+                    break
+                }
                 continue
             }
             // Zero is the one answer that really means "no more is coming": the peer
@@ -439,11 +450,10 @@ final class AppSocketListener: @unchecked Sendable {
             switch errno {
             case EINTR: continue
             case EAGAIN, EWOULDBLOCK:
-                // Nothing has arrived *yet*. `accept` returns the instant the connect
-                // lands — routinely before the client's write does — so this is the
-                // normal state of the very first read, not an empty request. Treating
-                // it as EOF is what answered "malformed request" to perfectly good
-                // requests whenever the app was busy enough to win that race.
+                if !data.isEmpty, let decoded = Self.decode(data) {
+                    request = decoded
+                    break readLoop
+                }
                 guard SocketIO.waitReadable(descriptor, until: deadline) else { break readLoop }
             default: break readLoop
             }
@@ -465,7 +475,7 @@ final class AppSocketListener: @unchecked Sendable {
             let resolve = onWatch
             Task { @MainActor in
                 let (projectID, errorData, snapshot) = resolve(decoded)
-                self.queue.async {
+                self.ioQueue.async {
                     if let errorData {
                         Self.writeAll(descriptor, errorData)
                         close(descriptor)
@@ -481,12 +491,12 @@ final class AppSocketListener: @unchecked Sendable {
             return
         }
         // The handler touches `TermioStore`, so it must run on the main actor; the
-        // reply is written back on this private queue so the socket work stays off
-        // the main thread.
+        // reply is written back on the concurrent I/O queue so a slow reader never
+        // blocks the main thread or the accept loop.
         let handler = onRequest
         Task { @MainActor in
             let response = await handler(decoded)
-            self.queue.async {
+            self.ioQueue.async {
                 Self.writeAll(descriptor, response)
                 close(descriptor)
             }

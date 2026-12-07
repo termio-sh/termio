@@ -28,6 +28,9 @@ pub const KIND_HISTORY: u8 = b'H';
 pub const KIND_GRID: u8 = b'G';
 pub const KIND_FILE: u8 = b'F';
 pub const KIND_UPLOAD: u8 = b'U';
+/// `I`: binary-encoded client input (`vt_input_bin`) replacing JSON `E` frames
+/// for key, mouse, wheel, focus, and paste events.
+pub const KIND_INPUT: u8 = b'I';
 
 pub const MAX_FRAME_SIZE: usize = 16 * 1024 * 1024;
 pub const MAX_DATA_FRAME_SIZE: usize = 64 * 1024;
@@ -43,6 +46,8 @@ pub const HOST_CAPABILITIES: &[&str] = &[
     "fs_watch",
     "files",
     "upload",
+    // Pipelined sliding-window upload chunks (`U` frames in flight before ack).
+    "upload_window",
     "git",
     "agents",
     "handoff",
@@ -56,6 +61,8 @@ pub const HOST_CAPABILITIES: &[&str] = &[
     // A `key` event whose Alt is not among the consumed modifiers is Option
     // sent as Alt, and is encoded with an ESC prefix on any host.
     "option_as_alt",
+    // Binary-encoded `I` frames for `vt_input` events (zero JSON overhead).
+    "vt_input_bin",
     // The host's view: `view`, `project_add`, `project_remove`, `create`'s
     // `place`, and the `view:host` resource.
     "view",
@@ -1977,7 +1984,7 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
-pub async fn write_frame<W: AsyncWriteExt + Unpin>(
+pub async fn write_frame_unflushed<W: AsyncWriteExt + Unpin>(
     w: &mut W,
     kind: u8,
     payload: &[u8],
@@ -1992,30 +1999,87 @@ pub async fn write_frame<W: AsyncWriteExt + Unpin>(
     header[0] = kind;
     header[1..5].copy_from_slice(&(payload.len() as u32).to_be_bytes());
     w.write_all(&header).await?;
-    w.write_all(payload).await?;
+    if !payload.is_empty() {
+        w.write_all(payload).await?;
+    }
+    Ok(())
+}
+
+pub async fn write_frame<W: AsyncWriteExt + Unpin>(
+    w: &mut W,
+    kind: u8,
+    payload: &[u8],
+) -> Result<()> {
+    if payload.len() > MAX_FRAME_SIZE {
+        bail!(
+            "frame payload too large: {} > {MAX_FRAME_SIZE}",
+            payload.len()
+        );
+    }
+    let mut header = [0u8; 5];
+    header[0] = kind;
+    header[1..5].copy_from_slice(&(payload.len() as u32).to_be_bytes());
+    // Coalesce small frames into one write call so unbuffered streams do not
+    // pay two syscalls per control/resize/keystroke frame.
+    if payload.len() <= 1024 {
+        let mut combined = [0u8; 5 + 1024];
+        combined[..5].copy_from_slice(&header);
+        combined[5..5 + payload.len()].copy_from_slice(payload);
+        w.write_all(&combined[..5 + payload.len()]).await?;
+    } else {
+        w.write_all(&header).await?;
+        w.write_all(payload).await?;
+    }
     w.flush().await?;
     Ok(())
 }
 
-pub async fn write_control<W: AsyncWriteExt + Unpin>(w: &mut W, msg: &Control) -> Result<()> {
+pub async fn write_control_unflushed<W: AsyncWriteExt + Unpin>(
+    w: &mut W,
+    msg: &Control,
+) -> Result<()> {
     let payload = serde_json::to_vec(msg)?;
-    write_frame(w, KIND_CONTROL, &payload).await
+    write_frame_unflushed(w, KIND_CONTROL, &payload).await
+}
+
+pub async fn write_control<W: AsyncWriteExt + Unpin>(w: &mut W, msg: &Control) -> Result<()> {
+    write_control_unflushed(w, msg).await?;
+    w.flush().await?;
+    Ok(())
+}
+
+pub async fn write_event_unflushed<W: AsyncWriteExt + Unpin>(
+    w: &mut W,
+    event: &Event,
+) -> Result<()> {
+    let payload = serde_json::to_vec(event)?;
+    write_frame_unflushed(w, KIND_EVENT, &payload).await
 }
 
 pub async fn write_event<W: AsyncWriteExt + Unpin>(w: &mut W, event: &Event) -> Result<()> {
-    let payload = serde_json::to_vec(event)?;
-    write_frame(w, KIND_EVENT, &payload).await
+    write_event_unflushed(w, event).await?;
+    w.flush().await?;
+    Ok(())
+}
+
+pub async fn write_snapshot_unflushed<W: AsyncWriteExt + Unpin>(
+    w: &mut W,
+    snapshot: &Snapshot,
+) -> Result<()> {
+    let payload = encode_snapshot_payload(snapshot)?;
+    write_frame_unflushed(w, KIND_SNAPSHOT, &payload).await
 }
 
 pub async fn write_snapshot<W: AsyncWriteExt + Unpin>(
     w: &mut W,
     snapshot: &Snapshot,
 ) -> Result<()> {
-    let payload = encode_snapshot_payload(snapshot)?;
-    write_frame(w, KIND_SNAPSHOT, &payload).await
+    write_snapshot_unflushed(w, snapshot).await?;
+    w.flush().await?;
+    Ok(())
 }
 
-pub async fn write_history_payload<W: AsyncWriteExt + Unpin>(
+pub async fn write_history_payload_unflushed<W: AsyncWriteExt + Unpin>(
     w: &mut W,
     payload: &[u8],
 ) -> Result<()> {
@@ -2025,21 +2089,48 @@ pub async fn write_history_payload<W: AsyncWriteExt + Unpin>(
             payload.len()
         );
     }
-    write_frame(w, KIND_HISTORY, payload).await
+    write_frame_unflushed(w, KIND_HISTORY, payload).await
+}
+
+pub async fn write_history_payload<W: AsyncWriteExt + Unpin>(
+    w: &mut W,
+    payload: &[u8],
+) -> Result<()> {
+    write_history_payload_unflushed(w, payload).await?;
+    w.flush().await?;
+    Ok(())
+}
+
+pub async fn write_grid_payload_unflushed<W: AsyncWriteExt + Unpin>(
+    w: &mut W,
+    payload: &[u8],
+) -> Result<()> {
+    write_frame_unflushed(w, KIND_GRID, payload).await
 }
 
 pub async fn write_grid_payload<W: AsyncWriteExt + Unpin>(w: &mut W, payload: &[u8]) -> Result<()> {
-    write_frame(w, KIND_GRID, payload).await
+    write_grid_payload_unflushed(w, payload).await?;
+    w.flush().await?;
+    Ok(())
 }
 
-pub async fn write_file_payload<W: AsyncWriteExt + Unpin>(w: &mut W, payload: &[u8]) -> Result<()> {
+pub async fn write_file_payload_unflushed<W: AsyncWriteExt + Unpin>(
+    w: &mut W,
+    payload: &[u8],
+) -> Result<()> {
     if payload.len() > MAX_FILE_FRAME_SIZE {
         bail!(
             "file payload too large: {} > {MAX_FILE_FRAME_SIZE}",
             payload.len()
         );
     }
-    write_frame(w, KIND_FILE, payload).await
+    write_frame_unflushed(w, KIND_FILE, payload).await
+}
+
+pub async fn write_file_payload<W: AsyncWriteExt + Unpin>(w: &mut W, payload: &[u8]) -> Result<()> {
+    write_file_payload_unflushed(w, payload).await?;
+    w.flush().await?;
+    Ok(())
 }
 
 /// File-chunk payload: re:u64be, offset:u64be, last:u8, then the bytes.
@@ -2484,13 +2575,19 @@ fn decode_cells(payload: &[u8]) -> Vec<WireCell> {
 }
 
 /// Data is always split into fair-write chunks, including large ring replays.
-pub async fn write_data<W: AsyncWriteExt + Unpin>(w: &mut W, data: &[u8]) -> Result<()> {
+pub async fn write_data_unflushed<W: AsyncWriteExt + Unpin>(w: &mut W, data: &[u8]) -> Result<()> {
     if data.is_empty() {
-        return write_frame(w, KIND_DATA, data).await;
+        return write_frame_unflushed(w, KIND_DATA, data).await;
     }
     for chunk in data.chunks(MAX_DATA_FRAME_SIZE) {
-        write_frame(w, KIND_DATA, chunk).await?;
+        write_frame_unflushed(w, KIND_DATA, chunk).await?;
     }
+    Ok(())
+}
+
+pub async fn write_data<W: AsyncWriteExt + Unpin>(w: &mut W, data: &[u8]) -> Result<()> {
+    write_data_unflushed(w, data).await?;
+    w.flush().await?;
     Ok(())
 }
 
@@ -2509,6 +2606,262 @@ pub async fn write_viewport<W: AsyncWriteExt + Unpin>(
     buf[4] = if rendering { VIEWPORT_RENDERING } else { 0 };
     let len = if rendering { 4 } else { 5 };
     write_frame(w, KIND_RESIZE, &buf[..len]).await
+}
+
+const INPUT_SUBKIND_KEY: u8 = 1;
+const INPUT_SUBKIND_MOUSE: u8 = 2;
+const INPUT_SUBKIND_WHEEL: u8 = 3;
+const INPUT_SUBKIND_FOCUS: u8 = 4;
+const INPUT_SUBKIND_PASTE: u8 = 5;
+
+fn encode_input_action(action: InputAction) -> u8 {
+    match action {
+        InputAction::Press => 0,
+        InputAction::Release => 1,
+        InputAction::Repeat => 2,
+        InputAction::Motion => 3,
+    }
+}
+
+fn decode_input_action(byte: u8) -> Result<InputAction> {
+    match byte {
+        0 => Ok(InputAction::Press),
+        1 => Ok(InputAction::Release),
+        2 => Ok(InputAction::Repeat),
+        3 => Ok(InputAction::Motion),
+        _ => bail!("invalid binary input action {byte}"),
+    }
+}
+
+/// Encode a `vt_input` `Event` into the compact binary `I` frame payload.
+#[allow(dead_code)]
+pub fn encode_input_payload(event: &Event) -> Result<Vec<u8>> {
+    match event {
+        Event::Key {
+            action,
+            key,
+            mods,
+            consumed_mods,
+            text,
+            unshifted,
+            composing,
+        } => {
+            let key_bytes = key.as_bytes();
+            let key_len = u8::try_from(key_bytes.len())
+                .map_err(|_| anyhow::anyhow!("binary key name too long"))?;
+            let text_bytes = text.as_deref().map(str::as_bytes).unwrap_or(&[]);
+            let mut out = Vec::with_capacity(12 + key_bytes.len() + text_bytes.len());
+            out.push(INPUT_SUBKIND_KEY);
+            out.push(encode_input_action(*action));
+            let flags = u8::from(*composing) | (u8::from(text.is_some()) << 1);
+            out.push(flags);
+            out.extend_from_slice(&mods.to_be_bytes());
+            out.extend_from_slice(&consumed_mods.to_be_bytes());
+            out.extend_from_slice(&unshifted.to_be_bytes());
+            out.push(key_len);
+            out.extend_from_slice(key_bytes);
+            out.extend_from_slice(text_bytes);
+            Ok(out)
+        }
+        Event::Mouse {
+            action,
+            button,
+            mods,
+            x,
+            y,
+            cell_width,
+            cell_height,
+            buttons_held,
+        } => {
+            let mut out = Vec::with_capacity(22);
+            out.push(INPUT_SUBKIND_MOUSE);
+            out.push(encode_input_action(*action));
+            out.push(button.unwrap_or(0));
+            out.push(u8::from(*buttons_held));
+            out.extend_from_slice(&mods.to_be_bytes());
+            out.extend_from_slice(&x.to_bits().to_be_bytes());
+            out.extend_from_slice(&y.to_bits().to_be_bytes());
+            out.extend_from_slice(&cell_width.to_be_bytes());
+            out.extend_from_slice(&cell_height.to_be_bytes());
+            Ok(out)
+        }
+        Event::Wheel {
+            rows,
+            columns,
+            mods,
+            x,
+            y,
+            cell_width,
+            cell_height,
+        } => {
+            let mut out = Vec::with_capacity(27);
+            out.push(INPUT_SUBKIND_WHEEL);
+            out.extend_from_slice(&mods.to_be_bytes());
+            out.extend_from_slice(&rows.to_be_bytes());
+            out.extend_from_slice(&columns.to_be_bytes());
+            out.extend_from_slice(&x.to_bits().to_be_bytes());
+            out.extend_from_slice(&y.to_bits().to_be_bytes());
+            out.extend_from_slice(&cell_width.to_be_bytes());
+            out.extend_from_slice(&cell_height.to_be_bytes());
+            Ok(out)
+        }
+        Event::Focus { focused } => Ok(vec![INPUT_SUBKIND_FOCUS, u8::from(*focused)]),
+        Event::Paste { text, more } => {
+            let mut out = Vec::with_capacity(2 + text.len());
+            out.push(INPUT_SUBKIND_PASTE);
+            out.push(u8::from(*more));
+            out.extend_from_slice(text.as_bytes());
+            Ok(out)
+        }
+        _ => bail!("event is not a vt_input event"),
+    }
+}
+
+/// Decode a compact binary `I` frame payload directly into an `Event`.
+pub fn decode_input_payload(payload: &[u8]) -> Result<Event> {
+    let Some(&subkind) = payload.first() else {
+        bail!("empty binary input frame");
+    };
+    match subkind {
+        INPUT_SUBKIND_KEY => {
+            if payload.len() < 12 {
+                bail!("truncated binary key frame");
+            }
+            let action = decode_input_action(payload[1])?;
+            let flags = payload[2];
+            let composing = (flags & 1) != 0;
+            let has_text = (flags & 2) != 0;
+            let mods = u16::from_be_bytes([payload[3], payload[4]]);
+            let consumed_mods = u16::from_be_bytes([payload[5], payload[6]]);
+            let unshifted = u32::from_be_bytes([payload[7], payload[8], payload[9], payload[10]]);
+            let key_len = usize::from(payload[11]);
+            let key_end = 12 + key_len;
+            if payload.len() < key_end {
+                bail!("truncated binary key name");
+            }
+            let key = std::str::from_utf8(&payload[12..key_end])
+                .map_err(|_| anyhow::anyhow!("non-UTF-8 binary key name"))?
+                .to_string();
+            let text = if has_text {
+                Some(
+                    std::str::from_utf8(&payload[key_end..])
+                        .map_err(|_| anyhow::anyhow!("non-UTF-8 binary key text"))?
+                        .to_string(),
+                )
+            } else {
+                None
+            };
+            Ok(Event::Key {
+                action,
+                key,
+                mods,
+                consumed_mods,
+                text,
+                unshifted,
+                composing,
+            })
+        }
+        INPUT_SUBKIND_MOUSE => {
+            if payload.len() != 22 {
+                bail!("malformed binary mouse frame");
+            }
+            let action = decode_input_action(payload[1])?;
+            let button = (payload[2] != 0).then_some(payload[2]);
+            let buttons_held = (payload[3] & 1) != 0;
+            let mods = u16::from_be_bytes([payload[4], payload[5]]);
+            let x = f32::from_bits(u32::from_be_bytes([
+                payload[6], payload[7], payload[8], payload[9],
+            ]));
+            let y = f32::from_bits(u32::from_be_bytes([
+                payload[10],
+                payload[11],
+                payload[12],
+                payload[13],
+            ]));
+            let cell_width = u32::from_be_bytes([
+                payload[14],
+                payload[15],
+                payload[16],
+                payload[17],
+            ]);
+            let cell_height = u32::from_be_bytes([
+                payload[18],
+                payload[19],
+                payload[20],
+                payload[21],
+            ]);
+            Ok(Event::Mouse {
+                action,
+                button,
+                mods,
+                x,
+                y,
+                cell_width,
+                cell_height,
+                buttons_held,
+            })
+        }
+        INPUT_SUBKIND_WHEEL => {
+            if payload.len() != 27 {
+                bail!("malformed binary wheel frame");
+            }
+            let mods = u16::from_be_bytes([payload[1], payload[2]]);
+            let rows = i32::from_be_bytes([payload[3], payload[4], payload[5], payload[6]]);
+            let columns = i32::from_be_bytes([payload[7], payload[8], payload[9], payload[10]]);
+            let x = f32::from_bits(u32::from_be_bytes([
+                payload[11],
+                payload[12],
+                payload[13],
+                payload[14],
+            ]));
+            let y = f32::from_bits(u32::from_be_bytes([
+                payload[15],
+                payload[16],
+                payload[17],
+                payload[18],
+            ]));
+            let cell_width = u32::from_be_bytes([
+                payload[19],
+                payload[20],
+                payload[21],
+                payload[22],
+            ]);
+            let cell_height = u32::from_be_bytes([
+                payload[23],
+                payload[24],
+                payload[25],
+                payload[26],
+            ]);
+            Ok(Event::Wheel {
+                rows,
+                columns,
+                mods,
+                x,
+                y,
+                cell_width,
+                cell_height,
+            })
+        }
+        INPUT_SUBKIND_FOCUS => {
+            if payload.len() != 2 {
+                bail!("malformed binary focus frame");
+            }
+            Ok(Event::Focus {
+                focused: payload[1] != 0,
+            })
+        }
+        INPUT_SUBKIND_PASTE => {
+            if payload.len() < 2 {
+                bail!("malformed binary paste frame");
+            }
+            let more = (payload[1] & 1) != 0;
+            let text = std::str::from_utf8(&payload[2..])
+                .map_err(|_| anyhow::anyhow!("non-UTF-8 binary paste text"))?
+                .to_string();
+            Ok(Event::Paste { text, more })
+        }
+        _ => bail!("unknown binary input subkind {subkind:#x}"),
+    }
 }
 
 /// Read one frame. Returns `None` on EOF. Any malformed frame is a channel
@@ -2536,12 +2889,39 @@ pub async fn read_frame<R: AsyncReadExt + Unpin>(r: &mut R) -> Result<Option<Fra
             | KIND_GRID
             | KIND_FILE
             | KIND_UPLOAD
+            | KIND_INPUT
     ) {
         bail!("unknown frame kind {kind:#x}");
     }
 
-    let mut payload = vec![0u8; len];
-    r.read_exact(&mut payload).await?;
+    if kind == KIND_RESIZE {
+        if len != 4 && len != 5 {
+            bail!("malformed viewport frame");
+        }
+        let mut payload = [0u8; 5];
+        r.read_exact(&mut payload[..len]).await?;
+        let rows = u16::from_be_bytes([payload[0], payload[1]]);
+        let cols = u16::from_be_bytes([payload[2], payload[3]]);
+        let rendering = len < 5 || (payload[4] & VIEWPORT_RENDERING != 0);
+        return Ok(Some(Frame::Viewport {
+            rows,
+            cols,
+            rendering,
+        }));
+    }
+
+    if kind == KIND_INPUT && len <= 128 {
+        let mut payload = [0u8; 128];
+        if len > 0 {
+            r.read_exact(&mut payload[..len]).await?;
+        }
+        return Ok(Some(Frame::Event(decode_input_payload(&payload[..len])?)));
+    }
+
+    let mut payload = if len == 0 { Vec::new() } else { vec![0u8; len] };
+    if len > 0 {
+        r.read_exact(&mut payload).await?;
+    }
     match kind {
         KIND_CONTROL => {
             match serde_json::from_slice::<Control>(&payload) {
@@ -2596,6 +2976,7 @@ pub async fn read_frame<R: AsyncReadExt + Unpin>(r: &mut R) -> Result<Option<Fra
         KIND_GRID => Ok(Some(Frame::Grid(decode_grid_payload(&payload)?))),
         KIND_FILE => Ok(Some(Frame::File(decode_file_chunk(&payload)?))),
         KIND_UPLOAD => Ok(Some(Frame::Upload(decode_upload_chunk(&payload)?))),
+        KIND_INPUT => Ok(Some(Frame::Event(decode_input_payload(&payload)?))),
         _ => unreachable!("frame kind validated above"),
     }
 }
@@ -2953,5 +3334,73 @@ mod tests {
         })
         .unwrap();
         assert!(without.get("info").is_none());
+    }
+
+    #[tokio::test]
+    async fn binary_input_frames_round_trip_every_variant() {
+        use super::{
+            decode_input_payload, encode_input_payload, read_frame, write_frame, Frame,
+            InputAction, KIND_INPUT,
+        };
+        let events = vec![
+            Event::Key {
+                action: InputAction::Press,
+                key: "key_a".to_string(),
+                mods: 0x0003,
+                consumed_mods: 0x0001,
+                text: Some("A".to_string()),
+                unshifted: 0x61,
+                composing: false,
+            },
+            Event::Key {
+                action: InputAction::Release,
+                key: "arrow_up".to_string(),
+                mods: 0,
+                consumed_mods: 0,
+                text: None,
+                unshifted: 0,
+                composing: true,
+            },
+            Event::Mouse {
+                action: InputAction::Press,
+                button: Some(1),
+                mods: 0x0004,
+                x: 123.5,
+                y: 456.25,
+                cell_width: 8,
+                cell_height: 16,
+                buttons_held: true,
+            },
+            Event::Wheel {
+                rows: -3,
+                columns: 1,
+                mods: 0,
+                x: 10.0,
+                y: 20.0,
+                cell_width: 8,
+                cell_height: 16,
+            },
+            Event::Focus { focused: true },
+            Event::Focus { focused: false },
+            Event::Paste {
+                text: "hello\nworld".to_string(),
+                more: true,
+            },
+        ];
+        for expected in events {
+            let expected_json = serde_json::to_value(&expected).unwrap();
+            let payload = encode_input_payload(&expected).unwrap();
+            let decoded_direct = decode_input_payload(&payload).unwrap();
+            assert_eq!(serde_json::to_value(&decoded_direct).unwrap(), expected_json);
+            let mut wire = Vec::new();
+            write_frame(&mut wire, KIND_INPUT, &payload).await.unwrap();
+            let mut cursor = std::io::Cursor::new(wire);
+            match read_frame(&mut cursor).await.unwrap().unwrap() {
+                Frame::Event(event) => {
+                    assert_eq!(serde_json::to_value(&event).unwrap(), expected_json);
+                }
+                other => panic!("expected Frame::Event, got {other:?}"),
+            }
+        }
     }
 }

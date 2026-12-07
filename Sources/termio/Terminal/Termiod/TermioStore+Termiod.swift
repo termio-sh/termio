@@ -2786,13 +2786,28 @@ extension TermioStore {
         process.standardOutput = out
         process.standardError = err
         do { try process.run() } catch { return nil }
+        // Drain stderr concurrently so a child writing >64 KiB to stderr before
+        // closing stdout cannot deadlock on the pipe buffer.
+        final class DataBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value = Data()
+            func set(_ data: Data) { lock.withLock { value = data } }
+            func get() -> Data { lock.withLock { value } }
+        }
+        let errBox = DataBox()
+        let errGroup = DispatchGroup()
+        errGroup.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            errBox.set(err.fileHandleForReading.readDataToEndOfFile())
+            errGroup.leave()
+        }
         let outData = out.fileHandleForReading.readDataToEndOfFile()
-        let errData = err.fileHandleForReading.readDataToEndOfFile()
+        errGroup.wait()
         process.waitUntilExit()
         return ProcessOutput(
             exitCode: process.terminationStatus,
             standardOutput: String(data: outData, encoding: .utf8) ?? "",
-            standardError: String(data: errData, encoding: .utf8) ?? ""
+            standardError: String(data: errBox.get(), encoding: .utf8) ?? ""
         )
     }
 
@@ -2903,9 +2918,10 @@ extension TermioStore {
         let remoteCommand = "cd ~ && git clone \(Self.shellQuoted(info.originURL)) "
             + "\(quotedName) && cd \(quotedName) && pwd"
         DispatchQueue.global(qos: .userInitiated).async {
+            let sshArgs = Termiod.sshArguments(host: host)
             let clone = Self.runProcess(
                 "/usr/bin/ssh",
-                ["-o", "BatchMode=yes", host, remoteCommand]
+                sshArgs + [host, remoteCommand]
             )
             DispatchQueue.main.async {
                 hud.dismiss()

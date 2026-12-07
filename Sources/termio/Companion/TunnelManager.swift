@@ -227,7 +227,7 @@ final class TunnelManager: ObservableObject {
     /// App-launch hook (and Mobile-Access resume): bring the tunnel the user had
     /// on last quit back up. A no-op when the provider is Off.
     func startIfEnabled() {
-        Self.reapLegacyTunelo()
+        DispatchQueue.global(qos: .utility).async { Self.reapLegacyTunelo() }
         if provider != .off { restart() }
     }
 
@@ -276,23 +276,20 @@ final class TunnelManager: ObservableObject {
             status = .failed(localized("set a command and URL pattern for the custom relay"))
             return
         }
-        // Reap any tunnel a prior run left behind. `stopProcess`'s SIGTERM (and
-        // even the clean-quit `willTerminate` hook) misses two cases: a crash or
-        // SIGKILL never runs the hook, and cloudflared can ignore SIGTERM — so an
-        // old child gets reparented to launchd and keeps advertising a *stale*
-        // trycloudflare URL the phone is still pinned to. That's the "list works
-        // but the terminal can't connect" trap: the roster rides the warm old
-        // socket while a fresh session socket hits a dead/rotated URL. Only this
-        // app ever fronts the device port, so killing every tunnel on it right
-        // before we spawn ours is safe and converges to exactly one.
-        Self.reapStrayTunnels()
-        Self.reapStrayCustomTunnel()
         let target = provider
         // Read after `stopProcess` above, so this names the intent this call is
         // acting on; any later teardown moves it and strands the work below.
         let epoch = generation
         status = .starting
         Task {
+            // Reap any stray tunnels off the main actor before spawning ours.
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global(qos: .utility).async {
+                    Self.reapStrayTunnels()
+                    Self.reapStrayCustomTunnel()
+                    continuation.resume()
+                }
+            }
             // Checked before the first side effect, not just before the spawn:
             // the body starts asynchronously, so a suspend between `restart()`
             // returning and this line would otherwise still announce
@@ -331,10 +328,24 @@ final class TunnelManager: ObservableObject {
         process.standardError = pipe
         outputBuffer.removeAll()
         let urlPattern = spec.urlPattern
+        final class CaptureFlag: @unchecked Sendable {
+            private let lock = NSLock()
+            private var captured = false
+            var isCaptured: Bool { lock.withLock { captured } }
+            func markCaptured() { lock.withLock { captured = true } }
+        }
+        let flag = CaptureFlag()
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             guard !data.isEmpty else { return }
-            Task { @MainActor in self?.scanOutput(data, from: process, pattern: urlPattern) }
+            // Once the tunnel URL is parsed, keep draining the pipe so the child
+            // never blocks on a full stdout buffer, without hopping to MainActor.
+            guard !flag.isCaptured else { return }
+            Task { @MainActor in
+                if self?.scanOutput(data, from: process, pattern: urlPattern) == true {
+                    flag.markCaptured()
+                }
+            }
         }
         process.terminationHandler = { [weak self] _ in
             Task { @MainActor in
@@ -425,17 +436,19 @@ final class TunnelManager: ObservableObject {
         }
     }
 
-    private func scanOutput(_ data: Data, from process: Process, pattern: String) {
-        guard self.process === process, status == .starting else { return }
+    @discardableResult
+    private func scanOutput(_ data: Data, from process: Process, pattern: String) -> Bool {
+        guard self.process === process, status == .starting else { return false }
         outputBuffer.append(data)
         // ANSI color codes may sit right against the URL; the character class
         // stops at the escape byte either way.
         guard let text = String(data: outputBuffer, encoding: .utf8),
               let range = text.range(of: pattern, options: .regularExpression),
               let url = URL(string: String(text[range]))
-        else { return }
+        else { return false }
         Log.tunnel.notice("up at \(url.absoluteString, privacy: .public)")
         status = .running(url)
+        return true
     }
 
     private func stopProcess() {
@@ -464,7 +477,7 @@ final class TunnelManager: ObservableObject {
     /// the exact argv we spawn with, so it only ever hits our own tunnels.
     /// SIGKILL (not TERM) because cloudflared drains slowly on TERM and we want
     /// the port's advertised URL gone *now*, before we mint a fresh one.
-    private static func reapStrayTunnels() {
+    nonisolated private static func reapStrayTunnels() {
         for pattern in Provider.allCases.compactMap(\.reapPattern) { forceKill(matching: pattern) }
     }
 
@@ -472,11 +485,11 @@ final class TunnelManager: ObservableObject {
     /// can leave one running that still publishes the device port, and the
     /// saved choice now reads back as Off, which never reaches `restart` and its
     /// reaper. So it is reaped on its own, whatever the provider is.
-    private static func reapLegacyTunelo() {
+    nonisolated private static func reapLegacyTunelo() {
         forceKill(matching: "tunelo port \(AppChannel.devicePort)")
     }
 
-    private static func forceKill(matching pattern: String) {
+    nonisolated private static func forceKill(matching pattern: String) {
         let pkill = Process()
         pkill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
         pkill.arguments = ["-9", "-f", pattern]
@@ -598,7 +611,12 @@ final class TunnelManager: ObservableObject {
                 NSLocalizedDescriptionKey: "\(provider.binaryName) isn’t installed — `brew install \(provider.binaryName)`, then run `\(provider.binaryName) config add-authtoken <token>` once",
             ])
         }
-        let (temp, response) = try await URLSession.shared.download(from: URL(string: download.url)!)
+        guard let downloadURL = URL(string: download.url) else {
+            throw NSError(domain: "termio.tunnel", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "invalid download URL",
+            ])
+        }
+        let (temp, response) = try await URLSession.shared.download(from: downloadURL)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw NSError(domain: "termio.tunnel", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "download failed (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))",

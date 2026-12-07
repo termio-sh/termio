@@ -7,9 +7,12 @@
 //! than growing, so falling behind degrades the snapshot and never the stream.
 
 use bytes::Bytes;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc as std_mpsc;
-use std::sync::Arc;
+use sha2::{Digest, Sha256};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{mpsc as std_mpsc, Arc, OnceLock};
+use std::time::Duration;
 
 /// PTY bytes allowed to sit unparsed in the sidecar's command FIFO. The
 /// per-client budget stops a slow socket from buying unbounded memory; this
@@ -86,6 +89,16 @@ pub(crate) struct ScreenTick {
     pub(crate) text: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SnapshotFormat {
+    /// Native libghostty binary snapshot (`vt_stream` clients).
+    Native,
+    /// Packed cell grid (`grid_diff` clients and direct cell readers).
+    Cells,
+    /// VT repaint sequence with packed-cell fallback (legacy raw-plane clients).
+    Vt,
+}
+
 pub(crate) enum SidecarCommand {
     Write(Bytes),
     /// What the status engine wants sampled. `screen` off stops the once-a-second
@@ -109,8 +122,7 @@ pub(crate) enum SidecarCommand {
         client_id: ClientId,
         request_id: u64,
         scrollback: bool,
-        /// Also capture libghostty's native snapshot, for a `vt_stream` client.
-        native: bool,
+        format: SnapshotFormat,
     },
     SetGridDiff(bool),
     /// Whether the VT answers the program's queries (`vt_answers`). Off until
@@ -250,6 +262,142 @@ impl Vt {
     }
 }
 
+/// Default idle time with no PTY reads before a session's VT state is parked
+/// to an unlinked, encrypted temporary file (freeing its scrollback + grid RAM).
+const DEFAULT_VT_PARK_SECS: u64 = 60;
+
+/// Configured idle parking duration (`TERMIOD_VT_PARK_SECS`; `0` disables).
+pub(crate) fn vt_park_timeout() -> Option<Duration> {
+    let secs = std::env::var("TERMIOD_VT_PARK_SECS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .unwrap_or(DEFAULT_VT_PARK_SECS);
+    (secs > 0).then(|| Duration::from_secs(secs))
+}
+
+fn fill_random(buf: &mut [u8]) {
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        if f.read_exact(buf).is_ok() {
+            return;
+        }
+    }
+    static FALLBACK_COUNTER: AtomicU64 = AtomicU64::new(1);
+    let mut hasher = Sha256::new();
+    hasher.update(std::process::id().to_le_bytes());
+    hasher.update(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+            .to_le_bytes(),
+    );
+    hasher.update(FALLBACK_COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
+    let digest = hasher.finalize();
+    for (dst, src) in buf.iter_mut().zip(digest.iter().cycle()) {
+        *dst = *src;
+    }
+}
+
+/// Ephemeral per-daemon 256-bit key held only in RAM so parked scrollback
+/// (which may hold secrets) is never written in plaintext and becomes
+/// unreadable the instant the daemon exits.
+fn daemon_park_key() -> &'static [u8; 32] {
+    static KEY: OnceLock<[u8; 32]> = OnceLock::new();
+    KEY.get_or_init(|| {
+        let mut key = [0u8; 32];
+        fill_random(&mut key);
+        key
+    })
+}
+
+/// Symmetric SHA-256 CTR stream cipher over `data` using `(key, nonce)`.
+fn ctr_xor(key: &[u8; 32], nonce: &[u8; 16], data: &mut [u8]) {
+    let mut counter = 0u64;
+    for chunk in data.chunks_mut(32) {
+        let mut hasher = Sha256::new();
+        hasher.update(key);
+        hasher.update(nonce);
+        hasher.update(counter.to_le_bytes());
+        let block = hasher.finalize();
+        for (byte, mask) in chunk.iter_mut().zip(block.iter()) {
+            *byte ^= *mask;
+        }
+        counter = counter.wrapping_add(1);
+    }
+}
+
+/// A parked VT terminal: its libghostty native snapshot is encrypted with the
+/// daemon's ephemeral RAM key and written to an immediately-unlinked `0600`
+/// temporary file, letting `VtTerminal` drop and free its screen + scrollback
+/// memory. Attaching a `vt_stream` client or performing a live handoff streams
+/// directly from this file without unparking.
+pub(crate) struct ParkedVt {
+    file: std::fs::File,
+    pub(crate) header: termiod_vt::Snapshot,
+    nonce: [u8; 16],
+    len: usize,
+    pub(crate) screen_text: Option<String>,
+}
+
+impl ParkedVt {
+    pub(crate) fn park(
+        terminal: &termiod_vt::VtTerminal,
+        screen_text: Option<String>,
+    ) -> anyhow::Result<Self> {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+        let header = terminal
+            .snapshot_header()
+            .map_err(|e| anyhow::anyhow!("park header: {e}"))?;
+        let mut bytes = terminal
+            .native_snapshot()
+            .map_err(|e| anyhow::anyhow!("park snapshot: {e}"))?;
+        let len = bytes.len();
+        let mut nonce = [0u8; 16];
+        fill_random(&mut nonce);
+        ctr_xor(daemon_park_key(), &nonce, &mut bytes);
+
+        let seq = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "termiod-park-{}-{seq}.bin",
+            std::process::id()
+        ));
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?;
+        // Unlink immediately while holding the open descriptor: if the daemon
+        // is SIGKILLed or crashes, the OS reclaims the inode automatically with
+        // zero leftover files on disk.
+        let _ = std::fs::remove_file(&path);
+        file.write_all(&bytes)?;
+        Ok(Self {
+            file,
+            header,
+            nonce,
+            len,
+            screen_text,
+        })
+    }
+
+    /// Decrypt and return the native snapshot without rehydrating `VtTerminal`.
+    pub(crate) fn read_native(&mut self) -> anyhow::Result<Vec<u8>> {
+        self.file.seek(SeekFrom::Start(0))?;
+        let mut bytes = vec![0u8; self.len];
+        self.file.read_exact(&mut bytes)?;
+        ctr_xor(daemon_park_key(), &self.nonce, &mut bytes);
+        Ok(bytes)
+    }
+
+    /// Rehydrate a live `VtTerminal` from the parked snapshot.
+    pub(crate) fn unpark(&mut self) -> anyhow::Result<termiod_vt::VtTerminal> {
+        let raw = self.read_native()?;
+        termiod_vt::VtTerminal::from_native_snapshot(&raw)
+            .map_err(|e| anyhow::anyhow!("unpark VT: {e}"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,5 +416,35 @@ mod tests {
         // and the session actor account independently.
         queue.release(SIDECAR_QUEUE_CAP);
         assert!(queue.try_reserve(SIDECAR_QUEUE_CAP));
+    }
+
+    #[test]
+    fn parked_vt_encrypts_on_disk_and_round_trips_without_losing_screen() {
+        let mut terminal = termiod_vt::VtTerminal::new(10, 40).expect("new vt");
+        terminal.vt_write(b"hello-parked-secret-token-42\r\n");
+        let text = terminal.screen_text().ok();
+        let mut parked = ParkedVt::park(&terminal, text.clone()).expect("park vt");
+        drop(terminal);
+
+        // Verify the on-disk file does not contain plaintext.
+        parked.file.seek(SeekFrom::Start(0)).unwrap();
+        let mut raw_disk = Vec::new();
+        parked.file.read_to_end(&mut raw_disk).unwrap();
+        assert_eq!(raw_disk.len(), parked.len);
+        assert!(
+            !raw_disk
+                .windows(b"hello-parked-secret-token-42".len())
+                .any(|w| w == b"hello-parked-secret-token-42"),
+            "parked file must be encrypted on disk"
+        );
+
+        // Native read succeeds without unparking.
+        let native = parked.read_native().expect("read native");
+        assert!(!native.is_empty());
+
+        // Unpark restores the exact screen text.
+        let restored = parked.unpark().expect("unpark vt");
+        let restored_text = restored.screen_text().expect("screen text");
+        assert!(restored_text.contains("hello-parked-secret-token-42"));
     }
 }

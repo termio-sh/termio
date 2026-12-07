@@ -429,7 +429,8 @@ final class DeviceFileTreeModel: ObservableObject {
     func startWarming(for viewer: ObjectIdentifier) {
         viewers.insert(viewer)
         guard pin == nil else { return }
-        pin = Termiod.ControlPool.pin(route: checkout.device.route, caps: ["files"])
+        pin = Termiod.ControlPool.pin(
+            route: checkout.device.route, caps: Termiod.workspaceControlCapabilities)
         guard watch == nil else { return }
         watch = provider.watch { [weak self] update in
             Task { @MainActor in self?.applyWatch(update) }

@@ -3,15 +3,16 @@
 
 use crate::paths;
 use crate::protocol::{
-    read_frame, write_control, write_data, write_viewport, AttachMode, ChannelRole, Control,
-    CreateSpec, Event, Frame, GridDiff, SessionInfo, Snapshot, WireCell, PROTOCOL_VERSION,
+    read_frame, write_control, write_data, write_frame, write_viewport, AttachMode, ChannelRole,
+    Control, CreateSpec, Event, Frame, GridDiff, SessionInfo, Snapshot, WireCell,
+    HOST_CAPABILITIES, KIND_CONTROL, PROTOCOL_VERSION,
 };
 use anyhow::{bail, Context, Result};
 use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 
 /// Byte that detaches an interactive attach without killing the session.
@@ -22,7 +23,10 @@ const DETACH_KEY: u8 = 0x1c;
 pub async fn connect() -> Result<UnixStream> {
     let sock = paths::socket_path()?;
     let error = match UnixStream::connect(&sock).await {
-        Ok(s) => return Ok(s),
+        Ok(s) => {
+            crate::daemon::tune_unix_stream(&s);
+            return Ok(s);
+        }
         Err(error) => error,
     };
     // Only a connect failure that proves nothing is serving may recover by
@@ -42,6 +46,7 @@ pub async fn connect() -> Result<UnixStream> {
     for _ in 0..50 {
         tokio::time::sleep(Duration::from_millis(40)).await;
         if let Ok(s) = UnixStream::connect(&sock).await {
+            crate::daemon::tune_unix_stream(&s);
             return Ok(s);
         }
     }
@@ -60,6 +65,7 @@ pub async fn connect() -> Result<UnixStream> {
 /// The daemon auto-starts if it is not already running, exactly like every
 /// other client verb, so first contact over SSH brings the host up.
 pub async fn stdio() -> Result<()> {
+    const BRIDGE_BUF: usize = 64 * 1024;
     let stream = connect().await?;
     let (mut socket_read, mut socket_write) = stream.into_split();
     let mut input = tokio::io::stdin();
@@ -68,13 +74,36 @@ pub async fn stdio() -> Result<()> {
     // stdin closing (the SSH pipe dropped — client detached or died) half-closes
     // the socket so the daemon sees a clean detach and keeps the session alive.
     let upstream = async {
-        let _ = tokio::io::copy(&mut input, &mut socket_write).await;
+        let mut buf = vec![0u8; BRIDGE_BUF];
+        loop {
+            match input.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if socket_write.write_all(&buf[..n]).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
         let _ = socket_write.shutdown().await;
     };
     // The socket closing (the session exited or the daemon went away) ends the
     // bridge so the remote `ssh … termio stdio` command returns.
     let downstream = async {
-        let _ = tokio::io::copy(&mut socket_read, &mut output).await;
+        let mut buf = vec![0u8; BRIDGE_BUF];
+        loop {
+            match socket_read.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if output.write_all(&buf[..n]).await.is_err() {
+                        break;
+                    }
+                    if output.flush().await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
         let _ = output.flush().await;
     };
 
@@ -161,14 +190,36 @@ async fn request(msg: &Control) -> Result<Control> {
 /// A request on a control channel that negotiates extra capabilities. The
 /// daemon refuses a verb whose capability was not asked for, so a verb that
 /// needs one has to say so at the handshake rather than at use.
-async fn request_with_capabilities(msg: &Control, extra: &[&str]) -> Result<Control> {
-    let mut stream = connect_control(extra).await?;
-    write_control(&mut stream, msg).await?;
-    match read_frame(&mut stream).await? {
-        Some(Frame::Control(c)) => Ok(c),
-        Some(_) => bail!("daemon sent an unexpected frame"),
-        None => bail!("daemon closed the connection"),
+/// A reusable control connection so multi-step CLI commands pay one Unix
+/// socket connect and one `Hello` handshake instead of one per RPC.
+pub struct ControlConn {
+    rd: tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>,
+    wr: tokio::net::unix::OwnedWriteHalf,
+}
+
+impl ControlConn {
+    pub async fn connect(extra: &[&str]) -> Result<Self> {
+        let stream = connect_control(extra).await?;
+        let (rd, wr) = stream.into_split();
+        Ok(Self {
+            rd: tokio::io::BufReader::with_capacity(64 * 1024, rd),
+            wr,
+        })
     }
+
+    pub async fn request(&mut self, msg: &Control) -> Result<Control> {
+        write_control(&mut self.wr, msg).await?;
+        match read_frame(&mut self.rd).await? {
+            Some(Frame::Control(c)) => Ok(c),
+            Some(_) => bail!("daemon sent an unexpected frame"),
+            None => bail!("daemon closed the connection"),
+        }
+    }
+}
+
+async fn request_with_capabilities(msg: &Control, extra: &[&str]) -> Result<Control> {
+    let mut conn = ControlConn::connect(extra).await?;
+    conn.request(msg).await
 }
 
 async fn connect_channel(role: ChannelRole) -> Result<UnixStream> {
@@ -398,6 +449,209 @@ pub async fn send(id: &str, data: Vec<u8>) -> Result<()> {
         Control::Ok { .. } => Ok(()),
         Control::Error { message, .. } => bail!(message),
         other => bail!("unexpected reply: {other:?}"),
+    }
+}
+
+/// Send bytes to a session and wait on the same control connection until its
+/// status enters `until` or `timeout_ms` elapses.
+pub async fn send_and_wait(
+    id: &str,
+    data: Vec<u8>,
+    until: Vec<String>,
+    timeout_ms: u64,
+) -> Result<(String, bool, Option<i32>)> {
+    let mut conn = ControlConn::connect(&["send_wait"]).await?;
+    match conn
+        .request(&Control::Send {
+            id: id.to_string(),
+            data,
+            seq: Some(1),
+        })
+        .await?
+    {
+        Control::Ok { .. } => {}
+        Control::Error { message, .. } => bail!(message),
+        other => bail!("unexpected reply to send: {other:?}"),
+    }
+    match conn
+        .request(&Control::Wait {
+            target: id.to_string(),
+            until,
+            timeout_ms,
+            seq: Some(2),
+        })
+        .await?
+    {
+        Control::WaitResult {
+            status,
+            timed_out,
+            exit_status,
+            ..
+        } => Ok((status, timed_out, exit_status)),
+        Control::Error { message, .. } => bail!(message),
+        other => bail!("unexpected reply to wait: {other:?}"),
+    }
+}
+
+/// Negotiate every capability this host knows and return `(host_banner, caps)`.
+pub async fn negotiated_capabilities() -> Result<(String, Vec<String>)> {
+    let mut stream = connect().await?;
+    let caps: Vec<String> = HOST_CAPABILITIES.iter().map(|c| (*c).to_string()).collect();
+    write_control(
+        &mut stream,
+        &Control::Hello {
+            proto: PROTOCOL_VERSION,
+            min_proto: PROTOCOL_VERSION,
+            role: ChannelRole::Control,
+            caps,
+            client: format!("termiod-cli/{}", env!("CARGO_PKG_VERSION")),
+        },
+    )
+    .await?;
+    match read_frame(&mut stream).await? {
+        Some(Frame::Control(Control::HelloOk { host, caps, .. })) => Ok((host, caps)),
+        Some(Frame::Control(Control::HelloErr { code, supported })) => {
+            bail!("protocol negotiation failed ({code:?}); host supports {supported:?}")
+        }
+        _ => bail!("unexpected handshake reply from termiod"),
+    }
+}
+
+/// Send one raw JSON control frame over a fully-negotiated control connection
+/// and return the daemon's reply frame as raw JSON.
+pub async fn raw_control_call(payload: &[u8]) -> Result<serde_json::Value> {
+    let mut stream = connect().await?;
+    let caps: Vec<String> = HOST_CAPABILITIES.iter().map(|c| (*c).to_string()).collect();
+    write_control(
+        &mut stream,
+        &Control::Hello {
+            proto: PROTOCOL_VERSION,
+            min_proto: PROTOCOL_VERSION,
+            role: ChannelRole::Control,
+            caps,
+            client: format!("termiod-cli/{}", env!("CARGO_PKG_VERSION")),
+        },
+    )
+    .await?;
+    match read_frame(&mut stream).await? {
+        Some(Frame::Control(Control::HelloOk { .. })) => {}
+        Some(Frame::Control(Control::HelloErr { code, supported })) => {
+            bail!("protocol negotiation failed ({code:?}); host supports {supported:?}")
+        }
+        _ => bail!("unexpected handshake reply from termiod"),
+    }
+    write_frame(&mut stream, KIND_CONTROL, payload).await?;
+    let mut header = [0u8; 5];
+    stream.read_exact(&mut header).await?;
+    let kind = header[0];
+    let len = u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
+    if len > crate::protocol::MAX_FRAME_SIZE {
+        bail!("reply frame too large: {len}");
+    }
+    let mut body = vec![0u8; len];
+    if len > 0 {
+        stream.read_exact(&mut body).await?;
+    }
+    if kind == KIND_CONTROL || kind == crate::protocol::KIND_EVENT {
+        let value: serde_json::Value = serde_json::from_slice(&body)?;
+        Ok(value)
+    } else {
+        Ok(serde_json::json!({
+            "kind": (kind as char).to_string(),
+            "bytes": len,
+        }))
+    }
+}
+
+/// Subscribe to host events (`status`, `roster`, `view`) and stream them to
+/// stdout as NDJSON (`--json`) or human-readable lines, flushed per event.
+pub async fn stream_events(types: &[String], json: bool) -> Result<()> {
+    use std::io::Write;
+    let stream = connect_control(&["resources", "view"]).await?;
+    let (rd, mut wr) = stream.into_split();
+    let mut rd = tokio::io::BufReader::with_capacity(64 * 1024, rd);
+
+    let all = types.is_empty();
+    let mut topics = Vec::new();
+    if all || types.iter().any(|t| t == "status") {
+        topics.push("status".to_string());
+    }
+    if all || types.iter().any(|t| t == "roster") {
+        topics.push("roster".to_string());
+    }
+    let want_view = all || types.iter().any(|t| t == "view");
+
+    if !topics.is_empty() {
+        write_control(
+            &mut wr,
+            &Control::Subscribe {
+                events: topics,
+                seq: Some(1),
+            },
+        )
+        .await?;
+    }
+    if want_view {
+        write_control(
+            &mut wr,
+            &Control::SubscribeResource {
+                resource: "view:host".to_string(),
+                since: None,
+                seq: Some(2),
+            },
+        )
+        .await?;
+    }
+
+    let mut stdout = std::io::stdout();
+    loop {
+        let frame = tokio::select! {
+            _ = tokio::signal::ctrl_c() => return Ok(()),
+            frame = read_frame(&mut rd) => frame?,
+        };
+        let Some(frame) = frame else {
+            return Ok(());
+        };
+        if let Frame::Event(event) = frame {
+            if json {
+                writeln!(stdout, "{}", serde_json::to_string(&event)?)?;
+            } else {
+                writeln!(stdout, "{}", format_event_line(&event))?;
+            }
+            stdout.flush()?;
+        }
+    }
+}
+
+fn format_event_line(event: &Event) -> String {
+    match event {
+        Event::Status {
+            session,
+            status,
+            title,
+            ..
+        } => match title {
+            Some(title) if !title.is_empty() => format!("status {session} {status} ({title})"),
+            _ => format!("status {session} {status}"),
+        },
+        Event::Stalled {
+            session,
+            working_seconds,
+            ..
+        } => format!("stalled {session} ({working_seconds}s)"),
+        Event::Roster {
+            session, action, ..
+        } => format!("roster {action} {session}"),
+        Event::SessionExited {
+            session, status, ..
+        } => format!("exited {session} status={status}"),
+        Event::WriterChanged { session, writer } => {
+            format!("writer {session} {}", writer.as_deref().unwrap_or("none"))
+        }
+        Event::ViewChanged { seq, view, .. } => {
+            format!("view rev={seq} projects={}", view.projects.len())
+        }
+        other => serde_json::to_string(other).unwrap_or_else(|_| "event".to_string()),
     }
 }
 
@@ -1044,11 +1298,16 @@ pub async fn sessions_of_running_daemon() -> Result<Option<Vec<SessionInfo>>> {
 /// can never hang the caller.
 pub async fn observe_screen_rows(target: &str, rows: u16, cols: u16) -> Result<Vec<String>> {
     let sock = paths::socket_path()?;
-    let mut stream = UnixStream::connect(&sock)
+    let stream = UnixStream::connect(&sock)
         .await
         .with_context(|| format!("connecting to termiod at {}", sock.display()))?;
+    let (rd, mut wr) = stream.into_split();
+    let mut rd = tokio::io::BufReader::with_capacity(64 * 1024, rd);
+    // Request packed cells (`grid_diff` + `snapshot`, without `scrollback`) so
+    // the daemon skips both 1 MiB scrollback extraction and VT formatting, and
+    // this client reads codepoints directly without instantiating libghostty.
     write_control(
-        &mut stream,
+        &mut wr,
         &Control::Hello {
             proto: PROTOCOL_VERSION,
             min_proto: PROTOCOL_VERSION,
@@ -1057,13 +1316,13 @@ pub async fn observe_screen_rows(target: &str, rows: u16, cols: u16) -> Result<V
                 "events".to_string(),
                 "send_wait".to_string(),
                 "snapshot".to_string(),
-                "scrollback".to_string(),
+                "grid_diff".to_string(),
             ],
             client: format!("termiod-cli/{}", env!("CARGO_PKG_VERSION")),
         },
     )
     .await?;
-    match read_frame(&mut stream).await? {
+    match read_frame(&mut rd).await? {
         Some(Frame::Control(Control::HelloOk { .. })) => {}
         Some(Frame::Control(Control::HelloErr { code, supported })) => {
             bail!("protocol negotiation failed ({code:?}); host supports {supported:?}")
@@ -1071,7 +1330,7 @@ pub async fn observe_screen_rows(target: &str, rows: u16, cols: u16) -> Result<V
         _ => bail!("this daemon cannot answer snapshot reads"),
     }
     write_control(
-        &mut stream,
+        &mut wr,
         &Control::Attach {
             target: target.to_string(),
             create_if_missing: None,
@@ -1089,7 +1348,7 @@ pub async fn observe_screen_rows(target: &str, rows: u16, cols: u16) -> Result<V
         let mut dimensions = (rows, cols);
         let mut replay: Vec<u8> = Vec::new();
         loop {
-            match read_frame(&mut stream).await? {
+            match read_frame(&mut rd).await? {
                 Some(Frame::Snapshot(snapshot)) => return Ok(Screen::Snapshot(snapshot)),
                 Some(Frame::Control(Control::Attached { rows, cols, .. })) => {
                     dimensions = (rows, cols);

@@ -85,74 +85,78 @@ public enum TermiodSnapshot {
     public static let colorTagRGB: UInt8 = 2
 
     public static func decode(_ payload: Data) -> Frame? {
-        let bytes = [UInt8](payload)
-        guard bytes.count >= 12,
-              [formatVersion, vtFormatVersion, nativeFormatVersion].contains(bytes[0])
-        else { return nil }
-        let isNative = bytes[0] == nativeFormatVersion
-        let isVT = bytes[0] == vtFormatVersion || isNative
+        guard payload.count >= 12 else { return nil }
+        return payload.withUnsafeBytes { raw -> Frame? in
+            guard let base = raw.baseAddress else { return nil }
+            let version = base.load(as: UInt8.self)
+            guard version == formatVersion || version == vtFormatVersion || version == nativeFormatVersion else {
+                return nil
+            }
+            let isNative = version == nativeFormatVersion
+            let isVT = version == vtFormatVersion || isNative
 
-        func u16(_ offset: Int) -> Int { Int(bytes[offset]) << 8 | Int(bytes[offset + 1]) }
-        let rows = u16(1)
-        let cols = u16(3)
-        let cursorX = u16(5)
-        let cursorY = u16(7)
-        let alternateScreen = bytes[9] != 0
-        let titleLength = u16(10)
+            func u16(_ offset: Int) -> Int {
+                Int(UInt16(bigEndian: base.advanced(by: offset).loadUnaligned(as: UInt16.self)))
+            }
+            let rows = u16(1)
+            let cols = u16(3)
+            let cursorX = u16(5)
+            let cursorY = u16(7)
+            let alternateScreen = base.advanced(by: 9).load(as: UInt8.self) != 0
+            let titleLength = u16(10)
 
-        let cellsOffset = 12 + titleLength
-        guard cellsOffset <= bytes.count,
-              let title = String(bytes: bytes[12..<cellsOffset], encoding: .utf8)
-        else { return nil }
+            let cellsOffset = 12 + titleLength
+            guard cellsOffset <= raw.count else { return nil }
+            let titleSlice = UnsafeBufferPointer(
+                start: base.advanced(by: 12).assumingMemoryBound(to: UInt8.self),
+                count: titleLength
+            )
+            guard let title = String(bytes: titleSlice, encoding: .utf8) else { return nil }
 
-        if isVT {
-            // Format v2: the host serialised the screen back into VT sequences.
-            // Nothing to synthesise — the bytes go straight to libghostty, which
-            // is what lets the *viewer's* theme, palette and SGR handling apply.
-            guard bytes.count >= cellsOffset + 4 else { return nil }
-            let length = Int(bytes[cellsOffset]) << 24 | Int(bytes[cellsOffset + 1]) << 16
-                | Int(bytes[cellsOffset + 2]) << 8 | Int(bytes[cellsOffset + 3])
-            let start = cellsOffset + 4
-            guard bytes.count == start + length else { return nil }
-            let body = Data(bytes[start..<(start + length)])
+            if isVT {
+                guard raw.count >= cellsOffset + 4 else { return nil }
+                let length = Int(UInt32(bigEndian: base.advanced(by: cellsOffset).loadUnaligned(as: UInt32.self)))
+                let start = cellsOffset + 4
+                guard raw.count == start + length else { return nil }
+                let bodyStart = payload.startIndex + start
+                let body = Data(payload[bodyStart ..< (bodyStart + length)])
+                return Frame(
+                    rows: rows, cols: cols, cursorX: cursorX, cursorY: cursorY,
+                    alternateScreen: alternateScreen, title: title, cells: [],
+                    vt: isNative ? nil : body, native: isNative ? body : nil
+                )
+            }
+
+            let cellCount = rows * cols
+            guard raw.count == cellsOffset + cellCount * cellSize else { return nil }
+
+            let bytes = base.assumingMemoryBound(to: UInt8.self)
+            func color(_ start: Int) -> Color {
+                switch bytes[start] {
+                case colorTagPalette: return .palette(bytes[start + 1])
+                case colorTagRGB: return .rgb(bytes[start + 1], bytes[start + 2], bytes[start + 3])
+                default: return .default
+                }
+            }
+
+            var cells = [Cell]()
+            cells.reserveCapacity(cellCount)
+            var offset = cellsOffset
+            for _ in 0..<cellCount {
+                let codepoint = UInt32(bigEndian: base.advanced(by: offset).loadUnaligned(as: UInt32.self))
+                cells.append(Cell(
+                    codepoint: codepoint,
+                    foreground: color(offset + 4),
+                    background: color(offset + 8)
+                ))
+                offset += cellSize
+            }
+
             return Frame(
                 rows: rows, cols: cols, cursorX: cursorX, cursorY: cursorY,
-                alternateScreen: alternateScreen, title: title, cells: [],
-                vt: isNative ? nil : body, native: isNative ? body : nil
+                alternateScreen: alternateScreen, title: title, cells: cells
             )
         }
-
-        let cellCount = rows * cols
-        guard bytes.count == cellsOffset + cellCount * cellSize else { return nil }
-
-        // An unrecognised tag falls back to the terminal's default colour
-        // rather than failing the frame, so the host can add tags additively.
-        func color(_ start: Int) -> Color {
-            switch bytes[start] {
-            case colorTagPalette: return .palette(bytes[start + 1])
-            case colorTagRGB: return .rgb(bytes[start + 1], bytes[start + 2], bytes[start + 3])
-            default: return .default
-            }
-        }
-
-        var cells = [Cell]()
-        cells.reserveCapacity(cellCount)
-        var offset = cellsOffset
-        for _ in 0..<cellCount {
-            let codepoint = UInt32(bytes[offset]) << 24 | UInt32(bytes[offset + 1]) << 16
-                | UInt32(bytes[offset + 2]) << 8 | UInt32(bytes[offset + 3])
-            cells.append(Cell(
-                codepoint: codepoint,
-                foreground: color(offset + 4),
-                background: color(offset + 8)
-            ))
-            offset += cellSize
-        }
-
-        return Frame(
-            rows: rows, cols: cols, cursorX: cursorX, cursorY: cursorY,
-            alternateScreen: alternateScreen, title: title, cells: cells
-        )
     }
 
     /// Builds the repaint byte stream. Runs of cells sharing colours coalesce

@@ -15,6 +15,7 @@
 //! socket is what the running helper last reported, and lives only as long as
 //! the daemon does.
 
+use crate::daemon::Manager;
 use crate::paths;
 use crate::wss::{self, OriginPolicy};
 use anyhow::{bail, Context, Result};
@@ -244,8 +245,8 @@ pub fn helper_path() -> Option<PathBuf> {
 
 /// Run for the daemon's whole life: follow `tailscale-config.json`, and keep the
 /// helper and the tailnet socket up exactly while it says enabled.
-pub fn start(shutdown: watch::Receiver<bool>) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(supervise(shutdown))
+pub fn start(manager: Manager, shutdown: watch::Receiver<bool>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(supervise(manager, shutdown))
 }
 
 /// Waits for the supervisor to stop the helper and remove its socket and
@@ -269,7 +270,7 @@ fn missing_helper() -> String {
     format!("{HELPER} is not installed in {directory}")
 }
 
-async fn supervise(mut shutdown: watch::Receiver<bool>) {
+async fn supervise(manager: Manager, mut shutdown: watch::Receiver<bool>) {
     let rotation = wss::start_rotation_watch();
     if let Err(error) = tokio::task::spawn_blocking(reap_inherited_helper).await {
         eprintln!("termiod: tailscale: reaping the previous helper: {error}");
@@ -286,7 +287,7 @@ async fn supervise(mut shutdown: watch::Receiver<bool>) {
             }
         };
         if config.enabled {
-            run_enabled(&config, &mut shutdown, &rotation).await;
+            run_enabled(&config, &manager, &mut shutdown, &rotation).await;
         } else {
             write_status(&Status::new("off"));
             if wait_for_change(&config, &mut shutdown).await.is_err() {
@@ -318,6 +319,7 @@ async fn wait_for_change(current: &Config, shutdown: &mut watch::Receiver<bool>)
 
 async fn run_enabled(
     config: &Config,
+    manager: &Manager,
     shutdown: &mut watch::Receiver<bool>,
     rotation: &wss::Rotation,
 ) {
@@ -346,6 +348,7 @@ async fn run_enabled(
     let (socket_path, listener) = socket;
     let accept = tokio::spawn(accept_loop(
         listener,
+        manager.clone(),
         shutdown.clone(),
         rotation.subscribe(),
     ));
@@ -499,12 +502,14 @@ fn bind_socket() -> Result<(PathBuf, UnixListener)> {
 
 async fn accept_loop(
     listener: UnixListener,
+    manager: Manager,
     shutdown: watch::Receiver<bool>,
     rotation: watch::Receiver<u64>,
 ) {
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
+                let manager = manager.clone();
                 let shutdown = shutdown.clone();
                 // A clone inherits the listener's last-seen version, so a
                 // rotation before this connection would close it at once.
@@ -514,6 +519,7 @@ async fn accept_loop(
                     if let Err(error) = wss::serve_connection(
                         stream,
                         OriginPolicy::SameHostName,
+                        manager,
                         shutdown,
                         rotation,
                     )

@@ -785,9 +785,10 @@ fn ssh_interactive(host: &str, tty: bool, remote_cmd: &str) -> Result<i32> {
     if tty {
         cmd.arg("-t");
     }
-    // ServerAliveInterval keeps the control channel honest; on disconnect the
-    // remote client dies and the session detaches.
-    cmd.args(["-o", "ServerAliveInterval=15"]);
+    // Reuse ControlMaster/ControlPersist alongside ServerAliveInterval so
+    // `termio -H <host> <cmd>` rides an existing SSH session instead of paying
+    // a cold TCP + key-exchange handshake on every command.
+    cmd.args(ssh_multiplex_args());
     cmd.arg(host);
     cmd.arg(remote_cmd);
     let status = cmd.status().context("spawning ssh")?;

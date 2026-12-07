@@ -75,6 +75,11 @@ public enum Termiod {
     /// Alt (`macos-option-as-alt`), on Mac and Linux hosts. Without it the
     /// client sends that key's ESC prefix and text as bytes.
     public static let optionAsAltCapability = "option_as_alt"
+    /// Compact binary `I` frames for `InputEvent`, avoiding per-keystroke JSON
+    /// encoding/decoding when negotiated alongside `vt_input`.
+    public static let binaryInputCapability = "vt_input_bin"
+    /// Pipelined sliding-window upload chunks (`U` frames in flight).
+    public static let uploadWindowCapability = "upload_window"
     /// A reattach continues the stream where the dropped connection left it:
     /// `stream_position` after each `S`, `resume` on the attach, and
     /// `stream_resumed` when termiod's ring still holds the gap. Offered with
@@ -149,6 +154,7 @@ public enum Termiod {
         case grid = 0x47 // 'G'
         case file = 0x46 // 'F'
         case upload = 0x55 // 'U'
+        case input = 0x49 // 'I'
     }
 
     public static let maximumFrameSize = 16 * 1024 * 1024
@@ -224,13 +230,14 @@ public enum Termiod {
     }
 
     /// Reassembles frames from a transport whose own message boundaries mean
-    /// nothing to this protocol. `readFrame` above pulls exactly what a header
-    /// asks for, which a blocking descriptor can do and a WebSocket cannot — one
-    /// message may carry three frames, or a third of one.
+    /// nothing to this protocol. Uses a moving read cursor with amortized
+    /// compaction so coalesced bursts parse in O(N) instead of O(N^2).
     ///
     /// Not thread-safe: its owner feeds it from one queue.
     public struct FrameReader {
         private var buffer = Data()
+        private var readOffset = 0
+        private static let compactThreshold = 64 * 1024
 
         public init() {}
 
@@ -241,21 +248,41 @@ public enum Termiod {
         public mutating func append(
             _ chunk: Data
         ) throws -> [(kind: FrameKind, payload: Data)] {
-            buffer.append(chunk)
+            if !chunk.isEmpty {
+                if readOffset == buffer.count {
+                    buffer.removeAll(keepingCapacity: true)
+                    readOffset = 0
+                }
+                buffer.append(chunk)
+            }
             var frames: [(kind: FrameKind, payload: Data)] = []
-            while buffer.count >= 5 {
-                let header = buffer.prefix(5)
-                let length = Int(header.dropFirst().withUnsafeBytes { raw in
-                    UInt32(bigEndian: raw.loadUnaligned(as: UInt32.self))
-                })
-                guard let kind = FrameKind(rawValue: header[header.startIndex]),
+            while buffer.count - readOffset >= 5 {
+                let (rawKind, length) = try buffer.withUnsafeBytes { raw -> (UInt8, Int) in
+                    guard let base = raw.baseAddress else {
+                        throw TermiodClientError.malformedFrame
+                    }
+                    let offsetBase = base.advanced(by: readOffset)
+                    let k = offsetBase.load(as: UInt8.self)
+                    let len = UInt32(bigEndian: offsetBase.advanced(by: 1).loadUnaligned(as: UInt32.self))
+                    return (k, Int(len))
+                }
+                guard let kind = FrameKind(rawValue: rawKind),
                       length <= maximumFrameSize
                 else { throw TermiodClientError.malformedFrame }
-                guard buffer.count >= 5 + length else { break }
-                let start = buffer.index(buffer.startIndex, offsetBy: 5)
-                let end = buffer.index(start, offsetBy: length)
-                frames.append((kind, Data(buffer[start ..< end])))
-                buffer = Data(buffer[end...])
+                let total = 5 + length
+                guard buffer.count - readOffset >= total else { break }
+                let payloadStart = buffer.startIndex + readOffset + 5
+                let payloadEnd = payloadStart + length
+                let payload = length == 0 ? Data() : Data(buffer[payloadStart ..< payloadEnd])
+                frames.append((kind, payload))
+                readOffset += total
+            }
+            if readOffset == buffer.count {
+                buffer.removeAll(keepingCapacity: true)
+                readOffset = 0
+            } else if readOffset >= Self.compactThreshold && readOffset * 2 >= buffer.count {
+                buffer = Data(buffer[(buffer.startIndex + readOffset)...])
+                readOffset = 0
             }
             return frames
         }
@@ -264,6 +291,77 @@ public enum Termiod {
         /// starts on a frame boundary.
         public mutating func reset() {
             buffer = Data()
+            readOffset = 0
+        }
+    }
+
+    /// Buffered blocking frame reader for Unix sockets and SSH pipes. Reads up
+    /// to 64 KiB per `read(2)` syscall instead of two syscalls per frame.
+    ///
+    /// Not thread-safe: owned by one reader thread.
+    public final class BufferedFrameReader {
+        private let descriptor: Int32
+        private var buffer = Data()
+        private var readOffset = 0
+        private var scratch: [UInt8]
+        private static let compactThreshold = 64 * 1024
+
+        public init(descriptor: Int32, capacity: Int = 64 * 1024) {
+            self.descriptor = descriptor
+            self.scratch = [UInt8](repeating: 0, count: capacity)
+            self.buffer.reserveCapacity(capacity)
+        }
+
+        private func ensureAvailable(_ needed: Int) throws {
+            while buffer.count - readOffset < needed {
+                if readOffset == buffer.count {
+                    buffer.removeAll(keepingCapacity: true)
+                    readOffset = 0
+                } else if readOffset >= Self.compactThreshold && readOffset * 2 >= buffer.count {
+                    buffer = Data(buffer[(buffer.startIndex + readOffset)...])
+                    readOffset = 0
+                }
+                let n = scratch.withUnsafeMutableBytes { raw -> Int in
+                    guard let base = raw.baseAddress else { return -1 }
+                    return read(descriptor, base, raw.count)
+                }
+                if n > 0 {
+                    buffer.append(contentsOf: scratch[0 ..< n])
+                } else if n < 0, errno == EINTR {
+                    continue
+                } else {
+                    throw TermiodClientError.connectionClosed
+                }
+            }
+        }
+
+        public func readFrame() throws -> (kind: FrameKind, payload: Data) {
+            try ensureAvailable(5)
+            let (rawKind, length) = try buffer.withUnsafeBytes { raw -> (UInt8, Int) in
+                guard let base = raw.baseAddress else {
+                    throw TermiodClientError.malformedFrame
+                }
+                let offsetBase = base.advanced(by: readOffset)
+                let k = offsetBase.load(as: UInt8.self)
+                let len = UInt32(bigEndian: offsetBase.advanced(by: 1).loadUnaligned(as: UInt32.self))
+                return (k, Int(len))
+            }
+            guard let kind = FrameKind(rawValue: rawKind),
+                  length <= maximumFrameSize
+            else {
+                throw TermiodClientError.malformedFrame
+            }
+            let total = 5 + length
+            try ensureAvailable(total)
+            let payloadStart = buffer.startIndex + readOffset + 5
+            let payloadEnd = payloadStart + length
+            let payload = length == 0 ? Data() : Data(buffer[payloadStart ..< payloadEnd])
+            readOffset += total
+            if readOffset == buffer.count {
+                buffer.removeAll(keepingCapacity: true)
+                readOffset = 0
+            }
+            return (kind, payload)
         }
     }
 
@@ -338,13 +436,15 @@ public enum Termiod {
     ) throws -> (request: UInt64, offset: UInt64, last: Bool, data: Data) {
         let headerSize = 17
         guard payload.count >= headerSize else { throw TermiodClientError.malformedFrame }
-        let bytes = [UInt8](payload)
-        var request: UInt64 = 0
-        for index in 0 ..< 8 { request = request << 8 | UInt64(bytes[index]) }
-        var offset: UInt64 = 0
-        for index in 8 ..< 16 { offset = offset << 8 | UInt64(bytes[index]) }
+        let (request, offset, lastByte) = try payload.withUnsafeBytes { raw -> (UInt64, UInt64, UInt8) in
+            guard let base = raw.baseAddress else { throw TermiodClientError.malformedFrame }
+            let req = UInt64(bigEndian: base.loadUnaligned(as: UInt64.self))
+            let off = UInt64(bigEndian: base.advanced(by: 8).loadUnaligned(as: UInt64.self))
+            let flag = base.advanced(by: 16).load(as: UInt8.self)
+            return (req, off, flag)
+        }
         let last: Bool
-        switch bytes[16] {
+        switch lastByte {
         case 0: last = false
         case 1: last = true
         default: throw TermiodClientError.malformedFrame
@@ -2525,7 +2625,7 @@ public enum Termiod {
             var current = String.UnicodeScalarView()
             var size = 0
             for scalar in text.unicodeScalars {
-                let length = String(scalar).utf8.count
+                let length = scalar.utf8.count
                 if size + length > pastePieceBytes {
                     pieces.append(String(current))
                     current = String.UnicodeScalarView()
@@ -2536,6 +2636,81 @@ public enum Termiod {
             }
             if !current.isEmpty { pieces.append(String(current)) }
             return pieces.enumerated().map { index, piece in .paste(piece, more: index < pieces.count - 1) }
+        }
+
+        /// Compact binary `I` frame payload matching `termiod/src/protocol.rs`
+        /// `decode_input_payload`. 2–27 bytes for focus/key/mouse/wheel with zero
+        /// JSON encoding overhead.
+        public func binaryPayload() -> Data {
+            func actionByte(_ action: Action) -> UInt8 {
+                switch action {
+                case .press: return 0
+                case .release: return 1
+                case .repeat: return 2
+                case .motion: return 3
+                }
+            }
+            func appendU16(_ value: UInt16, to data: inout Data) {
+                var be = value.bigEndian
+                withUnsafeBytes(of: &be) { data.append(contentsOf: $0) }
+            }
+            func appendU32(_ value: UInt32, to data: inout Data) {
+                var be = value.bigEndian
+                withUnsafeBytes(of: &be) { data.append(contentsOf: $0) }
+            }
+            func appendI32(_ value: Int32, to data: inout Data) {
+                var be = value.bigEndian
+                withUnsafeBytes(of: &be) { data.append(contentsOf: $0) }
+            }
+            switch self {
+            case .key(let key):
+                let keyBytes = Data(key.key.utf8)
+                let textBytes = key.text.map { Data($0.utf8) } ?? Data()
+                var out = Data(capacity: 12 + keyBytes.count + textBytes.count)
+                out.append(1) // INPUT_SUBKIND_KEY
+                out.append(actionByte(key.action))
+                let flags: UInt8 = (key.composing ? 1 : 0) | (key.text != nil ? 2 : 0)
+                out.append(flags)
+                appendU16(key.mods, to: &out)
+                appendU16(key.consumedMods, to: &out)
+                appendU32(key.unshifted, to: &out)
+                out.append(UInt8(clamping: keyBytes.count))
+                out.append(keyBytes)
+                out.append(textBytes)
+                return out
+            case .mouse(let mouse):
+                var out = Data(capacity: 22)
+                out.append(2) // INPUT_SUBKIND_MOUSE
+                out.append(actionByte(mouse.action))
+                out.append(mouse.button ?? 0)
+                out.append(mouse.buttonsHeld ? 1 : 0)
+                appendU16(mouse.mods, to: &out)
+                appendU32(mouse.at.x.bitPattern, to: &out)
+                appendU32(mouse.at.y.bitPattern, to: &out)
+                appendU32(mouse.at.cellWidth, to: &out)
+                appendU32(mouse.at.cellHeight, to: &out)
+                return out
+            case .wheel(let wheel):
+                var out = Data(capacity: 27)
+                out.append(3) // INPUT_SUBKIND_WHEEL
+                appendU16(wheel.mods, to: &out)
+                appendI32(wheel.rows, to: &out)
+                appendI32(wheel.columns, to: &out)
+                appendU32(wheel.at.x.bitPattern, to: &out)
+                appendU32(wheel.at.y.bitPattern, to: &out)
+                appendU32(wheel.at.cellWidth, to: &out)
+                appendU32(wheel.at.cellHeight, to: &out)
+                return out
+            case .focus(let focused):
+                return Data([4, focused ? 1 : 0])
+            case .paste(let text, let more):
+                let textBytes = Data(text.utf8)
+                var out = Data(capacity: 2 + textBytes.count)
+                out.append(5) // INPUT_SUBKIND_PASTE
+                out.append(more ? 1 : 0)
+                out.append(textBytes)
+                return out
+            }
         }
 
         private static func place(_ pointer: Pointer, in wire: inout Wire) {

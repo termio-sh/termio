@@ -197,7 +197,11 @@ final class DeviceSpliceServer {
 
     func start() {
         guard listener == nil else { return }
-        let parameters = NWParameters.tcp
+        let tcpOptions = NWProtocolTCP.Options()
+        // Keystrokes and terminal frames are small; Nagle adds up to 40–200 ms
+        // of delayed-ACK stall on LAN and tunneled links.
+        tcpOptions.noDelay = true
+        let parameters = NWParameters(tls: nil, tcp: tcpOptions)
         // A dev relaunch rebinds while the old instance's sockets sit in
         // TIME_WAIT; without reuse the new listener dies silently.
         parameters.allowLocalEndpointReuse = true
@@ -386,18 +390,26 @@ private final class Splice: @unchecked Sendable {
     /// behind still holds the session's write token.
     private static let silenceLimit: TimeInterval = 50
     private static let chunk = 64 * 1024
+    /// Bounded pipelining window on daemon → phone output so WAN/tunnel links
+    /// stay full without allowing unbounded buffering.
+    private static let maxDaemonInFlight = 4
 
     private let phone: NWConnection
     private let endpoint: DaemonSocket
-    private let daemon: NWConnection
+    private var daemon: NWConnection
     private let queue = DispatchQueue(label: "sh.termio.device.splice")
     private let onFinish: @Sendable () -> Void
     private var finished = false
     /// Whether the daemon side has been opened, so a second trigger cannot dial
     /// it twice.
     private var dialled = false
+    /// Whether we already retried via `endpoint.autostart` after an initial
+    /// connect failure (avoids a throwaway connect+close when termiod is up).
+    private var retriedAutostart = false
     /// Whether the daemon socket is up and bytes may flow.
     private var ready = false
+    private var daemonInFlight = 0
+    private var daemonReadPending = false
     /// The phone's first message, held while the daemon socket opens.
     private var pending = Data()
     private var lastHeard = ProcessInfo.processInfo.systemUptime
@@ -442,30 +454,17 @@ private final class Splice: @unchecked Sendable {
     private func openDaemon() {
         guard !finished, !dialled else { return }
         dialled = true
-        // The daemon may not be running yet — a phone can dial a Mac whose app
-        // has opened no session since boot — and starting it blocks, so it
-        // happens off this queue.
-        guard let autostart = endpoint.autostart else {
-            connectDaemon()
-            return
-        }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            do {
-                try autostart()
-            } catch {
-                Log.companion.error("device splice found no daemon to splice onto: \(error.localizedDescription, privacy: .public)")
-                finish()
-                return
-            }
-            queue.async { self.connectDaemon() }
-        }
+        // Try connecting straight to the running daemon first; only invoke
+        // `autostart` if the initial connect fails (avoids a wasted connect+close
+        // and queue hops on every accepted phone connection when termiod is up).
+        connectDaemon()
     }
 
     private func connectDaemon() {
         guard !finished else { return }
-        daemon.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
+        let current = daemon
+        current.stateUpdateHandler = { [weak self] state in
+            guard let self, self.daemon === current else { return }
             switch state {
             case .ready:
                 ready = true
@@ -480,6 +479,27 @@ private final class Splice: @unchecked Sendable {
                     write(queued)
                 }
             case .failed(let error):
+                if !ready, !retriedAutostart, let autostart = endpoint.autostart {
+                    retriedAutostart = true
+                    current.stateUpdateHandler = nil
+                    current.cancel()
+                    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                        guard let self else { return }
+                        do {
+                            try autostart()
+                        } catch {
+                            Log.companion.error("device splice found no daemon to splice onto: \(error.localizedDescription, privacy: .public)")
+                            self.finish()
+                            return
+                        }
+                        self.queue.async {
+                            guard !self.finished else { return }
+                            self.daemon = NWConnection(to: .unix(path: self.endpoint.path()), using: .tcp)
+                            self.connectDaemon()
+                        }
+                    }
+                    return
+                }
                 Log.companion.error("device splice lost the daemon: \(error.localizedDescription, privacy: .public)")
                 finish()
             case .cancelled:
@@ -488,7 +508,7 @@ private final class Splice: @unchecked Sendable {
                 break
             }
         }
-        daemon.start(queue: queue)
+        current.start(queue: queue)
     }
 
     /// Phone → daemon, one message at a time: the next receive is chained to
@@ -501,20 +521,35 @@ private final class Splice: @unchecked Sendable {
         })
     }
 
-    /// Daemon → phone.
+    /// Daemon → phone, pipelined up to `maxDaemonInFlight` chunks so WAN/tunnel
+    /// links stay saturated while memory stays strictly bounded.
     private func pumpDaemon() {
+        guard !finished, !daemonReadPending, daemonInFlight < Self.maxDaemonInFlight else { return }
+        daemonReadPending = true
         daemon.receive(minimumIncompleteLength: 1, maximumLength: Self.chunk) {
             [weak self] data, _, isComplete, error in
             guard let self, !finished else { return }
+            daemonReadPending = false
             if let data, !data.isEmpty {
+                daemonInFlight += 1
                 let metadata = NWProtocolWebSocket.Metadata(opcode: .binary)
                 let context = NWConnection.ContentContext(
                     identifier: "splice", metadata: [metadata])
                 phone.send(content: data, contentContext: context, completion: .contentProcessed {
-                    [weak self] error in
+                    [weak self] sendError in
                     guard let self else { return }
-                    if error != nil { finish() } else { pumpDaemon() }
+                    daemonInFlight = max(0, daemonInFlight - 1)
+                    if sendError != nil {
+                        finish()
+                    } else {
+                        pumpDaemon()
+                    }
                 })
+                if error != nil || isComplete {
+                    finish()
+                } else {
+                    pumpDaemon()
+                }
                 return
             }
             if error != nil || isComplete { finish() } else { pumpDaemon() }

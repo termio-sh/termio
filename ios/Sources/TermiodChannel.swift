@@ -160,7 +160,7 @@ final class TermiodChannel {
             case .file: onFileChunk?(frame.payload)
             case .control: receiveControl(frame.payload)
             case .event: receiveEvent(frame.payload)
-            case .upload, .history, .grid, .resize:
+            case .upload, .history, .grid, .resize, .input:
                 // `R` is client-to-host only, and `H`/`G` need capabilities this
                 // client never offers, so one arriving is a frame nobody asked
                 // for rather than something to drop silently.

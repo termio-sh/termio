@@ -115,6 +115,23 @@ enum Verb {
         json: bool,
     },
 
+    /// Stream live events from termiod (status, roster, view).
+    Events {
+        /// Event types to include, comma-separated (status, roster, view). Default: all.
+        #[arg(long = "type", value_name = "TYPES", value_delimiter = ',')]
+        types: Vec<String>,
+
+        /// Print one JSON event object per line.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Inspect and call termiod's framed control protocol directly.
+    Api {
+        #[command(subcommand)]
+        verb: ApiVerb,
+    },
+
     /// List, start, drive and close tabs.
     #[command(name = "tab", long_about = SESSION_HELP, after_help = SESSION_EXAMPLES)]
     Session {
@@ -463,6 +480,36 @@ struct SimDevice {
 }
 
 #[derive(Subcommand)]
+enum ApiVerb {
+    /// List control ops and the host's negotiated capabilities.
+    List {
+        /// Print as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Describe one control op's capability and request shape.
+    Describe {
+        /// Operation name (e.g. list, view, create, send, wait).
+        op: String,
+
+        /// Print as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Send one control op and print the host's JSON reply.
+    Call {
+        /// Operation name (e.g. list, view, kill).
+        op: String,
+
+        /// JSON object of op fields, or `-` to read from stdin.
+        #[arg(long = "json", value_name = "JSON")]
+        body: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
 enum AgentVerb {
     /// Report this agent's activity to the tab that owns it.
     Report(ReportArgs),
@@ -664,8 +711,12 @@ struct SendArgs {
     keys: Vec<String>,
 
     /// Type the text with no Return after it.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "submit")]
     no_enter: bool,
+
+    /// Paste the text atomically with bracketed paste, then press Return.
+    #[arg(long, conflicts_with = "no_enter")]
+    submit: bool,
 
     #[command(flatten)]
     wait: Wait,
@@ -933,8 +984,7 @@ fn parse_ratio(raw: &str) -> Result<String, String> {
     }
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     // Rust ignores SIGPIPE and turns a closed pipe into a stdout panic; a CLI
     // whose output feeds `head` must die silently there, like the shell
     // client it replaces.
@@ -956,6 +1006,42 @@ async fn main() -> Result<()> {
         Some(Verb::Server(args)) => cli.host.clone().or_else(|| args.host.clone()),
         _ => cli.host.clone(),
     };
+    if host.is_none() {
+        match cli.verb {
+            Some(Verb::Skill {
+                verb: SkillVerb::Show { this_mac },
+            }) => {
+                print!("{}", termiod::server::skill_text(this_mac));
+                return Ok(());
+            }
+            Some(Verb::Completion { shell }) => {
+                let mut command = Cli::command();
+                let name = command.get_name().to_string();
+                clap_complete::generate(shell, &mut command, name, &mut std::io::stdout());
+                return Ok(());
+            }
+            Some(Verb::Pair(args)) => return termiod::server::pair(args),
+            Some(Verb::Notify(args)) => return notify(&channel, args),
+            Some(Verb::Sim { verb }) => return simulator(&channel, verb),
+            _ => {}
+        }
+    }
+
+    // Single-threaded runtime: the CLI is short-lived, so booting a worker
+    // thread per CPU core only burns startup latency on every invocation.
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .context("starting CLI runtime")?
+        .block_on(run_async(cli, host, channel, provenance))
+}
+
+async fn run_async(
+    cli: Cli,
+    host: Option<String>,
+    channel: channel::Channel,
+    provenance: channel::Provenance,
+) -> Result<()> {
     if let Some(host) = host {
         return on_host(host, cli.verb).await;
     }
@@ -973,6 +1059,8 @@ async fn main() -> Result<()> {
             open_project(&channel, Path::new(directory)).await
         }
         Some(Verb::View { json }) => print_view(json).await,
+        Some(Verb::Events { types, json }) => termiod::client::stream_events(&types, json).await,
+        Some(Verb::Api { verb }) => run_api(verb).await,
         Some(Verb::Version { json }) => version::print_table(&channel, provenance, json).await,
         Some(Verb::Whoami { json }) => whoami(&channel, json).await,
         Some(Verb::Skill { verb }) => match verb {
@@ -983,13 +1071,9 @@ async fn main() -> Result<()> {
             SkillVerb::Install(args) => termiod::server::install_skill(args).await,
             SkillVerb::Uninstall { json } => termiod::server::uninstall_skill(json).await,
         },
-        Some(Verb::Completion { shell }) => {
-            let mut command = Cli::command();
-            let name = command.get_name().to_string();
-            clap_complete::generate(shell, &mut command, name, &mut std::io::stdout());
-            Ok(())
+        Some(Verb::Completion { .. }) | Some(Verb::Pair(_)) | Some(Verb::Notify(_)) | Some(Verb::Sim { .. }) => {
+            unreachable!("handled synchronously before starting tokio")
         }
-        Some(Verb::Pair(args)) => termiod::server::pair(args),
         Some(Verb::Server(args)) => termiod::server::run(args, None).await,
         Some(Verb::Update(args)) => termiod::update::run(args).await,
         Some(Verb::Stdio) => termiod::client::stdio().await,
@@ -998,8 +1082,6 @@ async fn main() -> Result<()> {
             AgentVerb::Install(args) => termiod::server::install_agents(args).await,
             AgentVerb::Uninstall { json } => termiod::server::uninstall_agents(json).await,
         },
-        Some(Verb::Notify(args)) => notify(&channel, args),
-        Some(Verb::Sim { verb }) => simulator(&channel, verb),
         Some(Verb::Session { verb }) => {
             sessions(
                 &channel,
@@ -1427,10 +1509,17 @@ async fn sessions(channel: &Channel, verb: SessionVerb) -> Result<()> {
                     .collect();
                 push(&mut extra, &format!("\"keys\":[{}]", names.join(",")));
             }
+            let wait_timeout_ms = if args.wait.waiting() {
+                Some(args.wait.timeout.unwrap_or(300_000))
+            } else {
+                None
+            };
             let fallback = Fallback::Send {
                 first: args.words[0].clone(),
                 enter: !args.no_enter,
-                app_only: !args.keys.is_empty() || args.wait.waiting(),
+                submit: args.submit,
+                wait_timeout_ms,
+                app_only: !args.keys.is_empty(),
             };
             waiting(&mut extra, &args.wait, &mut client_timeout);
             ("send", args.output, target, join(words), fallback)
@@ -1475,19 +1564,35 @@ async fn sessions(channel: &Channel, verb: SessionVerb) -> Result<()> {
             "not_found",
             &format!("no tab matches '{first}', and starting an agent needs the Termio app, which is not running"),
         ),
-        Fallback::Send { enter, app_only, .. } if !target.is_empty() => {
+        Fallback::Send {
+            enter,
+            submit,
+            wait_timeout_ms,
+            app_only,
+            ..
+        } if !target.is_empty() => {
             match on_termiod(&reply, &target).await {
                 Ok(Some(info)) => {
                     if app_only {
-                        refuse(format, "needs_app", "--key and --wait need the Termio app, and it is not running");
+                        refuse(format, "needs_app", "--key needs the Termio app, and it is not running");
                     }
                     if text.is_empty() {
                         refuse(format, "no_text", "send needs text to send.");
                     }
-                    daemon_reply(
-                        format,
-                        termiod::server::send_to_session(&info.id, &text, enter, output.json).await,
-                    );
+                    match termiod::server::send_to_session(
+                        &info.id,
+                        &text,
+                        enter,
+                        submit,
+                        wait_timeout_ms,
+                        output.json,
+                    )
+                    .await
+                    {
+                        Ok(true) => std::process::exit(3),
+                        Ok(false) => std::process::exit(0),
+                        Err(error) => refuse(format, "daemon_error", &format!("{error:#}")),
+                    }
                 }
                 Ok(None) => {}
                 Err((code, message)) => refuse(format, &code, &message),
@@ -1510,7 +1615,13 @@ enum Fallback {
     None,
     List,
     Run { line: String, app_only: bool },
-    Send { first: String, enter: bool, app_only: bool },
+    Send {
+        first: String,
+        enter: bool,
+        submit: bool,
+        wait_timeout_ms: Option<u64>,
+        app_only: bool,
+    },
     Read { lines: Option<u64> },
 }
 
@@ -1906,16 +2017,40 @@ async fn open_project(channel: &Channel, directory: &Path) -> Result<()> {
 /// with no running session gets a shell, so it opens onto something live.
 async fn open_on_this_host(directory: &Path) -> Result<()> {
     let path = directory.to_string_lossy().into_owned();
-    let project = termiod::client::project_add(&path).await?;
-    let view = termiod::client::view().await?;
+    let mut conn = termiod::client::ControlConn::connect(&["view"]).await?;
+    let project = match conn
+        .request(&termiod::protocol::Control::ProjectAdd {
+            path: path.clone(),
+            label: None,
+            seq: Some(1),
+        })
+        .await?
+    {
+        termiod::protocol::Control::ProjectAdded { project, .. } => project,
+        termiod::protocol::Control::Error { message, .. } => bail!("{message}"),
+        other => bail!("unexpected reply to project_add: {other:?}"),
+    };
+    let view = match conn
+        .request(&termiod::protocol::Control::View { seq: Some(2) })
+        .await?
+    {
+        termiod::protocol::Control::ViewState { view, .. } => *view,
+        termiod::protocol::Control::Error { message, .. } => bail!("{message}"),
+        other => bail!("unexpected reply to view: {other:?}"),
+    };
     let Some(row) = view.projects.iter().find(|row| row.id == project) else {
         bail!("{path} was registered but is not in the view");
     };
-    let live: Vec<String> = termiod::client::list()
+    let live: Vec<String> = match conn
+        .request(&termiod::protocol::Control::List { seq: Some(3) })
         .await?
-        .into_iter()
-        .map(|info| info.id)
-        .collect();
+    {
+        termiod::protocol::Control::Sessions { sessions, .. } => {
+            sessions.into_iter().map(|info| info.id).collect()
+        }
+        termiod::protocol::Control::Error { message, .. } => bail!("{message}"),
+        other => bail!("unexpected reply to list: {other:?}"),
+    };
     let running = row.groups.iter().flat_map(|group| group.panes()).any(|pane| match &pane.kind {
         termiod::view::PaneKind::Terminal { session } => live.contains(session),
     });
@@ -1931,10 +2066,140 @@ async fn open_on_this_host(directory: &Path) -> Result<()> {
             }),
             ..Default::default()
         };
-        termiod::client::create(spec).await?;
+        match conn
+            .request(&termiod::protocol::Control::Create {
+                spec,
+                seq: Some(4),
+            })
+            .await?
+        {
+            termiod::protocol::Control::Created { .. } => {}
+            termiod::protocol::Control::Error { message, .. } => bail!("{message}"),
+            other => bail!("unexpected reply to create: {other:?}"),
+        }
     }
     println!("Opened {}. It shows in termio on every device connected to this machine.", row.label);
     Ok(())
+}
+
+struct ApiOpSpec {
+    op: &'static str,
+    capability: Option<&'static str>,
+    summary: &'static str,
+    example: &'static str,
+}
+
+const API_OPS: &[ApiOpSpec] = &[
+    ApiOpSpec { op: "list", capability: None, summary: "List running sessions and tombstones.", example: r#"{"op":"list"}"# },
+    ApiOpSpec { op: "create", capability: None, summary: "Spawn a new PTY session.", example: r#"{"op":"create","name":"build","argv":["/bin/sh","-c","make"],"rows":40,"cols":120}"# },
+    ApiOpSpec { op: "kill", capability: None, summary: "Terminate a session and its process group.", example: r#"{"op":"kill","id":"<session_id>"}"# },
+    ApiOpSpec { op: "send", capability: Some("send_wait"), summary: "Write raw bytes to a session PTY.", example: r#"{"op":"send","id":"<session_id>","data":[104,105,13]}"# },
+    ApiOpSpec { op: "wait", capability: Some("send_wait"), summary: "Block until a session enters one of the requested statuses.", example: r#"{"op":"wait","target":"<session_id>","until":["done","needs-you","exited"],"timeout_ms":30000}"# },
+    ApiOpSpec { op: "set_status", capability: None, summary: "Report agent turn status for a session.", example: r#"{"op":"set_status","id":"<session_id>","status":"working"}"# },
+    ApiOpSpec { op: "subscribe", capability: Some("events"), summary: "Subscribe to host event topics (status, roster).", example: r#"{"op":"subscribe","topics":["status","roster"]}"# },
+    ApiOpSpec { op: "subscribe_resource", capability: Some("resources"), summary: "Subscribe to a resumable resource (view:host, status:, fs:<root>, git:<root>, head:<root>).", example: r#"{"op":"subscribe_resource","resource":"view:host"}"# },
+    ApiOpSpec { op: "view", capability: Some("view"), summary: "Return the host's projects, groups, and panes.", example: r#"{"op":"view"}"# },
+    ApiOpSpec { op: "project_add", capability: Some("view"), summary: "Register a directory as a host project.", example: r#"{"op":"project_add","path":"/path/to/repo"}"# },
+    ApiOpSpec { op: "project_remove", capability: Some("view"), summary: "Remove a project from the host view.", example: r#"{"op":"project_remove","project":"<project_id>"}"# },
+    ApiOpSpec { op: "pane_split", capability: Some("arrange"), summary: "Split a pane in the host view.", example: r#"{"op":"pane_split","pane":"<pane_id>","axis":"vertical"}"# },
+    ApiOpSpec { op: "pane_focus", capability: Some("arrange"), summary: "Focus a pane in the host view.", example: r#"{"op":"pane_focus","pane":"<pane_id>"}"# },
+    ApiOpSpec { op: "pane_zoom", capability: Some("arrange"), summary: "Toggle zoom on a pane.", example: r#"{"op":"pane_zoom","pane":"<pane_id>"}"# },
+    ApiOpSpec { op: "fs_list", capability: Some("files"), summary: "List one directory inside a workspace.", example: r#"{"op":"fs_list","root":"/path","path":""}"# },
+    ApiOpSpec { op: "fs_read", capability: Some("files"), summary: "Read a file inside a workspace.", example: r#"{"op":"fs_read","path":"/path/file","limit":1048576}"# },
+    ApiOpSpec { op: "fs_search", capability: Some("files"), summary: "Search literal text across a workspace.", example: r#"{"op":"fs_search","root":"/path","query":"needle","limit":100}"# },
+    ApiOpSpec { op: "git_diff", capability: Some("git"), summary: "Read git diff for a checkout.", example: r#"{"op":"git_diff","root":"/path"}"# },
+    ApiOpSpec { op: "git_log", capability: Some("git"), summary: "Read git commit log for a checkout.", example: r#"{"op":"git_log","root":"/path","limit":20}"# },
+    ApiOpSpec { op: "probe_agents", capability: Some("agents"), summary: "Inspect installed agent hooks and skills.", example: r#"{"op":"probe_agents"}"# },
+    ApiOpSpec { op: "handoff", capability: Some("handoff"), summary: "Hand live PTYs over to a new termiod binary via execve.", example: r#"{"op":"handoff","binary":"/path/to/termiod"}"# },
+];
+
+async fn run_api(verb: ApiVerb) -> Result<()> {
+    match verb {
+        ApiVerb::List { json } => {
+            let (host, caps) = termiod::client::negotiated_capabilities().await?;
+            let available: Vec<&ApiOpSpec> = API_OPS
+                .iter()
+                .filter(|spec| spec.capability.is_none_or(|c| caps.iter().any(|h| h == c)))
+                .collect();
+            if json {
+                let ops: Vec<serde_json::Value> = available
+                    .iter()
+                    .map(|spec| {
+                        serde_json::json!({
+                            "op": spec.op,
+                            "capability": spec.capability,
+                            "summary": spec.summary,
+                        })
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "host": host,
+                        "capabilities": caps,
+                        "ops": ops,
+                    }))?
+                );
+            } else {
+                println!("Host: {host}");
+                println!("Capabilities: {}", caps.join(", "));
+                println!();
+                for spec in available {
+                    println!("  {:<20} {}", spec.op, spec.summary);
+                }
+            }
+            Ok(())
+        }
+        ApiVerb::Describe { op, json } => {
+            let Some(spec) = API_OPS.iter().find(|s| s.op == op) else {
+                bail!("unknown op '{op}' — run `termio api list` to see available ops");
+            };
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "op": spec.op,
+                        "capability": spec.capability,
+                        "summary": spec.summary,
+                        "example": serde_json::from_str::<serde_json::Value>(spec.example)?,
+                    }))?
+                );
+            } else {
+                println!("op:         {}", spec.op);
+                println!("capability: {}", spec.capability.unwrap_or("none"));
+                println!("summary:    {}", spec.summary);
+                println!("example:    {}", spec.example);
+            }
+            Ok(())
+        }
+        ApiVerb::Call { op, body } => {
+            let raw_input = match body.as_deref() {
+                None => "{}".to_string(),
+                Some("-") => {
+                    use std::io::Read;
+                    let mut buf = String::new();
+                    std::io::stdin().read_to_string(&mut buf)?;
+                    buf
+                }
+                Some(inline) => inline.to_string(),
+            };
+            let mut value: serde_json::Value =
+                serde_json::from_str(&raw_input).context("parsing --json payload")?;
+            let Some(map) = value.as_object_mut() else {
+                bail!("--json payload must be a JSON object");
+            };
+            map.insert("op".to_string(), serde_json::Value::String(op));
+            map.entry("seq".to_string())
+                .or_insert_with(|| serde_json::Value::from(1u64));
+            let payload = serde_json::to_vec(&value)?;
+            let reply = termiod::client::raw_control_call(&payload).await?;
+            println!("{}", serde_json::to_string_pretty(&reply)?);
+            if reply.get("op").and_then(|v| v.as_str()) == Some("error") {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
+    }
 }
 
 /// `termio view`: the host's projects and how their sessions are grouped.
