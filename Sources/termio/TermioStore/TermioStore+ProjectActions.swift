@@ -917,6 +917,16 @@ extension TermioStore {
     /// Closes a session: drops its cached surface (which tears down the PTY) and
     /// moves the selection to a neighbouring session if the closed one was active.
     func closeSession(_ id: Session.ID) {
+        // A pane on screen in a group leaves as one pane motion: it fades while its neighbours
+        // take its room. Any other close changes nothing on screen worth moving.
+        if isPaneOnScreen(id), isInSplitGroup(id) {
+            withPaneMotion { closeSessionNow(id) }
+        } else {
+            closeSessionNow(id)
+        }
+    }
+
+    private func closeSessionNow(_ id: Session.ID) {
         guard let slot = locate(id) else { return }
         // The daemon name and route are read off the session **before** the tree
         // mutation below removes it — after that, nothing on this side can say

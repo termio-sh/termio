@@ -110,8 +110,13 @@ struct TerminalPane: View {
         // Every visible pane must be mounted — with splits that is all the
         // tree's leaves, not just the selection.
         .onChange(of: store.visiblePaneIDs, initial: true) { _, ids in
-            for id in ids where !activated.contains(id) {
-                activated.append(id)
+            // A pane that joins a group already on screen fades in as its neighbours make room,
+            // the split's own motion. Every other first mount appears at once.
+            let joinsGroup = store.splitRoot != nil && ids.contains(where: activated.contains)
+            withAnimation(joinsGroup ? PaneMotion.animation : nil) {
+                for id in ids where !activated.contains(id) {
+                    activated.append(id)
+                }
             }
         }
         // A background-driven session (a sibling spawn, a `send` to a pane never

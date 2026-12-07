@@ -58,10 +58,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private var navigatorAnimating = false
     private var navigatorToggle: NavigatorToggleOverlay?
     private let navigatorGeometry = NavigatorGeometry()
-    private static let navigatorDuration: TimeInterval = 0.25
-    // Ease-out, not ease-in-out: the column answers the click on the first frame and settles at
-    // the end. Ease-in-out held still for its first frames, which read as a slow, late toggle.
-    private static let navigatorCurve = (x1: 0.23, y1: 1.0, x2: 0.32, y2: 1.0)
+    // The panes' own motion (`PaneMotion`): the slide and a split move cards on one clock.
+    private static let navigatorDuration = PaneMotion.duration
+    private static let navigatorCurve = PaneMotion.curve
     // KVO on the window's effective appearance, so a *system-driven* light↔dark flip (macOS auto
     // day/night, Control Center) re-resolves the window background. In `.system` appearance mode
     // nothing else re-runs `applyWindowTransparency` on an OS flip — the settings never change —
@@ -650,6 +649,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         let collapsing = !item.isCollapsed
         let duration = Self.navigatorDuration
         navigatorAnimating = true
+        PaneMotion.begin()
         sidebarSlide?.holdsWidth = true
         let openPaneMinX = max(sidebarSlide?.restingWidth ?? 0, item.minimumThickness)
             + (splitViewController?.splitView.dividerThickness ?? 0)
@@ -667,7 +667,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             item.animator().isCollapsed = collapsing
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                // The slide's `begin` still needs its `end`, or no later motion would ever flush.
+                guard let self else { PaneMotion.end {}; return }
                 self.navigatorAnimating = false
                 self.sidebarSlide?.holdsWidth = false
                 self.navigatorGeometry.slide = nil
@@ -676,7 +677,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 // now: left to the 400ms debounce that keeps layout animations from declaring
                 // passing sizes, the shell repainted at the new width ~650ms after the click.
                 // Next turn, once SwiftUI has laid the panes out at their final width.
-                DispatchQueue.main.async { self.store.flushViewports() }
+                // Unless a pane motion is still moving: the last motion to land declares.
+                DispatchQueue.main.async { PaneMotion.end { self.store.flushViewports() } }
             }
         })
     }
