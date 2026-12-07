@@ -332,7 +332,10 @@ struct SidebarView: View {
             let focused = window.selectedSessionID.flatMap { id in
                 here.contains(id) && group.contains(id) ? members.first { $0.id == id } : nil
             }
-            rows.append(SidebarGroupRow(id: session.id, shown: focused ?? session, members: members))
+            // Never a member whose process ended while another runs: that row would draw
+            // as ended and hide the live ones behind it.
+            let live = members.first { store.termiodEndReason(for: $0) == nil }
+            rows.append(SidebarGroupRow(id: session.id, shown: focused ?? live ?? session, members: members))
         }
         return rows
     }
