@@ -299,6 +299,11 @@ extension TermioStore {
     /// Opens the inspector on the Simulator pane, as choosing it from the pane
     /// menu does.
     private func showSimulatorPane() {
+        // A tool tab carries no panel: the pane opens on a terminal in its group.
+        if let id = selectedSessionID, session(id)?.isTool == true,
+           let terminal = splitRoot?.leafIDs.first(where: { session($0)?.isTool == false }) {
+            selectedSessionID = terminal
+        }
         inspectorTab = .simulator
         inspectorVisible = true
     }
