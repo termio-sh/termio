@@ -555,14 +555,23 @@ extension Termiod {
     /// termio stdio` child — the exact same framed protocol either way, which
     /// is the whole point of the stdio bridge. The frame helpers read from
     /// `readDescriptor` and write to `writeDescriptor`.
-    final class Transport {
+    final class Transport: @unchecked Sendable {
         let readDescriptor: Int32
         let writeDescriptor: Int32
+        /// Read end of an internal self-pipe watched by `poll(2)` during reads
+        /// and writes. Closing the write end in `cancel()` wakes blocked I/O
+        /// immediately without closing `readDescriptor`/`writeDescriptor` out
+        /// from under another thread.
+        let cancelReadDescriptor: Int32
         /// Which road this pipe took. Carried on the transport rather than passed
         /// alongside it so `performHello` cannot record a `host_id` against the
         /// wrong route — the pipe knows where it went.
         let route: TermiodRoute
-        private let sshPid: pid_t?
+        private let closeLock = NSLock()
+        private var cancelWriteDescriptor: Int32
+        private var sshPid: pid_t?
+        private var cancelled = false
+        private var closed = false
         /// What the ssh child said on stderr, for the moment its stdout closes
         /// without explanation. `nil` on the local socket, which has no child
         /// and no stderr to keep.
@@ -576,7 +585,37 @@ extension Termiod {
             self.route = route
             self.sshPid = sshPid
             self.stderrTail = stderrTail
+            var cancelPipe = [Int32](repeating: -1, count: 2)
+            if pipe(&cancelPipe) == 0 {
+                _ = fcntl(cancelPipe[0], F_SETFD, FD_CLOEXEC)
+                _ = fcntl(cancelPipe[1], F_SETFD, FD_CLOEXEC)
+                Termiod.setNonBlocking(cancelPipe[0])
+                Termiod.setNonBlocking(cancelPipe[1])
+                self.cancelReadDescriptor = cancelPipe[0]
+                self.cancelWriteDescriptor = cancelPipe[1]
+            } else {
+                self.cancelReadDescriptor = -1
+                self.cancelWriteDescriptor = -1
+            }
             Transport.suppressSignalOnBrokenPipe(writeDescriptor)
+            Termiod.setNonBlocking(writeDescriptor)
+            if readDescriptor != writeDescriptor {
+                Termiod.setNonBlocking(readDescriptor)
+            }
+        }
+
+        deinit {
+            close()
+        }
+
+        /// Builds a transport over caller-owned descriptors (sockets or pipes)
+        /// for unit tests. The transport takes ownership and closes them on
+        /// `close()` / `deinit`.
+        static func testing(
+            readDescriptor: Int32, writeDescriptor: Int32, route: TermiodRoute = .local
+        ) -> Transport {
+            Transport(readDescriptor: readDescriptor, writeDescriptor: writeDescriptor,
+                      route: route, sshPid: nil)
         }
 
         /// The same failure, explained when it can be. A connection that closed
@@ -719,19 +758,60 @@ extension Termiod {
                              stderrTail: StderrTail(descriptor: errorPipe[0]))
         }
 
+        /// Wakes any thread blocked reading or writing this transport without
+        /// closing its descriptors while another thread still holds them.
+        /// Idempotent and safe from any thread.
+        func cancel() {
+            let writeEnd: Int32
+            let pid: pid_t?
+            let socketToShutdown: Int32?
+            closeLock.lock()
+            guard !cancelled else {
+                closeLock.unlock()
+                return
+            }
+            cancelled = true
+            writeEnd = cancelWriteDescriptor
+            cancelWriteDescriptor = -1
+            pid = sshPid
+            sshPid = nil
+            socketToShutdown = (readDescriptor == writeDescriptor && !closed) ? readDescriptor : nil
+            closeLock.unlock()
+
+            if writeEnd >= 0 {
+                Darwin.close(writeEnd)
+            }
+            if let socketToShutdown {
+                Darwin.shutdown(socketToShutdown, SHUT_RDWR)
+            }
+            if let pid {
+                Self.reapSSHChild(pid)
+            }
+        }
+
         /// Detach: closing the pipe/socket ends the attach without killing the
-        /// session, and reaps the SSH child so it can't linger. Closing the fds
-        /// is synchronous (it wakes the blocked reader); reaping the SSH child is
-        /// dispatched off the caller's thread so a wedged connection can never
-        /// beachball the app — `detach()` runs on the main actor at quit, once
-        /// per session, and a blocking `waitpid` on a network-stalled ssh would
-        /// hang Cmd-Q.
+        /// session, and reaps the SSH child so it can't linger. Safe to call
+        /// more than once; callers that share a transport across threads prefer
+        /// `cancel()` and let `deinit` close the fds once all I/O has exited.
         func close() {
+            cancel()
+            closeLock.lock()
+            guard !closed else {
+                closeLock.unlock()
+                return
+            }
+            closed = true
+            closeLock.unlock()
             Darwin.close(writeDescriptor)
             if readDescriptor != writeDescriptor {
                 Darwin.close(readDescriptor)
             }
-            guard let sshPid else { return }
+            if cancelReadDescriptor >= 0 {
+                Darwin.close(cancelReadDescriptor)
+            }
+        }
+
+        private static func reapSSHChild(_ sshPid: pid_t) {
             DispatchQueue.global(qos: .utility).async {
                 kill(sshPid, SIGTERM)
                 // Bounded, non-blocking reap: SIGTERM then poll briefly, escalate
@@ -930,10 +1010,13 @@ extension Termiod {
     /// kill — teaches the registry for free.
     @discardableResult
     static func performHello(_ transport: Transport, role: String,
-                             caps: [String] = []) throws -> Handshake {
+                             caps: [String] = [],
+                             interruptDescriptor: Int32 = -1) throws -> Handshake {
         let hello = try helloPayload(role: role, caps: caps, client: clientBanner)
-        try writeFrame(transport.writeDescriptor, kind: .control, payload: hello)
-        let reply = try readFrame(transport.readDescriptor)
+        try writeFrame(transport.writeDescriptor, kind: .control, payload: hello,
+                       interruptDescriptor: interruptDescriptor)
+        let reply = try readFrame(transport.readDescriptor,
+                                  interruptDescriptor: interruptDescriptor)
         guard reply.kind == .control else { throw TermiodClientError.malformedFrame }
         switch try decodeControl(reply.payload) {
         case .helloOk(let payload):
@@ -1658,10 +1741,18 @@ struct TerminalKeyframeHold {
 /// daemon's output/exit back to the surface. Closing the socket is a detach —
 /// the daemon keeps the session running; only `killAndClose` destroys it.
 final class TermiodSessionLink: @unchecked Sendable {
-    /// All connection state is confined to this serial queue: the handshake
-    /// runs on it, sends hop onto it, and the reader thread only touches state
-    /// through it — so no lock is needed.
+    /// State mutations and non-blocking/bounded frame writes run on this serial
+    /// queue. Blocking connect and handshake I/O runs on `connectQueue` so a
+    /// slow or hung dial never stalls keystroke queuing or `detach()`.
     private let workQueue = DispatchQueue(label: "sh.termio.termiod.link", qos: .userInitiated)
+    private let connectQueue = DispatchQueue(label: "sh.termio.termiod.link.connect", qos: .userInitiated)
+
+    static let defaultWriteTimeout: Duration = .seconds(3)
+    static let defaultDetachTimeout: Duration = .milliseconds(50)
+
+    private let writeTimeout: Duration
+    private let detachTimeout: Duration
+    private let transportOpener: @Sendable (TermiodRoute, Bool) throws -> Termiod.Transport
 
     /// The name this channel attached under — the app session's uuid, or the
     /// name a session already had on the device when it was adopted. Readable
@@ -1676,6 +1767,7 @@ final class TermiodSessionLink: @unchecked Sendable {
 
     private var transport: Termiod.Transport?
     private var attached = false
+    private var attaching = false
     private var isWriter = false
     /// A `claim_writer` is outstanding, so further input must not send another.
     private var claimingWriter = false
@@ -1757,16 +1849,16 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// down a socket that does not exist.
     private let lifecycleLock = NSLock()
     private var retiredFlag = false
-    private var transportUp = false
+    /// Transport currently handshaking on `connectQueue`, so `detach()` can
+    /// interrupt a blocked dial/hello/attach immediately.
+    private var inFlightTransport: Termiod.Transport?
+    /// Transport currently attached on `workQueue`, so `detach()` and
+    /// `dropConnection()` can interrupt a stalled write without `workQueue.sync`.
+    private var activeTransport: Termiod.Transport?
     private var retired: Bool {
         lifecycleLock.lock()
         defer { lifecycleLock.unlock() }
         return retiredFlag
-    }
-    private var hasTransport: Bool {
-        lifecycleLock.lock()
-        defer { lifecycleLock.unlock() }
-        return transportUp
     }
     /// The reconnect cadence, shared with the phone's companion links: a fast
     /// burst, then a 30s heartbeat, never giving up.
@@ -2057,12 +2149,10 @@ final class TermiodSessionLink: @unchecked Sendable {
     private func sendAnswersLocked() {
         guard hostAnswersGranted, attached, let answers = answersToSend, let transport else { return }
         do {
-            try Termiod.writeFrame(transport.writeDescriptor, kind: .event, payload: try answers.payload())
+            try writeFrameLocked(transport, kind: .event, payload: try answers.payload())
             hostAnswers = true
         } catch {
-            Log.termiod.error("""
-            answers to \(self.sessionName, privacy: .public) failed: \(error.localizedDescription, privacy: .public)
-            """)
+            handleWriteFailureLocked(error, context: "answers")
         }
     }
 
@@ -2077,6 +2167,9 @@ final class TermiodSessionLink: @unchecked Sendable {
             // keyframes, and the pane leaves the stream view now.
             guard attached else {
                 setStreaming(false)
+                if attaching {
+                    cancelInFlightTransport()
+                }
                 return
             }
             teardownLocked()
@@ -2180,13 +2273,23 @@ final class TermiodSessionLink: @unchecked Sendable {
          cols: Int,
          rendering: Bool = true,
          offersStream: Bool = false,
-         offersAnswers: Bool = false) {
+         offersAnswers: Bool = false,
+         writeTimeout: Duration = TermiodSessionLink.defaultWriteTimeout,
+         detachTimeout: Duration = TermiodSessionLink.defaultDetachTimeout,
+         transportOpener: (@Sendable (TermiodRoute, Bool) throws -> Termiod.Transport)? = nil) {
         self.sessionName = sessionName
         self.specification = specification
         self.route = route
         self.rendering = rendering
         self.offersStream = offersStream
         self.offersAnswers = offersAnswers
+        self.writeTimeout = writeTimeout
+        self.detachTimeout = detachTimeout
+        self.transportOpener = transportOpener ?? { route, resuming in
+            resuming
+                ? try Termiod.Transport.openAfterLostConnection(route)
+                : try Termiod.Transport.openForAttach(route)
+        }
         let grid = TerminalGrid(rows: UInt16(clamping: rows), cols: UInt16(clamping: cols))
         viewportGrid = grid
         // `rows`/`cols` are the size this attachment asks for, not one the
@@ -2204,68 +2307,242 @@ final class TermiodSessionLink: @unchecked Sendable {
         workQueue.async { [self] in attemptAttachLocked() }
     }
 
-    /// Must run on `workQueue`. One connect → hello → attach, and the decision
-    /// about what a failure means: the daemon refusing is final, anything else
-    /// puts the next attempt on the clock.
-    ///
-    /// Every attempt after the first runs against the wreckage of the last one,
-    /// so the per-connection state is cleared here rather than assumed fresh
-    /// from `init` — including `closed`, which `teardownLocked` set to keep
-    /// input off a dead socket and which opening a new one lifts.
+    private struct AttachOutcome: Sendable {
+        let channel: Termiod.Transport
+        let handshake: Termiod.Handshake
+        let attachedPayload: Termiod.AttachedPayload
+        let requested: TerminalGrid
+        let declaredRendering: Bool
+        let streamGranted: Bool
+        let answersSentWithAttach: Bool
+        let resuming: Bool
+    }
+
+    private enum AttachResult: Sendable {
+        case connected(AttachOutcome)
+        case fallbackToKeyframes
+    }
+
+    /// Must run on `workQueue`. Snapshots attach parameters and runs the
+    /// blocking connect → hello → attach handshake on `connectQueue`, so
+    /// `workQueue` stays responsive to keystrokes, viewport updates, and
+    /// `detach()` while dialing.
     private func attemptAttachLocked() {
         reattachPending = false
+        // `attached` or `attaching` here is a timer firing behind a `retryNow`
+        // that already got in or is actively dialing.
+        guard !retired, !attached, !attaching else { return }
+        attaching = true
         reattachGeneration &+= 1
-        // `attached` here is a timer firing behind a `retryNow` that already
-        // got in: the link is up, so there is nothing to attempt.
-        guard !retired, !attached else { return }
+        let generation = reattachGeneration
         let resuming = connectionLostDelivered
+        let offering = offersStream && !streamRefused
+        let answersSnapshot = offersAnswers ? answersToSend : nil
+        let requested = viewportGrid
+        let currentRendering = rendering
+        let resumeSnapshot = offering && streamTerminal != nil ? resumePosition : nil
+
         closed = false
         isWriter = false
         claimingWriter = false
         clientID = nil
         sentViewport = nil
-        do {
-            let channel = try resuming
-                ? Termiod.Transport.openAfterLostConnection(route)
-                : Termiod.Transport.openForAttach(route)
-            transport = channel
-            noteTransport(up: true)
-            let offering = offersStream && !streamRefused
-            inputLock.lock()
-            hostEncodesOptionAsAlt = false
-            inputLock.unlock()
-            let handshake = try Termiod.performHello(
-                channel, role: "attach",
-                caps: Termiod.attachCapabilities
-                    + (offering ? [
-                        Termiod.streamCapability,
-                        Termiod.inputCapability,
-                        Termiod.binaryInputCapability,
-                        Termiod.resumeCapability,
-                        Termiod.optionAsAltCapability,
-                    ] : [])
-                    // Only with answers to give: a pane whose theme did not
-                    // resolve answers for itself, or both would answer.
-                    + (offersAnswers && answersToSend != nil ? [Termiod.answersCapability] : []))
-            usesBinaryInput = handshake.capabilities.contains(Termiod.binaryInputCapability)
-            clientID = handshake.clientID
-            // A daemon that streams but does not take input events has already
-            // put this connection on the stream plane, so the link cannot
-            // pretend otherwise: it attaches again, on keyframes.
-            if offering, handshake.capabilities.contains(Termiod.streamCapability),
-               !handshake.capabilities.contains(Termiod.inputCapability) {
-                Log.termiod.info("""
-                \(self.sessionName, privacy: .public): host streams without input events; \
-                attaching on keyframes
-                """)
-                streamRefused = true
+        inputLock.lock()
+        hostEncodesOptionAsAlt = false
+        inputLock.unlock()
+
+        connectQueue.async { [self] in
+            guard !retired else {
+                finishAttachAborted(generation: generation)
+                return
+            }
+            var openedChannel: Termiod.Transport?
+            do {
+                let channel = try transportOpener(route, resuming)
+                openedChannel = channel
+                let alreadyRetired: Bool = lifecycleLock.withLock {
+                    if retiredFlag { return true }
+                    inFlightTransport = channel
+                    return false
+                }
+                if alreadyRetired {
+                    channel.cancel()
+                    finishAttachAborted(generation: generation)
+                    return
+                }
+                let result = try performAttach(
+                    channel: channel,
+                    offering: offering,
+                    answersSnapshot: answersSnapshot,
+                    requested: requested,
+                    currentRendering: currentRendering,
+                    resumeSnapshot: resumeSnapshot,
+                    resuming: resuming
+                )
+                clearInFlightTransport(channel)
+                workQueue.async { [self] in
+                    completeAttachLocked(result, generation: generation)
+                }
+            } catch {
+                if let openedChannel {
+                    clearInFlightTransport(openedChannel)
+                    openedChannel.cancel()
+                }
+                workQueue.async { [self] in
+                    failAttachLocked(error, generation: generation)
+                }
+            }
+        }
+    }
+
+    /// Runs on `connectQueue`. Executes the blocking `hello` and `attach`
+    /// exchange using `channel.cancelReadDescriptor` so `detach()` can abort
+    /// it immediately.
+    private func performAttach(
+        channel: Termiod.Transport,
+        offering: Bool,
+        answersSnapshot: Termiod.HostAnswers?,
+        requested: TerminalGrid,
+        currentRendering: Bool,
+        resumeSnapshot: Termiod.ResumePosition?,
+        resuming: Bool
+    ) throws -> AttachResult {
+        let handshake = try Termiod.performHello(
+            channel, role: "attach",
+            caps: Termiod.attachCapabilities
+                + (offering ? [
+                    Termiod.streamCapability,
+                    Termiod.inputCapability,
+                    Termiod.binaryInputCapability,
+                    Termiod.resumeCapability,
+                    Termiod.optionAsAltCapability,
+                ] : [])
+                // Only with answers to give: a pane whose theme did not
+                // resolve answers for itself, or both would answer.
+                + (answersSnapshot != nil ? [Termiod.answersCapability] : []),
+            interruptDescriptor: channel.cancelReadDescriptor)
+        // A daemon that streams but does not take input events has already
+        // put this connection on the stream plane, so the link cannot
+        // pretend otherwise: it attaches again, on keyframes.
+        if offering, handshake.capabilities.contains(Termiod.streamCapability),
+           !handshake.capabilities.contains(Termiod.inputCapability) {
+            Log.termiod.info("""
+            \(self.sessionName, privacy: .public): host streams without input events; \
+            attaching on keyframes
+            """)
+            channel.cancel()
+            return .fallbackToKeyframes
+        }
+        // Published only once the attach succeeds: a refused start has no
+        // stream to show, and the pane must stay where its error is.
+        let streamGranted = offering && handshake.capabilities.contains(Termiod.streamCapability)
+        let sizesByPolicy = handshake.capabilities.contains(Termiod.viewportCapability)
+        let answersGranted = handshake.capabilities.contains(Termiod.answersCapability)
+        // A spec that names an agent command must not reach a host that
+        // predates the field: the host would drop it and spawn a plain
+        // shell, and a pane labeled Claude Code holding someone's login
+        // shell is worse than a pane that says why it refused.
+        if specification.command != nil,
+           !handshake.capabilities.contains(Termiod.spawnCommandCapability) {
+            throw TermiodClientError.requestFailed(localized(
+                "This device’s termiod is too old to launch agents. Set up the device again in Settings › Machines."))
+        }
+        // An old host has no rendering concept at all — it reads every
+        // attachment as one somebody is looking at, and there is no
+        // form of this frame that tells it otherwise.
+        let declaredRendering = sizesByPolicy ? currentRendering : true
+        let answersWithAttach = answersGranted ? answersSnapshot : nil
+        // Only with the terminal that position describes still here: the
+        // bytes termiod replays continue it, and nothing else.
+        let resume = streamGranted && handshake.capabilities.contains(Termiod.resumeCapability)
+            ? resumeSnapshot : nil
+        let payload = try Termiod.attachPayload(
+            target: sessionName,
+            specification: specification,
+            rows: requested.rows,
+            cols: requested.cols,
+            rendering: declaredRendering,
+            answers: answersWithAttach,
+            resume: resume
+        )
+        try Termiod.writeFrame(
+            channel.writeDescriptor, kind: .control, payload: payload,
+            timeout: writeTimeout, interruptDescriptor: channel.cancelReadDescriptor)
+        let reply = try Termiod.readFrame(
+            channel.readDescriptor, interruptDescriptor: channel.cancelReadDescriptor)
+        guard reply.kind == .control else {
+            throw TermiodClientError.handshakeRejected("attach was not acknowledged")
+        }
+        let acknowledgement = try Termiod.decodeControl(reply.payload)
+        // A refusal names its own cause — the directory that is not
+        // there, the spawn it would not perform. Carrying that message
+        // instead of a generic one is the whole reason the refusal is
+        // told apart from a lost connection: the pane can say *why*
+        // rather than only that something failed.
+        if case .error(let refusal) = acknowledgement {
+            throw TermiodClientError.requestFailed(refusal.message)
+        }
+        guard case .attached(let attachedPayload) = acknowledgement else {
+            throw TermiodClientError.handshakeRejected("attach was not acknowledged")
+        }
+        return .connected(AttachOutcome(
+            channel: channel,
+            handshake: handshake,
+            attachedPayload: attachedPayload,
+            requested: requested,
+            declaredRendering: declaredRendering,
+            streamGranted: streamGranted,
+            answersSentWithAttach: answersWithAttach != nil,
+            resuming: resuming
+        ))
+    }
+
+    private func finishAttachAborted(generation: Int) {
+        workQueue.async { [self] in
+            guard generation == reattachGeneration else { return }
+            attaching = false
+            closed = true
+        }
+    }
+
+    /// Must run on `workQueue`. Commits a completed handshake from `connectQueue`.
+    private func completeAttachLocked(_ result: AttachResult, generation: Int) {
+        guard generation == reattachGeneration else {
+            if case .connected(let outcome) = result { outcome.channel.cancel() }
+            return
+        }
+        attaching = false
+        switch result {
+        case .fallbackToKeyframes:
+            streamRefused = true
+            teardownLocked()
+            guard !retired else { return }
+            attemptAttachLocked()
+            return
+        case .connected(let outcome):
+            if outcome.streamGranted, streamRefused {
+                outcome.channel.cancel()
                 teardownLocked()
+                guard !retired else { return }
                 attemptAttachLocked()
                 return
             }
-            // Published only once the attach succeeds: a refused start has no
-            // stream to show, and the pane must stay where its error is.
-            let streamGranted = offering && handshake.capabilities.contains(Termiod.streamCapability)
+            let accepted: Bool = lifecycleLock.withLock {
+                if retiredFlag { return false }
+                activeTransport = outcome.channel
+                return true
+            }
+            guard accepted else {
+                outcome.channel.cancel()
+                closed = true
+                return
+            }
+            let channel = outcome.channel
+            let handshake = outcome.handshake
+            let attachedPayload = outcome.attachedPayload
+            transport = channel
+            usesBinaryInput = handshake.capabilities.contains(Termiod.binaryInputCapability)
+            clientID = handshake.clientID
             hostSizesByPolicy = handshake.capabilities.contains(Termiod.viewportCapability)
             hostAnswersGranted = handshake.capabilities.contains(Termiod.answersCapability)
             let encodesOptionAsAlt = handshake.capabilities.contains(Termiod.optionAsAltCapability)
@@ -2278,59 +2555,19 @@ final class TermiodSessionLink: @unchecked Sendable {
             DispatchQueue.main.async { [self] in onSizesByPolicy?(sizesByPolicy) }
             let device = handshake.device
             DispatchQueue.main.async { [self] in onDevice?(device) }
-            // A spec that names an agent command must not reach a host that
-            // predates the field: the host would drop it and spawn a plain
-            // shell, and a pane labeled Claude Code holding someone's login
-            // shell is worse than a pane that says why it refused.
-            if specification.command != nil,
-               !handshake.capabilities.contains(Termiod.spawnCommandCapability) {
-                throw TermiodClientError.requestFailed(localized(
-                    "This device’s termiod is too old to launch agents. Set up the device again in Settings › Machines."))
-            }
-            let requested = viewportGrid
-            // An old host has no rendering concept at all — it reads every
-            // attachment as one somebody is looking at, and there is no
-            // form of this frame that tells it otherwise.
-            let declaredRendering = hostSizesByPolicy ? rendering : true
-            let answersWithAttach = hostAnswersGranted ? answersToSend : nil
-            // Only with the terminal that position describes still here: the
-            // bytes termiod replays continue it, and nothing else.
-            let resume = streamGranted && handshake.capabilities.contains(Termiod.resumeCapability)
-                && streamTerminal != nil ? resumePosition : nil
-            let payload = try Termiod.attachPayload(
-                target: sessionName,
-                specification: specification,
-                rows: requested.rows,
-                cols: requested.cols,
-                rendering: declaredRendering,
-                answers: answersWithAttach,
-                resume: resume
-            )
-            try Termiod.writeFrame(channel.writeDescriptor, kind: .control, payload: payload)
-            let reply = try Termiod.readFrame(channel.readDescriptor)
-            guard reply.kind == .control else {
-                throw TermiodClientError.handshakeRejected("attach was not acknowledged")
-            }
-            let acknowledgement = try Termiod.decodeControl(reply.payload)
-            // A refusal names its own cause — the directory that is not
-            // there, the spawn it would not perform. Carrying that message
-            // instead of a generic one is the whole reason the refusal is
-            // told apart from a lost connection: the pane can say *why*
-            // rather than only that something failed.
-            if case .error(let refusal) = acknowledgement {
-                throw TermiodClientError.requestFailed(refusal.message)
-            }
-            guard case .attached(let attachedPayload) = acknowledgement else {
-                throw TermiodClientError.handshakeRejected("attach was not acknowledged")
-            }
+
             attached = true
             Termiod.Transport.prepareNextAttach(route)
-            setStreaming(streamGranted)
+            setStreaming(outcome.streamGranted)
             isWriter = attachedPayload.writer
             // Sent with the attach, so termiod had them before it granted the
             // token, and once more as an event, which a termiod that predates
-            // the attach field still reads.
-            if answersWithAttach != nil { sendAnswersLocked() }
+            // the attach field still reads (and picks up any answers that
+            // arrived while dialing).
+            if outcome.answersSentWithAttach || (hostAnswersGranted && answersToSend != nil) {
+                sendAnswersLocked()
+            }
+            guard attached else { return }
             DispatchQueue.main.async { [self] in
                 onDaemonSessionID?(attachedPayload.sessionId)
             }
@@ -2351,8 +2588,12 @@ final class TermiodSessionLink: @unchecked Sendable {
             // The attach control carried this viewport and whether anyone
             // is in front of it, so the daemon has already counted both;
             // re-sending them would be a barrier for nothing.
-            sentViewport = (requested, declaredRendering)
+            sentViewport = (outcome.requested, outcome.declaredRendering)
             repaintPending = sharedGrid != surfaceGrid
+            let currentRendering = hostSizesByPolicy ? rendering : true
+            if viewportGrid != outcome.requested || currentRendering != outcome.declaredRendering {
+                scheduleViewportLocked()
+            }
             Log.termiod.info("""
             attached session=\(self.sessionName, privacy: .public) \
             device=\(device.id, privacy: .public) \
@@ -2361,64 +2602,96 @@ final class TermiodSessionLink: @unchecked Sendable {
             caps=\(handshake.capabilities.sorted().joined(separator: ","), privacy: .public) \
             \(attachedPayload.rows, privacy: .public)x\(attachedPayload.cols, privacy: .public)
             """)
-            // Only a writer may inject the keystrokes buffered during connect;
-            // an observer's input would be rejected frame-by-frame by the
-            // daemon. (This client always attaches `interact` today, so it is
-            // normally the writer — this keeps it correct if observe is used.)
-            if isWriter {
-                for input in pendingInput {
-                    switch input {
-                    case .bytes(let data): try sendDataLocked(data)
-                    // Only the stream plane encodes events; a link that came
-                    // back on keyframes has no encoder at the far end.
-                    case .event(let event) where streamingNow: try sendEventLocked(event)
-                    case .event:
-                        // Typed into a stream pane while it fell back to
-                        // keyframes: the embedded surface encodes for itself,
-                        // and this event names a key, not bytes.
-                        Log.termiod.info("\(self.sessionName, privacy: .public): dropped an input event typed during a fallback to keyframes")
+            do {
+                // Only a writer may inject the keystrokes buffered during connect;
+                // an observer's input would be rejected frame-by-frame by the
+                // daemon. (This client always attaches `interact` today, so it is
+                // normally the writer — this keeps it correct if observe is used.)
+                if isWriter {
+                    for input in pendingInput {
+                        switch input {
+                        case .bytes(let data): try sendDataLocked(data)
+                        // Only the stream plane encodes events; a link that came
+                        // back on keyframes has no encoder at the far end.
+                        case .event(let event) where streamingNow: try sendEventLocked(event)
+                        case .event:
+                            // Typed into a stream pane while it fell back to
+                            // keyframes: the embedded surface encodes for itself,
+                            // and this event names a key, not bytes.
+                            Log.termiod.info("\(self.sessionName, privacy: .public): dropped an input event typed during a fallback to keyframes")
+                        }
                     }
                 }
-            }
-            // Whether or not this attachment holds the token: termiod keeps a
-            // non-writer's focus and reports it when that pane takes over.
-            if streamingNow, let focused = lastFocusLocked {
-                try sendEventLocked(.focus(focused))
+                // Whether or not this attachment holds the token: termiod keeps a
+                // non-writer's focus and reports it when that pane takes over.
+                if streamingNow, let focused = lastFocusLocked {
+                    try sendEventLocked(.focus(focused))
+                }
+            } catch {
+                pendingInput.removeAll(keepingCapacity: false)
+                handleWriteFailureLocked(error, context: "pending input flush")
+                return
             }
             pendingInput.removeAll(keepingCapacity: false)
-            startReader(channel.readDescriptor)
+            startReader(channel)
             // Back on the fast burst for whatever the *next* outage turns out
             // to be, and the outage just ended is reported as ended — the
             // attach reply came with a snapshot, so the screen in the pane is
             // the session's current one, not the one it froze on.
             policy.reset()
-            if resuming {
+            if outcome.resuming {
                 connectionLostDelivered = false
                 Log.termiod.info("reattached \(self.sessionName, privacy: .public)")
                 DispatchQueue.main.async { [self] in onReattached?() }
             }
-        } catch {
-            Log.termiod.error("""
-            attach session=\(self.sessionName, privacy: .public) failed: \
-            \(error.localizedDescription, privacy: .public)
-            """)
-            teardownLocked()
-            // Three outcomes, not two. Widening this arm to "lost
-            // connection" was too coarse: it also catches a daemon that is
-            // perfectly reachable and said no, and reporting that as a
-            // session still running elsewhere is its own lie.
-            switch error {
-            case TermiodClientError.handshakeRejected(let message),
-                 TermiodClientError.requestFailed(let message):
-                setStreaming(false)
-                deliverStartRefusedLocked(message)
-            default:
-                // Could not reach it, or it stopped talking mid-handshake.
-                // Same class as losing it mid-session; neither carries an
-                // exit status — and neither is final, so it is retried.
-                scheduleReattachLocked()
-            }
         }
+    }
+
+    /// Must run on `workQueue`. Handles a failed connect/handshake from `connectQueue`.
+    private func failAttachLocked(_ error: Error, generation: Int) {
+        guard generation == reattachGeneration else { return }
+        attaching = false
+        guard !retired else {
+            teardownLocked()
+            return
+        }
+        Log.termiod.error("""
+        attach session=\(self.sessionName, privacy: .public) failed: \
+        \(error.localizedDescription, privacy: .public)
+        """)
+        teardownLocked()
+        // Three outcomes, not two. Widening this arm to "lost
+        // connection" was too coarse: it also catches a daemon that is
+        // perfectly reachable and said no, and reporting that as a
+        // session still running elsewhere is its own lie.
+        switch error {
+        case TermiodClientError.handshakeRejected(let message),
+             TermiodClientError.requestFailed(let message):
+            setStreaming(false)
+            deliverStartRefusedLocked(message)
+        default:
+            // Could not reach it, or it stopped talking mid-handshake.
+            // Same class as losing it mid-session; neither carries an
+            // exit status — and neither is final, so it is retried.
+            scheduleReattachLocked()
+        }
+    }
+
+    private func clearInFlightTransport(_ channel: Termiod.Transport) {
+        lifecycleLock.lock()
+        if inFlightTransport === channel {
+            inFlightTransport = nil
+        }
+        lifecycleLock.unlock()
+    }
+
+    private func cancelInFlightTransport() {
+        let inFlight: Termiod.Transport? = lifecycleLock.withLock {
+            let current = inFlightTransport
+            inFlightTransport = nil
+            return current
+        }
+        inFlight?.cancel()
     }
 
     func send(_ data: Data) {
@@ -2443,10 +2716,7 @@ final class TermiodSessionLink: @unchecked Sendable {
                 if !isWriter { try claimWriterLocked() }
                 try sendDataLocked(data)
             } catch {
-                Log.termiod.error("""
-                input write to \(self.sessionName, privacy: .public) failed: \
-                \(error.localizedDescription, privacy: .public)
-                """)
+                handleWriteFailureLocked(error, context: "input write")
             }
         }
     }
@@ -2484,10 +2754,7 @@ final class TermiodSessionLink: @unchecked Sendable {
                 if typing, !isWriter { try claimWriterLocked() }
                 try sendEventLocked(event)
             } catch {
-                Log.termiod.error("""
-                input event to \(self.sessionName, privacy: .public) failed: \
-                \(error.localizedDescription, privacy: .public)
-                """)
+                handleWriteFailureLocked(error, context: "input event")
             }
         }
     }
@@ -2498,14 +2765,41 @@ final class TermiodSessionLink: @unchecked Sendable {
         return streamingLocked
     }
 
+    private func writeFrameLocked(
+        _ transport: Termiod.Transport,
+        kind: Termiod.FrameKind,
+        payload: Data,
+        timeout: Duration? = nil
+    ) throws {
+        try Termiod.writeFrame(
+            transport.writeDescriptor,
+            kind: kind,
+            payload: payload,
+            timeout: timeout ?? writeTimeout,
+            interruptDescriptor: transport.cancelReadDescriptor
+        )
+    }
+
+    /// A failed or timed-out write leaves a wedged or half-framed connection:
+    /// tear it down and let the reconnect loop recover instead of stalling
+    /// subsequent keystrokes behind a dead pipe.
+    private func handleWriteFailureLocked(_ error: Error, context: String) {
+        Log.termiod.error("""
+        \(context, privacy: .public) to \(self.sessionName, privacy: .public) failed: \
+        \(error.localizedDescription, privacy: .public)
+        """)
+        guard error is TermiodClientError, !closed else { return }
+        teardownLocked()
+        guard !retired, !exitDelivered else { return }
+        scheduleReattachLocked()
+    }
+
     private func sendEventLocked(_ event: Termiod.InputEvent) throws {
         guard let transport else { return }
         if usesBinaryInput {
-            try Termiod.writeFrame(
-                transport.writeDescriptor, kind: .input, payload: event.binaryPayload())
+            try writeFrameLocked(transport, kind: .input, payload: event.binaryPayload())
         } else {
-            try Termiod.writeFrame(
-                transport.writeDescriptor, kind: .event, payload: try event.payload())
+            try writeFrameLocked(transport, kind: .event, payload: try event.payload())
         }
     }
 
@@ -2526,10 +2820,7 @@ final class TermiodSessionLink: @unchecked Sendable {
             do {
                 try claimWriterLocked()
             } catch {
-                Log.termiod.error("""
-                claiming the write token on \(self.sessionName, privacy: .public) failed: \
-                \(error.localizedDescription, privacy: .public)
-                """)
+                handleWriteFailureLocked(error, context: "claiming the write token")
             }
         }
     }
@@ -2551,10 +2842,7 @@ final class TermiodSessionLink: @unchecked Sendable {
             do {
                 try sendDataLocked(data)
             } catch {
-                Log.termiod.error("""
-                device report to \(self.sessionName, privacy: .public) failed: \
-                \(error.localizedDescription, privacy: .public)
-                """)
+                handleWriteFailureLocked(error, context: "device report")
             }
         }
     }
@@ -2938,10 +3226,7 @@ final class TermiodSessionLink: @unchecked Sendable {
         do {
             try sendViewportLocked()
         } catch {
-            Log.termiod.error("""
-            viewport of \(self.sessionName, privacy: .public) failed: \
-            \(error.localizedDescription, privacy: .public)
-            """)
+            handleWriteFailureLocked(error, context: "viewport")
         }
     }
 
@@ -2971,41 +3256,63 @@ final class TermiodSessionLink: @unchecked Sendable {
         \(self.viewportGrid.rows, privacy: .public)x\
         \(self.viewportGrid.cols, privacy: .public) rendering=\(showing, privacy: .public)
         """)
-        try Termiod.writeFrame(
-            transport.writeDescriptor, kind: .resize,
+        try writeFrameLocked(
+            transport, kind: .resize,
             payload: Termiod.viewportPayload(
                 rows: viewportGrid.rows, cols: viewportGrid.cols, rendering: showing))
     }
 
     /// Leaves the stream but keeps the session alive in the daemon — the
-    /// app-quit and surface-teardown path. Synchronous so `applicationWillTerminate`
-    /// can rely on the detach frame being out before the process dies.
+    /// app-quit and surface-teardown path. Makes a bounded, non-blocking
+    /// attempt to flush the `detach` frame so `applicationWillTerminate` sends
+    /// it on healthy connections without ever freezing the main thread behind
+    /// a slow handshake or a wedged remote write.
     func detach() {
-        // Retired first, and off the queue: this is what stops the *next*
-        // reconnect attempt, and it has to land whether or not the queue is
-        // free to run anything right now.
-        retire()
-        guard hasTransport else {
-            // No socket, so no detach frame to flush — and nothing here worth
-            // making app quit wait for an attempt that is still dialling.
-            workQueue.async { [self] in closed = true }
+        let (inFlight, active) = lifecycleLock.withLock { () -> (Termiod.Transport?, Termiod.Transport?) in
+            retiredFlag = true
+            let inFlight = inFlightTransport
+            inFlightTransport = nil
+            let active = activeTransport
+            return (inFlight, active)
+        }
+        inFlight?.cancel()
+        guard let active else {
+            workQueue.async { [self] in teardownLocked() }
             return
         }
-        workQueue.sync { [self] in
+        let done = DispatchSemaphore(value: 0)
+        let budget = detachTimeout
+        workQueue.async { [self] in
+            defer { done.signal() }
             guard !closed, let transport else {
                 closed = true
                 return
             }
             if let payload = try? Termiod.detachPayload() {
-                try? Termiod.writeFrame(transport.writeDescriptor, kind: .control, payload: payload)
+                try? writeFrameLocked(transport, kind: .control, payload: payload, timeout: budget)
             }
             teardownLocked()
+        }
+        let waitNanoseconds = Int(clamping: budget.components.seconds * 1_000_000_000
+            + budget.components.attoseconds / 1_000_000_000)
+        if done.wait(timeout: .now() + .nanoseconds(max(1, waitNanoseconds))) == .timedOut {
+            // `workQueue` is wedged in a stalled write or behind queued work:
+            // cancel the transport now so blocked I/O wakes immediately.
+            active.cancel()
         }
     }
 
     /// The destroy verb: asks the daemon to kill the session, then closes.
     func killAndClose(daemonID: String? = nil) {
-        retire()
+        let (inFlight, active) = lifecycleLock.withLock { () -> (Termiod.Transport?, Termiod.Transport?) in
+            retiredFlag = true
+            let inFlight = inFlightTransport
+            inFlightTransport = nil
+            let active = activeTransport
+            return (inFlight, active)
+        }
+        inFlight?.cancel()
+        active?.cancel()
         Termiod.killSession(target: sessionName, daemonID: daemonID, route: route)
         workQueue.async { [self] in
             teardownLocked()
@@ -3039,13 +3346,9 @@ final class TermiodSessionLink: @unchecked Sendable {
         }
         guard !closed, attached, let transport else { return }
         do {
-            try Termiod.writeFrame(transport.writeDescriptor, kind: .control,
-                                   payload: Termiod.requestSnapshotPayload())
+            try writeFrameLocked(transport, kind: .control, payload: Termiod.requestSnapshotPayload())
         } catch {
-            Log.termiod.error("""
-            resync request on \(self.sessionName, privacy: .public) failed: \
-            \(error.localizedDescription, privacy: .public)
-            """)
+            handleWriteFailureLocked(error, context: "resync request")
         }
     }
 
@@ -3060,44 +3363,34 @@ final class TermiodSessionLink: @unchecked Sendable {
     private func claimWriterLocked() throws {
         guard let transport, !claimingWriter else { return }
         claimingWriter = true
-        try Termiod.writeFrame(transport.writeDescriptor, kind: .control,
-                               payload: Termiod.claimWriterPayload())
+        try writeFrameLocked(transport, kind: .control, payload: Termiod.claimWriterPayload())
     }
 
     private func sendDataLocked(_ data: Data) throws {
         guard let transport else { return }
         if data.count <= Termiod.maximumDataFrameSize {
-            try Termiod.writeFrame(transport.writeDescriptor, kind: .data, payload: data)
+            try writeFrameLocked(transport, kind: .data, payload: data)
             return
         }
         var offset = 0
         while offset < data.count {
             let end = min(offset + Termiod.maximumDataFrameSize, data.count)
-            try Termiod.writeFrame(transport.writeDescriptor, kind: .data,
-                                   payload: data.subdata(in: offset ..< end))
+            try writeFrameLocked(transport, kind: .data, payload: data.subdata(in: offset ..< end))
             offset = end
         }
-    }
-
-    /// Ends the link for good, from any thread. Only ever moves one way.
-    private func retire() {
-        lifecycleLock.lock()
-        retiredFlag = true
-        lifecycleLock.unlock()
-    }
-
-    private func noteTransport(up: Bool) {
-        lifecycleLock.lock()
-        transportUp = up
-        lifecycleLock.unlock()
     }
 
     private func teardownLocked() {
         closed = true
         attached = false
-        transport?.close()
+        let current = transport
         transport = nil
-        noteTransport(up: false)
+        lifecycleLock.lock()
+        if activeTransport === current {
+            activeTransport = nil
+        }
+        lifecycleLock.unlock()
+        current?.cancel()
         // A keyframe still waiting for a surface that is going away would take
         // the last screen with it. Paint it: an imperfectly wrapped final frame
         // beats a blank one.
@@ -3148,8 +3441,8 @@ final class TermiodSessionLink: @unchecked Sendable {
 
     /// Dedicated blocking-read thread (the frame stream has no natural
     /// dispatch-source shape once payloads span multiple reads). Ends on EOF,
-    /// error, or the session's exit notice.
-    private func startReader(_ socket: Int32) {
+    /// error, cancel, or the session's exit notice.
+    private func startReader(_ channel: Termiod.Transport) {
         // Events from this connection carry it, so one that arrives after a
         // reconnect does not act on the next connection.
         let generation = reattachGeneration
@@ -3158,13 +3451,16 @@ final class TermiodSessionLink: @unchecked Sendable {
             // traffic — logged once per kind so a misbehaving daemon is visible
             // without a stream of identical lines.
             var reportedUnexpected = Set<Termiod.FrameKind>()
-            let reader = Termiod.BufferedFrameReader(descriptor: socket)
+            let reader = Termiod.BufferedFrameReader(
+                descriptor: channel.readDescriptor,
+                interruptDescriptor: channel.cancelReadDescriptor
+            )
             while true {
                 let frame: (kind: Termiod.FrameKind, payload: Data)
                 do {
                     frame = try reader.readFrame()
                 } catch {
-                    self?.handleStreamEnd()
+                    self?.handleStreamEnd(generation: generation)
                     return
                 }
                 guard let self else { return }
@@ -3208,7 +3504,7 @@ final class TermiodSessionLink: @unchecked Sendable {
                         self.receiveKeyframe(keyframe)
                     }
                 case .control:
-                    if self.handleControl(frame.payload) { return }
+                    if self.handleControl(frame.payload, generation: generation) { return }
                 case .event:
                     if self.handleEvent(frame.payload, generation: generation) { return }
                 case .file, .upload, .input:
@@ -3235,7 +3531,7 @@ final class TermiodSessionLink: @unchecked Sendable {
     }
 
     /// Returns true when the reader should stop (the session is over).
-    private func handleControl(_ payload: Data) -> Bool {
+    private func handleControl(_ payload: Data, generation: Int) -> Bool {
         let control: Termiod.IncomingControl
         do {
             control = try Termiod.decodeControl(payload)
@@ -3249,6 +3545,7 @@ final class TermiodSessionLink: @unchecked Sendable {
         switch control {
         case .exited(let exit):
             workQueue.async { [self] in
+                guard generation == reattachGeneration else { return }
                 teardownLocked()
                 deliverExitLocked(status: exit.status)
             }
@@ -3430,10 +3727,7 @@ final class TermiodSessionLink: @unchecked Sendable {
                 do {
                     try sendViewportLocked()
                 } catch {
-                    Log.termiod.error("""
-                    reclaiming size on \(self.sessionName, privacy: .public) failed: \
-                    \(error.localizedDescription, privacy: .public)
-                    """)
+                    handleWriteFailureLocked(error, context: "reclaiming size")
                 }
             }
             DispatchQueue.main.async { [self] in onWriter?(mine) }
@@ -3480,8 +3774,9 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// error with no error output behind it. A session surviving the loss of
     /// its viewer is what the daemon is for, so the pane says the connection
     /// went, not that the work did.
-    private func handleStreamEnd() {
+    private func handleStreamEnd(generation: Int) {
         workQueue.async { [self] in
+            guard generation == reattachGeneration else { return }
             // `retired`, not `closed`: `closed` is also true between two attach
             // attempts, and reading that as "the user asked for this" would
             // stop the reconnect loop the first time a retry's socket died.
@@ -3539,7 +3834,7 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// button.
     func retryNow() {
         workQueue.async { [self] in
-            guard !retired, !attached, !exitDelivered, !startRefusedDelivered,
+            guard !retired, !attached, !attaching, !exitDelivered, !startRefusedDelivered,
                   connectionLostDelivered else { return }
             policy.reset()
             attemptAttachLocked()
@@ -3550,6 +3845,11 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// the end of its stream and the reconnect loop takes over. `shutdown`,
     /// not `close`, so the descriptor cannot be reused under the reader.
     func dropConnection() {
+        let active = lifecycleLock.withLock { activeTransport }
+        if let active {
+            Darwin.shutdown(active.readDescriptor, SHUT_RDWR)
+            return
+        }
         dispatchPrecondition(condition: .notOnQueue(workQueue))
         workQueue.sync { [self] in
             guard let transport else { return }

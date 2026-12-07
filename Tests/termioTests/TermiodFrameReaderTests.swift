@@ -1,5 +1,8 @@
+import Darwin
+import os
 import TermioShared
 import XCTest
+@testable import termio
 
 /// A WebSocket message boundary is not a protocol frame boundary.
 ///
@@ -113,5 +116,371 @@ final class TermiodFrameReaderTests: XCTestCase {
         let frames = try reader.append(frame(.data, "xy"))
         XCTAssertEqual(frames.count, 1)
         XCTAssertEqual(frames.first?.payload, Data("xy".utf8))
+    }
+
+    // MARK: - Non-blocking and interruptible descriptor I/O
+
+    private func makePipe() throws -> (read: Int32, write: Int32) {
+        var fds = [Int32](repeating: -1, count: 2)
+        XCTAssertEqual(pipe(&fds), 0)
+        return (fds[0], fds[1])
+    }
+
+    private func fillPipe(_ writeDescriptor: Int32) {
+        Termiod.setNonBlocking(writeDescriptor)
+        let block = [UInt8](repeating: 0x41, count: 4096)
+        while true {
+            let written = block.withUnsafeBytes { raw -> Int in
+                guard let base = raw.baseAddress else { return -1 }
+                return write(writeDescriptor, base, raw.count)
+            }
+            if written <= 0 { break }
+        }
+    }
+
+    /// A full, non-draining pipe must time out promptly rather than wedging
+    /// the caller forever in a blocking `write(2)`.
+    func testWriteFullyTimesOutOnFullPipe() throws {
+        let channel = try makePipe()
+        defer {
+            Darwin.close(channel.read)
+            Darwin.close(channel.write)
+        }
+        fillPipe(channel.write)
+
+        let start = ContinuousClock.now
+        XCTAssertThrowsError(
+            try Termiod.writeFully(channel.write, Data(repeating: 0x42, count: 4096), timeout: .milliseconds(50))
+        ) { error in
+            guard case TermiodClientError.timedOut("write") = error else {
+                XCTFail("expected timedOut(\"write\"), got \(error)")
+                return
+            }
+        }
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(500))
+    }
+
+    /// Closing the interrupt pipe wakes a blocked `writeFully` immediately
+    /// without waiting for its timeout.
+    func testWriteFullyInterruptsImmediatelyOnCancelPipe() throws {
+        let channel = try makePipe()
+        let cancel = try makePipe()
+        defer {
+            Darwin.close(channel.read)
+            Darwin.close(channel.write)
+            Darwin.close(cancel.read)
+        }
+        fillPipe(channel.write)
+
+        let finished = DispatchSemaphore(value: 0)
+        var capturedError: Error?
+        let start = ContinuousClock.now
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try Termiod.writeFully(
+                    channel.write,
+                    Data(repeating: 0x43, count: 4096),
+                    timeout: .seconds(10),
+                    interruptDescriptor: cancel.read
+                )
+            } catch {
+                capturedError = error
+            }
+            finished.signal()
+        }
+
+        usleep(30_000)
+        Darwin.close(cancel.write)
+        XCTAssertEqual(finished.wait(timeout: .now() + .seconds(1)), .success)
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(500))
+        guard case .connectionClosed = capturedError as? TermiodClientError else {
+            XCTFail("expected connectionClosed, got \(String(describing: capturedError))")
+            return
+        }
+    }
+
+    /// Closing the interrupt pipe wakes both `readFrame` and
+    /// `BufferedFrameReader.readFrame` immediately on macOS.
+    func testReadFrameAndBufferedReaderInterruptOnCancelPipe() throws {
+        for buffered in [false, true] {
+            let channel = try makePipe()
+            let cancel = try makePipe()
+            defer {
+                Darwin.close(channel.read)
+                Darwin.close(channel.write)
+                Darwin.close(cancel.read)
+            }
+            Termiod.setNonBlocking(channel.read)
+
+            let finished = DispatchSemaphore(value: 0)
+            var capturedError: Error?
+            let start = ContinuousClock.now
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    if buffered {
+                        let reader = Termiod.BufferedFrameReader(
+                            descriptor: channel.read, interruptDescriptor: cancel.read)
+                        _ = try reader.readFrame()
+                    } else {
+                        _ = try Termiod.readFrame(channel.read, interruptDescriptor: cancel.read)
+                    }
+                } catch {
+                    capturedError = error
+                }
+                finished.signal()
+            }
+
+            usleep(30_000)
+            Darwin.close(cancel.write)
+            XCTAssertEqual(finished.wait(timeout: .now() + .seconds(1)), .success)
+            XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(500))
+            guard case .connectionClosed = capturedError as? TermiodClientError else {
+                XCTFail("expected connectionClosed (buffered=\(buffered)), got \(String(describing: capturedError))")
+                return
+            }
+        }
+    }
+
+    /// A non-blocking read must drain final bytes written just before the peer
+    /// closed (`POLLIN | POLLHUP`), then report EOF on the next read.
+    func testNonBlockingReadDrainsFinalBytesBeforeEOF() throws {
+        for buffered in [false, true] {
+            let channel = try makePipe()
+            defer { Darwin.close(channel.read) }
+            Termiod.setNonBlocking(channel.read)
+            try Termiod.writeFrame(channel.write, kind: .data, payload: Data("final".utf8))
+            Darwin.close(channel.write)
+
+            if buffered {
+                let reader = Termiod.BufferedFrameReader(descriptor: channel.read)
+                let received = try reader.readFrame()
+                XCTAssertEqual(received.kind, .data)
+                XCTAssertEqual(received.payload, Data("final".utf8))
+                XCTAssertThrowsError(try reader.readFrame())
+            } else {
+                let received = try Termiod.readFrame(channel.read)
+                XCTAssertEqual(received.kind, .data)
+                XCTAssertEqual(received.payload, Data("final".utf8))
+                XCTAssertThrowsError(try Termiod.readFrame(channel.read))
+            }
+        }
+    }
+
+    // MARK: - TermiodSessionLink non-blocking connect / write / detach
+
+    private static let helloOkJSON = Data(
+        #"{"op":"hello_ok","host_id":"test-host","host":"termiod/test","client_id":"c_1","proto":1,"caps":["snapshot","events","viewport"]}"#.utf8
+    )
+    private static let attachedJSON = Data(
+        #"{"op":"attached","session_id":"s_1","writer":true,"rows":24,"cols":80}"#.utf8
+    )
+
+    private func makeSpec() -> Termiod.CreateSpecification {
+        Termiod.CreateSpecification(cwd: NSTemporaryDirectory(), argv: ["/bin/sh"], env: [], rows: 24, cols: 80)
+    }
+
+    /// `detach()` must return immediately even while `connectQueue` is blocked
+    /// waiting for a hung remote/SSH handshake reply.
+    func testDetachDoesNotBlockDuringHungHandshake() throws {
+        let toServer = try makePipe()
+        let fromServer = try makePipe()
+        defer {
+            Darwin.close(toServer.read)
+            Darwin.close(fromServer.write)
+        }
+
+        let helloReceived = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = try? Termiod.readFrame(toServer.read)
+            helloReceived.signal()
+            // Intentionally never reply to hello.
+        }
+
+        let link = TermiodSessionLink(
+            sessionName: "hung-handshake",
+            specification: makeSpec(),
+            route: .local,
+            rows: 24, cols: 80,
+            transportOpener: { _, _ in
+                Termiod.Transport.testing(
+                    readDescriptor: fromServer.read,
+                    writeDescriptor: toServer.write,
+                    route: .local
+                )
+            }
+        )
+        link.start()
+        XCTAssertEqual(helloReceived.wait(timeout: .now() + .seconds(2)), .success, "hello never arrived")
+
+        // Keystrokes during a slow/hung handshake must not block either.
+        link.send(Data("abc".utf8))
+
+        let start = ContinuousClock.now
+        link.detach()
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(250))
+    }
+
+    private func waitOnRunLoop(seconds: TimeInterval = 2, until condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !condition(), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        return condition()
+    }
+
+    /// `detach()` must never freeze the calling thread behind a wedged
+    /// remote/SSH `write(2)` blocking `workQueue`.
+    func testDetachDoesNotFreezeOnWedgedWritePipe() throws {
+        let toServer = try makePipe()
+        let fromServer = try makePipe()
+        defer {
+            Darwin.close(toServer.read)
+            Darwin.close(fromServer.write)
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard (try? Termiod.readFrame(toServer.read)) != nil else { return }
+            try? Termiod.writeFrame(fromServer.write, kind: .control, payload: Self.helloOkJSON)
+            guard (try? Termiod.readFrame(toServer.read)) != nil else { return }
+            try? Termiod.writeFrame(fromServer.write, kind: .control, payload: Self.attachedJSON)
+            // Stop reading `toServer.read` so subsequent writes wedge on a full pipe.
+        }
+
+        var isAttached = false
+        let link = TermiodSessionLink(
+            sessionName: "wedged-detach",
+            specification: makeSpec(),
+            route: .local,
+            rows: 24, cols: 80,
+            writeTimeout: .seconds(5),
+            detachTimeout: .milliseconds(50),
+            transportOpener: { _, _ in
+                Termiod.Transport.testing(
+                    readDescriptor: fromServer.read,
+                    writeDescriptor: toServer.write,
+                    route: .local
+                )
+            }
+        )
+        link.onWriter = { isWriter in
+            if isWriter { isAttached = true }
+        }
+        link.start()
+        XCTAssertTrue(waitOnRunLoop { isAttached }, "link never attached")
+
+        // Overfill the OS pipe buffer (typically 16-64 KiB) so `workQueue`
+        // stalls inside `writeFrameLocked` waiting on `POLLOUT`.
+        link.send(Data(repeating: 0x58, count: 256 * 1024))
+        usleep(40_000)
+
+        let start = ContinuousClock.now
+        link.detach()
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(500))
+    }
+
+    /// A wedged remote/SSH pipe must time out and trigger reconnect instead of
+    /// silently stalling `workQueue` forever.
+    func testWedgedWriteTimesOutAndTriggersReconnect() throws {
+        let toServer = try makePipe()
+        let fromServer = try makePipe()
+        defer {
+            Darwin.close(toServer.read)
+            Darwin.close(fromServer.write)
+        }
+
+        let opens = OSAllocatedUnfairLock(initialState: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard (try? Termiod.readFrame(toServer.read)) != nil else { return }
+            try? Termiod.writeFrame(fromServer.write, kind: .control, payload: Self.helloOkJSON)
+            guard (try? Termiod.readFrame(toServer.read)) != nil else { return }
+            try? Termiod.writeFrame(fromServer.write, kind: .control, payload: Self.attachedJSON)
+        }
+
+        var isAttached = false
+        var connectionLost = false
+        let link = TermiodSessionLink(
+            sessionName: "wedged-reconnect",
+            specification: makeSpec(),
+            route: .local,
+            rows: 24, cols: 80,
+            writeTimeout: .milliseconds(100),
+            detachTimeout: .milliseconds(50),
+            transportOpener: { _, _ in
+                let count = opens.withLock { value -> Int in
+                    value += 1
+                    return value
+                }
+                if count == 1 {
+                    return Termiod.Transport.testing(
+                        readDescriptor: fromServer.read,
+                        writeDescriptor: toServer.write,
+                        route: .local
+                    )
+                }
+                throw TermiodClientError.daemonUnreachable("wedged")
+            }
+        )
+        link.onWriter = { isWriter in
+            if isWriter { isAttached = true }
+        }
+        link.onConnectionLost = { _ in
+            connectionLost = true
+        }
+        link.start()
+        defer { link.detach() }
+        XCTAssertTrue(waitOnRunLoop { isAttached }, "link never attached")
+
+        link.send(Data(repeating: 0x59, count: 256 * 1024))
+        XCTAssertTrue(waitOnRunLoop { connectionLost }, "wedged write never triggered reconnect")
+    }
+
+    /// Keystrokes typed while `connectQueue` is still handshaking queue onto
+    /// `workQueue` immediately and flush in order once attached.
+    func testKeystrokesQueuedDuringSlowConnectFlushOnAttach() throws {
+        let toServer = try makePipe()
+        let fromServer = try makePipe()
+        defer {
+            Darwin.close(toServer.read)
+            Darwin.close(fromServer.write)
+        }
+
+        let allowReply = DispatchSemaphore(value: 0)
+        let gotData = DispatchSemaphore(value: 0)
+        var receivedData = Data()
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard (try? Termiod.readFrame(toServer.read)) != nil else { return }
+            _ = allowReply.wait(timeout: .now() + .seconds(2))
+            try? Termiod.writeFrame(fromServer.write, kind: .control, payload: Self.helloOkJSON)
+            guard (try? Termiod.readFrame(toServer.read)) != nil else { return }
+            try? Termiod.writeFrame(fromServer.write, kind: .control, payload: Self.attachedJSON)
+            if let frame = try? Termiod.readFrame(toServer.read), frame.kind == .data {
+                receivedData = frame.payload
+                gotData.signal()
+            }
+        }
+
+        let link = TermiodSessionLink(
+            sessionName: "queued-during-connect",
+            specification: makeSpec(),
+            route: .local,
+            rows: 24, cols: 80,
+            transportOpener: { _, _ in
+                Termiod.Transport.testing(
+                    readDescriptor: fromServer.read,
+                    writeDescriptor: toServer.write,
+                    route: .local
+                )
+            }
+        )
+        link.start()
+        defer { link.detach() }
+
+        // Typed while `connectQueue` is blocked waiting on `hello_ok`.
+        link.send(Data("hello".utf8))
+        usleep(30_000)
+        allowReply.signal()
+
+        XCTAssertEqual(gotData.wait(timeout: .now() + .seconds(2)), .success)
+        XCTAssertEqual(receivedData, Data("hello".utf8))
     }
 }

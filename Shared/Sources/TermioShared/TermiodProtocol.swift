@@ -162,16 +162,106 @@ public enum Termiod {
     /// so a huge paste can't produce an oversized frame.
     public static let maximumDataFrameSize = 64 * 1024
 
-    public static func writeFully(_ descriptor: Int32, _ data: Data) throws {
+    /// Marks a file descriptor non-blocking so `write(2)` and `read(2)` return
+    /// `EAGAIN` instead of wedging past a `poll(2)` deadline or interrupt pipe.
+    public static func setNonBlocking(_ descriptor: Int32) {
+        let flags = fcntl(descriptor, F_GETFL)
+        guard flags >= 0, (flags & O_NONBLOCK) == 0 else { return }
+        _ = fcntl(descriptor, F_SETFL, flags | O_NONBLOCK)
+    }
+
+    /// Waits via `poll(2)` until `descriptor` is ready for `events`, `deadline`
+    /// expires, or `interruptDescriptor` signals closure/readability.
+    fileprivate static func waitForIO(
+        _ descriptor: Int32,
+        events: Int16,
+        deadline: ContinuousClock.Instant?,
+        interruptDescriptor: Int32,
+        operation: String
+    ) throws {
+        let clock = ContinuousClock()
+        var first = true
+        while true {
+            let pollTimeout: Int32
+            if let deadline {
+                let remaining = clock.now.duration(to: deadline)
+                if remaining <= .zero {
+                    guard first else { throw TermiodClientError.timedOut(operation) }
+                    pollTimeout = 0
+                } else {
+                    let components = remaining.components
+                    let whole = min(components.seconds, Int64(Int32.max) / 1000) * 1000
+                    let fraction = components.attoseconds / 1_000_000_000_000_000
+                    pollTimeout = Int32(clamping: whole + fraction + 1)
+                }
+            } else {
+                pollTimeout = -1
+            }
+            first = false
+
+            var descriptors = [
+                pollfd(fd: descriptor, events: events, revents: 0),
+                pollfd(fd: interruptDescriptor, events: Int16(POLLIN), revents: 0),
+            ]
+            let count: nfds_t = interruptDescriptor >= 0 ? 2 : 1
+            let ready = descriptors.withUnsafeMutableBufferPointer { buffer in
+                poll(buffer.baseAddress, count, pollTimeout)
+            }
+            if ready > 0 {
+                if interruptDescriptor >= 0,
+                   descriptors[1].revents & Int16(POLLIN | POLLHUP | POLLERR | POLLNVAL) != 0 {
+                    throw TermiodClientError.connectionClosed
+                }
+                let revents = descriptors[0].revents
+                if revents & Int16(POLLNVAL) != 0 {
+                    throw TermiodClientError.connectionClosed
+                }
+                if events & Int16(POLLOUT) != 0 {
+                    if revents & Int16(POLLERR | POLLHUP) != 0 {
+                        throw TermiodClientError.connectionClosed
+                    }
+                    if revents & Int16(POLLOUT) != 0 { return }
+                }
+                if events & Int16(POLLIN) != 0 {
+                    // Keep draining on `POLLHUP`: a peer that wrote final bytes
+                    // and closed reports `POLLIN | POLLHUP` until EOF is read.
+                    if revents & Int16(POLLIN | POLLHUP) != 0 { return }
+                    if revents & Int16(POLLERR) != 0 {
+                        throw TermiodClientError.connectionClosed
+                    }
+                }
+                continue
+            }
+            if ready == 0 {
+                throw TermiodClientError.timedOut(operation)
+            }
+            guard errno == EINTR else { throw TermiodClientError.connectionClosed }
+        }
+    }
+
+    public static func writeFully(
+        _ descriptor: Int32,
+        _ data: Data,
+        timeout: Duration? = nil,
+        interruptDescriptor: Int32 = -1
+    ) throws {
+        let deadline = timeout.map { ContinuousClock.now.advanced(by: $0) }
         var offset = 0
         try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             guard let base = raw.baseAddress else { return }
             while offset < raw.count {
+                if timeout != nil || interruptDescriptor >= 0 {
+                    try waitForIO(descriptor, events: Int16(POLLOUT), deadline: deadline,
+                                  interruptDescriptor: interruptDescriptor, operation: "write")
+                }
                 let written = write(descriptor, base + offset, raw.count - offset)
                 if written > 0 {
                     offset += written
                 } else if written < 0, errno == EINTR {
                     continue
+                } else if written < 0, errno == EAGAIN || errno == EWOULDBLOCK {
+                    try waitForIO(descriptor, events: Int16(POLLOUT), deadline: deadline,
+                                  interruptDescriptor: interruptDescriptor, operation: "write")
                 } else {
                     throw TermiodClientError.connectionClosed
                 }
@@ -190,11 +280,25 @@ public enum Termiod {
         return frame
     }
 
-    public static func writeFrame(_ descriptor: Int32, kind: FrameKind, payload: Data) throws {
-        try writeFully(descriptor, frame(kind: kind, payload: payload))
+    public static func writeFrame(
+        _ descriptor: Int32,
+        kind: FrameKind,
+        payload: Data,
+        timeout: Duration? = nil,
+        interruptDescriptor: Int32 = -1
+    ) throws {
+        try writeFully(
+            descriptor, frame(kind: kind, payload: payload),
+            timeout: timeout, interruptDescriptor: interruptDescriptor
+        )
     }
 
-    private static func readExactly(_ descriptor: Int32, count: Int) throws -> Data {
+    private static func readExactly(
+        _ descriptor: Int32,
+        count: Int,
+        deadline: ContinuousClock.Instant?,
+        interruptDescriptor: Int32
+    ) throws -> Data {
         var buffer = Data(count: count)
         var offset = 0
         try buffer.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in
@@ -202,11 +306,18 @@ public enum Termiod {
                 throw TermiodClientError.connectionClosed
             }
             while offset < count {
+                if deadline != nil || interruptDescriptor >= 0 {
+                    try waitForIO(descriptor, events: Int16(POLLIN), deadline: deadline,
+                                  interruptDescriptor: interruptDescriptor, operation: "read")
+                }
                 let readCount = read(descriptor, base + offset, count - offset)
                 if readCount > 0 {
                     offset += readCount
                 } else if readCount < 0, errno == EINTR {
                     continue
+                } else if readCount < 0, errno == EAGAIN || errno == EWOULDBLOCK {
+                    try waitForIO(descriptor, events: Int16(POLLIN), deadline: deadline,
+                                  interruptDescriptor: interruptDescriptor, operation: "read")
                 } else {
                     throw TermiodClientError.connectionClosed
                 }
@@ -217,15 +328,22 @@ public enum Termiod {
 
     /// Blocking read of one whole frame. Unknown kinds are a protocol error —
     /// the kind byte is the one non-additive part of the framing.
-    public static func readFrame(_ descriptor: Int32) throws -> (kind: FrameKind, payload: Data) {
-        let header = try readExactly(descriptor, count: 5)
+    public static func readFrame(
+        _ descriptor: Int32,
+        timeout: Duration? = nil,
+        interruptDescriptor: Int32 = -1
+    ) throws -> (kind: FrameKind, payload: Data) {
+        let deadline = timeout.map { ContinuousClock.now.advanced(by: $0) }
+        let header = try readExactly(descriptor, count: 5, deadline: deadline, interruptDescriptor: interruptDescriptor)
         let length = header.subdata(in: 1 ..< 5).withUnsafeBytes { raw in
             UInt32(bigEndian: raw.loadUnaligned(as: UInt32.self))
         }
         guard let kind = FrameKind(rawValue: header[0]), Int(length) <= maximumFrameSize else {
             throw TermiodClientError.malformedFrame
         }
-        let payload = length == 0 ? Data() : try readExactly(descriptor, count: Int(length))
+        let payload = length == 0 ? Data() : try readExactly(
+            descriptor, count: Int(length), deadline: deadline, interruptDescriptor: interruptDescriptor
+        )
         return (kind, payload)
     }
 
@@ -301,13 +419,15 @@ public enum Termiod {
     /// Not thread-safe: owned by one reader thread.
     public final class BufferedFrameReader {
         private let descriptor: Int32
+        private let interruptDescriptor: Int32
         private var buffer = Data()
         private var readOffset = 0
         private var scratch: [UInt8]
         private static let compactThreshold = 64 * 1024
 
-        public init(descriptor: Int32, capacity: Int = 64 * 1024) {
+        public init(descriptor: Int32, capacity: Int = 64 * 1024, interruptDescriptor: Int32 = -1) {
             self.descriptor = descriptor
+            self.interruptDescriptor = interruptDescriptor
             self.scratch = [UInt8](repeating: 0, count: capacity)
             self.buffer.reserveCapacity(capacity)
         }
@@ -321,6 +441,10 @@ public enum Termiod {
                     buffer = Data(buffer[(buffer.startIndex + readOffset)...])
                     readOffset = 0
                 }
+                if interruptDescriptor >= 0 {
+                    try Termiod.waitForIO(descriptor, events: Int16(POLLIN), deadline: nil,
+                                          interruptDescriptor: interruptDescriptor, operation: "read")
+                }
                 let n = scratch.withUnsafeMutableBytes { raw -> Int in
                     guard let base = raw.baseAddress else { return -1 }
                     return read(descriptor, base, raw.count)
@@ -329,6 +453,9 @@ public enum Termiod {
                     buffer.append(contentsOf: scratch[0 ..< n])
                 } else if n < 0, errno == EINTR {
                     continue
+                } else if n < 0, errno == EAGAIN || errno == EWOULDBLOCK {
+                    try Termiod.waitForIO(descriptor, events: Int16(POLLIN), deadline: nil,
+                                          interruptDescriptor: interruptDescriptor, operation: "read")
                 } else {
                     throw TermiodClientError.connectionClosed
                 }

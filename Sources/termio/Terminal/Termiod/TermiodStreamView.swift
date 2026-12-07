@@ -34,7 +34,13 @@ final class TermiodStreamView: NSView {
     var hostEncodesOptionAsAlt: () -> Bool = { true }
     /// The session this pane shows, for app code that acts on the focused
     /// terminal (the paste interceptor).
-    var sessionID: Session.ID?
+    var sessionID: Session.ID? {
+        didSet {
+            if sessionID != oldValue {
+                discardMarkedText()
+            }
+        }
+    }
 
     fileprivate let metalLayer = CAMetalLayer()
     fileprivate var renderer: TermiodStreamRenderer?
@@ -55,7 +61,10 @@ final class TermiodStreamView: NSView {
             guard focused != oldValue else { return }
             needsFullDraw = true
             onFocusChange(focused)
-            if !focused { releaseHeldKeys() }
+            if !focused {
+                discardMarkedText()
+                releaseHeldKeys()
+            }
             sendInput(.focus(focused))
         }
     }
@@ -64,6 +73,7 @@ final class TermiodStreamView: NSView {
     /// event inserted while `interpretKeyEvents` ran.
     fileprivate var markedText = NSMutableAttributedString()
     fileprivate var markedSelection = NSRange(location: 0, length: 0)
+    fileprivate var discardingMarkedText = false
     fileprivate var collectedText: [String]?
     fileprivate var interpretedCommand = false
     /// Ghostty's handshake for Control and Command keys the menu did not take
@@ -166,8 +176,21 @@ final class TermiodStreamView: NSView {
     }
 
     override func resignFirstResponder() -> Bool {
+        discardMarkedText()
         focused = false
         return true
+    }
+
+    /// Drops any unfinished input-method composition so a focus change or pane
+    /// switch cannot leave `markedText` non-empty and trap later keystrokes
+    /// behind `composing = true`.
+    func discardMarkedText() {
+        guard hasMarkedText() else { return }
+        discardingMarkedText = true
+        defer { discardingMarkedText = false }
+        inputContext?.discardMarkedText()
+        unmarkText()
+        needsFullDraw = true
     }
 
     /// A pane going off screen takes its view with it (Rex's rule: the
@@ -177,10 +200,7 @@ final class TermiodStreamView: NSView {
     /// input.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil {
-            if hasMarkedText() {
-                inputContext?.discardMarkedText()
-                unmarkText()
-            }
+            discardMarkedText()
             focused = false
             releaseHeldButtons()
             if selecting { releaseSelection(nil) }
@@ -228,7 +248,11 @@ final class TermiodStreamView: NSView {
     }
 
     @objc private func keyWindowChanged() {
-        focused = window?.isKeyWindow == true && window?.firstResponder === self
+        let isFocused = window?.isKeyWindow == true && window?.firstResponder === self
+        if !isFocused {
+            discardMarkedText()
+        }
+        focused = isFocused
     }
 
     override func viewDidChangeBackingProperties() {
@@ -333,11 +357,13 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
     /// Ghostty's AppKit `keyDown`: the event goes through the input method
     /// first, and what it inserted, if anything, rides the key event as text.
     override func keyDown(with event: NSEvent) {
-        guard terminal() != nil else { return }
+        guard let activeTerminal = terminal() else { return }
         if markedText.length == 0, let bytes = TermiodStreamKeyboard.naturalEditing(event) {
             // A binding, not a key: its release must not reach the program.
             consumedKeys.insert(event.keyCode)
-            terminal()?.scrollViewportToBottom()
+            if !activeTerminal.followsLiveScreen {
+                activeTerminal.scrollViewportToBottom()
+            }
             send(bytes)
             return
         }
@@ -380,11 +406,15 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
     }
 
     private func pressKey(_ key: Termiod.InputEvent.Key, keyCode: UInt16) {
-        terminal()?.scrollViewportToBottom()
-        // Typing clears the selection, Ghostty's `selection-clear-on-typing`.
-        if Termiod.InputEvent.key(key).claimsWriter, terminal()?.hasSelection == true {
-            terminal()?.clearSelection()
-            needsFullDraw = true
+        if let activeTerminal = terminal() {
+            if !activeTerminal.followsLiveScreen {
+                activeTerminal.scrollViewportToBottom()
+            }
+            // Typing clears the selection, Ghostty's `selection-clear-on-typing`.
+            if Termiod.InputEvent.key(key).claimsWriter, activeTerminal.hasSelection {
+                activeTerminal.clearSelection()
+                needsFullDraw = true
+            }
         }
         heldKeys[keyCode] = key
         sendInput(.key(key))
@@ -502,7 +532,7 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
     }
 
     func insertText(_ string: Any, replacementRange: NSRange) {
-        guard NSApp.currentEvent != nil else { return }
+        guard !discardingMarkedText, NSApp.currentEvent != nil else { return }
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
         unmarkText()
         if collectedText != nil {
@@ -515,6 +545,7 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        guard !discardingMarkedText else { return }
         if let attributed = string as? NSAttributedString {
             markedText = NSMutableAttributedString(attributedString: attributed)
         } else if let plain = string as? String {
@@ -1112,7 +1143,11 @@ struct TermiodStreamPane: NSViewRepresentable {
         // embedded surface's orphan repair, after that field went away. A view
         // not yet in a window takes it in `viewDidMoveToWindow`.
         let gained = takesKeyboard && !view.claimsFocus
+        let lost = !takesKeyboard && view.claimsFocus
         view.claimsFocus = takesKeyboard
+        if lost || readOnly {
+            view.discardMarkedText()
+        }
         if takesKeyboard, let window = view.window, window.firstResponder !== view,
            gained || window.firstResponder == nil || window.firstResponder === window {
             DispatchQueue.main.async { [weak view] in

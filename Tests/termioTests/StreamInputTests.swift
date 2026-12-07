@@ -717,4 +717,166 @@ final class StreamInputTests: XCTestCase {
 
         XCTAssertEqual(try frame(nil).1.count, 6, "committing or cancelling gives the cells back")
     }
+
+    /// Checking viewport-at-bottom, selection presence, and dispatching a normal
+    /// keystroke when at bottom with no selection must not block on
+    /// `TermiodStreamTerminal.lock` while another thread holds it.
+    func testKeystrokeFastPathDoesNotAcquireTerminalLock() throws {
+        let terminal = try terminal("hello world")
+        XCTAssertTrue(terminal.followsLiveScreen)
+        XCTAssertFalse(terminal.hasSelection)
+
+        let appearance = TermiodStreamRenderer.Appearance(
+            fontFamily: "Menlo", fallbackFamilies: [], fontSize: 13, paddingX: 0, paddingY: 0, backgroundOpacity: 1
+        )
+        let view = TermiodStreamView(appearance: appearance)
+        view.terminal = { terminal }
+        var sentBytes: [Data] = []
+        var sentEvents: [Termiod.InputEvent] = []
+        view.send = { sentBytes.append($0) }
+        view.sendInput = { sentEvents.append($0) }
+
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let exited = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = try? terminal.withFrame { _, _ in
+                entered.signal()
+                _ = release.wait(timeout: .now() + .seconds(5))
+            }
+            exited.signal()
+        }
+        XCTAssertEqual(entered.wait(timeout: .now() + .seconds(2)), .success, "background thread acquired terminal lock")
+        defer {
+            release.signal()
+            _ = exited.wait(timeout: .now() + .seconds(2))
+        }
+
+        // While the background thread holds `TermiodStreamTerminal.lock`, these
+        // main-thread reads and keystrokes must complete without blocking.
+        XCTAssertTrue(terminal.followsLiveScreen)
+        XCTAssertFalse(terminal.hasSelection)
+        terminal.scrollViewportToBottom()
+        view.keyDown(with: try event(kVK_LeftArrow, "\u{F702}", .command))
+        view.keyDown(with: try event(kVK_ANSI_A, "a"))
+        XCTAssertEqual(sentBytes, [Data([0x01])])
+        XCTAssertFalse(sentEvents.isEmpty)
+    }
+
+    /// Under a continuous background `write()` flood, main-thread lock callers
+    /// (not just `withFrame`) must acquire `TermiodStreamTerminal.lock` promptly
+    /// because `write()` yields to main-thread waiters.
+    func testWriteYieldsToMainThreadLockWaiters() throws {
+        let terminal = try terminal((1 ... 40).map { "line \($0)" }.joined(separator: "\r\n"))
+        let chunk = Data(String(repeating: "stream output line 0123456789\r\n", count: 64).utf8)
+        let stopLock = NSLock()
+        var stop = false
+        var writes = 0
+        let started = DispatchSemaphore(value: 0)
+        let finished = DispatchSemaphore(value: 0)
+        let writer = Thread {
+            started.signal()
+            while true {
+                let done = stopLock.withLock { stop }
+                if done { break }
+                terminal.write(chunk)
+                stopLock.withLock { writes += 1 }
+            }
+            finished.signal()
+        }
+        writer.start()
+        XCTAssertEqual(started.wait(timeout: .now() + .seconds(2)), .success)
+        defer {
+            stopLock.withLock { stop = true }
+            _ = finished.wait(timeout: .now() + .seconds(5))
+        }
+
+        // Wait until the writer is actively pumping chunks.
+        let warmDeadline = ContinuousClock.now + .seconds(2)
+        while stopLock.withLock({ writes }) < 5, ContinuousClock.now < warmDeadline {
+            usleep(1_000)
+        }
+
+        let start = ContinuousClock.now
+        for _ in 0 ..< 25 {
+            terminal.moveViewport(.top)
+            XCTAssertFalse(terminal.followsLiveScreen)
+            terminal.scrollViewportToBottom()
+            XCTAssertTrue(terminal.followsLiveScreen)
+            terminal.selectAll()
+            XCTAssertTrue(terminal.hasSelection)
+            terminal.clearSelection()
+            XCTAssertFalse(terminal.hasSelection)
+            XCTAssertNotNil(terminal.cursorPosition)
+        }
+        let elapsed = ContinuousClock.now - start
+        XCTAssertLessThan(elapsed, .seconds(2), "main-thread lock callers were starved by write()")
+    }
+
+    /// Focus loss, window deactivation, pane switching, and view removal must
+    /// discard IME `markedText` so subsequent keys are never trapped behind
+    /// `composing = true`.
+    func testMarkedTextIsDiscardedOnFocusLossAndPaneSwitch() throws {
+        let terminal = try terminal("prompt> ")
+        let appearance = TermiodStreamRenderer.Appearance(
+            fontFamily: "Menlo", fallbackFamilies: [], fontSize: 13, paddingX: 0, paddingY: 0, backgroundOpacity: 1
+        )
+        let view = TermiodStreamView(appearance: appearance)
+        view.terminal = { terminal }
+        var sentKeys: [Termiod.InputEvent.Key] = []
+        view.sendInput = { event in
+            if case .key(let key) = event { sentKeys.append(key) }
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView?.addSubview(view)
+        view.frame = window.contentView?.bounds ?? .zero
+        XCTAssertTrue(window.makeFirstResponder(view))
+
+        // 1. Losing first responder (e.g. clicking another split pane).
+        view.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0),
+                           replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(view.hasMarkedText())
+        XCTAssertTrue(view.resignFirstResponder())
+        XCTAssertFalse(view.hasMarkedText())
+        XCTAssertEqual(view.markedRange().location, NSNotFound)
+
+        sentKeys.removeAll()
+        view.keyDown(with: try event(kVK_Return, "\r"))
+        XCTAssertEqual(sentKeys.count, 1)
+        XCTAssertEqual(sentKeys.first?.composing, false)
+
+        // 2. Window resigning key (e.g. Cmd-Tab or Spotlight).
+        XCTAssertTrue(window.makeFirstResponder(view))
+        view.setMarkedText("hao", selectedRange: NSRange(location: 3, length: 0),
+                           replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(view.hasMarkedText())
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        XCTAssertFalse(view.hasMarkedText())
+
+        sentKeys.removeAll()
+        view.keyDown(with: try event(kVK_Return, "\r"))
+        XCTAssertEqual(sentKeys.count, 1)
+        XCTAssertEqual(sentKeys.first?.composing, false)
+
+        // 3. Reusing the view for another session/pane.
+        view.sessionID = UUID()
+        view.setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0),
+                           replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(view.hasMarkedText())
+        view.sessionID = UUID()
+        XCTAssertFalse(view.hasMarkedText())
+
+        // 4. Removing the view from its window (switching tabs).
+        view.setMarkedText("wen", selectedRange: NSRange(location: 3, length: 0),
+                           replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(view.hasMarkedText())
+        view.removeFromSuperview()
+        XCTAssertFalse(view.hasMarkedText())
+    }
 }
