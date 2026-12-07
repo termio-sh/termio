@@ -208,6 +208,8 @@
 	<string>标注</string>
 	<key>Anyone</key>
 	<string>任何人</string>
+	<key>App</key>
+	<string>应用</string>
 	<key>App Logs</key>
 	<string>App 日志</string>
 	<key>App language</key>
@@ -1310,6 +1312,8 @@
 	<string>上一个标签页</string>
 	<key>Privacy</key>
 	<string>隐私</string>
+	<key>Project</key>
+	<string>项目</string>
 	<key>Project Files</key>
 	<string>项目文件</string>
 	<key>Public address</key>
