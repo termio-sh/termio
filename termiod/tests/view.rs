@@ -520,3 +520,89 @@ fn a_client_seeds_the_view_once_and_places_what_it_opens() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn pane_ids_in(group: &Value) -> Vec<String> {
+    fn walk(node: &Value, out: &mut Vec<String>) {
+        if let Some(pane) = node.get("pane") {
+            out.push(pane["id"].as_str().unwrap_or_default().to_string());
+        } else if let Some(split) = node.get("split") {
+            walk(&split["before"], out);
+            walk(&split["after"], out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&group["root"], &mut out);
+    out
+}
+
+#[test]
+fn a_client_arranges_panes_through_the_host() {
+    let dir = format!("/tmp/termiod-view-arrange-{}", std::process::id());
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("state dir");
+    let daemon = start_daemon(&dir);
+    let sleep = json!(["/bin/sh", "-c", "sleep 60"]);
+
+    let mut plain = Connection::open(&daemon);
+    let denied = plain.request(json!({"op": "pane_focus", "pane": "pane:x"}));
+    assert_eq!(denied["code"], "denied", "{denied}");
+
+    let mut client = Connection::open_with(&daemon, &["view", "view_import", "arrange", "resources"]);
+    let first = client.request(json!({"op": "create", "cwd": "/", "argv": sleep}));
+    assert_eq!(first["op"], "created", "{first}");
+    let a = first["pane"].as_str().expect("a pane").to_string();
+
+    let split = client.request(json!({
+        "op": "pane_split", "pane": a, "direction": "right",
+        "spec": {"cwd": "/", "argv": sleep},
+    }));
+    assert_eq!(split["op"], "created", "{split}");
+    let b = split["pane"].as_str().expect("the new pane").to_string();
+    let view = client.view();
+    let group = &view["loose"][0];
+    assert_eq!(view["loose"].as_array().unwrap().len(), 1, "{view}");
+    assert_eq!(pane_ids_in(group), vec![a.clone(), b.clone()]);
+    assert_eq!(group["focused"], json!(b));
+
+    let missing = client.request(json!({
+        "op": "pane_split", "pane": "pane:missing", "direction": "down",
+        "spec": {"cwd": "/", "argv": sleep},
+    }));
+    assert_eq!(missing["code"], "not_found", "{missing}");
+
+    let zoomed = client.request(json!({"op": "pane_zoom", "pane": a, "on": true}));
+    assert_eq!(zoomed["op"], "revised", "{zoomed}");
+    let focused = client.request(json!({"op": "pane_focus", "pane": b}));
+    assert_eq!(focused["op"], "revised", "{focused}");
+    let view = client.view();
+    assert!(view["loose"][0].get("zoomed").is_none(), "focus moving ends the zoom: {view}");
+
+    // The client's own shape, with a pane forged to show another session.
+    let group_id = view["loose"][0]["id"].clone();
+    let arranged = client.request(json!({
+        "op": "group_arrange", "group": group_id, "focused": a,
+        "root": {"split": {"id": "split:mine", "direction": "down", "ratio": 0.3, "pinned": true,
+            "before": {"pane": {"id": b, "kind": "terminal", "session": "forged"}},
+            "after": {"pane": {"id": a, "kind": "terminal", "session": "forged"}}}},
+    }));
+    assert_eq!(arranged["op"], "revised", "{arranged}");
+    let view = client.view();
+    let group = &view["loose"][0];
+    assert_eq!(pane_ids_in(group), vec![b.clone(), a.clone()]);
+    assert_eq!(group["root"]["split"]["ratio"], json!(0.3));
+    assert!(!sessions_in(group).contains(&"forged".to_string()), "{view}");
+
+    let ungrouped = client.request(json!({"op": "pane_move", "pane": b, "to": "new_group"}));
+    assert_eq!(ungrouped["op"], "revised", "{ungrouped}");
+    assert_eq!(client.view()["loose"].as_array().unwrap().len(), 2);
+
+    let grouped = client.request(json!({
+        "op": "pane_move", "pane": b, "to": "beside", "anchor": a, "direction": "right", "before": true,
+    }));
+    assert_eq!(grouped["op"], "revised", "{grouped}");
+    let view = client.view();
+    assert_eq!(view["loose"].as_array().unwrap().len(), 1, "{view}");
+    assert_eq!(pane_ids_in(&view["loose"][0]), vec![b, a]);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
