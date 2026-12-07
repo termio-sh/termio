@@ -545,6 +545,10 @@ final class TermioStore: ObservableObject {
 
     /// Whether the selected session is running a coding agent (not a plain shell) —
     /// gates the file tree's "Add to Chat" row action.
+    /// The tool tab a click inside it just selected, so the keyboard handoff keeps
+    /// whatever that click focused there.
+    var toolSelectedByClick: Session.ID?
+
     /// What each tool tab has open. Kept here, not in the tab's view, so a tab keeps
     /// it while its window is in the back and its cards are torn down.
     @Published var toolDetails: [Session.ID: ToolDetail] = [:]

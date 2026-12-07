@@ -229,7 +229,9 @@ struct TerminalPane: View {
                         .opacity(isVisible ? fade : 0)
                         .allowsHitTesting(isVisible)
                         .simultaneousGesture(TapGesture().onEnded {
-                            if store.selectedSessionID != id { store.selectedSessionID = id }
+                            guard store.selectedSessionID != id else { return }
+                            store.toolSelectedByClick = id
+                            store.selectedSessionID = id
                         })
                 } else if let link = store.runtime(for: id).streamLink {
                     // Stays mounted while the view comes and goes, so the link
@@ -581,8 +583,9 @@ struct TerminalPane: View {
         // A tool tab has no terminal to focus; the terminal that had the keyboard lets go,
         // so typing never lands in a card that is no longer selected.
         if session.isTool {
+            defer { store.toolSelectedByClick = nil }
             if let window = NSApp.keyWindow, let responder = window.firstResponder as? NSView,
-               !ToolTabAnchor.contains(responder, in: id) {
+               !ToolTabAnchor.contains(responder, in: id, clicked: store.toolSelectedByClick == id) {
                 window.makeFirstResponder(nil)
             }
             return

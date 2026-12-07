@@ -144,7 +144,9 @@ struct ToolTabView: View {
                                displayName: store.toolDetails[session.id]?.displayName,
                                allowsWebPreview: allowsActive,
                                onClose: close)
-                    .id(url)
+                    // A buffer that turns writable reloads from disk first: the copy it held
+                    // while read-only may be older than what another tab saved.
+                    .id("\(url.path)|\(store.toolDetails[session.id]?.readOnly ?? false)")
             }
         }
     }
@@ -224,15 +226,17 @@ struct ToolTabAnchor: NSViewRepresentable {
         return frame.contains(CGPoint(x: held.midX, y: held.midY))
     }
 
-    /// Whether `responder` belongs to the tab: by the owner recorded for it or a view
-    /// above it, and only for a view no tab owns, by lying inside the tab's card.
-    @MainActor static func contains(_ responder: NSView, in id: Session.ID) -> Bool {
+    /// Whether `responder` belongs to the tab, by the owner recorded for it or a view
+    /// above it. A view no tab records — a find field, say — counts as the tab's only
+    /// when a click in the tab just selected it: by position alone, a hidden tab's
+    /// field at the same spot would pass.
+    @MainActor static func contains(_ responder: NSView, in id: Session.ID, clicked: Bool) -> Bool {
         var view: NSView? = responder
         while let current = view {
             if let owner = owners.object(forKey: current) as UUID? { return owner == id }
             view = current.superview
         }
-        guard let anchor = views[id]?.view, anchor.window === responder.window else { return false }
+        guard clicked, let anchor = views[id]?.view, anchor.window === responder.window else { return false }
         return contains(responder, anchor: anchor)
     }
 
