@@ -42,8 +42,8 @@ final class TermiodDaemonBinaryTests: XCTestCase {
         let candidates = Termiod.developmentDaemonCandidates(near: binaryDirectory)
 
         XCTAssertEqual(candidates, [
-            root.appendingPathComponent("termiod/target/release/termiod").path,
-            root.appendingPathComponent("termiod/target/debug/termiod").path,
+            root.appendingPathComponent("termiod/target/release/termio").path,
+            root.appendingPathComponent("termiod/target/debug/termio").path,
         ], "release before debug, both anchored at the checkout, not at the cwd")
     }
 
@@ -56,7 +56,7 @@ final class TermiodDaemonBinaryTests: XCTestCase {
         try FileManager.default.createDirectory(at: binaryDirectory, withIntermediateDirectories: true)
 
         XCTAssertEqual(Termiod.developmentDaemonCandidates(near: binaryDirectory).first,
-                       root.appendingPathComponent("termiod/target/release/termiod").path)
+                       root.appendingPathComponent("termiod/target/release/termio").path)
     }
 
     /// The shipped case: an app in /Applications has no checkout above it, and
@@ -86,6 +86,44 @@ final class TermiodDaemonBinaryTests: XCTestCase {
         defer { unsetenv("TERMIO_TERMIOD_BIN") }
 
         XCTAssertEqual(Termiod.daemonBinaryPath(), override)
+    }
+
+    /// The one binary starts its server as `server run`; a file named
+    /// `termiod*` is an older build, or an override, that knows only `serve`.
+    func testStartArgumentsFollowTheFileName() {
+        XCTAssertEqual(Termiod.serverStartArguments(for: "/Applications/termio.app/Contents/Resources/termio"),
+                       ["server", "run"])
+        XCTAssertEqual(Termiod.serverStartArguments(for: "/tmp/build/termiod"), ["serve"])
+    }
+
+    /// A dev bundle built without Rust ships `scripts/termio` under `termio-dev`.
+    /// That script is executable on disk, so resolution must reject `#!` files
+    /// and fall through to a native checkout build instead of spawning the script.
+    func testShebangScriptInBundleFallsThroughToCheckoutBinary() throws {
+        try makeCheckout(at: root)
+        let resources = root.appendingPathComponent("termio-dev.app/Contents/Resources")
+        let macOS = root.appendingPathComponent("termio-dev.app/Contents/MacOS")
+        let debugTarget = root.appendingPathComponent("termiod/target/debug")
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: debugTarget, withIntermediateDirectories: true)
+
+        let script = resources.appendingPathComponent("termio-dev")
+        try Data("#!/bin/sh\necho not a server\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+
+        XCTAssertFalse(Termiod.isNativeExecutable(atPath: script.path))
+        XCTAssertFalse(Termiod.isNativeExecutable(atPath: resources.path))
+
+        let native = debugTarget.appendingPathComponent("termio")
+        try Data([0xCF, 0xFA, 0xED, 0xFE, 0x00, 0x00]).write(to: native)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: native.path)
+
+        XCTAssertTrue(Termiod.isNativeExecutable(atPath: native.path))
+        XCTAssertEqual(
+            Termiod.daemonBinaryPath(bundledPath: script.path, executableDirectory: macOS),
+            native.path
+        )
     }
 
     // MARK: - Channel scoping

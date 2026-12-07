@@ -282,6 +282,20 @@ CHANNEL="release"
 #   4. ~/.local/bin/termiod, then PATH — the old fallbacks, kept last so a
 #      box-style install without any app still works.
 # Prints nothing when no daemon exists; callers decide whether that is fatal.
+# A bundle's server: its `termiod` when it is older than the one binary,
+# otherwise its Rust `termio`, which serves under `termio server run`. A copy
+# of this script can sit under the same name, so a `#!` file is never one.
+bundle_server() {
+    for name in termiod termio termio-dev; do
+        candidate="$1/$name"
+        if [ -x "$candidate" ] && [ "$(head -c 2 "$candidate")" != "#!" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
 locate_termiod() {
     if [ -n "${TERMIOD_BIN:-}" ] && [ -x "$TERMIOD_BIN" ]; then
         printf '%s\n' "$TERMIOD_BIN"
@@ -290,16 +304,12 @@ locate_termiod() {
     script_dir=$(dirname "$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")")
     case "$script_dir" in
         */Contents/Resources)
-            if [ -x "$script_dir/termiod" ]; then
-                printf '%s\n' "$script_dir/termiod"
-                return 0
-            fi ;;
+            bundle_server "$script_dir" && return 0 ;;
     esac
     bundle=$(lsappinfo info -only bundlepath "$BUNDLE_ID" 2>/dev/null \
         | sed -n 's/^"LSBundlePath"="\(.*\)"$/\1/p')
-    if [ -n "$bundle" ] && [ -x "$bundle/Contents/Resources/termiod" ]; then
-        printf '%s\n' "$bundle/Contents/Resources/termiod"
-        return 0
+    if [ -n "$bundle" ]; then
+        bundle_server "$bundle/Contents/Resources" && return 0
     fi
     if [ -x "$HOME/.local/bin/termiod" ]; then
         printf '%s\n' "$HOME/.local/bin/termiod"

@@ -227,19 +227,16 @@ bundle_shell_client() {
     chmod +x "$resources_dir/$cli_name"
 }
 
-# Ship the session daemon inside the bundle, beside the CLI. `termiod` owns the
-# PTY for every session the app opens through it, and the app resolves it out of
-# Contents/Resources (`Termiod.daemonBinaryPath`). Nothing shipped it before:
-# a released build looked for a debug artifact relative to its working directory,
-# which for a Finder launch is "/", so it could never start a daemon at all.
+# The Rust `termio` is one binary: the CLI, and the session server under
+# `termio server run`, which the app resolves out of Contents/Resources
+# (`Termiod.daemonBinaryPath`) and starts by absolute path. Built one slice per
+# architecture and lipo'd exactly like the app binary — the release DMG is
+# universal, and an arm64-only server inside it is one an Intel Mac cannot run.
 #
-# Built one slice per architecture and lipo'd exactly like the app binary — the
-# release DMG is universal, and an arm64-only daemon inside it is a daemon an
-# Intel Mac cannot execute. It keeps the name `termiod` on both channels: unlike
-# the CLI it is never symlinked onto PATH, only executed by absolute path out of
-# the bundle that ships it.
+# `daemon_name` survives for the Linux slices below: a box keeps a `termiod`
+# file, the same bytes as `termio`, for the builds and units that only know
+# that name.
 daemon_name="termiod"
-daemon_dest="$resources_dir/$daemon_name"
 
 # The VT engine is built by Zig from our libghostty fork, and `libghostty-vt-sys`
 # invokes `zig` by name and honours no env override — so it has to be found on
@@ -263,11 +260,11 @@ if [[ -n "$daemon_toolchain_missing" ]]; then
     # open no session — so a contributor with no Rust/Zig toolchain can work on
     # the Swift side without the build hard-failing on them.
     if [[ "$channel" != "dev" ]]; then
-        echo "error: cannot build termiod — $daemon_toolchain_missing not found." >&2
+        echo "error: cannot build termio — $daemon_toolchain_missing not found." >&2
         echo "       Rust: https://rustup.rs — Zig: brew install zig (termiod/README.md)." >&2
         exit 1
     fi
-    echo "==> Skipping termiod: $daemon_toolchain_missing not found — this dev build cannot start a daemon"
+    echo "==> Skipping the Rust termio: $daemon_toolchain_missing not found — this dev build cannot start a server"
     bundle_shell_client
 else
     # Xcode 26's libSystem.tbd advertises arm64e only and Zig cannot link against
@@ -280,12 +277,11 @@ else
         daemon_developer_dir=/Library/Developer/CommandLineTools
     fi
 
-    daemon_slices=()
     for arch in "${architectures[@]}"; do
         # Rust spells Apple silicon `aarch64`; lipo and uname spell it `arm64`.
         rust_target="$arch-apple-darwin"
         [[ "$arch" == "arm64" ]] && rust_target="aarch64-apple-darwin"
-        echo "==> Building $daemon_name ($rust_target)"
+        echo "==> Building termio ($rust_target)"
         (
             cd "$repo_root/termiod"
             export PATH="$zig_bin:$PATH"
@@ -295,21 +291,9 @@ else
             rustup target add "$rust_target" >/dev/null 2>&1 || true
             cargo build --release --target "$rust_target"
         )
-        daemon_slices+=("$repo_root/termiod/target/$rust_target/release/$daemon_name")
     done
 
-    lipo -create "${daemon_slices[@]}" -output "$daemon_dest"
-    chmod +x "$daemon_dest"
-    daemon_archs="$(lipo -archs "$daemon_dest")"
-    for required_arch in "${architectures[@]}"; do
-        if [[ " $daemon_archs " != *" $required_arch "* ]]; then
-            echo "error: bundled $daemon_name is missing the $required_arch slice — has [$daemon_archs]" >&2
-            exit 1
-        fi
-    done
-    echo "==> Bundled $daemon_name architectures: $daemon_archs"
-
-    # The Rust termio client, from the slices the daemon build just produced.
+    # The Rust termio, from the slices just built.
     # Its name is load-bearing twice: the support copy and PATH symlink keep
     # the exact per-channel paths installed hooks already reference, and
     # argv[0] is what binds the binary to this bundle id, support directory,
@@ -358,22 +342,22 @@ else
                 rustup target add "$linux_target" >/dev/null 2>&1 || true
                 cargo build --release --target "$linux_target"
             )
-            # The client deploys to boxes in the same pass as the daemon
-            # (issue #628); the cargo build above already produced both, so
-            # shipping it is only a copy.
-            for built_name in "$daemon_name" termio; do
-                built="$repo_root/termiod/target/$linux_target/release/$built_name"
-                # A binary that links is not a binary that runs on the VPS. Asserted
-                # here as well as in CI, because this is the copy users receive.
-                if ! file "$built" | grep -q "ELF 64-bit"; then
-                    echo "error: $built is not a Linux ELF binary — $(file "$built")" >&2
-                    exit 1
-                fi
-                cp "$built" "$resources_dir/$built_name-$linux_target"
-                chmod +x "$resources_dir/$built_name-$linux_target"
+            # One binary, shipped under both names: the deploy loop still puts
+            # a `termiod` and a `termio` on a box, and a box's older units and
+            # apps start the server as `termiod serve`.
+            built="$repo_root/termiod/target/$linux_target/release/termio"
+            # A binary that links is not a binary that runs on the VPS. Asserted
+            # here as well as in CI, because this is the copy users receive.
+            if ! file "$built" | grep -q "ELF 64-bit"; then
+                echo "error: $built is not a Linux ELF binary — $(file "$built")" >&2
+                exit 1
+            fi
+            for shipped_name in "$daemon_name" termio; do
+                cp "$built" "$resources_dir/$shipped_name-$linux_target"
+                chmod +x "$resources_dir/$shipped_name-$linux_target"
             done
         done
-        echo "==> Bundled Linux $daemon_name + termio slices: x86_64 + aarch64"
+        echo "==> Bundled the Linux termio slices (also as $daemon_name): x86_64 + aarch64"
     fi
 fi
 
@@ -526,10 +510,6 @@ for component in \
     [[ -e "$component" ]] && codesign "${sign_args[@]}" "$component"
 done
 codesign "${sign_args[@]}" "$sparkle"
-# The daemon is a nested Mach-O like Sparkle's helpers, so it is sealed before the
-# outer app for the same reason — and with the same hardened runtime, because
-# notarization rejects any executable inside the bundle that lacks it.
-[[ -e "$daemon_dest" ]] && codesign "${sign_args[@]}" "$daemon_dest"
 [[ -e "$resources_dir/termio-tailnet" ]] && codesign "${sign_args[@]}" "$resources_dir/termio-tailnet"
 # The simulator helper and its in-simulator guest are nested Mach-Os too, and
 # notarization wants the hardened runtime on both. idb says to ship the guest as

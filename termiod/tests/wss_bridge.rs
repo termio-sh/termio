@@ -18,7 +18,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::Message;
 
-const BIN: &str = env!("CARGO_BIN_EXE_termiod");
+const BIN: &str = env!("CARGO_BIN_EXE_termio");
 const CLIENT: &str = env!("CARGO_BIN_EXE_termio");
 const TOKEN: &str = "test-pairing-token-0123456789ab";
 

@@ -117,7 +117,7 @@ impl Channel {
     }
 }
 
-fn program_name() -> String {
+pub fn program_name() -> String {
     std::env::args()
         .next()
         .as_deref()
@@ -178,11 +178,10 @@ pub fn daemon_binary(channel: &Channel) -> Option<std::path::PathBuf> {
         .and_then(|own| own.canonicalize().ok())
     {
         if let Some(parent) = resolved.parent() {
+            // A bundle's binary is the server itself; a bundle from before the
+            // one binary shipped a `termiod` beside it.
             if parent.ends_with("Contents/Resources") {
-                let candidate = parent.join("termiod");
-                if executable(&candidate) {
-                    return Some(candidate);
-                }
+                return Some(resolved.clone());
             }
         }
     }
@@ -197,8 +196,12 @@ pub fn daemon_binary(channel: &Channel) -> Option<std::path::PathBuf> {
                 .find_map(|line| line.strip_prefix("\"LSBundlePath\"=\""))
                 .and_then(|rest| rest.strip_suffix('"'))
             {
-                let candidate = Path::new(bundle).join("Contents/Resources/termiod");
-                if executable(&candidate) {
+                // A bundle from before the one binary holds a client-only
+                // `termio` beside its `termiod`, so `termiod` is asked first.
+                // A dev bundle built without Rust holds `scripts/termio` under
+                // the same name, so `#!` scripts are rejected.
+                let resources = Path::new(bundle).join("Contents/Resources");
+                if let Some(candidate) = bundle_server(&resources, channel) {
                     return Some(candidate);
                 }
             }
@@ -210,10 +213,40 @@ pub fn daemon_binary(channel: &Channel) -> Option<std::path::PathBuf> {
             return Some(candidate);
         }
     }
-    let path_variable = std::env::var_os("PATH")?;
-    std::env::split_paths(&path_variable)
-        .map(|directory| directory.join("termiod"))
-        .find(|candidate| executable(candidate))
+    if let Some(path_variable) = std::env::var_os("PATH") {
+        if let Some(candidate) = std::env::split_paths(&path_variable)
+            .map(|directory| directory.join("termiod"))
+            .find(|candidate| executable(candidate))
+        {
+            return Some(candidate);
+        }
+    }
+    // With the server merged into `termio`, this binary itself is the server
+    // whenever no separate `termiod` or running app bundle was found.
+    std::env::current_exe().ok().filter(|own| executable(own))
+}
+
+fn bundle_server(resources: &std::path::Path, channel: &Channel) -> Option<std::path::PathBuf> {
+    let channel_tool = channel.url_scheme();
+    ["termiod", channel_tool.as_str(), "termio", "termio-dev"]
+        .iter()
+        .map(|name| resources.join(name))
+        .find(|candidate| is_native_executable(candidate))
+}
+
+/// An executable file that is not a `#!` script. A dev bundle built without
+/// Rust installs the shell client under `termio-dev`, which is executable on
+/// disk but cannot host sessions.
+pub(crate) fn is_native_executable(path: &std::path::Path) -> bool {
+    use std::io::Read as _;
+    if !executable(path) {
+        return false;
+    }
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut header = [0u8; 2];
+    file.read_exact(&mut header).is_ok() && &header != b"#!"
 }
 
 fn executable(path: &std::path::Path) -> bool {
@@ -291,5 +324,32 @@ mod tests {
     fn an_unrelated_program_name_is_release() {
         assert_eq!(Channel::from_program_name("termiofoo"), Channel::release());
         assert_eq!(Channel::from_program_name("cargo"), Channel::release());
+    }
+
+    #[test]
+    fn a_shebang_script_in_a_bundle_is_not_a_server() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("termio-bundle-server-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let script = dir.join("termio-dev");
+        std::fs::write(&script, b"#!/bin/sh\necho hi\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let dev = Channel::named("dev");
+        assert_eq!(bundle_server(&dir, &dev), None);
+
+        let binary = dir.join("termio");
+        std::fs::write(&binary, b"\xcf\xfa\xed\xfe\x00\x00").unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(bundle_server(&dir, &dev), Some(binary));
+
+        let legacy = dir.join("termiod");
+        std::fs::write(&legacy, b"\xcf\xfa\xed\xfe\x00\x00").unwrap();
+        std::fs::set_permissions(&legacy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(bundle_server(&dir, &dev), Some(legacy));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

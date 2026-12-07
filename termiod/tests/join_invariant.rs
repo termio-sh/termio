@@ -20,7 +20,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_termiod");
+const BIN: &str = env!("CARGO_BIN_EXE_termio");
 const CLIENT: &str = env!("CARGO_BIN_EXE_termio");
 const ROWS: u16 = 24;
 const COLS: u16 = 80;

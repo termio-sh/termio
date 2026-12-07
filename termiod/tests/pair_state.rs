@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const BIN: &str = env!("CARGO_BIN_EXE_termiod");
+const BIN: &str = env!("CARGO_BIN_EXE_termio");
 const CLIENT: &str = env!("CARGO_BIN_EXE_termio");
 
 /// A sandboxed home + runtime dir pair, mirroring the daemon's own

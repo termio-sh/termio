@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use termiod_vt::VtTerminal;
 
-const BIN: &str = env!("CARGO_BIN_EXE_termiod");
+const BIN: &str = env!("CARGO_BIN_EXE_termio");
 const CLIENT: &str = env!("CARGO_BIN_EXE_termio");
 const QUIET: Duration = Duration::from_millis(800);
 

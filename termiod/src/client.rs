@@ -149,10 +149,10 @@ fn spawn_daemon() -> Result<()> {
     if crate::service::systemd_unit_owns_daemon() {
         return crate::service::start_systemd_unit();
     }
-    let exe = crate::lifecycle::paired_daemon().context("locating termiod binary")?;
+    let exe = crate::lifecycle::paired_daemon().context("locating the termio server binary")?;
     use std::os::unix::process::CommandExt;
-    let mut cmd = std::process::Command::new(exe);
-    cmd.arg("serve");
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.args(crate::server_mode::start_arguments(&exe));
     cmd.stdin(std::process::Stdio::null());
     cmd.stdout(std::process::Stdio::null());
     cmd.stderr(std::process::Stdio::null());
