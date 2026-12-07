@@ -40,7 +40,7 @@ struct CommandPaletteView: View {
 
     /// The panel's fixed size — stable like VS Code's palette, whatever the
     /// result count; the list scrolls inside.
-    static let panelSize = CGSize(width: 480, height: 440)
+    static let panelSize = CGSize(width: 440, height: 430)
 
     /// File-listing cap: enough for any sane repo, a guardrail for monorepos.
     private static let fileLimit = 5000
@@ -120,7 +120,11 @@ struct CommandPaletteView: View {
         // Live-preview the selected theme on the open terminals (same recolor
         // path as Settings). Keyed on the resolved row, not `selectedID`, so
         // filtering that puts another theme on the default row previews it too.
-        .onChange(of: current) { _, id in previewTheme(id, in: items) }
+        // Also keyed on whether anything is picked or typed: typing "default"
+        // can leave the same row on top, and it must preview then.
+        .onChange(of: PreviewKey(row: current, isPicked: selectedID != nil || !trimmedQuery.isEmpty)) { _, key in
+            previewTheme(key.row, in: items)
+        }
     }
 
     /// The row Return runs: the keyboard's pick while the list still holds it,
@@ -128,7 +132,7 @@ struct CommandPaletteView: View {
     /// the first row.
     private func selection(in items: [PaletteItem]) -> String? {
         if let selectedID, items.contains(where: { $0.id == selectedID }) { return selectedID }
-        if mode == .themes, query.isEmpty, let snapshot = themeSnapshot,
+        if mode == .themes, trimmedQuery.isEmpty, let snapshot = themeSnapshot,
            items.contains(where: { $0.id == Self.themeID(snapshot) }) {
             return Self.themeID(snapshot)
         }
@@ -147,7 +151,7 @@ struct CommandPaletteView: View {
         // Nothing picked and nothing typed: show the snapshot. This also covers
         // a slot theme missing from the library, where the default row is
         // "Default Theme" and previewing it would replace the user's theme.
-        if selectedID == nil, query.isEmpty {
+        if selectedID == nil, trimmedQuery.isEmpty {
             setCurrentSlotTheme(snapshot)
             return
         }
@@ -178,7 +182,7 @@ struct CommandPaletteView: View {
                 BackButton { store.paletteMode = .commands }
             } else {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .frame(width: 18)
             }
@@ -187,20 +191,24 @@ struct CommandPaletteView: View {
                 set: { query = $0; selectedID = nil }
             ))
             .textFieldStyle(.plain)
-            .font(.system(size: 15))
+            .font(.system(size: 14))
             .focused($searchFocused)
         }
         .padding(.horizontal, 18)
-        .frame(height: 44)
+        .frame(height: 40)
     }
 
     private func itemList(_ items: [PaletteItem], current: String?) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    // Scrolling back to the first row scrolls here, so the
+                    // first section heading comes back into view with it.
+                    Color.clear.frame(height: 0).id(Self.listTopID)
                     // Headers only when the list actually spans sections —
                     // a lone "Tabs" banner over everything is noise.
                     let sectioned = Set(items.map(\.section)).count > 1
+                        && !(mode == .commands && !trimmedQuery.isEmpty)
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if sectioned, index == 0 || items[index - 1].section != item.section,
                            let title = item.section.title {
@@ -210,13 +218,17 @@ struct CommandPaletteView: View {
                         // override makes row 0 "the same view" across queries,
                         // and LazyVStack then reuses its cached content — the
                         // list freezes on stale rows while filtering.
-                        PaletteRow(item: item,
-                                   isHighlighted: item.id == current,
-                                   isHovered: item.id == hoveredID,
-                                   isCurrent: isCurrent(item))
-                            .id(item.id)
-                            .onTapGesture { run(item) }
-                            .onHover { inside in
+                        Button { run(item) } label: {
+                            PaletteRow(item: item,
+                                       isHighlighted: item.id == current,
+                                       isCurrent: isCurrent(item))
+                        }
+                        .buttonStyle(InkRowStyle(isHighlighted: item.id == current,
+                                                 isHovered: item.id == hoveredID,
+                                                 cornerRadius: 8))
+                        .focusable(false)
+                        .id(item.id)
+                        .onHover { inside in
                                 if inside {
                                     hoveredID = item.id
                                 } else if hoveredID == item.id {
@@ -226,7 +238,7 @@ struct CommandPaletteView: View {
                     }
                 }
                 .padding(.horizontal, 8)
-                .padding(.vertical, 6)
+                .padding(.vertical, 4)
             }
             .trackingScrolledEdges($scrolledEdges)
             .overlay {
@@ -237,7 +249,8 @@ struct CommandPaletteView: View {
                 }
             }
             .onChange(of: current) { _, id in
-                if let id { proxy.scrollTo(id, anchor: nil) }
+                guard let id else { return }
+                proxy.scrollTo(id == items.first?.id ? Self.listTopID : id, anchor: nil)
             }
         }
     }
@@ -264,8 +277,8 @@ struct CommandPaletteView: View {
     /// Every key the palette takes, named for the row it would act on. A hint
     /// that cannot act right now dims but keeps its place, so the bar never shifts.
     private func footer(for item: PaletteItem?) -> some View {
-        let opensPage: Bool = {
-            if case .action(let action)? = item?.kind { return action.switchesMode != nil }
+        let opensWindow: Bool = {
+            if case .action(let action)? = item?.kind { return Self.windowActionIDs.contains(action.id) }
             return false
         }()
         let returnLabel: String
@@ -276,15 +289,15 @@ struct CommandPaletteView: View {
         }
         return HStack(spacing: 14) {
             if mode == .themes {
-                FooterHint(label: localized("Back"), keys: ["esc"], isEnabled: true)
+                FooterHint(label: localized("Back"), keys: ["⎋"], isEnabled: true)
             }
             Spacer(minLength: 0)
             FooterHint(label: localized("Keep Open"), keys: ["⌘", "↩"],
-                       isEnabled: item != nil && !opensPage)
+                       isEnabled: item != nil && !opensWindow)
             FooterHint(label: returnLabel, keys: ["↩"], isEnabled: item != nil)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 32)
+        .padding(.horizontal, 18)
+        .frame(height: 34)
     }
 
     // MARK: - Items
@@ -347,7 +360,7 @@ struct CommandPaletteView: View {
     private var commandItems: [PaletteItem] {
         availableActions.map { action in
             .init(id: "action-\(action.id)", kind: .action(action),
-                  section: .commands, title: action.title, subtitle: nil,
+                  section: PaletteSection.forAction(action.id), title: action.title, subtitle: nil,
                   shortcut: action.shortcut)
         }
     }
@@ -549,6 +562,14 @@ struct CommandPaletteView: View {
         return items
     }
 
+    private static let listTopID = "palette-list-top"
+
+    /// Commands that open a window or sheet. Key moves there, which closes the
+    /// palette, so ⌘↩ cannot keep it open.
+    private static let windowActionIDs: Set<String> = [
+        "new-ssh", "open-project", "settings", "pair-phone", "check-updates",
+    ]
+
     private static func themeID(_ name: String) -> String {
         "theme-\(name.isEmpty ? "__default__" : name)"
     }
@@ -602,10 +623,18 @@ struct CommandPaletteView: View {
     /// Fuzzy filter + rank. Empty query shows the browsable sets (sessions,
     /// recents, every command) but no files — 5000 unranked paths is a wall,
     /// and files only mean anything once the user starts describing one.
+    /// The query as matching sees it. Every check of "nothing typed" uses this,
+    /// so a typed space never counts as a query in one place and not another.
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
+
     private var filtered: [PaletteItem] {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        let trimmed = trimmedQuery
         guard !trimmed.isEmpty else {
-            return allItems.filter { $0.section != .files }
+            return allItems
+                .enumerated()
+                .filter { $0.element.section != .files }
+                .sorted { ($0.element.section.rawValue, $0.offset) < ($1.element.section.rawValue, $1.offset) }
+                .map(\.element)
         }
         var fileCount = 0
         return allItems
@@ -614,11 +643,12 @@ struct CommandPaletteView: View {
                 guard let score = FuzzySearch.score(trimmed, in: item.searchKey) else { return nil }
                 return (item, index, score)
             }
-            // Section first (things before the file long-tail), then score;
-            // the original index keeps the sort stable.
+            // Section first (things before the file long-tail), then score.
+            // Command groups are one rank: a query finds the best verb, wherever
+            // it is filed.
             .sorted {
-                ($0.item.section.rawValue, -$0.score, $0.index)
-                    < ($1.item.section.rawValue, -$1.score, $1.index)
+                ($0.item.section.searchRank, -$0.score, $0.index)
+                    < ($1.item.section.searchRank, -$1.score, $1.index)
             }
             .filter { entry in
                 guard entry.item.section == .files else { return true }
@@ -675,8 +705,16 @@ struct CommandPaletteView: View {
     /// palette presentation — the working tree won't meaningfully change in
     /// the seconds a palette is up.
     private func loadProjectFiles() {
-        guard mode == .openQuickly, let path = currentProject?.path,
-              path != projectFilesRoot else { return }
+        guard mode == .openQuickly else { return }
+        guard let path = currentProject?.path else {
+            // The last project closed: its files must not stay searchable, and
+            // a listing still running for it must not land.
+            projectFilesRoot = nil
+            projectFiles = []
+            projectFilesRequest = UUID()
+            return
+        }
+        guard path != projectFilesRoot else { return }
         projectFilesRoot = path
         projectFiles = []
         let request = UUID()
@@ -743,17 +781,46 @@ struct CommandPaletteView: View {
 
 // MARK: - Model
 
-/// Open Quickly's display groups, in rank order; `.commands` is the palette's
-/// single (headerless) group.
+/// The display groups, in rank order.
 private enum PaletteSection: Int, Hashable {
-    case sessions, recentProjects, files, commands, themes
+    case sessions, recentProjects, files
+    /// The Command Palette's groups, named after the menus they mirror.
+    case panes, tabs, project, view, app
+    case themes
+
+    /// Where a command is filed. Unknown ids land in App, so a new command is
+    /// always listed even before it is filed.
+    static func forAction(_ id: String) -> PaletteSection {
+        switch id {
+        case "zoom-split", "ungroup": return .panes
+        case "next-session", "previous-session", "close-session", "new-terminal", "new-ssh": return .tabs
+        case "open-project", "new-pull-request": return .project
+        case "toggle-sidebar", "toggle-files", "change-theme": return .view
+        default:
+            if id.hasPrefix("split-") || id.hasPrefix("focus-") { return .panes }
+            if id.hasPrefix("new-session-") { return .tabs }
+            if id.hasPrefix("font-") { return .view }
+            return .app
+        }
+    }
+
+    var searchRank: Int {
+        switch self {
+        case .panes, .tabs, .project, .view, .app: return PaletteSection.panes.rawValue
+        default: return rawValue
+        }
+    }
 
     var title: String? {
         switch self {
         case .sessions: return localized("Tabs")
         case .recentProjects: return localized("Recent")
         case .files: return localized("Files")
-        case .commands: return nil
+        case .panes: return localized("Panes")
+        case .tabs: return localized("Tabs")
+        case .project: return localized("Project")
+        case .view: return localized("View")
+        case .app: return localized("App")
         // Themes are the only group in their mode, so the header never draws
         // (see `sectioned`).
         case .themes: return localized("Themes")
@@ -833,7 +900,6 @@ private struct PaletteAction: Identifiable {
 private struct PaletteRow: View {
     let item: PaletteItem
     let isHighlighted: Bool
-    let isHovered: Bool
     let isCurrent: Bool
 
     var body: some View {
@@ -857,13 +923,7 @@ private struct PaletteRow: View {
             trailing
         }
         .padding(.horizontal, 10)
-        .frame(height: item.subtitle == nil ? 30 : 42)
-        // Ink, never hue: the keyboard's row is the selected fill, the
-        // pointer's row the lighter hover fill, both drawn on the next frame.
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isHighlighted ? InkStyle.selected : isHovered ? InkStyle.hover : InkStyle.clear)
-        )
+        .frame(height: item.subtitle == nil ? 28 : 42)
         .contentShape(Rectangle())
     }
 
@@ -874,7 +934,7 @@ private struct PaletteRow: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(isHighlighted ? .primary : .secondary)
         } else if let shortcut = item.shortcut {
-            Keycaps(keys: Keycaps.split(shortcut), isEnabled: true)
+            Keycaps(keys: Keycaps.split(shortcut), isHighlighted: isHighlighted)
         }
     }
 
@@ -922,7 +982,9 @@ private struct PaletteRow: View {
 /// A shortcut drawn one cap per key, the way the menu bar and Rex show keys.
 private struct Keycaps: View {
     let keys: [String]
-    let isEnabled: Bool
+    /// On the selected row the glyphs step up to the title's color, as the
+    /// row's icon does.
+    var isHighlighted = false
 
     /// "⌘⇧D" → ["⌘", "⇧", "D"]: each modifier glyph is its own cap, and the
     /// rest is the key.
@@ -943,7 +1005,7 @@ private struct Keycaps: View {
             ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
                 Text(key)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(isEnabled ? .secondary : .tertiary)
+                    .foregroundStyle(isHighlighted ? .primary : .secondary)
                     .padding(.horizontal, 4)
                     .frame(minWidth: 18, minHeight: 18)
                     .overlay(
@@ -966,9 +1028,11 @@ private struct FooterHint: View {
         HStack(spacing: 6) {
             Text(label)
                 .font(.system(size: 11))
-                .foregroundStyle(isEnabled ? .secondary : .tertiary)
-            Keycaps(keys: keys, isEnabled: isEnabled)
+                .foregroundStyle(.secondary)
+            Keycaps(keys: keys)
         }
+        // Label, glyphs and borders dim together.
+        .opacity(isEnabled ? 1 : 0.45)
     }
 }
 
@@ -980,19 +1044,41 @@ private struct BackButton: View {
         Button(action: action) {
             Image(systemName: "chevron.left")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(isHovered ? .primary : .secondary)
                 .frame(width: 24, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isHovered ? InkStyle.hover : InkStyle.clear)
-                )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(InkRowStyle(isHighlighted: false, isHovered: isHovered, cornerRadius: 6))
+        .focusable(false)
         .onHover { isHovered = $0 }
         .padding(.horizontal, -3)
         .accessibilityLabel(localized("Back"))
     }
+}
+
+/// Ink, never hue: pressed, then the keyboard's row (selected), then the
+/// pointer's row (hover). No animation, so each state paints on the next frame.
+private struct InkRowStyle: ButtonStyle {
+    let isHighlighted: Bool
+    let isHovered: Bool
+    let cornerRadius: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(configuration.isPressed ? InkStyle.pressed
+                          : isHighlighted ? InkStyle.selected
+                          : isHovered ? InkStyle.hover : InkStyle.clear)
+            )
+    }
+}
+
+/// Re-runs the theme preview when the resolved row changes, or when the
+/// user starts or stops picking (arrowing or typing).
+private struct PreviewKey: Equatable {
+    let row: String?
+    let isPicked: Bool
 }
 
 /// A one-pixel rule between the list and the header or footer.
