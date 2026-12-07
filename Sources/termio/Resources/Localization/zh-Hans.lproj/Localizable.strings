@@ -548,8 +548,6 @@
 	<string>设备</string>
 	<key>Dim ignored files</key>
 	<string>淡化已忽略的文件</string>
-	<key>Direct Attach</key>
-	<string>直接连接</string>
 	<key>Discard %lld Files…</key>
 	<string>放弃 %lld 个文件的更改…</string>
 	<key>Discard Changes</key>
@@ -876,8 +874,6 @@
 	<string>导航</string>
 	<key>Navigator</key>
 	<string>导航器</string>
-	<key>Needs Direct Attach, under Pairing below.</key>
-	<string>需要开启下方“配对”中的直接连接。</string>
 	<key>Needs Live agent status above: without it, nothing tells Termio an agent finished.</key>
 	<string>需要上面的“实时 Agent 状态”：没有它，就没有东西告诉 Termio 一个 Agent 完成了。</string>
 	<key>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</key>
@@ -1144,14 +1140,10 @@
 	<string>配对 iPhone</string>
 	<key>Pair iPhone…</key>
 	<string>配对 iPhone…</string>
-	<key>Paired iPhones must scan the code again after Direct Attach is switched.</key>
-	<string>切换直接连接后，已配对的 iPhone 需要重新扫码。</string>
 	<key>Pairing</key>
 	<string>配对</string>
 	<key>Pairing Token</key>
 	<string>配对 Token</string>
-	<key>Pairs your iPhone straight to this Mac's session host. Projects with nothing running don't appear yet.</key>
-	<string>让 iPhone 直接连到这台 Mac 的 Termio server。没有会话在跑的项目暂时不会出现。</string>
 	<key>Panel</key>
 	<string>面板</string>
 	<key>Panes</key>
@@ -1354,8 +1346,8 @@
 	<string>运行于 %@</string>
 	<key>Runs on that machine with your login’s privileges — no shell, arguments split on spaces. Use {port} for the daemon’s port.</key>
 	<string>以你的登录身份在那台机器上运行——不经过 shell，参数按空格切分。用 {port} 代表守护进程的端口。</string>
-	<key>Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the companion port; the URL pattern is a regex matching the public https URL your relay prints.</key>
-	<string>选择“自定义”后，该命令会以你的权限在这台 Mac 上运行——不经过 shell，参数按空格拆分。用 {port} 表示配套端口；URL 模式是用于匹配中继输出的公开 https URL 的正则表达式。</string>
+	<key>Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the port this Mac serves; the URL pattern is a regex matching the public https URL your relay prints.</key>
+	<string>选择“自定义”后，该命令会以你的权限在这台 Mac 上运行——不经过 shell，参数按空格拆分。用 {port} 表示这台 Mac 提供服务的端口；URL 模式是用于匹配中继输出的公开 https URL 的正则表达式。</string>
 	<key>Runs with `%@`. The agent won’t ask before editing files or running commands.</key>
 	<string>以 `%@` 运行。Agent 在编辑文件或运行命令前将不再询问。</string>
 	<key>SF Symbol name</key>

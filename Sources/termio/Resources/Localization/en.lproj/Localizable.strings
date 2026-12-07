@@ -548,8 +548,6 @@
 	<string>Devices</string>
 	<key>Dim ignored files</key>
 	<string>Dim ignored files</string>
-	<key>Direct Attach</key>
-	<string>Direct Attach</string>
 	<key>Discard %lld Files…</key>
 	<string>Discard %lld Files…</string>
 	<key>Discard Changes</key>
@@ -876,8 +874,6 @@
 	<string>Navigation</string>
 	<key>Navigator</key>
 	<string>Navigator</string>
-	<key>Needs Direct Attach, under Pairing below.</key>
-	<string>Needs Direct Attach, under Pairing below.</string>
 	<key>Needs Live agent status above: without it, nothing tells Termio an agent finished.</key>
 	<string>Needs Live agent status above: without it, nothing tells Termio an agent finished.</string>
 	<key>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</key>
@@ -1144,14 +1140,10 @@
 	<string>Pair iPhone</string>
 	<key>Pair iPhone…</key>
 	<string>Pair iPhone…</string>
-	<key>Paired iPhones must scan the code again after Direct Attach is switched.</key>
-	<string>Paired iPhones must scan the code again after Direct Attach is switched.</string>
 	<key>Pairing</key>
 	<string>Pairing</string>
 	<key>Pairing Token</key>
 	<string>Pairing Token</string>
-	<key>Pairs your iPhone straight to this Mac's session host. Projects with nothing running don't appear yet.</key>
-	<string>Pairs your iPhone straight to this Mac's session host. Projects with nothing running don't appear yet.</string>
 	<key>Panel</key>
 	<string>Panel</string>
 	<key>Panes</key>
@@ -1354,8 +1346,8 @@
 	<string>Runs on %@</string>
 	<key>Runs on that machine with your login’s privileges — no shell, arguments split on spaces. Use {port} for the daemon’s port.</key>
 	<string>Runs on that machine with your login’s privileges — no shell, arguments split on spaces. Use {port} for the daemon’s port.</string>
-	<key>Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the companion port; the URL pattern is a regex matching the public https URL your relay prints.</key>
-	<string>Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the companion port; the URL pattern is a regex matching the public https URL your relay prints.</string>
+	<key>Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the port this Mac serves; the URL pattern is a regex matching the public https URL your relay prints.</key>
+	<string>Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the port this Mac serves; the URL pattern is a regex matching the public https URL your relay prints.</string>
 	<key>Runs with `%@`. The agent won’t ask before editing files or running commands.</key>
 	<string>Runs with `%@`. The agent won’t ask before editing files or running commands.</string>
 	<key>SF Symbol name</key>

@@ -124,7 +124,9 @@ public enum Termiod {
     /// agent status is the one thing a phone must be able to resume a cursor
     /// into, because it is the one thing that keeps changing while the screen
     /// is locked.
-    public static let deviceCapabilities = ["events", "files", "upload", "resources"]
+    /// `view` is here for the host's projects: a project with nothing running
+    /// has no session to be derived from, and only the view names it.
+    public static let deviceCapabilities = ["events", "files", "upload", "resources", "view"]
 
     public static let protocolVersion: UInt32 = 1
 
@@ -1220,6 +1222,13 @@ public enum Termiod {
         public let view: HostView
     }
 
+    /// One `view:host` batch. Never a delta: a subscriber replaces its copy.
+    public struct ViewChangedPayload: Decodable, Sendable {
+        public let resource: String
+        public let seq: UInt64
+        public let view: HostView
+    }
+
     public struct RevisedPayload: Decodable, Sendable {
         public let revision: UInt64
     }
@@ -1701,6 +1710,8 @@ public enum Termiod {
         case ready(String)
         case status(StatusPayload)
         case statusChanged(StatusChangedPayload)
+        /// The host's whole view on the `view:host` resource, at revision `seq`.
+        case viewChanged(ViewChangedPayload)
         case stalled(StalledPayload)
         case writerChanged(WriterChangedPayload)
         case resized(ResizedPayload)
@@ -1994,6 +2005,8 @@ public enum Termiod {
             return .status(try decoder.decode(StatusPayload.self, from: payload))
         case "status_changed":
             return .statusChanged(try decoder.decode(StatusChangedPayload.self, from: payload))
+        case "view_changed":
+            return .viewChanged(try decoder.decode(ViewChangedPayload.self, from: payload))
         case "stalled":
             return .stalled(try decoder.decode(StalledPayload.self, from: payload))
         case "writer_changed":
@@ -2444,6 +2457,9 @@ public enum Termiod {
     /// subscription is one cursor to resume from.
     public static let statusResource = "status:"
 
+    /// The host's view. One per host, so the id names no path.
+    public static let viewResource = "view:host"
+
     public static func subscribeResourcePayload(
         resource: String, since: UInt64?, seq: UInt64
     ) throws -> Data {
@@ -2523,16 +2539,37 @@ public enum TermiodRoster {
     /// sort A→Z by name, like the desktop sidebar, with the path breaking ties:
     /// the daemon answers `list` by walking a hash map, and a list that reshuffles
     /// between two identical pushes is worse than any fixed order.
+    ///
+    /// `view` adds the projects the host has registered, so one with nothing
+    /// running still has a row to start a session from. With a view, folders
+    /// follow its order, which is the order the user arranged; a folder only a
+    /// session names comes after them, A→Z by name.
     public static func projects(
-        from sessions: [Termiod.SessionInformation], homeDirectory: String
+        from sessions: [Termiod.SessionInformation], homeDirectory: String,
+        view: Termiod.HostView? = nil
     ) -> [Project] {
+        // Where the host put a session outranks what the session says of
+        // itself: a terminal opened in a registered folder that is no checkout
+        // reports no project, and the sidebar still files it under the folder.
+        var placed: [String: String] = [:]
+        for project in view?.projects ?? [] {
+            for session in project.sessions where placed[session] == nil {
+                placed[session] = project.path
+            }
+        }
+        // Loose in the view stays loose: a shell walked into a checkout reports
+        // that checkout, and the sidebar keeps it under Terminals all the same.
+        let loose = Set((view?.loose ?? []).flatMap(\.root.sessions))
+            .subtracting(placed.keys)
         var terminals: [Termiod.SessionInformation] = []
         var chats: [Termiod.SessionInformation] = []
         var byRoot: [String: [Termiod.SessionInformation]] = [:]
         for session in sessions {
             // An empty string is how the wire spells "no project" for a
             // workstream that has to carry one, so it means loose too.
-            if let root = session.project, !root.isEmpty {
+            if let root = placed[session.id] {
+                byRoot[root, default: []].append(session)
+            } else if !loose.contains(session.id), let root = session.project, !root.isEmpty {
                 byRoot[root, default: []].append(session)
             } else if let agent = session.agentID, !agent.isEmpty {
                 chats.append(session)
@@ -2560,16 +2597,23 @@ public enum TermiodRoster {
                 sessions: ordered(chats)
             ))
         }
-        let roots = byRoot.keys.sorted { a, b in
+        var labels: [String: String] = [:]
+        var registered: [String] = []
+        for project in view?.projects ?? [] where labels[project.path] == nil {
+            labels[project.path] = project.label
+            registered.append(project.path)
+        }
+        let unregistered = byRoot.keys.filter { labels[$0] == nil }.sorted { a, b in
             let order = URL(fileURLWithPath: a).lastPathComponent
                 .localizedCaseInsensitiveCompare(URL(fileURLWithPath: b).lastPathComponent)
             return order == .orderedSame ? a < b : order == .orderedAscending
         }
-        return containers + roots.map { root in
-            Project(
+        return containers + (registered + unregistered).map { root in
+            let label = labels[root] ?? ""
+            return Project(
                 id: projectID(forRoot: root),
                 path: root,
-                name: URL(fileURLWithPath: root).lastPathComponent,
+                name: label.isEmpty ? URL(fileURLWithPath: root).lastPathComponent : label,
                 kind: .folder,
                 sessions: ordered(byRoot[root] ?? [])
             )

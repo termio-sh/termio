@@ -203,28 +203,6 @@
         }
       }
     },
-    "Paired iPhones must scan the code again after Direct Attach is switched.": {
-      "comment": "Settings ▸ Server ▸ Pairing footer: flipping the Direct Attach switch signs out every paired iPhone.",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "切换直接连接后，已配对的 iPhone 需要重新扫码。"
-          }
-        }
-      }
-    },
-    "Needs Direct Attach, under Pairing below.": {
-      "comment": "Settings ▸ Server ▸ Network, built-in Tailscale: why the switch is disabled. Direct Attach is a switch in the Pairing section below.",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要开启下方“配对”中的直接连接。"
-          }
-        }
-      }
-    },
     "This Mac joins your tailnet as a device of its own. It doesn’t need the Tailscale app.": {
       "comment": "Settings ▸ Server ▸ Pairing, built-in Tailscale",
       "localizations": {
@@ -2960,16 +2938,6 @@
         }
       }
     },
-    "Direct Attach": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "直接连接"
-          }
-        }
-      }
-    },
     "Discard %lld Files…": {
       "localizations": {
         "zh-Hans": {
@@ -5422,16 +5390,6 @@
         }
       }
     },
-    "Pairs your iPhone straight to this Mac's session host. Projects with nothing running don't appear yet.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "让 iPhone 直接连到这台 Mac 的 Termio server。没有会话在跑的项目暂时不会出现。"
-          }
-        }
-      }
-    },
     "Panes": {
       "localizations": {
         "zh-Hans": {
@@ -6322,13 +6280,13 @@
         }
       }
     },
-    "Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the companion port; the URL pattern is a regex matching the public https URL your relay prints.": {
+    "Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the port this Mac serves; the URL pattern is a regex matching the public https URL your relay prints.": {
       "comment": "Help text beneath the custom tunnel fields. “{port}” is a literal token the app substitutes at runtime — keep it exactly as written. “Custom” names an entry in the tunnel picker above.",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择“自定义”后，该命令会以你的权限在这台 Mac 上运行——不经过 shell，参数按空格拆分。用 {port} 表示配套端口；URL 模式是用于匹配中继输出的公开 https URL 的正则表达式。"
+            "value": "选择“自定义”后，该命令会以你的权限在这台 Mac 上运行——不经过 shell，参数按空格拆分。用 {port} 表示这台 Mac 提供服务的端口；URL 模式是用于匹配中继输出的公开 https URL 的正则表达式。"
           }
         }
       }

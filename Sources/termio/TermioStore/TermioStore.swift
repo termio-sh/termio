@@ -964,8 +964,7 @@ final class TermioStore: ObservableObject {
     /// A coarse "some session’s runtime changed" ping for observers that can't
     /// subscribe to a per-session `@Observable` — the menu-bar tray and the window
     /// title bar (both plain AppKit). The sidebar deliberately ignores this: its rows
-    /// track their own `SessionRuntime`, so this signal never rebuilds the tree. The
-    /// companion server doesn't need it either (it polls the store once a second).
+    /// track their own `SessionRuntime`, so this signal never rebuilds the tree.
     let sessionRuntimeDidChange = PassthroughSubject<Void, Never>()
 
     /// The runtime for a session, created on first touch. Callers that mutate state go

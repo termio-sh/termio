@@ -107,6 +107,67 @@ final class DeviceSpliceIntegrationTests: XCTestCase {
         XCTAssertEqual(daemon?.connectionCount, 0, "the daemon must never be dialled for it")
     }
 
+    func testRotatingThePairingTokenDropsLiveConnections() async throws {
+        let directory = try XCTUnwrap(self.directory)
+        let tokenURL = directory.appendingPathComponent("pair.token")
+        let initialToken = "initial-token-1234"
+        let rotatedToken = "rotated-token-5678"
+        try initialToken.write(to: tokenURL, atomically: true, encoding: .utf8)
+
+        let socket = directory.appendingPathComponent("termiod.sock").path
+        let rotatingPort = try Self.freePort()
+        let rotatingServer = DeviceSpliceServer(
+            port: rotatingPort,
+            daemon: DaemonSocket(
+                path: { socket },
+                token: {
+                    (try? String(contentsOf: tokenURL, encoding: .utf8))?
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                },
+                tokenDirectory: { directory.path },
+                autostart: nil
+            )
+        )
+        rotatingServer.start()
+        defer { rotatingServer.stop() }
+
+        let url = try XCTUnwrap(URL(string: "ws://127.0.0.1:\(rotatingPort)/ws"))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 3
+        let task = URLSession(configuration: configuration)
+            .webSocketTask(with: url, protocols: ["termiod.\(initialToken)"])
+        task.resume()
+
+        let frame = Data([0x43, 0, 0, 0, 2, 0x68, 0x69])
+        let arrived = expectation(description: "phone reached daemon before rotation")
+        daemon?.onBytes = { bytes in
+            if bytes == frame { arrived.fulfill() }
+        }
+        try await task.send(.data(frame))
+        await fulfillment(of: [arrived], timeout: 5)
+
+        let closed = expectation(description: "live socket dropped after pair.token rotation")
+        Task.detached {
+            do {
+                _ = try await task.receive()
+            } catch {
+                closed.fulfill()
+            }
+        }
+        // Atomic rename, matching termiod's `replace_secret` on `termio pair --rotate`.
+        try rotatedToken.write(to: tokenURL, atomically: true, encoding: .utf8)
+        await fulfillment(of: [closed], timeout: 5)
+
+        // The old token is now refused on a fresh dial.
+        let staleTask = URLSession(configuration: configuration)
+            .webSocketTask(with: url, protocols: ["termiod.\(initialToken)"])
+        staleTask.resume()
+        do {
+            _ = try await staleTask.receive()
+            XCTFail("the rotated-out token was still accepted")
+        } catch {}
+    }
+
     // MARK: - Helpers
 
     private func webSocket(subprotocol: String) -> URLSessionWebSocketTask {

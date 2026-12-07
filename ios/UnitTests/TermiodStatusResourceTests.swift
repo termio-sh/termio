@@ -20,7 +20,7 @@ final class TermiodStatusResourceTests: XCTestCase {
         guard let url = URL(string: "ws://127.0.0.1:9/ws") else {
             fatalError("a literal URL that does not parse")
         }
-        return TermiodBackend(endpoint: DeviceEndpoint(kind: .termiod, url: url), sessionID: nil)
+        return TermiodBackend(endpoint: DeviceEndpoint(url: url), sessionID: nil)
     }
 
     private func event(_ json: String) throws -> Termiod.IncomingEvent {

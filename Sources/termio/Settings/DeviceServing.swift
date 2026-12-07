@@ -17,9 +17,8 @@ final class PairingModel: ObservableObject {
     /// survives DHCP lease changes.
     @Published private(set) var hosts: [String] = []
     @Published var selectedHost = ""
-    @Published private(set) var token = PairingToken.current
     /// This Mac's session-host invite, minted by the daemon whenever the address
-    /// it would carry changes. nil while direct attach is off, and between the
+    /// it would carry changes. nil while Allow Paired Devices is off, and between the
     /// address changing and the daemon answering.
     @Published private(set) var invite: RemotePairing.Invite?
     /// Why there is no invite, when there should be one. Rendered in the QR's
@@ -30,7 +29,7 @@ final class PairingModel: ObservableObject {
     @Published private(set) var tailnetAddress: String?
     @Published private(set) var tailnetRead = false
     /// The phone reaches this Mac across the user's tailnet. Not a tunnel
-    /// provider: nothing is spawned, because both listeners already take every
+    /// provider: nothing is spawned, because the listener already takes every
     /// interface, so only the address in the QR changes.
     @Published var servesTailnet: Bool {
         didSet { UserDefaults.standard.set(servesTailnet, forKey: Self.servesTailnetKey) }
@@ -57,12 +56,11 @@ final class PairingModel: ObservableObject {
     private init() {
         servesTailnet = UserDefaults.standard.bool(forKey: Self.servesTailnetKey)
         // The invite names one address, so it is re-minted whenever that address
-        // could have changed: the switches, the picked host, the tailnet, and the
+        // could have changed: the switch, the picked host, the tailnet, and the
         // tunnel coming up or going away. A publisher fires before its value
         // changes, so the refresh runs on the next turn, against the new value.
         let triggers: [AnyPublisher<Void, Never>] = [
             mobile.$isEnabled.map { _ in }.eraseToAnyPublisher(),
-            mobile.$attachesDirectly.map { _ in }.eraseToAnyPublisher(),
             tunnel.$status.map { _ in }.eraseToAnyPublisher(),
             $selectedHost.map { _ in }.eraseToAnyPublisher(),
             $tailnetAddress.map { _ in }.eraseToAnyPublisher(),
@@ -75,17 +73,16 @@ final class PairingModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.refreshInvite() }
             .store(in: &observers)
-        // Allow Paired Devices and Direct Attach cover the node too: it
-        // reaches the session host past the servers they stop, so a phone
-        // paired through it would otherwise outlive either switch.
-        Publishers.CombineLatest(mobile.$isEnabled, mobile.$attachesDirectly)
-            .map { $0 && $1 }
+        // Allow Paired Devices covers the node too: it reaches the session
+        // host past the server the switch stops, so a phone paired through it
+        // would otherwise outlive the switch.
+        mobile.$isEnabled
             .dropFirst()
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] allowed in self?.followMasterSwitch(allowed) }
             .store(in: &observers)
-        // A node reported on while either switch is off is paused the moment
+        // A node reported on while the switch is off is paused the moment
         // the report arrives: the switch may have gone off before the first
         // read, when there was nothing yet to pause.
         // On every read, not only a changed one: a pause that failed is
@@ -94,7 +91,7 @@ final class PairingModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if !(self.mobile.isEnabled && self.mobile.attachesDirectly) {
+                if !self.mobile.isEnabled {
                     self.followMasterSwitch(false)
                 }
             }
@@ -103,7 +100,7 @@ final class PairingModel: ObservableObject {
 
     private static let pausedNodeKey = "companion.builtInTailscalePaused"
 
-    /// Turning either switch off takes the node off the tailnet, and turning
+    /// Turning the switch off takes the node off the tailnet, and turning
     /// it back on brings back a node it took off, and only that one.
     /// When a pause may be tried again. Every read retries a pause that
     /// failed, and a failure that lasts would otherwise retry without pause.
@@ -127,7 +124,6 @@ final class PairingModel: ObservableObject {
     /// is minted again even for the same address: `termio pair --rotate` run in
     /// a terminal revokes the token it carries without moving the address.
     func refresh() {
-        token = PairingToken.current
         // The address read last time may belong to another tailnet account by
         // now, and a QR minted for it would save an address nothing answers on.
         tailnetAddress = nil
@@ -147,14 +143,9 @@ final class PairingModel: ObservableObject {
         }
     }
 
-    /// Rotate Token: on the session protocol the secret belongs to the daemon,
-    /// so revoking it is the daemon's verb rather than a defaults key this app
-    /// clears.
+    /// Rotate Token: the secret belongs to the daemon, so revoking it is the
+    /// daemon's verb.
     func rotateToken() {
-        guard mobile.attachesDirectly else {
-            token = PairingToken.regenerate()
-            return
-        }
         refreshInvite(rotate: true)
     }
 
@@ -163,10 +154,9 @@ final class PairingModel: ObservableObject {
     var onTunnel: Bool { tunnel.provider != .off }
 
     /// The phone reaches this Mac's own node on the tailnet rather than the
-    /// address the Tailscale app gives it. The node forwards to the session
-    /// host only, so it carries Direct Attach and nothing else.
+    /// address the Tailscale app gives it.
     var usesBuiltInTailscale: Bool {
-        servesTailnet && !onTunnel && builtIn.enabled && mobile.attachesDirectly
+        servesTailnet && !onTunnel && builtIn.enabled
     }
 
     var tunnelRunning: Bool {
@@ -182,41 +172,47 @@ final class PairingModel: ObservableObject {
         return tailnetAddress.contains(":") ? "[\(tailnetAddress)]" : tailnetAddress
     }
 
-    /// What the QR encodes: over the companion wire the socket address itself,
-    /// carrying the token as the query the server reads; over the session
-    /// protocol the `termio://device` invite the daemon minted, which is the
-    /// same link a Linux box's QR carries.
-    var qrPayload: String {
-        if mobile.attachesDirectly { return invite?.link ?? "" }
-        return companionURL
-    }
+    /// What the QR encodes: the `termio://device` invite the daemon minted,
+    /// which is the same link a Linux box's QR carries.
+    var qrPayload: String { invite?.link ?? "" }
 
-    /// The address under the QR — what the user copies and what they can check
-    /// against the phone. The invite link is not it: it is a `termio://` URL
-    /// with a secret in it, and it says nothing about where this Mac is.
-    var addressText: String {
-        if mobile.attachesDirectly { return invite?.url ?? "" }
-        return companionURL
-    }
-
-    private var companionURL: String {
-        if case .running(let publicURL) = tunnel.status {
-            let host = publicURL.absoluteString.replacingOccurrences(of: "https://", with: "wss://")
-            return "\(host)/?t=\(token)"
-        }
-        return "ws://\(servedHost):\(CompanionServer.defaultPort)/?t=\(token)"
-    }
+    /// The address shown under the QR so the user can check which host it names.
+    /// The invite link carries the secret, so the row displays the address while
+    /// Copy Invite puts `qrPayload` on the pasteboard.
+    var addressText: String { invite?.url ?? "" }
 
     /// Where a phone would reach this Mac's session host: the public URL while a
     /// tunnel is up, the selected address otherwise. nil when there is no
-    /// address to hand out, which is what stops a QR being minted for one.
+    /// address to hand out (including while a selected tunnel is still coming
+    /// up), which is what stops a QR being minted for the wrong address.
     private var directBase: String? {
-        if case .running(let publicURL) = tunnel.status {
-            return publicURL.absoluteString
+        Self.resolvedBase(
+            onTunnel: onTunnel,
+            tunnelStatus: tunnel.status,
+            usesBuiltInTailscale: usesBuiltInTailscale,
+            builtInURL: builtIn.url,
+            servedHost: servedHost,
+            devicePort: AppChannel.devicePort
+        )
+    }
+
+    nonisolated static func resolvedBase(
+        onTunnel: Bool,
+        tunnelStatus: TunnelManager.Status,
+        usesBuiltInTailscale: Bool,
+        builtInURL: String?,
+        servedHost: String,
+        devicePort: UInt16
+    ) -> String? {
+        if onTunnel {
+            if case .running(let publicURL) = tunnelStatus {
+                return publicURL.absoluteString
+            }
+            return nil
         }
-        if usesBuiltInTailscale { return builtIn.url }
+        if usesBuiltInTailscale { return builtInURL }
         guard !servedHost.isEmpty else { return nil }
-        return "http://\(servedHost):\(AppChannel.devicePort)"
+        return "http://\(servedHost):\(devicePort)"
     }
 
     /// Why the last Rotate Token did not revoke anything. Shown under the
@@ -246,6 +242,10 @@ final class PairingModel: ObservableObject {
                 failure = error.localizedDescription
             }
             rotationFailure = failure
+            if failure == nil {
+                NotificationCenter.default.post(
+                    name: DeviceSpliceServer.pairingTokenDidRotate, object: nil)
+            }
             minting = false
             let queued = queuedRefresh
             queuedRefresh = nil
@@ -262,19 +262,20 @@ final class PairingModel: ObservableObject {
     private func refreshInvite(rotate: Bool = false, force: Bool = false) {
         // Revoking cannot wait for an address: with none, as while built-in
         // Tailscale reconnects, the token is rotated on its own.
-        if rotate, mobile.attachesDirectly, directBase == nil {
+        if rotate, directBase == nil {
             rotateWithoutInvite()
             return
         }
-        guard mobile.isEnabled, mobile.attachesDirectly, let base = directBase else {
+        guard mobile.isEnabled, let base = directBase else {
             invite = nil
             inviteFailure = nil
             invitedBase = nil
             return
         }
-        // A forced or rotating mint means the invite on screen may carry a token
-        // that no longer works, so it stops being scannable until the new one.
-        if force || rotate { invite = nil }
+        // A forced, rotating, or moved-address mint means the invite on screen
+        // carries a token or address that no longer applies, so it stops being
+        // scannable until the new one lands.
+        if force || rotate || base != invitedBase { invite = nil }
         guard !minting else {
             let queued = queuedRefresh
             queuedRefresh = (rotate || queued?.rotate == true, force || queued?.force == true)
@@ -294,23 +295,27 @@ final class PairingModel: ObservableObject {
             do {
                 let minted = try await RemotePairing.localInvite(url: base, rotate: rotate)
                 // The token was rotated whatever address the pane is on now.
-                if rotate { rotationFailure = nil }
+                if rotate {
+                    rotationFailure = nil
+                    NotificationCenter.default.post(
+                        name: DeviceSpliceServer.pairingTokenDidRotate, object: nil)
+                }
                 // The pane may have moved to another address while the daemon
                 // was answering; a QR for the previous one would scan and then
                 // reach nothing.
-                guard base == invitedBase else { return }
+                guard base == invitedBase, base == directBase else { return }
                 invite = minted
                 inviteFailure = nil
             } catch let failure as RemotePairing.Failure {
                 // Said whether or not the pane moved on: the token was not
                 // revoked either way.
                 if rotate { rotationFailure = failure.message }
-                guard base == invitedBase else { return }
+                guard base == invitedBase, base == directBase else { return }
                 invite = nil
                 inviteFailure = failure.message
             } catch {
                 if rotate { rotationFailure = error.localizedDescription }
-                guard base == invitedBase else { return }
+                guard base == invitedBase, base == directBase else { return }
                 invite = nil
                 inviteFailure = error.localizedDescription
             }
@@ -359,7 +364,7 @@ final class PairingModel: ObservableObject {
 
 }
 
-/// What this Mac serves to phones — the companion port, the pairing token, the
+/// What this Mac serves to phones — the device port, the pairing token, the
 /// network fronting them, and the way in to the QR (RFC §D9). A section of the
 /// Server pane: a phone attaches to a port this Mac serves, so it is a fact
 /// about the machine.
@@ -506,14 +511,6 @@ struct DeviceServingSection: View {
             .onDisappear { builtIn.stopWatching() }
 
             Section {
-                Toggle(isOn: $mobile.attachesDirectly) {
-                    SettingsLabel(
-                        title: localized("Direct Attach"),
-                        subtext: localized("Pairs your iPhone straight to this Mac's session host. Projects with nothing running don't appear yet.")
-                    )
-                }
-                .toggleStyle(.switch)
-
                 LabeledContent {
                     // A rare, destructive maintenance action: it rests as a plain
                     // button and lets the confirmation dialog carry the red.
@@ -543,12 +540,6 @@ struct DeviceServingSection: View {
                 }
             } header: {
                 SectionHeaderLabel(title: localized("Pairing"))
-            } footer: {
-                // Direct Attach changes what the QR means, so every phone paired
-                // the other way is signed out by flipping it. Said once, under
-                // the section, rather than in a dialog: it is a fact about the
-                // switch, not a consequence of one particular flip.
-                footnote(localized("Paired iPhones must scan the code again after Direct Attach is switched."))
             }
         }
     }
@@ -588,7 +579,7 @@ struct DeviceServingSection: View {
             )
         }
         .toggleStyle(.switch)
-        .disabled(builtIn.busy || !builtIn.available || (!mobile.attachesDirectly && !builtIn.enabled))
+        .disabled(builtIn.busy || !builtIn.available)
 
         if builtIn.enabled { builtInStatusRow }
         if let failure = builtIn.failure {
@@ -622,9 +613,6 @@ struct DeviceServingSection: View {
     private var builtInSubtext: String {
         if !builtIn.available, builtIn.report != nil {
             return localized("This build of Termio doesn’t include built-in Tailscale.")
-        }
-        if !mobile.attachesDirectly {
-            return localized("Needs Direct Attach, under Pairing below.")
         }
         return localized("This Mac joins your tailnet as a device of its own. It doesn’t need the Tailscale app.")
     }
@@ -753,7 +741,7 @@ struct DeviceServingSection: View {
             Button(localized("Apply"), action: commitCustomTunnel)
                 .disabled(!customTunnelChanged)
         }
-        footnote(localized("Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the companion port; the URL pattern is a regex matching the public https URL your relay prints."))
+        footnote(localized("Runs on this Mac with your privileges when Custom is selected — no shell, arguments split on spaces. Use {port} for the port this Mac serves; the URL pattern is a regex matching the public https URL your relay prints."))
     }
 
     /// Whether the draft URL pattern is a compilable regex.
@@ -908,9 +896,9 @@ struct PairingSheet: View {
                     } else {
                         ProgressView().controlSize(.small)
                     }
-                } else if mobile.attachesDirectly, let inviteFailure = pairing.inviteFailure {
+                } else if let inviteFailure = pairing.inviteFailure {
                     footnote(inviteFailure)
-                } else if mobile.attachesDirectly, pairing.invite == nil {
+                } else if pairing.invite == nil {
                     // A QR generated from an empty string is a scannable code
                     // for nothing, which is worse than the wait it hides.
                     ProgressView().controlSize(.small)
@@ -970,13 +958,15 @@ struct PairingSheet: View {
                 .truncationMode(.middle)
                 .textSelection(.enabled)
             Spacer(minLength: 8)
+            // The `termio://device` invite link, not the bare address: the phone
+            // refuses a bare URL without a pairing token.
             Button {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(pairing.addressText, forType: .string)
+                NSPasteboard.general.setString(pairing.qrPayload, forType: .string)
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
             } label: {
-                Label(copied ? localized("Copied") : localized("Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                Label(copied ? localized("Copied") : localized("Copy Invite"), systemImage: copied ? "checkmark" : "doc.on.doc")
             }
             .buttonStyle(.borderless)
             .fixedSize()
@@ -994,8 +984,8 @@ private func pairingFootnote(_ text: String) -> some View {
 
 /// Plain CoreImage QR (medium error correction), rendered nearest-neighbor so
 /// the modules stay sharp at display size. Shared by both arms of the pane:
-/// this Mac encodes its own `ws://…` address, a remote box encodes the
-/// `termio://device` invite its own `termio pair` minted.
+/// this Mac and a remote box each encode the `termio://device` invite their
+/// own `termio pair` minted.
 func pairingQRImage(for string: String) -> NSImage? {
     let filter = CIFilter(name: "CIQRCodeGenerator")
     filter?.setValue(Data(string.utf8), forKey: "inputMessage")

@@ -10,7 +10,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Full-screen terminal for one session — the bundled demo sandbox shell for
-/// mock sessions, or a live companion connection to a Mac session. The right
+/// mock sessions, or a live attachment to a session on a paired device. The right
 /// screen edge slides in the inspector drawer (file tree + changes); the
 /// terminal keeps rendering, dimmed, behind it.
 final class TerminalViewController: UIViewController {
@@ -69,8 +69,10 @@ final class TerminalViewController: UIViewController {
     /// letterbox and this screen's own viewport are measured with it.
     private var surfaceMetrics: TerminalGridMetrics?
     private lazy var shellSession = ShellSession(shell: defaultSandboxShell)
-    private var companion: DeviceSession?
-    private var companionSession: InMemoryTerminalSession?
+    private var deviceSession: TermiodSession?
+    /// What the embedded surface reads and writes while a device session is
+    /// off the stream plane, kept so a rebuilt surface reuses it.
+    private var surfaceSession: InMemoryTerminalSession?
     private let headerBar = UIStackView()
     private let contextLabel = UILabel()
     private let titleLabel = UILabel()
@@ -115,7 +117,7 @@ final class TerminalViewController: UIViewController {
     /// full repaint (the pan-don't-resize rule every mobile terminal converges
     /// on).
     private var keyboardOverlap: CGFloat = 0
-    /// Main-thread only — fed from the companion byte stream, read on key taps.
+    /// Main-thread only — fed from the session's byte stream, read on key taps.
     private var altScreenSniffer = AlternateScreenSniffer()
     private var uploadClient: DeviceClient?
     private var uploadQueue: [(name: String, data: Data)] = []
@@ -156,22 +158,17 @@ final class TerminalViewController: UIViewController {
         hidesBottomBarWhenPushed = true
     }
 
-    /// A live terminal on a paired machine: bridges a real session's PTY when
-    /// `session` carries a roster id, else streams whatever the peer serves
-    /// (the companion proof of concept).
-    init(endpoint: DeviceEndpoint, session: MockSession? = nil) {
-        self.session = session ?? MockSession(
-            title: endpoint.url.host ?? "companion",
-            project: "companion", agent: RosterAgent.terminal, status: .idle,
-            subtitle: "", time: ""
-        )
+    /// A live terminal on a paired device: attaches to the PTY of the session
+    /// `session.rosterID` names.
+    init(endpoint: DeviceEndpoint, session: MockSession) {
+        self.session = session
         backend = .device(endpoint)
         super.init(nibName: nil, bundle: nil)
         hidesBottomBarWhenPushed = true
     }
 
     deinit {
-        companion?.stop()
+        deviceSession?.stop()
         uploadClient?.stop()
         restylePump?.invalidate()
         if let settingsObserver {
@@ -190,7 +187,7 @@ final class TerminalViewController: UIViewController {
         // The embedded surface switches theme slots itself; the stream
         // terminal is told.
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
-            if let session = self.companion as? TermiodSession { self.applyStreamTheme(to: session) }
+            if let session = self.deviceSession { self.applyStreamTheme(to: session) }
         }
         // The page trait comes from the window's app-wide Appearance override
         // (set in AppDelegate), and the backdrop is the active theme's
@@ -235,7 +232,7 @@ final class TerminalViewController: UIViewController {
     /// viewer: the screen is up *and* the app is frontmost.
     private func publishRendering() {
         guard case .device = backend else { return }
-        companion?.setRendering(screenIsShowing && applicationIsActive)
+        deviceSession?.setRendering(screenIsShowing && applicationIsActive)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -267,13 +264,13 @@ final class TerminalViewController: UIViewController {
                 // nil only when there was no session to attach to, which
                 // `makeTerminalSession` already fell back to the sandbox shell
                 // for; starting nothing would leave that shell dead on screen.
-                if let companion { companion.start() } else { shellSession.start() }
+                if let deviceSession { deviceSession.start() } else { shellSession.start() }
             }
         } else if case .device = backend {
             // Re-entering a parked session re-sends this phone's viewport: the
             // device stopped counting it when the screen went away, and this
             // view's size didn't change, so no layout pass would re-send it.
-            companion?.reassertGrid()
+            deviceSession?.reassertGrid()
         }
         // Back on screen, so back in the running for the session's size.
         screenIsShowing = true
@@ -360,7 +357,7 @@ final class TerminalViewController: UIViewController {
         let fullHeight = host.height + keyboardOverlap
         let screen = hostGrid
         if case .device = backend, let screen {
-            companion?.setViewport(columns: Int(screen.cols), rows: Int(screen.rows))
+            deviceSession?.setViewport(columns: Int(screen.cols), rows: Int(screen.rows))
         }
         // A frame set under a transform is undefined; always start from identity.
         terminalView.transform = .identity
@@ -548,7 +545,7 @@ final class TerminalViewController: UIViewController {
         }, for: .touchUpInside)
         // The right slot balances the back chevron (keeping the title centered)
         // and holds an overflow menu of per-session actions — Copy Path for a
-        // companion session. With nothing to offer (the demo shell has no Mac
+        // device session. With nothing to offer (the demo shell has no Mac
         // project path) it stays an invisible spacer.
         let overflow = UIButton(type: .system)
         overflow.applyGlassSymbol("ellipsis", pointSize: 16)
@@ -577,8 +574,8 @@ final class TerminalViewController: UIViewController {
         ])
     }
 
-    /// The header overflow menu. Copy Path appears only for a companion session,
-    /// where there is a Mac project path to reach; the demo shell has none, so the
+    /// The header overflow menu. Copy Path appears only for a device session,
+    /// where there is a project path to reach; the demo shell has none, so the
     /// menu comes back empty and the button hides itself.
     private func makeOverflowMenu() -> UIMenu {
         var items: [UIMenuElement] = []
@@ -599,7 +596,7 @@ final class TerminalViewController: UIViewController {
         // Re-entering a parked session re-sends this phone's grid (applied only
         // while it holds the write token); the view's size didn't change while
         // parked, so no layout pass would.
-        if case .device = backend { companion?.reassertGrid() }
+        if case .device = backend { deviceSession?.reassertGrid() }
     }
 
     /// Back to the inbox: the screen parks in the container's keep-alive
@@ -686,7 +683,7 @@ final class TerminalViewController: UIViewController {
         keyBar.onKey = { [weak self] payload in
             guard let self else { return }
             if streamView != nil {
-                companion?.send(payload)
+                deviceSession?.send(payload)
             } else {
                 terminalView.send(payload)
             }
@@ -708,7 +705,7 @@ final class TerminalViewController: UIViewController {
             // page keys, which those apps parse for their own history.
             if altScreenSniffer.isAlternate {
                 let pageKey = Data((edge == .top ? "\u{1B}[5~" : "\u{1B}[6~").utf8)
-                if streamView != nil { companion?.send(pageKey) } else { terminalView.send(pageKey) }
+                if streamView != nil { deviceSession?.send(pageKey) } else { terminalView.send(pageKey) }
             } else if let streamView {
                 streamView.scrollToEdge(top: edge == .top)
             } else {
@@ -924,9 +921,9 @@ final class TerminalViewController: UIViewController {
     /// Bracketed paste: the whole block lands as one literal insert instead of a
     /// line-by-line submit, and the TUI's own Return still sends it.
     private func pasteIntoPrompt(_ text: String) {
-        if streamView != nil, let session = companion as? TermiodSession {
+        if streamView != nil, let deviceSession {
             // termiod brackets it as the program asked.
-            session.sendInput(.paste(text))
+            deviceSession.sendInput(.paste(text))
             return
         }
         terminalView.send(Data(("\u{1B}[200~" + text + "\u{1B}[201~").utf8))
@@ -1009,34 +1006,32 @@ final class TerminalViewController: UIViewController {
                 }
             }
             transport.onState = { [weak self] state in
-                self?.companionStateChanged(state)
+                self?.sessionStateChanged(state)
             }
             transport.onSharedGrid = { [weak self] grid, _ in
                 self?.applySharedGrid(grid)
             }
-            companion = transport
-            companionSession = terminalSession
-            if let session = transport as? TermiodSession {
-                session.onStreaming = { [weak self] streaming in self?.setStreaming(streaming) }
-                session.onStreamSignal = { [weak self] signal in self?.receiveStreamSignal(signal) }
-                // One main-queue pass for however many frames arrived since
-                // the last: a flood must not become a hop per frame.
-                let pendingData = PendingStreamData()
-                session.onStreamData = { [weak self] data in
-                    guard pendingData.append(data) else { return }
-                    DispatchQueue.main.async {
-                        let data = pendingData.take()
-                        self?.altScreenSniffer.consume(data)
-                        self?.followContentUnderKeyboard()
-                    }
+            deviceSession = transport
+            surfaceSession = terminalSession
+            transport.onStreaming = { [weak self] streaming in self?.setStreaming(streaming) }
+            transport.onStreamSignal = { [weak self] signal in self?.receiveStreamSignal(signal) }
+            // One main-queue pass for however many frames arrived since
+            // the last: a flood must not become a hop per frame.
+            let pendingData = PendingStreamData()
+            transport.onStreamData = { [weak self] data in
+                guard pendingData.append(data) else { return }
+                DispatchQueue.main.async {
+                    let data = pendingData.take()
+                    self?.altScreenSniffer.consume(data)
+                    self?.followContentUnderKeyboard()
                 }
-                applyStreamTheme(to: session)
             }
+            applyStreamTheme(to: transport)
             return terminalSession
         }
     }
 
-    private func companionStateChanged(_ state: DeviceSessionState) {
+    private func sessionStateChanged(_ state: DeviceSessionState) {
         // The status line earns its place only while the link is in doubt;
         // once connected it yields to the project · branch context line.
         statusLabel.isHidden = false
@@ -1052,17 +1047,17 @@ final class TerminalViewController: UIViewController {
             // The attach snapshot paints the screen. The grid goes out once
             // more in case this phone is the writer and the PTY moved while the
             // link was down; an observer's re-send is a no-op by design.
-            companion?.reassertGrid()
+            deviceSession?.reassertGrid()
         case .failed(let reason):
             statusLabel.text = localized("Connection failed")
-            let alert = UIAlertController(title: localized("Companion connection failed"), message: reason, preferredStyle: .alert)
+            let alert = UIAlertController(title: localized("Connection failed"), message: reason, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: localized("OK"), style: .default) { [weak self] _ in
                 self?.close()
             })
             present(alert, animated: true)
         case .closed:
             statusLabel.text = localized("Disconnected")
-            companionSession?.finish(exitCode: 0, runtimeMilliseconds: 0)
+            surfaceSession?.finish(exitCode: 0, runtimeMilliseconds: 0)
         }
     }
 
@@ -1150,7 +1145,7 @@ final class TerminalViewController: UIViewController {
         // Re-assigned (not just relied on as dynamic) so a theme-name change
         // busts UIKit's resolved-color cache without a trait flip.
         view.backgroundColor = Self.backdropColor()
-        if let session = companion as? TermiodSession { applyStreamTheme(to: session) }
+        if let deviceSession { applyStreamTheme(to: deviceSession) }
         streamView?.setAppearance(streamAppearance())
         guard surfaceConfigured else { return }
         controller.setTheme(Self.terminalTheme())
@@ -1177,7 +1172,7 @@ final class TerminalViewController: UIViewController {
 
     private func setStreaming(_ streaming: Bool) {
         if streaming {
-            guard streamView == nil, let session = companion as? TermiodSession else { return }
+            guard streamView == nil, let session = deviceSession else { return }
             let stream = StreamTerminalView(appearance: streamAppearance())
             stream.terminal = { [weak session] in session?.streamTerminal }
             stream.sendInput = { [weak session] event in session?.sendInput(event) }
@@ -1663,7 +1658,7 @@ extension TerminalViewController: TerminalSurfaceRendererHealthDelegate {
     }
 
     /// Rebuild the surface in place, reusing the SAME in-memory session so the
-    /// companion byte stream is never dropped — only the dead Metal surface
+    /// session's byte stream is never dropped — only the dead Metal surface
     /// is replaced. Debounced: if a single scroll re-trips health repeatedly we
     /// must not loop-flicker, so we rebuild at most once every couple seconds.
     private func recoverFromRendererDeath() {
@@ -1677,7 +1672,7 @@ extension TerminalViewController: TerminalSurfaceRendererHealthDelegate {
         let existing: InMemoryTerminalSession?
         switch backend {
         case .demoShell: existing = shellSession.terminalSession
-        case .device: existing = companionSession
+        case .device: existing = surfaceSession
         }
         guard surfaceConfigured, let session = existing else { return }
 
@@ -1694,8 +1689,8 @@ extension TerminalViewController: TerminalSurfaceRendererHealthDelegate {
         lastFittedSize = terminalView.bounds.size
         // A rebuilt surface starts blank; the stream won't repaint until the
         // next byte. Reclaim the grid so the host re-sends current content.
-        if case .device = backend { companion?.reassertGrid() }
-        // Reveal once the rebuilt surface has had a beat to repaint (companion
+        if case .device = backend { deviceSession?.reassertGrid() }
+        // Reveal once the rebuilt surface has had a beat to repaint (the
         // content arrives over the network) so we don't uncover a blank grid.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
             self?.rendererCoverView.isHidden = true

@@ -64,13 +64,13 @@ open ./termio-dev.app
 ```
 
 The dev channel gets its own bundle id (`sh.termio.app.dev`), its own state dir
-(`~/.termio-dev`), its own companion port (8788), a `termio-dev` CLI, and no
+(`~/.termio-dev`), its own device port (8796), a `termio-dev` CLI, and no
 Sparkle update feed, so it can never auto-update itself onto the release channel.
 
 ### iOS companion
 
 The iOS app lives in `ios/` (`TermioMobile.xcodeproj`, scheme `TermioMobile`).
-`ios/dev-run.sh` builds and installs it pointed at this Mac's companion server.
+`ios/dev-run.sh` builds and installs it pointed at this Mac's Termio server.
 Shared wire-protocol code lives in `Shared/` and is used by both platforms.
 
 Simulator builds need no signing. For a device build, put your Apple

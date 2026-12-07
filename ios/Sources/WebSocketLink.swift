@@ -165,7 +165,7 @@ final class WebSocketLink: NSObject {
         guard let scheme = configuration.url.scheme?.lowercased(),
               scheme == "ws" || scheme == "wss", configuration.url.host != nil
         else {
-            Log.companion.error(
+            Log.link.error(
                 "\(self.configuration.name, privacy: .public) cannot dial \(self.configuration.url.scheme ?? "<no scheme>", privacy: .public):// — the socket needs a ws(s) URL with a host"
             )
             return
@@ -181,9 +181,8 @@ final class WebSocketLink: NSObject {
         receive(on: task)
     }
 
-    /// A link that asks for no headers dials exactly the way it always has —
-    /// the request-building path exists for termiod's `Origin` and must not
-    /// become the companion wire's path too.
+    /// A link that asks for no headers dials with the plain initialiser; the
+    /// request-building path exists for termiod's `Origin`.
     private func makeTask() -> URLSessionWebSocketTask {
         guard !configuration.headers.isEmpty else {
             return session.webSocketTask(
@@ -295,7 +294,7 @@ final class WebSocketLink: NSObject {
                 }
                 receive(on: task)
             case .failure(let error):
-                Log.companion.notice(
+                Log.link.notice(
                     "\(self.configuration.name, privacy: .public) link dropped: \(error.localizedDescription, privacy: .public)"
                 )
                 died(task)
@@ -326,7 +325,7 @@ extension WebSocketLink: URLSessionWebSocketDelegate {
         _: URLSession, webSocketTask task: URLSessionWebSocketTask, didOpenWithProtocol _: String?
     ) {
         guard task === self.task else { return }
-        Log.companion.notice(
+        Log.link.notice(
             "\(self.configuration.name, privacy: .public) link connected to \(self.configuration.url.host ?? "?", privacy: .public)"
         )
         setOpen(true)

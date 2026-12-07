@@ -8,28 +8,8 @@ import XCTest
 /// up. That makes every field added to `PairedMac` a compatibility question,
 /// and this the test that answers it.
 final class PairedDeviceDecodingTests: XCTestCase {
-    private func decode(_ json: String) throws -> [PairedMac] {
-        try JSONDecoder().decode([PairedMac].self, from: Data(json.utf8))
-    }
-
-    /// A blob written before `kind` existed. It has to decode, and it has to
-    /// decode as the companion Mac it is — a device pairing carries a token in
-    /// a subprotocol and a `/ws` path, neither of which this entry has.
-    func testABlobSavedBeforeKindExistedStillDecodes() throws {
-        let macs = try decode("""
-        [{"id":"mac_1","name":"Studio","address":"ws://studio.local:8787","token":"abc"}]
-        """)
-        XCTAssertEqual(macs.count, 1)
-        XCTAssertEqual(macs.first?.kind, .companion)
-        XCTAssertEqual(macs.first?.name, "Studio")
-        XCTAssertNil(macs.first?.origin)
-    }
-
-    /// The oldest shape of all: no token either, from before pairing carried one.
-    func testAnEntryWithNoTokenStillDecodes() throws {
-        let macs = try decode(#"[{"id":"mac_1","name":"Studio","address":"ws://studio.local:8787"}]"#)
-        XCTAssertEqual(macs.first?.kind, .companion)
-        XCTAssertNil(macs.first?.token)
+    private func load(_ json: String) -> (kept: [PairedMac], droppedAny: Bool) {
+        DeviceLink.decodePairings(Data(json.utf8))
     }
 
     /// What this release writes has to survive a round trip, or the next launch
@@ -37,26 +17,95 @@ final class PairedDeviceDecodingTests: XCTestCase {
     func testADeviceEntryRoundTrips() throws {
         let device = PairedMac(
             id: "h_1", name: "box", address: "ws://127.0.0.1:8790/ws",
-            token: "secret", kind: .termiod, origin: "http://127.0.0.1:8790"
+            token: "secret", origin: "http://127.0.0.1:8790"
         )
         let data = try JSONEncoder().encode([device])
-        XCTAssertEqual(try JSONDecoder().decode([PairedMac].self, from: data), [device])
+        let loaded = DeviceLink.decodePairings(data)
+        XCTAssertEqual(loaded.kept, [device])
+        XCTAssertFalse(loaded.droppedAny)
     }
 
-    /// The companion wire reads its token back off the URL; the Session Protocol
-    /// puts it in the negotiated subprotocol, and a `?t=` on the Upgrade line is
-    /// the proxy-log leak that placement exists to close.
-    func testOnlyTheCompanionWirePutsItsTokenOnTheURL() {
-        let mac = PairedMac(
-            id: "mac_1", name: "Studio", address: "ws://studio.local:8787", token: "abc")
-        XCTAssertEqual(mac.connectURL?.absoluteString, "ws://studio.local:8787?t=abc")
+    /// An entry the previous release saved carries a `kind` this one no longer
+    /// reads. It has to keep working: it is the pairing people have today.
+    func testADeviceEntrySavedWithAKindStillLoads() {
+        let loaded = load("""
+        [{"id":"h_1","name":"box","address":"ws://127.0.0.1:8790/ws","token":"secret",
+          "kind":"termiod","origin":"http://127.0.0.1:8790"}]
+        """)
+        XCTAssertEqual(loaded.kept.map(\.id), ["h_1"])
+        XCTAssertFalse(loaded.droppedAny)
+    }
 
+    /// The token rides the subprotocol, never the URL: a `?t=` on the Upgrade
+    /// line is the proxy-log leak that placement exists to close.
+    func testTheTokenStaysOffTheDialURL() {
         let device = PairedMac(
             id: "h_1", name: "box", address: "ws://127.0.0.1:8790/ws",
-            token: "secret", kind: .termiod, origin: "http://127.0.0.1:8790")
-        XCTAssertEqual(device.connectURL?.absoluteString, "ws://127.0.0.1:8790/ws")
+            token: "secret", origin: "http://127.0.0.1:8790")
+        XCTAssertEqual(device.endpoint?.url.absoluteString, "ws://127.0.0.1:8790/ws")
         XCTAssertEqual(device.endpoint?.token, "secret")
         XCTAssertEqual(device.endpoint?.origin, "http://127.0.0.1:8790")
+    }
+}
+
+/// The wire a Mac used to serve on port 8787 is gone. What it left behind — a
+/// saved entry, a printed QR, a typed host name — has to be turned away in
+/// words, never dialled and never shown as a row that cannot connect.
+final class RetiredPairingTests: XCTestCase {
+    func testASavedEntryForTheOldWireIsDroppedOnLoad() {
+        let loaded = DeviceLink.decodePairings(Data("""
+        [{"id":"mac_1","name":"Studio","address":"ws://studio.local:8787","token":"abc"},
+         {"id":"mac_2","name":"Mini","address":"ws://mini.local:8787","token":"abc","kind":"companion"},
+         {"id":"h_1","name":"box","address":"ws://127.0.0.1:8790/ws","token":"secret",
+          "kind":"termiod","origin":"http://127.0.0.1:8790"}]
+        """.utf8))
+        XCTAssertEqual(loaded.kept.map(\.id), ["h_1"])
+        XCTAssertTrue(loaded.droppedAny)
+    }
+
+    func testAListOfOnlyOldEntriesLoadsEmpty() {
+        let loaded = DeviceLink.decodePairings(Data(
+            #"[{"id":"mac_1","name":"Studio","address":"ws://studio.local:8787"}]"#.utf8))
+        XCTAssertTrue(loaded.kept.isEmpty)
+        XCTAssertTrue(loaded.droppedAny)
+    }
+
+    func testAnOldAddressIsRefusedWithTheSentenceThatSaysWhatToDo() {
+        for old in ["ws://studio.local:8787/?t=abc", "https://box.trycloudflare.com", "studio.local"] {
+            var outcome: Result<Void, DeviceLink.PairingFailure>?
+            XCTAssertFalse(DeviceLink.pair(rawAddress: old) { outcome = $0 }, old)
+            guard case .failure(let failure) = outcome else {
+                XCTFail("\(old) was not refused")
+                continue
+            }
+            XCTAssertEqual(failure, .retiredAddress, old)
+            XCTAssertTrue(failure.message.contains("Mac"), failure.message)
+        }
+    }
+
+    func testSomethingThatWasNeverAnAddressIsSimplyUnreadable() {
+        for junk in ["", "   ", "WIFI:S:home;T:WPA;P:secret;;", "termio://session/abc", "ssh://studio.local"] {
+            var outcome: Result<Void, DeviceLink.PairingFailure>?
+            XCTAssertFalse(DeviceLink.pair(rawAddress: junk) { outcome = $0 }, junk)
+            guard case .failure(let failure) = outcome else {
+                XCTFail("\(junk) was not refused")
+                continue
+            }
+            XCTAssertEqual(failure, .unreadableAddress, junk)
+        }
+    }
+
+    /// The dev launch argument takes the same invite a scan does, and nothing
+    /// else — an old `ws://` URL points a dev run at nothing.
+    func testTheLaunchArgumentTakesAnInviteOnly() {
+        let invite = "termio://device?url=http%3A%2F%2F127.0.0.1%3A8790%2F&token=abc&host_id=h_1&proto=1"
+        let endpoint = RosterStore.launchEndpoint(in: ["app", "-device-invite", invite])
+        XCTAssertEqual(endpoint?.url.absoluteString, "ws://127.0.0.1:8790/ws")
+        XCTAssertEqual(endpoint?.token, "abc")
+        XCTAssertEqual(endpoint?.origin, "http://127.0.0.1:8790")
+        XCTAssertNil(RosterStore.launchEndpoint(in: ["app", "-device-invite", "ws://127.0.0.1:8787/?t=abc"]))
+        XCTAssertNil(RosterStore.launchEndpoint(in: ["app", "-device-invite"]))
+        XCTAssertNil(RosterStore.launchEndpoint(in: ["app"]))
     }
 }
 
@@ -64,7 +113,7 @@ final class PairedDeviceDecodingTests: XCTestCase {
 /// half-read one must refuse rather than pair against a guess.
 final class DeviceInviteParsingTests: XCTestCase {
     func testAWholeInviteParses() throws {
-        let invite = try XCTUnwrap(CompanionLink.parseDeviceInvite(
+        let invite = try XCTUnwrap(DeviceLink.parseDeviceInvite(
             "termio://device?url=http%3A%2F%2F127.0.0.1%3A8790%2F&token=abc&host_id=h_1&proto=1"
         ))
         XCTAssertEqual(invite.url.absoluteString, "ws://127.0.0.1:8790/ws")
@@ -77,7 +126,7 @@ final class DeviceInviteParsingTests: XCTestCase {
     /// (Tailscale Serve's `--set-path=/termio`), which does not get rewritten —
     /// so `/ws` hangs off whatever the operator published.
     func testAPublishedPathKeepsItsPrefix() throws {
-        let invite = try XCTUnwrap(CompanionLink.parseDeviceInvite(
+        let invite = try XCTUnwrap(DeviceLink.parseDeviceInvite(
             "termio://device?url=https%3A%2F%2Fbox.tailnet.ts.net%2Ftermio%2F&token=abc&host_id=h_1&proto=1"
         ))
         XCTAssertEqual(invite.url.absoluteString, "wss://box.tailnet.ts.net/termio/ws")
@@ -85,86 +134,27 @@ final class DeviceInviteParsingTests: XCTestCase {
     }
 
     func testAnInviteMissingAFieldIsRefused() {
-        XCTAssertNil(CompanionLink.parseDeviceInvite(
+        XCTAssertNil(DeviceLink.parseDeviceInvite(
             "termio://device?url=http%3A%2F%2F127.0.0.1%3A8790%2F&host_id=h_1"))
-        XCTAssertNil(CompanionLink.parseDeviceInvite("termio://device?token=abc&host_id=h_1"))
+        XCTAssertNil(DeviceLink.parseDeviceInvite("termio://device?token=abc&host_id=h_1"))
     }
 
-    /// A companion address is not an invite, and must fall through to the
-    /// shipped path rather than be misread as one.
-    func testACompanionAddressIsNotAnInvite() {
-        XCTAssertNil(CompanionLink.parseDeviceInvite("ws://studio.local:8787/?t=abc"))
-        XCTAssertNil(CompanionLink.parseDeviceInvite("studio.local"))
-    }
-}
-
-/// A typed address is saved before anything dials it, and `URLSession` answers
-/// a socket URL it cannot dial with an ObjC exception rather than an error —
-/// so an address that gets past here does not fail the pairing, it aborts the
-/// process on every launch afterwards. Everything this refuses is a crash.
-final class CompanionAddressNormalizationTests: XCTestCase {
-    func testABareHostGetsTheCompanionSchemeAndPort() {
-        XCTAssertEqual(
-            CompanionLink.normalize("studio.local")?.absoluteString,
-            "ws://studio.local:8787")
+    /// An address for the retired wire is not an invite, and must not be
+    /// misread as one.
+    func testAnOldAddressIsNotAnInvite() {
+        XCTAssertNil(DeviceLink.parseDeviceInvite("ws://studio.local:8787/?t=abc"))
+        XCTAssertNil(DeviceLink.parseDeviceInvite("studio.local"))
     }
 
-    /// Tunnel addresses get pasted with the scheme the browser showed.
-    func testAWebSchemeBecomesItsSocketTwin() {
-        XCTAssertEqual(
-            CompanionLink.normalize("https://box.trycloudflare.com")?.absoluteString,
-            "wss://box.trycloudflare.com")
-        XCTAssertEqual(
-            CompanionLink.normalize("http://127.0.0.1:8787")?.absoluteString,
-            "ws://127.0.0.1:8787")
-        XCTAssertEqual(
-            CompanionLink.normalize("HTTPS://Box.Example.com")?.absoluteString,
-            "wss://Box.Example.com")
-    }
-
-    func testAnAlreadySocketAddressIsKeptWhole() {
-        XCTAssertEqual(
-            CompanionLink.normalize("ws://studio.local:8787/?t=abc")?.absoluteString,
-            "ws://studio.local:8787/?t=abc")
-    }
-
-    func testASchemeTheSocketCannotDialIsRefused() {
-        XCTAssertNil(CompanionLink.normalize("ssh://studio.local"))
-        XCTAssertNil(CompanionLink.normalize("wsss://studio.local:8787"))
-        XCTAssertNil(CompanionLink.normalize("file:///etc/hosts"))
-        XCTAssertNil(CompanionLink.normalize("termio://session/abc"))
-    }
-
-    func testAnAddressWithNoHostIsRefused() {
-        XCTAssertNil(CompanionLink.normalize("ws://"))
-        XCTAssertNil(CompanionLink.normalize("ws:///path"))
-        XCTAssertNil(CompanionLink.normalize("   "))
-    }
-}
-
-/// The Mac names a refusal, the phone words it. A code the phone knows must
-/// never reach a screen as the Mac's English, and a code it does not know must
-/// never reach one as nothing at all.
-final class CompanionRefusalWordingTests: XCTestCase {
-    func testAKnownCodeIsWordedByThePhone() {
-        let text = CompanionRefusal.text(
-            code: WireRefusal.clientTooOld,
-            fallback: "Update Termio on your phone to connect to this Mac.")
-
-        XCTAssertEqual(text, localized("Update Termio on this phone to connect to this Mac."))
-    }
-
-    /// An older Mac names nothing, so its sentence is the whole story.
-    func testAnUncodedRefusalKeepsTheMacsWords() {
-        XCTAssertEqual(
-            CompanionRefusal.text(code: nil, fallback: "unknown project"), "unknown project")
-    }
-
-    /// A newer Mac may name a reason this build has no wording for. Showing its
-    /// English beats showing an empty zero state.
-    func testAnUnknownCodeFallsBackToTheMacsWords() {
-        XCTAssertEqual(
-            CompanionRefusal.text(code: "some_future_reason", fallback: "the Mac said no"),
-            "the Mac said no")
+    /// A hostless base URL parses in `URLComponents` with an empty `host`
+    /// rather than `nil`, and must be refused here instead of timing out at dial.
+    func testAnInviteWithAnEmptyHostIsRefused() {
+        for bad in [
+            "termio://device?url=http%3A%2F%2F&token=abc&host_id=h_1&proto=1",
+            "termio://device?url=http%3A%2F%2F%2Fpath&token=abc&host_id=h_1&proto=1",
+            "termio://device?url=http%3A%2F%2F%3A8790&token=abc&host_id=h_1&proto=1",
+        ] {
+            XCTAssertNil(DeviceLink.parseDeviceInvite(bad), bad)
+        }
     }
 }

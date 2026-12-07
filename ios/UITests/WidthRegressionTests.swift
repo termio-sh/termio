@@ -2,10 +2,11 @@ import XCTest
 
 /// Not a test of behavior — a capture harness for the width/rendering
 /// investigation, in the MarketingScreensTests mold: drives the app against
-/// the REAL Mac companion roster (`/tmp/marketing-roster-url`, or the
-/// `ROSTER_URL` runner environment variable) and attaches named screenshots
+/// a REAL device's roster (the `termio://device` invite in
+/// `/tmp/marketing-device-invite`, or the `DEVICE_INVITE` runner environment
+/// variable) and attaches named screenshots
 /// of the states under suspicion; `xcresulttool export attachments` pulls
-/// them out. Skips itself when no roster URL is provided, so CI never runs
+/// them out. Skips itself when no invite is provided, so CI never runs
 /// it. Read-only by design: it opens sessions, scrolls, and toggles the
 /// keyboard — it never types into an agent.
 final class WidthRegressionTests: XCTestCase {
@@ -13,13 +14,13 @@ final class WidthRegressionTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func rosterURL() throws -> String {
-        let fileURL = (try? String(contentsOfFile: "/tmp/marketing-roster-url", encoding: .utf8))?
+    private func deviceInvite() throws -> String {
+        let fileInvite = (try? String(contentsOfFile: "/tmp/marketing-device-invite", encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = ProcessInfo.processInfo.environment["ROSTER_URL"] ?? fileURL,
+        guard let url = ProcessInfo.processInfo.environment["DEVICE_INVITE"] ?? fileInvite,
               !url.isEmpty
         else {
-            throw XCTSkip("ROSTER_URL not set — width capture is manual-only")
+            throw XCTSkip("DEVICE_INVITE not set — width capture is manual-only")
         }
         return url
     }
@@ -46,9 +47,9 @@ final class WidthRegressionTests: XCTestCase {
     /// keyboard up (the covered-input report), keyboard away, and a fresh
     /// terminal as the native-width baseline.
     func testWidthStates() throws {
-        let roster = try rosterURL()
+        let invite = try deviceInvite()
         let app = XCUIApplication()
-        app.launchArguments = ["-roster-url", roster]
+        app.launchArguments = ["-device-invite", invite]
         app.launch()
 
         open(app, project: "paradigm-study-web",
@@ -74,9 +75,9 @@ final class WidthRegressionTests: XCTestCase {
     /// report describes (a stale strip splitting the screen left/right while
     /// content is in motion).
     func testScrollSeam() throws {
-        let roster = try rosterURL()
+        let invite = try deviceInvite()
         let app = XCUIApplication()
-        app.launchArguments = ["-roster-url", roster]
+        app.launchArguments = ["-device-invite", invite]
         app.launch()
 
         open(app, project: "paradigm-study-web",

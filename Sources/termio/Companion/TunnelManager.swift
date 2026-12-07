@@ -1,9 +1,9 @@
 import AppKit
 import Foundation
 
-/// Fronts the companion server with a public tunnel so the iPhone can connect
+/// Fronts the device splice server with a public tunnel so the iPhone can connect
 /// away from the LAN. Every provider has the same shape: spawn the CLI pointed
-/// at the companion port, scrape the public URL it prints, publish it for the
+/// at the device port, scrape the public URL it prints, publish it for the
 /// QR. All of a provider's per-tool knowledge — argv, the URL it prints, where
 /// to fetch its binary, how to reap a stray copy — lives in one `Spec`, so
 /// adding a tunnel is a single new `case` plus one `spec` arm, not edits smeared
@@ -37,13 +37,8 @@ final class TunnelManager: ObservableObject {
         /// Everything the manager needs to run this provider, in one place.
         /// `nil` for `.off`. Bakes in the served port and the host arch so the
         /// call sites stay provider-agnostic.
-        var spec: Spec? { spec(servedPort: PhoneServing.port) }
-
-        /// Parameterised by port because the reaper has to name a tunnel this
-        /// Mac spawned under the *other* serving mode — a switch mid-run leaves
-        /// an orphan advertising a public URL for a port nothing answers on.
-        func spec(servedPort: UInt16) -> Spec? {
-            let port = String(servedPort)
+        var spec: Spec? {
+            let port = String(PhoneServing.port)
             #if arch(arm64)
             let arch = "arm64"
             #else
@@ -84,7 +79,7 @@ final class TunnelManager: ObservableObject {
                 // supplied both a command and a regex that actually compiles —
                 // spawning half a spec would only strand the tunnel in
                 // `.starting`. `{port}` in the command stands in for the
-                // companion port so the user needn't hardcode it.
+                // device port so the user needn't hardcode it.
                 return CustomTunnel.current.spec(port: port)
             }
         }
@@ -100,9 +95,9 @@ final class TunnelManager: ObservableObject {
         /// doing it on every restart for as long as the command sits in
         /// settings, whichever provider is actually selected. Custom orphans
         /// are reaped by recorded pid instead; see `reapStrayCustomTunnel`.
-        func reapPattern(servedPort: UInt16) -> String? {
+        var reapPattern: String? {
             guard self != .custom else { return nil }
-            return spec(servedPort: servedPort)
+            return spec
                 .map { "\($0.binaryName) \($0.arguments.joined(separator: " "))" }
         }
     }
@@ -111,7 +106,7 @@ final class TunnelManager: ObservableObject {
     struct Spec {
         let binaryName: String
         let label: String
-        /// argv (after the binary) that exposes the companion port.
+        /// argv (after the binary) that exposes the device port.
         let arguments: [String]
         /// Regex matching the public https URL the CLI prints on start-up.
         let urlPattern: String
@@ -249,15 +244,6 @@ final class TunnelManager: ObservableObject {
         status = .off
     }
 
-    /// The served port moved under a running tunnel (the Mobile pane's Direct
-    /// Attach switch). A no-op when the provider is Off, so flipping the switch
-    /// on a LAN-only Mac spawns nothing.
-    func restartIfRunning() {
-        guard provider != .off else { return }
-        consecutiveFailures = 0
-        restart()
-    }
-
     func setProvider(_ newProvider: Provider) {
         guard newProvider != provider else { return }
         provider = newProvider
@@ -297,7 +283,7 @@ final class TunnelManager: ObservableObject {
         // trycloudflare URL the phone is still pinned to. That's the "list works
         // but the terminal can't connect" trap: the roster rides the warm old
         // socket while a fresh session socket hits a dead/rotated URL. Only this
-        // app ever fronts the companion port, so killing every tunnel on it right
+        // app ever fronts the device port, so killing every tunnel on it right
         // before we spawn ours is safe and converges to exactly one.
         Self.reapStrayTunnels()
         Self.reapStrayCustomTunnel()
@@ -472,32 +458,22 @@ final class TunnelManager: ObservableObject {
         status = .off
     }
 
-    /// Force-kill any tunnel process still pointed at the companion port — an
+    /// Force-kill any tunnel process still pointed at the device port — an
     /// orphan from a previous run that `stopProcess`/`willTerminate` couldn't
     /// reach (crash, SIGKILL, or a cloudflared that swallows SIGTERM). Matched by
     /// the exact argv we spawn with, so it only ever hits our own tunnels.
     /// SIGKILL (not TERM) because cloudflared drains slowly on TERM and we want
     /// the port's advertised URL gone *now*, before we mint a fresh one.
     private static func reapStrayTunnels() {
-        // Both ports, not just the one being served now: flipping the Mobile
-        // pane's switch changes which port the next tunnel fronts, and the
-        // orphan left on the old one is exactly the stale public URL a paired
-        // phone is still pinned to.
-        let ports = [AppChannel.companionPort, AppChannel.devicePort]
-        let patterns = ports.flatMap { port in
-            Provider.allCases.compactMap { $0.reapPattern(servedPort: port) }
-        }
-        for pattern in patterns { forceKill(matching: pattern) }
+        for pattern in Provider.allCases.compactMap(\.reapPattern) { forceKill(matching: pattern) }
     }
 
     /// Tunelo was a provider until it lost its maintainer. A build from before
-    /// can leave one running that still publishes the companion port, and the
+    /// can leave one running that still publishes the device port, and the
     /// saved choice now reads back as Off, which never reaches `restart` and its
     /// reaper. So it is reaped on its own, whatever the provider is.
     private static func reapLegacyTunelo() {
-        for port in [AppChannel.companionPort, AppChannel.devicePort] {
-            forceKill(matching: "tunelo port \(port)")
-        }
+        forceKill(matching: "tunelo port \(AppChannel.devicePort)")
     }
 
     private static func forceKill(matching pattern: String) {
@@ -653,7 +629,7 @@ final class TunnelManager: ObservableObject {
 
 /// A relay the user runs themselves. Unlike the bundled providers, whose specs
 /// are compiled in, a custom relay's command and URL pattern are user-supplied
-/// and persisted in UserDefaults. Kept as plain accessors (like `PairingToken`)
+/// and persisted in UserDefaults. Kept as plain accessors
 /// rather than a `@MainActor` observable so `TunnelManager.Provider.spec` — and
 /// through it the `nonisolated` stray-tunnel reaper — can build the spec from
 /// any context.
@@ -689,7 +665,7 @@ struct CustomTunnel {
     /// is missing/invalid. The command is split on whitespace into argv and run
     /// directly — never through a shell — so quotes, pipes, and redirects are
     /// not interpreted and there is no shell-injection surface; `{port}` is
-    /// replaced with the companion port. The first token is the binary (a bare
+    /// replaced with the device port. The first token is the binary (a bare
     /// name resolved on PATH, or an absolute path), the rest are its arguments.
     func spec(port: String) -> TunnelManager.Spec? {
         let tokens = command

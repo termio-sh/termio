@@ -1,7 +1,7 @@
 import XCTest
 
 /// Smoke suite over the app's deterministic demo states (`-demo …` launch
-/// arguments), so every screen is reachable without a Mac companion link:
+/// arguments), so every screen is reachable without a paired device:
 /// the home stack (the Projects root with its "Needs You" strip, and a pushed
 /// project page), the terminal session screen (the iSH shape: the keyboard
 /// types straight into the PTY, no separate prompt field), and the file viewer.
@@ -163,16 +163,19 @@ final class TermioMobileUITests: XCTestCase {
         add(shot)
     }
 
-    // MARK: - Attachments (live companion only)
+    // MARK: - Attachments (live device only)
 
-    /// End-to-end over a REAL companion link: multi-select two photos and
+    /// End-to-end over a REAL device link: multi-select two photos and
     /// watch the queue upload them; the Mac-side paths are typed into the
     /// TUI itself, so the assertable signal is the attach slot going busy
-    /// and coming back. Skips itself when no Mac companion server is
-    /// reachable, so the demo suite stays green without one.
-    func testAttachPhotoBatchUploadsToCompanion() throws {
+    /// and coming back. Skips itself without a `termio://device` invite in
+    /// `DEVICE_INVITE`, so the demo suite stays green without one.
+    func testAttachPhotoBatchUploadsToDevice() throws {
+        guard let invite = ProcessInfo.processInfo.environment["DEVICE_INVITE"], !invite.isEmpty else {
+            throw XCTSkip("DEVICE_INVITE not set — the attach run needs a live device")
+        }
         let app = XCUIApplication()
-        app.launchArguments = ["-roster-url", "ws://127.0.0.1:8787"]
+        app.launchArguments = ["-device-invite", invite]
         app.launch()
         // Sessions live one level down now: root strip first (a blocked Claude
         // session rides it), else drill into the first project row.
@@ -180,7 +183,7 @@ final class TermioMobileUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch
         if !row.waitForExistence(timeout: 15) {
             let firstProject = app.cells.firstMatch
-            try XCTSkipUnless(firstProject.exists, "no live companion roster")
+            try XCTSkipUnless(firstProject.exists, "no live device roster")
             firstProject.tap()
             row = app.staticTexts
                 .matching(NSPredicate(format: "label CONTAINS 'Claude Code'")).firstMatch

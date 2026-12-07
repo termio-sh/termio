@@ -22,7 +22,7 @@ final class DiffViewController: UIViewController {
     private var files: [DeviceChange]
     private var index: Int
 
-    /// Ask the owner (which holds the companion socket) for one file's diff, passing the
+    /// Ask the owner (which holds the device socket) for one file's diff, passing the
     /// status from the listing so the Mac needn't re-derive it; the reply arrives back
     /// through `receive(_:)`.
     var onRequestDiff: ((String, String) -> Void)?
