@@ -292,6 +292,7 @@ struct TerminalPane: View {
                         .frame(width: frame.width, height: frame.height)
                         .clipShape(PaneCard.panelClip(covers: panel.covers, notched: notch != nil))
                         .position(x: frame.midX, y: frame.midY)
+                        .opacity(fade)
                         .onTapGesture { store.selectedSessionID = id }
                 }
                 if let frame = panel.frame, isVisible, !panel.covers {
