@@ -689,11 +689,13 @@ struct Session: Identifiable, Hashable, Codable {
 enum ToolKind: String, Codable, CaseIterable {
     case files
     case changes
+    case screen
 
     var title: String {
         switch self {
         case .files: localized("Files")
         case .changes: localized("Changes")
+        case .screen: localized("Screen")
         }
     }
 
@@ -701,6 +703,7 @@ enum ToolKind: String, Codable, CaseIterable {
         switch self {
         case .files: .folder
         case .changes: .gitBranch
+        case .screen: .computer
         }
     }
 }

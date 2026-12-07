@@ -61,6 +61,7 @@ Machines:
 App:
   open        Open DIR (default: the current directory) as a project
   sim         Drive the iOS Simulator shown in the Simulator pane
+  screen      Show your tab's machine desktop in a Screen tab beside it
 
 Other:
   whoami      Show the tab, channel and host this shell runs in
@@ -163,6 +164,13 @@ enum Verb {
     Sim {
         #[command(subcommand)]
         verb: SimVerb,
+    },
+
+    /// Show the desktop of your tab's machine in a Screen tab beside yours.
+    #[command(long_about = SCREEN_HELP)]
+    Screen {
+        #[command(subcommand)]
+        verb: ScreenVerb,
     },
 
     /// Print the link that pairs a phone or a browser.
@@ -271,6 +279,14 @@ enum SessionVerb {
     /// Show a tab in the app.
     #[command(long_about = FOCUS_HELP)]
     Focus(FocusArgs),
+}
+
+#[derive(Subcommand)]
+enum ScreenVerb {
+    /// Open a Screen tab beside the calling tab, on that tab's machine.
+    Open(Output),
+    /// Close the Screen tab beside the calling tab.
+    Close(Output),
 }
 
 #[derive(Subcommand)]
@@ -1033,6 +1049,7 @@ fn main() -> Result<()> {
             Some(Verb::Pair(args)) => return termiod::server::pair(args),
             Some(Verb::Notify(args)) => return notify(&channel, args),
             Some(Verb::Sim { verb }) => return simulator(&channel, verb),
+            Some(Verb::Screen { verb }) => return screen(&channel, verb),
             _ => {}
         }
     }
@@ -1081,7 +1098,8 @@ async fn run_async(
             SkillVerb::Install(args) => termiod::server::install_skill(args).await,
             SkillVerb::Uninstall { json } => termiod::server::uninstall_skill(json).await,
         },
-        Some(Verb::Completion { .. }) | Some(Verb::Pair(_)) | Some(Verb::Notify(_)) | Some(Verb::Sim { .. }) => {
+        Some(Verb::Completion { .. }) | Some(Verb::Pair(_)) | Some(Verb::Notify(_)) | Some(Verb::Sim { .. })
+        | Some(Verb::Screen { .. }) => {
             unreachable!("handled synchronously before starting tokio")
         }
         Some(Verb::Server(args)) => termiod::server::run(args, None).await,
@@ -1829,6 +1847,24 @@ fn notify(channel: &Channel, args: NotifyArgs) -> Result<()> {
 
 /// `termio sim <action>` — one request per action: the action in `target`, its
 /// parameters as strings in `arguments`, and the text to type in `text`.
+fn screen(channel: &Channel, verb: ScreenVerb) -> Result<()> {
+    let (action, output) = match verb {
+        ScreenVerb::Open(output) => ("open", output),
+        ScreenVerb::Close(output) => ("close", output),
+    };
+    app_socket::require_socket(channel);
+    exit_outcome(app_socket::request_once(
+        channel,
+        app_socket::client_timeout(),
+        "screen",
+        output.format(),
+        action,
+        "",
+        "",
+        "",
+    ));
+}
+
 fn simulator(channel: &Channel, verb: SimVerb) -> Result<()> {
     let number = |value: f64| value.to_string();
     let mut arguments: Vec<(&str, String)> = Vec::new();
@@ -2266,6 +2302,15 @@ const WHOAMI_HELP: &str = "\
 Show the tab, project, group and pane this shell runs in, with the host, the
 channel and the socket it talks to. A value this shell does not have prints as
 `none`. Run it inside a Termio tab to see where a command will land.";
+
+const SCREEN_HELP: &str = "\
+Show the desktop of the machine your tab runs on, in a Screen tab beside it,
+so the person can watch an app you drive there. It opens watching: the person
+takes control from the tab. Open it when you start a GUI app, and leave it
+open when you need the person to type a password or answer a dialog.
+
+The machine must already serve VNC on loopback port 5900: Screen Sharing on a
+Mac, or a VNC server such as x11vnc on a Linux box.";
 
 const SIM_HELP: &str = "\
 Drive the iOS Simulator shown in termio's Simulator pane, so an agent can run

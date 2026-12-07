@@ -28,6 +28,7 @@ enum Log {
     static let app = Logger(subsystem: subsystem, category: "app")
     static let markdown = Logger(subsystem: subsystem, category: "markdown")
     static let simulator = Logger(subsystem: subsystem, category: "simulator")
+    static let screen = Logger(subsystem: subsystem, category: "screen")
 }
 
 /// Timing for the paths a user waits on, in the same categories `Log` already

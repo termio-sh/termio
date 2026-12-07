@@ -53,6 +53,7 @@ extension TermioStore {
         case "focus": return focusSession(request, in: scope)
         case "read": return readScreen(request, in: scope)
         case "notify": return notify(request, in: scope)
+        case "screen": return screenTab(request)
         default:
             return controlError(request, "bad_op", "Unknown op '\(request.op)'.")
         }
@@ -1040,6 +1041,36 @@ extension TermioStore {
         case .ambiguous:
             return controlError(request, "ambiguous",
                 "'\(request.target ?? "")' matches more than one tab; use a longer id.")
+        }
+    }
+
+    /// `termio screen open|close` — the Screen tab beside the caller's tab, on the
+    /// caller's machine. Opening leaves the selection where it was: an agent that
+    /// shows a screen must not take the keyboard from the person typing.
+    private func screenTab(_ request: ControlRequest) -> Data {
+        guard let caller = request.callerSession.flatMap(TabID.decode), session(caller) != nil else {
+            return controlError(request, "no_caller", "Run `termio screen` from inside a Termio tab.")
+        }
+        switch request.target {
+        case "open":
+            let selected = selectedSessionID
+            guard let id = openTool(.screen, beside: caller) else {
+                return controlError(request, "not_opened", "Couldn’t open a Screen tab beside this one.")
+            }
+            selectedSessionID = selected
+            let link = sessionLink(for: session(id) ?? Session(title: ""))
+            return control(request, ok: true, text: "opened \(link)", json: ["opened": link])
+        case "close":
+            guard let group = splitGroups.first(where: { $0.leafIDs.contains(caller) }),
+                  let id = group.leafIDs.first(where: { session($0)?.tool == .screen })
+            else {
+                return controlError(request, "not_found", "No Screen tab beside this one.")
+            }
+            let link = sessionLink(for: session(id) ?? Session(title: ""))
+            closeSession(id)
+            return control(request, ok: true, text: "closed \(link)", json: ["closed": link])
+        default:
+            return controlError(request, "bad_op", "Use `termio screen open` or `termio screen close`.")
         }
     }
 
