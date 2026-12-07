@@ -43,7 +43,7 @@ export function TermioWindow({ className }: { className?: string }) {
         </p>
         <p className="mt-5">
           <span className="inline-block rounded-full bg-brand-green/15 px-3.5 py-1 text-xs text-brand-green sm:text-sm">
-            session survives restarts
+            tab survives restarts
           </span>
         </p>
       </div>

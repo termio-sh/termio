@@ -24,7 +24,20 @@ const nextConfig: NextConfig = {
   // /<lang>/docs. A link that drops the /docs segment — /zh-CN/keyboard —
   // lands on the page it meant instead of a 404.
   async redirects() {
-    return i18n.languages
+    // A sidebar row became a "tab" (#887), and two pages were renamed with
+    // it. Links to the old slugs live in old posts and agents' notes.
+    const renamed = [
+      ["first-session", "first-tab"],
+      ["session-control", "tab-control"],
+    ];
+    const moved = i18n.languages.flatMap((lang) => {
+      const prefix = lang === i18n.defaultLanguage ? "" : `/${lang}`;
+      return renamed.flatMap(([from, to]) => [
+        { source: `${prefix}/docs/${from}`, destination: `${prefix}/docs/${to}`, permanent: true },
+        { source: `${prefix}/docs/${from}.md`, destination: `${prefix}/docs/${to}.md`, permanent: true },
+      ]);
+    });
+    return moved.concat(i18n.languages
       .filter((lang) => lang !== i18n.defaultLanguage)
       .flatMap((lang) => [
         { source: `/${lang}`, destination: `/${lang}/docs`, permanent: true },
@@ -33,7 +46,7 @@ const nextConfig: NextConfig = {
           destination: `/${lang}/docs/:path`,
           permanent: true,
         },
-      ]);
+      ]));
   },
   async rewrites() {
     return [

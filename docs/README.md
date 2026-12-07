@@ -69,6 +69,7 @@ from the real front matter).
 | archived | design | [Git worktree creation & lifecycle (Codex-aligned)](design/20260706-worktree-creation-lifecycle.md) |
 | archived | design | [iOS scroll-draw coalescing (vsync-capped surface draws)](design/20260706-ios-scroll-renderer-health.md) |
 | archived | design | [Sandbox VM —— 原生 per-project 容器（Apple Containerization）](design/20260629-sandbox-vm.md) |
+| archived | design | [Session deep links (termio:// addresses)](design/20260801-session-deep-link.md) |
 | archived | design | [Worktree information architecture](design/20260628-worktree-information-architecture.md) |
 | archived | essay | [From IDE to ADE: Sixty Years of Development Environments, and Why the Era Is Ending](essays/from-ide-to-ade.md) |
 | archived | plan | [Fix — defer the PTY spawn to the first real layout size so the agent banner boots at pane width](plan/terminal-narrow-grid-frozen-banner-fix.md) |
@@ -91,9 +92,9 @@ from the real front matter).
 | done | design | [Config-driven agent resume](design/20260720-config-driven-agent-resume.md) |
 | done | design | [Quick theme switching from the command palette](design/20260727-command-palette-theme-switching.md) |
 | done | design | [Sandbox removal & restoration (Apple Seatbelt subsystem)](design/20260718-sandbox-removal-and-restoration.md) |
-| done | design | [Session deep links (termio:// addresses)](design/20260801-session-deep-link.md) |
 | done | design | [Sessions CLI v3 — command design (better than tmux)](design/20260808-sessions-cli-v3-command-design.md) |
 | done | design | [Sidebar scroll performance — per-session runtime state](design/20260724-sidebar-scroll-performance.md) |
+| done | design | [Tab id and link (termio:tab_…)](design/20261207-tab-id-and-link.md) |
 | done | design | [Vibe Island 式 Agent 状态层（Claude Code hooks）](design/20260719-vibe-island-status.md) |
 | done | research | [ADE 赛道全景表（2026-07）：开源 + 闭源一张表，Termio 亮点](competitive-analysis/10-landscape-table-2026-07.md) |
 | done | research | [Competitive analysis: claude-squad](competitive-analysis/05-claude-squad.md) |
