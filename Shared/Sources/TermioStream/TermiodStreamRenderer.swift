@@ -166,6 +166,13 @@ public final class TermiodStreamRenderer {
         atlas = try resources.atlas(appearance: appearance, scale: scale)
     }
 
+    /// Blending in linear light, which needs a drawable the GPU encodes.
+    var linearBlending: Bool { appearance.typography.alphaBlending != .native }
+
+    /// The drawable format this renderer's pipelines draw into; a pane sets
+    /// its layer to it.
+    public var pixelFormat: MTLPixelFormat { linearBlending ? .bgra8Unorm_srgb : .bgra8Unorm }
+
     /// One cell in points, which is what a pane measures its viewport with.
     public var cellSize: CGSize {
         CGSize(width: CGFloat(atlas.metrics.width) / scale, height: CGFloat(atlas.metrics.height) / scale)
@@ -247,7 +254,7 @@ public final class TermiodStreamRenderer {
     ) throws -> CGImage {
         _ = try prepare(terminal, focused: focused, force: true, preedit: preedit, link: nil)
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false
+            pixelFormat: pixelFormat, width: width, height: height, mipmapped: false
         )
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = Self.cpuTextureStorage
@@ -307,9 +314,16 @@ public final class TermiodStreamRenderer {
         pass.colorAttachments[0].storeAction = .store
         let background = builder.background
         let opacity = Double(appearance.backgroundOpacity)
+        let pipelines = resources.pipelines(linear: linearBlending)
+        // A linear drawable takes its clear color in linear light.
+        func channel(_ value: UInt8) -> Double {
+            let encoded = Double(value) / 255
+            guard linearBlending else { return encoded }
+            return encoded <= 0.04045 ? encoded / 12.92 : pow((encoded + 0.055) / 1.055, 2.4)
+        }
         pass.colorAttachments[0].clearColor = MTLClearColor(
-            red: Double(background.r) / 255 * opacity, green: Double(background.g) / 255 * opacity,
-            blue: Double(background.b) / 255 * opacity, alpha: opacity
+            red: channel(background.r) * opacity, green: channel(background.g) * opacity,
+            blue: channel(background.b) * opacity, alpha: opacity
         )
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return false }
         var uniforms = TermiodStreamUniforms(
@@ -317,11 +331,7 @@ public final class TermiodStreamRenderer {
             cell: SIMD2(Float(atlas.metrics.width), Float(atlas.metrics.height)),
             atlas: SIMD2(Float(atlas.size), Float(atlas.size)),
             origin: SIMD2(Float(appearance.paddingX * scale).rounded(), Float(appearance.paddingY * scale).rounded()),
-            // Linear blending writes the finished pixel over a known opaque
-            // background; a see-through window has none, so it stays native.
-            // Images under the text are not the cell background either.
-            blending: appearance.backgroundOpacity >= 1 && images.placements.isEmpty
-                ? appearance.typography.alphaBlending.rawValue : 0,
+            blending: appearance.typography.alphaBlending.rawValue,
             displayP3: appearance.displayP3
         )
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<TermiodStreamUniforms>.stride, index: 1)
@@ -336,7 +346,7 @@ public final class TermiodStreamRenderer {
             textureWidth: texture.width, textureHeight: texture.height
         )
         func drawImages(_ layer: GhosttyImageLayer) {
-            images.encode(layer, layout: layout, encoder: encoder, pipeline: resources.imagePipeline)
+            images.encode(layer, layout: layout, encoder: encoder, pipeline: pipelines.image)
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<TermiodStreamUniforms>.stride, index: 1)
         }
         drawImages(GHOSTTY_IMAGE_LAYER_BELOW_BACKGROUND)
@@ -346,7 +356,7 @@ public final class TermiodStreamRenderer {
         drawImages(GHOSTTY_IMAGE_LAYER_BELOW_TEXT)
         if !glyphs.isEmpty,
            let data = device.makeBuffer(bytes: glyphs, length: glyphs.count * MemoryLayout<TermiodStreamGlyph>.stride) {
-            encoder.setRenderPipelineState(resources.glyphPipeline)
+            encoder.setRenderPipelineState(pipelines.glyph)
             encoder.setVertexBuffer(data, offset: 0, index: 0)
             encoder.setFragmentTexture(atlas.texture, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: glyphs.count)
@@ -378,7 +388,7 @@ public final class TermiodStreamRenderer {
         guard !items.isEmpty,
               let data = device.makeBuffer(bytes: items, length: items.count * MemoryLayout<TermiodStreamRectangle>.stride)
         else { return }
-        encoder.setRenderPipelineState(resources.rectanglePipeline)
+        encoder.setRenderPipelineState(resources.pipelines(linear: linearBlending).rectangle)
         encoder.setVertexBuffer(data, offset: 0, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: items.count)
     }
@@ -403,9 +413,20 @@ public final class TermiodStreamRenderResources {
 
     public let device: MTLDevice
     public let queue: MTLCommandQueue
-    public let rectanglePipeline: MTLRenderPipelineState
-    public let glyphPipeline: MTLRenderPipelineState
-    public let imagePipeline: MTLRenderPipelineState
+    /// One pipeline per pass, for a drawable that stores gamma-encoded
+    /// values or one the GPU encodes for itself (linear blending).
+    public struct Pipelines {
+        public let rectangle: MTLRenderPipelineState
+        public let glyph: MTLRenderPipelineState
+        public let image: MTLRenderPipelineState
+    }
+
+    public let gammaPipelines: Pipelines
+    /// For `bgra8Unorm_srgb`, where blending happens in linear light, as
+    /// Ghostty's `alpha-blending = linear`.
+    public let linearPipelines: Pipelines
+
+    public func pipelines(linear: Bool) -> Pipelines { linear ? linearPipelines : gammaPipelines }
     /// Weak, so an atlas goes when the last pane using that font closes or
     /// moves on to another one.
     private var atlases: [AtlasKey: WeakAtlas] = [:]
@@ -423,9 +444,14 @@ public final class TermiodStreamRenderResources {
         // Compiled from source at runtime: a SwiftPM resource bundle is the one
         // thing termio must never ship (AGENTS.md, "Dependencies").
         let library = try device.makeLibrary(source: streamShaderSource, options: nil)
-        rectanglePipeline = try Self.pipeline(device, library, "rectangle_vertex", "rectangle_fragment")
-        glyphPipeline = try Self.pipeline(device, library, "glyph_vertex", "glyph_fragment")
-        imagePipeline = try Self.pipeline(device, library, "image_vertex", "image_fragment")
+        func pipelines(_ format: MTLPixelFormat) throws -> Pipelines {
+            Pipelines(
+                rectangle: try Self.pipeline(device, library, "rectangle_vertex", "rectangle_fragment", format),
+                glyph: try Self.pipeline(device, library, "glyph_vertex", "glyph_fragment", format),
+                image: try Self.pipeline(device, library, "image_vertex", "image_fragment", format))
+        }
+        gammaPipelines = try pipelines(.bgra8Unorm)
+        linearPipelines = try pipelines(.bgra8Unorm_srgb)
     }
 
     public func atlas(appearance: TermiodStreamRenderer.Appearance, scale: CGFloat) throws -> TermiodGlyphAtlas {
@@ -445,7 +471,8 @@ public final class TermiodStreamRenderResources {
     }
 
     private static func pipeline(
-        _ device: MTLDevice, _ library: MTLLibrary, _ vertex: String, _ fragment: String
+        _ device: MTLDevice, _ library: MTLLibrary, _ vertex: String, _ fragment: String,
+        _ format: MTLPixelFormat
     ) throws -> MTLRenderPipelineState {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: vertex)
@@ -453,7 +480,7 @@ public final class TermiodStreamRenderResources {
         guard let attachment = descriptor.colorAttachments[0] else {
             throw TermiodStreamRenderer.Failure.metal("no color attachment")
         }
-        attachment.pixelFormat = .bgra8Unorm
+        attachment.pixelFormat = format
         attachment.isBlendingEnabled = true
         // Every fragment is premultiplied.
         attachment.sourceRGBBlendFactor = .one
@@ -515,11 +542,11 @@ public struct TermiodStreamRectangle {
 }
 
 public struct TermiodStreamGlyph {
-    public init(cellX: UInt16, cellY: UInt16, atlasX: UInt16, atlasY: UInt16, atlasWidth: UInt16, atlasHeight: UInt16, offsetX: Int16, offsetY: Int16, r: UInt8, g: UInt8, b: UInt8, a: UInt8, background: GhosttyColorRgb? = nil, backgroundCells: UInt8 = 1, colored: UInt32) {
+    public init(cellX: UInt16, cellY: UInt16, atlasX: UInt16, atlasY: UInt16, atlasWidth: UInt16, atlasHeight: UInt16, offsetX: Int16, offsetY: Int16, r: UInt8, g: UInt8, b: UInt8, a: UInt8, background: GhosttyColorRgb? = nil, colored: UInt32) {
         backgroundR = background?.r ?? 0
         backgroundG = background?.g ?? 0
         backgroundB = background?.b ?? 0
-        backgroundKnown = background == nil ? 0 : backgroundCells
+        backgroundKnown = background == nil ? 0 : 255
         self.cellX = cellX
         self.cellY = cellY
         self.atlasX = atlasX
@@ -539,10 +566,8 @@ public struct TermiodStreamGlyph {
     public var atlasWidth: UInt16, atlasHeight: UInt16
     public var offsetX: Int16, offsetY: Int16
     public var r: UInt8, g: UInt8, b: UInt8, a: UInt8
-    /// The opaque color the glyph is drawn over, which linear blending mixes
-    /// against. `backgroundKnown` is how many cells that color covers from the
-    /// glyph's own: past them, or at 0, the glyph blends natively, since what
-    /// lies there is another cell's.
+    /// The cell's background, which corrected blending measures coverage
+    /// against; `backgroundKnown` 0 leaves the coverage uncorrected.
     public var backgroundR: UInt8, backgroundG: UInt8, backgroundB: UInt8, backgroundKnown: UInt8
     /// 1 when the sprite carries its own color (emoji), so the shader keeps it.
     public var colored: UInt32
@@ -555,7 +580,7 @@ using namespace metal;
 struct Uniforms { float2 viewport; float2 cell; float2 atlas; float2 origin; uint blending; uint displayP3; };
 struct Rectangle { ushort2 cell; short2 offset; ushort2 size; uchar4 color; uchar4 extra; };
 struct Glyph { ushort2 cell; ushort2 atlasOrigin; ushort2 atlasSize; short2 offset; uchar4 color; uchar4 background; uint colored; };
-struct VertexOut { float4 position [[position]]; float2 uv; float4 color; float4 background; float4 cell [[flat]]; uint colored [[flat]]; };
+struct VertexOut { float4 position [[position]]; float2 uv; float4 color; float4 background; uint colored [[flat]]; };
 
 constant float2 corners[4] = { float2(0, 0), float2(1, 0), float2(0, 1), float2(1, 1) };
 
@@ -573,13 +598,27 @@ vertex VertexOut rectangle_vertex(uint vid [[vertex_id]], uint iid [[instance_id
     out.uv = float2(0);
     out.color = float4(r.color) / 255.0;
     out.background = float4(0);
-    out.cell = float4(0);
     out.colored = 0;
     return out;
 }
 
-fragment float4 rectangle_fragment(VertexOut in [[stage_in]]) {
-    return float4(in.color.rgb * in.color.a, in.color.a);
+// Defined ahead of the rectangle pass, which needs them too.
+static float3 linearize(float3 c) {
+    return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
+}
+static float3 delinearize(float3 c) {
+    return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308);
+}
+
+/// A premultiplied gamma-encoded sample as the drawable wants it: linear
+/// light for a linear drawable, which the GPU encodes on write.
+static float4 forTarget(float4 premultiplied, constant Uniforms& u) {
+    if (u.blending == 0 || premultiplied.a <= 0) { return premultiplied; }
+    return float4(linearize(premultiplied.rgb / premultiplied.a) * premultiplied.a, premultiplied.a);
+}
+
+fragment float4 rectangle_fragment(VertexOut in [[stage_in]], constant Uniforms& u [[buffer(1)]]) {
+    return forTarget(float4(in.color.rgb * in.color.a, in.color.a), u);
 }
 
 vertex VertexOut glyph_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
@@ -592,10 +631,7 @@ vertex VertexOut glyph_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     out.position = clip(pixel, u.viewport);
     out.uv = (float2(g.atlasOrigin) + corners[vid] * size) / u.atlas;
     out.color = float4(g.color) / 255.0;
-    out.background = float4(float3(g.background.rgb) / 255.0, float(g.background.a));
-    // The glyph's own cells in pixels, where its background is the one known.
-    float2 cellOrigin = u.origin + float2(g.cell) * u.cell;
-    out.cell = float4(cellOrigin, cellOrigin + u.cell * float2(max(1.0, float(g.background.a)), 1.0));
+    out.background = float4(g.background) / 255.0;
     out.colored = g.colored;
     return out;
 }
@@ -611,13 +647,6 @@ vertex ImageOut image_vertex(uint vid [[vertex_id]], constant Image& image [[buf
     return out;
 }
 
-static float3 linearize(float3 c) {
-    return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
-}
-static float3 delinearize(float3 c) {
-    return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308);
-}
-
 /// A premultiplied sRGB sample as Display P3, which shares sRGB's curve.
 static float4 srgbToDisplayP3(float4 premultiplied) {
     if (premultiplied.a <= 0) { return premultiplied; }
@@ -631,7 +660,7 @@ fragment float4 image_fragment(ImageOut in [[stage_in]], texture2d<float> pixels
     constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_edge);
     // Uploaded premultiplied.
     float4 sample = pixels.sample(s, in.uv);
-    return u.displayP3 != 0 ? srgbToDisplayP3(sample) : sample;
+    return forTarget(u.displayP3 != 0 ? srgbToDisplayP3(sample) : sample, u);
 }
 
 static float luminance(float3 linearColor) { return dot(linearColor, float3(0.2126, 0.7152, 0.0722)); }
@@ -642,30 +671,27 @@ fragment float4 glyph_fragment(VertexOut in [[stage_in]], texture2d<float> atlas
     float4 texel = atlas.sample(s, in.uv);
     if (in.colored != 0) {
         float4 color = texel * in.color.a;
-        return u.displayP3 != 0 ? srgbToDisplayP3(color) : color;
+        return forTarget(u.displayP3 != 0 ? srgbToDisplayP3(color) : color, u);
     }
     float coverage = texel.a * in.color.a;
-    bool ownCell = all(in.position.xy >= in.cell.xy) && all(in.position.xy < in.cell.zw);
-    if (u.blending == 0 || in.background.a == 0 || coverage <= 0 || !ownCell) {
-        return float4(in.color.rgb * coverage, coverage);
-    }
-    // Ghostty's `alpha-blending`: the edge mixed in linear light against the
-    // cell's own background, written whole over it.
+    if (u.blending == 0) { return float4(in.color.rgb * coverage, coverage); }
+    // Ghostty's `alpha-blending`: the drawable blends in linear light, so the
+    // glyph hands over linear color and its coverage, and the GPU mixes it
+    // with whatever is really underneath (another glyph, an image).
     float3 foreground = linearize(in.color.rgb);
-    float3 ground = linearize(in.background.rgb);
     float weight = coverage;
-    if (u.blending == 2) {
-        // Ghostty's correction: blend the two luminances as native blending
-        // would, in gamma space, and find the linear weight that lands there,
-        // so the glyph keeps its weight without the dark fringes.
-        float from = luminance(ground), to = luminance(foreground);
+    if (u.blending == 2 && in.background.a > 0) {
+        // Ghostty's correction: the coverage at which linear blending against
+        // the cell's background gives the luminance gamma blending would, so
+        // the glyph keeps its weight without the dark fringes.
+        float from = luminance(linearize(in.background.rgb)), to = luminance(foreground);
         if (abs(to - from) > 0.001) {
             float gammaFrom = delinearize(float3(from)).x, gammaTo = delinearize(float3(to)).x;
             float wanted = linearize(float3(gammaTo * coverage + gammaFrom * (1.0 - coverage))).x;
             weight = clamp((wanted - from) / (to - from), 0.0, 1.0);
         }
     }
-    return float4(delinearize(mix(ground, foreground, weight)), 1);
+    return float4(foreground * weight, weight);
 }
 """
 
@@ -2024,7 +2050,7 @@ public final class TermiodStreamFrameBuilder {
                 atlasWidth: slot.size.x, atlasHeight: slot.size.y,
                 offsetX: slot.offset.x, offsetY: slot.offset.y,
                 r: foreground.r, g: foreground.g, b: foreground.b, a: alpha,
-                background: background, backgroundCells: UInt8(clamping: max(1, Int(span))),
+                background: background,
                 colored: slot.colored ? 1 : 0
             ))
         }

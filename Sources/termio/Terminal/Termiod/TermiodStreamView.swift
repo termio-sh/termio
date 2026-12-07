@@ -110,6 +110,7 @@ final class TermiodStreamView: NSView {
         do {
             let renderer = try TermiodStreamRenderer(appearance: appearance, scale: currentScale)
             metalLayer.device = renderer.device
+            metalLayer.pixelFormat = renderer.pixelFormat
             self.renderer = renderer
         } catch {
             Log.termiod.error("stream renderer unavailable: \(String(describing: error), privacy: .public)")
@@ -137,6 +138,8 @@ final class TermiodStreamView: NSView {
             if try renderer.update(appearance: appearance, scale: currentScale) {
                 declareViewport()
             }
+            // Text blending picks the drawable: a linear one blends in linear light.
+            metalLayer.pixelFormat = renderer.pixelFormat
             needsFullDraw = true
         } catch {
             Log.termiod.error("stream renderer appearance: \(String(describing: error), privacy: .public)")

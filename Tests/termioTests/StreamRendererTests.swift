@@ -342,27 +342,28 @@ final class StreamRendererTests: XCTestCase {
         XCTAssertLessThan(atlas.metrics.height, Int(UInt16.max))
     }
 
-    /// A glyph squeezed by negative spacing reaches into the next cell; linear
-    /// blending must leave that cell drawn as native blending draws it.
-    func testLinearBlendingStaysInsideTheGlyphsCell() throws {
-        func render(_ blending: TermiodStreamRenderer.AlphaBlending) throws -> (Data, CGImage, TermiodCellMetrics) {
+    /// Glyphs squeezed by negative spacing overlap. Linear blending is the
+    /// GPU's, against what is really drawn, so a pixel one glyph fills stays
+    /// filled where the next glyph's faint edge crosses it.
+    func testLinearBlendingKeepsOverlappingGlyphs() throws {
+        func render(_ blending: TermiodStreamRenderer.AlphaBlending) throws -> (Data, Int) {
             let terminal = try terminal()
-            terminal.write(Data("\u{1b}[2J\u{1b}[H\u{1b}[31;42mM\u{1b}[44m \u{1b}[0m".utf8))
+            terminal.write(Data("\u{1b}[2J\u{1b}[H\u{1b}[97;40mMMMM\u{1b}[0m".utf8))
             var styled = appearance
             styled.typography = .init(cellWidthAdjustment: -50, cellWidthIsPercent: true, alphaBlending: blending)
             let renderer = try TermiodStreamRenderer(appearance: styled, scale: 2)
             let image = try renderer.image(of: terminal, width: 200, height: 60)
-            return (try XCTUnwrap(image.dataProvider?.data as Data?), image, renderer.atlas.metrics)
+            return (try XCTUnwrap(image.dataProvider?.data as Data?), image.bytesPerRow)
         }
-        let (native, image, metrics) = try render(.native)
-        let (linear, _, _) = try render(.linearCorrected)
-        let left = Int(appearance.paddingX * 2) + metrics.width
-        let top = Int(appearance.paddingY * 2)
-        for y in top..<(top + metrics.height) {
-            for x in left..<(left + metrics.width) {
-                let offset = y * image.bytesPerRow + x * 4
-                XCTAssertEqual(native[offset..<offset + 4], linear[offset..<offset + 4], "pixel \(x),\(y)")
+        let (native, rowBytes) = try render(.native)
+        for blending in [TermiodStreamRenderer.AlphaBlending.linear, .linearCorrected] {
+            let (linear, _) = try render(blending)
+            var checked = 0
+            for offset in stride(from: 0, to: native.count - 3, by: 4) where native[offset + 2] == 255 {
+                checked += 1
+                XCTAssertGreaterThanOrEqual(linear[offset + 2], 250, "\(blending) dimmed a filled pixel at \(offset / rowBytes)")
             }
+            XCTAssertGreaterThan(checked, 0)
         }
     }
 
