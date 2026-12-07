@@ -3,7 +3,7 @@
 //! `serve`; every verb a person or a control plane runs is `termio`'s now, the
 //! way `docker` holds every verb and `dockerd` only runs.
 //!
-//! The sessions a daemon hosts are `termio session`'s, not this file's verbs:
+//! The sessions a daemon hosts are `termio tab`'s, not this file's verbs:
 //! `ls`, `create`, `attach`, `kill` and `send` stay here hidden, because
 //! shipped apps and older clients run them on remote boxes, and both trees call
 //! the functions at the bottom of this file.
@@ -17,7 +17,8 @@ use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
 use crate::protocol::{CreateSpec, SessionInfo};
-use crate::{agent, client, lifecycle, log, remote, service, tailnet, wss};
+use crate::channel::Channel;
+use crate::{agent, client, lifecycle, log, remote, service, tab, tailnet, wss};
 
 #[derive(Args)]
 #[command(after_help = SERVER_EXAMPLES)]
@@ -149,7 +150,7 @@ pub enum ServerCmd {
         binary: Option<std::path::PathBuf>,
     },
 
-    /// `termio session ls --all`.
+    /// `termio tab ls --all`.
     #[command(alias = "ls", hide = true)]
     List {
         /// Print the reply as JSON.
@@ -157,15 +158,15 @@ pub enum ServerCmd {
         json: bool,
     },
 
-    /// `termio session create`.
+    /// `termio tab create`.
     #[command(hide = true)]
     Create(CreateArgs),
 
-    /// `termio session attach`.
+    /// `termio tab attach`.
     #[command(hide = true)]
     Attach(AttachArgs),
 
-    /// `termio session close`.
+    /// `termio tab close`.
     #[command(hide = true)]
     Kill {
         target: String,
@@ -174,7 +175,7 @@ pub enum ServerCmd {
         json: bool,
     },
 
-    /// `termio session send`.
+    /// `termio tab send`.
     #[command(hide = true)]
     Send {
         target: String,
@@ -276,10 +277,6 @@ pub fn run_on_host(host: &str, tty: bool) -> Result<()> {
 /// it has been global since `termio server --host` was introduced. After any
 /// other command word it is the verb's text, such as a prompt that starts
 /// with `-H`.
-///
-/// `session` goes out as `sessions`, its old name, which every build parses:
-/// a host still on an older build then answers with its own error for the
-/// verb, not by opening a project called `session`.
 fn verb_words_of(argv: &[String]) -> Vec<String> {
     #[derive(PartialEq)]
     enum Place {
@@ -327,10 +324,6 @@ fn verb_words_of(argv: &[String]) -> Vec<String> {
             "server" => {
                 place = Place::Server;
                 words.push(word.clone());
-            }
-            "session" => {
-                place = Place::Verbatim;
-                words.push("sessions".to_string());
             }
             _ => {
                 place = Place::Verbatim;
@@ -450,11 +443,11 @@ async fn run_here(cmd: ServerCmd) -> Result<()> {
     }
 }
 
-/// `termio session create`: a session on this machine's daemon that no app
+/// `termio tab create`: a session on this machine's daemon that no app
 /// window shows.
 #[derive(Args)]
 pub struct CreateArgs {
-    /// A name to address the session by (default: its id).
+    /// A name to address the terminal by (default: its id).
     #[arg(long, value_name = "NAME")]
     pub name: Option<String>,
     /// The working directory (default: the daemon's home directory).
@@ -468,17 +461,17 @@ pub struct CreateArgs {
     pub argv: Vec<String>,
 }
 
-/// `termio session attach`.
+/// `termio tab attach`.
 #[derive(Args)]
 pub struct AttachArgs {
-    /// The session, by link, id, id prefix or name. A name that matches
-    /// nothing creates a session with that name.
-    #[arg(value_name = "SESSION")]
+    /// The tab or terminal: a tab link, a tab id or prefix, a termiod id or
+    /// a name. A name that matches nothing creates a terminal with that name.
+    #[arg(value_name = "TAB")]
     pub target: String,
-    /// The working directory, if the session is created.
+    /// The working directory, if the terminal is created.
     #[arg(long, value_name = "DIR")]
     pub cwd: Option<String>,
-    /// Fail instead of creating a session that does not exist.
+    /// Fail instead of creating a terminal that does not exist.
     #[arg(long)]
     pub no_create: bool,
     /// Watch the output with no keyboard, no resize and no write access.
@@ -489,14 +482,14 @@ pub struct AttachArgs {
     /// catch-up and sparse full-screen redraws.
     #[arg(long, hide_short_help = true)]
     pub grid_diff: bool,
-    /// The program and its arguments, if the session is created, after `--`.
+    /// The program and its arguments, if the terminal is created, after `--`.
     #[arg(last = true, value_name = "PROGRAM")]
     pub argv: Vec<String>,
 }
 
 /// Every session the daemon hosts, across projects and apps. Starts the
 /// daemon if none is running, so a fresh box answers "no sessions".
-/// `contract` wraps the JSON in the reply shape every `termio session` verb
+/// `contract` wraps the JSON in the reply shape every `termio tab` verb
 /// prints; without it the JSON is the bare array.
 pub async fn list_sessions(json: bool, contract: bool) -> Result<()> {
     let sessions = client::list().await?;
@@ -506,6 +499,16 @@ pub async fn list_sessions(json: bool, contract: bool) -> Result<()> {
         if let Some(rows) = rows.as_array_mut() {
             for row in rows.iter_mut().filter_map(serde_json::Value::as_object_mut) {
                 row.retain(|_, value| !value.is_null());
+                // A session the app made is a tab: its link is the address
+                // the app's own list prints. Any other session has none.
+                let link = row
+                    .get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(tab::id_of_uuid)
+                    .map(|id| tab::link(&Channel::pinned().url_scheme(), &id));
+                if let Some(link) = link {
+                    row.insert("link".to_string(), serde_json::Value::from(link));
+                }
             }
         }
         let reply = serde_json::json!({ "ok": true, "schema_version": 1, "sessions": rows });
@@ -528,7 +531,7 @@ pub async fn list_sessions(json: bool, contract: bool) -> Result<()> {
         println!(
             "{:<10} {:<14} {:>6} {:>7} {:>3}x{:<3} {}",
             s.id,
-            s.name,
+            shown_name(&s.name),
             s.pid,
             s.attached_clients,
             s.rows,
@@ -563,7 +566,7 @@ pub async fn create_session(args: CreateArgs, command: Option<String>) -> Result
     Ok(())
 }
 
-/// `termio session run` with no app: a login shell on termiod with `line`
+/// `termio tab run` with no app: a login shell on termiod with `line`
 /// typed into it, as the app's `run` types it. The shell stays when the
 /// command exits, so its output stays on the screen for `read`. Replies in
 /// the shape of the app's `run` reply.
@@ -594,7 +597,7 @@ pub async fn run_session(args: CreateArgs, line: String) -> Result<()> {
         println!("{reply}");
     } else {
         println!("started {id} — command queued; use this address for follow-ups");
-        println!("  (read its output with `termio session read {id}`)");
+        println!("  (read its output with `termio tab read {id}`)");
     }
     Ok(())
 }
@@ -662,10 +665,10 @@ pub async fn close_session(target: &str, json: bool) -> Result<()> {
     if json {
         println!(
             "{}",
-            serde_json::json!({ "ok": true, "schema_version": 1, "id": info.id, "closed": info.id, "title": info.name })
+            serde_json::json!({ "ok": true, "schema_version": 1, "id": info.id, "closed": info.id, "title": shown_name(&info.name) })
         );
     } else {
-        println!("closed {} ({})", info.id, info.name);
+        println!("closed {} ({})", info.id, shown_name(&info.name));
     }
     Ok(())
 }
@@ -687,7 +690,7 @@ pub async fn send_to_session(target: &str, text: &str, enter: bool, json: bool) 
     if json {
         println!(
             "{}",
-            serde_json::json!({ "ok": true, "schema_version": 1, "id": info.id, "target": info.id, "title": info.name })
+            serde_json::json!({ "ok": true, "schema_version": 1, "id": info.id, "target": info.id, "title": shown_name(&info.name) })
         );
     } else {
         println!("sent to {}", info.id);
@@ -695,10 +698,16 @@ pub async fn send_to_session(target: &str, text: &str, enter: bool, json: bool) 
     Ok(())
 }
 
+/// A session's name as a person reads it: a tab's id for a session the app
+/// made, whose name is the tab's UUID, and the name itself otherwise.
+fn shown_name(name: &str) -> String {
+    tab::id_of_uuid(name).unwrap_or_else(|| name.to_string())
+}
+
 async fn resolve_running_or_fail(target: &str) -> Result<SessionInfo> {
     match resolve_running(target, LOOKUP_TIMEOUT).await? {
         Some(info) => Ok(info),
-        None => bail!("no session matches '{target}'"),
+        None => bail!("no tab matches '{target}'"),
     }
 }
 
@@ -718,18 +727,19 @@ pub async fn resolve_running(
         Err(_) => bail!("termiod did not answer within {}s", timeout.as_secs()),
     };
     match sessions {
-        Some(sessions) => resolve_in(&sessions, target),
+        Some(sessions) => resolve_in(&sessions, target, &Channel::pinned().url_scheme()),
         None => Ok(None),
     }
 }
 
-/// The daemon session `target` names. A target is a `…://session/<id>` link,
-/// an id, a name, or a hex prefix of 8 or more characters of an id or of an
-/// app session's UUID name; the same forms `termio session` takes from the app.
-/// `None` is "no such session"; a prefix that matches two is an error.
+/// The daemon session `target` names, in the order `termio tab` resolves a
+/// target: this channel's `<scheme>:tab_…` link, a tab id or a prefix of 8 or
+/// more characters after `tab_`, then a daemon id, a name, or a hex prefix of
+/// 8 or more characters of a daemon id. `None` is "no such session"; a
+/// prefix that matches two is an error.
 pub async fn resolve(target: &str) -> Result<Option<SessionInfo>> {
     let sessions = client::list().await?;
-    resolve_in(&sessions, target)
+    resolve_in(&sessions, target, &Channel::pinned().url_scheme())
 }
 
 /// A target that matches more than one session: the `ambiguous` error of the
@@ -745,52 +755,65 @@ impl std::fmt::Display for Ambiguous {
 
 impl std::error::Error for Ambiguous {}
 
-pub fn resolve_in(sessions: &[SessionInfo], target: &str) -> Result<Option<SessionInfo>> {
-    let token = session_token(target);
-    if let Some(info) = sessions.iter().find(|info| info.id == token) {
+pub fn resolve_in(sessions: &[SessionInfo], target: &str, scheme: &str) -> Result<Option<SessionInfo>> {
+    // A tab link or tab id names an app tab, whose daemon session is named
+    // by the tab's UUID. It never falls through to the plain forms: a token
+    // shaped like a tab id that matches no tab is no session.
+    let token = tab::token_of_link(target, scheme).unwrap_or(target);
+    if let Some(uuid) = tab::uuid_of_id(token) {
+        let named: Vec<&SessionInfo> =
+            sessions.iter().filter(|info| info.name.eq_ignore_ascii_case(&uuid)).collect();
+        return match named.as_slice() {
+            [] => Ok(None),
+            [only] => Ok(Some((*only).clone())),
+            _ => Err(Ambiguous(format!("more than one terminal holds tab '{target}'")).into()),
+        };
+    }
+    if let Some(prefix) = tab::prefix_of(token) {
+        let matches: Vec<&SessionInfo> = sessions
+            .iter()
+            .filter(|info| {
+                tab::id_of_uuid(&info.name)
+                    .is_some_and(|id| id[TAB_PREFIX_LENGTH..].starts_with(&prefix))
+            })
+            .collect();
+        return match matches.as_slice() {
+            [] => Ok(None),
+            [only] => Ok(Some((*only).clone())),
+            _ => Err(Ambiguous(format!("'{target}' matches more than one tab; use a longer id")).into()),
+        };
+    }
+    if tab::is_link_shaped(target) {
+        return Ok(None);
+    }
+    if let Some(info) = sessions.iter().find(|info| info.id == target) {
         return Ok(Some(info.clone()));
     }
     // `create --name` takes a name already in use, so a name can be shared.
-    let named: Vec<&SessionInfo> = sessions.iter().filter(|info| info.name == token).collect();
+    let named: Vec<&SessionInfo> = sessions.iter().filter(|info| info.name == target).collect();
     match named.as_slice() {
         [] => {}
         [only] => return Ok(Some((*only).clone())),
-        _ => return Err(Ambiguous(format!("more than one session is named '{target}'; use its id")).into()),
+        _ => return Err(Ambiguous(format!("more than one tab is named '{target}'; use its id")).into()),
     }
-    let lower = token.to_lowercase();
-    let prefix = lower.len() >= 8 && lower.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    // A daemon id prefix. A tab's UUID is no longer an address by prefix:
+    // its printed form is the tab id.
+    let lower = target.to_lowercase();
+    let prefix = lower.len() >= 8 && lower.chars().all(|c| c.is_ascii_hexdigit());
     if !prefix {
         return Ok(None);
     }
-    let matches: Vec<&SessionInfo> = sessions
-        .iter()
-        .filter(|info| {
-            info.id.to_lowercase().starts_with(&lower)
-                || info.name.to_lowercase().starts_with(&lower)
-        })
-        .collect();
+    let matches: Vec<&SessionInfo> =
+        sessions.iter().filter(|info| info.id.to_lowercase().starts_with(&lower)).collect();
     match matches.as_slice() {
         [] => Ok(None),
         [only] => Ok(Some((*only).clone())),
-        _ => Err(Ambiguous(format!("'{target}' matches more than one session; use a longer id")).into()),
+        _ => Err(Ambiguous(format!("'{target}' matches more than one tab; use a longer id")).into()),
     }
 }
 
-/// The id inside a `<scheme>://session/<id>` link; any other target as it is.
-pub fn session_token(target: &str) -> String {
-    let Some(scheme_end) = target.find("://") else {
-        return target.to_string();
-    };
-    let rest = &target[scheme_end + 3..];
-    match rest.to_lowercase().find("session/") {
-        Some(index) => rest[index + 8..]
-            .split(['/', '?'])
-            .next()
-            .unwrap_or("")
-            .to_string(),
-        None => target.to_string(),
-    }
-}
+/// `tab_`, which a tab id starts with and a prefix match skips.
+const TAB_PREFIX_LENGTH: usize = 4;
 
 /// `termio pair` — the pairing token that lets a phone or a browser attach.
 ///
@@ -998,11 +1021,11 @@ mod tests {
     fn the_host_is_the_only_thing_removed() {
         assert_eq!(words("termio -H box server status --json"), ["server", "status", "--json"]);
         assert_eq!(words("termio server --host box deploy --json"), ["server", "deploy", "--json"]);
-        assert_eq!(words("termio --host=box session ls"), ["sessions", "ls"]);
+        assert_eq!(words("termio --host=box tab ls"), ["tab", "ls"]);
         assert_eq!(words("termio -Hbox server logs -n 5"), ["server", "logs", "-n", "5"]);
         assert_eq!(
-            words("termio -H box session create -- sh -c -H"),
-            ["sessions", "create", "--", "sh", "-c", "-H"]
+            words("termio -H box tab create -- sh -c -H"),
+            ["tab", "create", "--", "sh", "-c", "-H"]
         );
     }
 
@@ -1010,8 +1033,8 @@ mod tests {
     #[test]
     fn a_later_dash_h_is_left_alone() {
         assert_eq!(
-            words("termio -H box session send 8de0b387 -Hello"),
-            ["sessions", "send", "8de0b387", "-Hello"]
+            words("termio -H box tab send tab_01h2xcej -Hello"),
+            ["tab", "send", "tab_01h2xcej", "-Hello"]
         );
     }
 
@@ -1039,34 +1062,54 @@ mod tests {
         .expect("a session")
     }
 
-    /// Every target form `termio session` documents reaches the same session,
+    /// Every target form `termio tab` documents reaches the same session,
     /// and a name never matches as a prefix.
     #[test]
     fn a_target_is_a_link_an_id_a_prefix_or_a_name() {
-        let uuid = "8de0b387-485a-4016-8990-cbcbfff03199";
+        let uuid = "0188bac7-4afa-78aa-bc3b-bd1eef28d881";
+        let tab = "tab_01h2xcejqtf2nbrexx3vqjhp41";
         let sessions = [session("a1b2c3d4e5", uuid), session("ffff0000aa", "build")];
-        let id = |target: &str| resolve_in(&sessions, target).unwrap().map(|info| info.id);
-        assert_eq!(id(uuid).as_deref(), Some("a1b2c3d4e5"));
-        assert_eq!(id(&format!("termio://session/{uuid}")).as_deref(), Some("a1b2c3d4e5"));
-        assert_eq!(id(&format!("termio-dev://session/{uuid}?focus=1")).as_deref(), Some("a1b2c3d4e5"));
-        assert_eq!(id("8de0b387").as_deref(), Some("a1b2c3d4e5"));
+        let id = |target: &str| resolve_in(&sessions, target, "termio").unwrap().map(|info| info.id);
+        assert_eq!(id(&format!("termio:{tab}")).as_deref(), Some("a1b2c3d4e5"));
+        assert_eq!(id(&format!("termio:{tab}?host=box")).as_deref(), Some("a1b2c3d4e5"));
+        assert_eq!(id(tab).as_deref(), Some("a1b2c3d4e5"));
+        assert_eq!(id(&tab.to_uppercase()).as_deref(), Some("a1b2c3d4e5"));
+        assert_eq!(id("tab_01h2xcej").as_deref(), Some("a1b2c3d4e5"));
+        assert_eq!(id(uuid).as_deref(), Some("a1b2c3d4e5"), "the daemon name still names it");
         assert_eq!(id("a1b2c3d4e5").as_deref(), Some("a1b2c3d4e5"));
+        assert_eq!(id("a1b2c3d4").as_deref(), Some("a1b2c3d4e5"));
         assert_eq!(id("build").as_deref(), Some("ffff0000aa"));
         assert_eq!(id("buil"), None);
-        assert_eq!(id("8de0b3"), None);
+        assert_eq!(id("tab_01h2xce"), None, "a tab prefix needs 8 characters");
+        assert_eq!(id("tab_01h2xcek"), None);
+        // Another channel's link, the old link, and a UUID prefix are not addresses.
+        assert_eq!(id(&format!("termio-dev:{tab}")), None);
+        assert_eq!(id(&format!("termio://session/{uuid}")), None);
+        assert_eq!(id("0188bac7"), None);
+    }
+
+    #[test]
+    fn a_tab_prefix_that_matches_two_tabs_is_an_error() {
+        let sessions = [
+            session("abcdef0011", "00000000-0000-0000-0000-000000000000"),
+            session("abcdef0022", "00000000-0000-0000-0000-000000000001"),
+        ];
+        assert!(resolve_in(&sessions, "tab_00000000", "termio").is_err());
+        let one = resolve_in(&sessions, "tab_00000000000000000000000001", "termio").unwrap().unwrap();
+        assert_eq!(one.id, "abcdef0022");
     }
 
     #[test]
     fn a_prefix_that_matches_two_sessions_is_an_error() {
         let sessions = [session("abcdef0011", "x"), session("abcdef0022", "y")];
-        assert!(resolve_in(&sessions, "abcdef00").is_err());
+        assert!(resolve_in(&sessions, "abcdef00", "termio").is_err());
     }
 
     #[test]
     fn a_name_two_sessions_share_is_an_error() {
         let sessions = [session("abcdef0011", "dup"), session("abcdef0022", "dup")];
-        assert!(resolve_in(&sessions, "dup").is_err());
-        let by_id = resolve_in(&sessions, "abcdef0022").unwrap().unwrap();
+        assert!(resolve_in(&sessions, "dup", "termio").is_err());
+        let by_id = resolve_in(&sessions, "abcdef0022", "termio").unwrap().unwrap();
         assert_eq!(by_id.id, "abcdef0022");
     }
 }

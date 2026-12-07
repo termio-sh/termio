@@ -17,7 +17,7 @@ enum AppChannel {
     /// `"-dev"` for a `*.dev` bundle id, `""` for a release build.
     ///
     /// A termio `.app` reads its channel off its own bundle identifier, and
-    /// nothing overrides that: every termio session carries the channel of
+    /// nothing overrides that: every termio tab carries the channel of
     /// the app that spawned it in `TERMIO_CHANNEL`, and macOS `open`
     /// propagates the caller's environment — so launching the dev app from a
     /// release session (or the reverse) would otherwise rebind the app to

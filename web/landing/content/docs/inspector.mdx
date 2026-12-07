@@ -1,14 +1,14 @@
 ---
 title: The inspector
-description: Browse files, edit them with syntax highlighting, read the git diff, and search the project — on this Mac or on the machine the session runs on, without leaving the terminal.
+description: Browse files, edit them with syntax highlighting, read the git diff, and search the project — on this Mac or on the machine the tab runs on, without leaving the terminal.
 ---
 
 The inspector is Termio’s side panel for everything *around* the terminal:
-files, changes, and search. It sits beside your sessions so you can glance at
+files, changes, and search. It sits beside your tabs so you can glance at
 code without switching apps.
 
-Every pane reads the project on the machine the selected session runs on. Point
-at a session on a VPS and the tree, the search and the diff are that box’s —
+Every pane reads the project on the machine the selected tab runs on. Point
+at a tab on a VPS and the tree, the search and the diff are that box’s —
 read over the session host, not copied down.
 
 ## Files
@@ -58,7 +58,7 @@ The git pane has three read-only tabs:
 
 <DocsImage
   src="/screenshots/docs/08-commit-history.png?v=20261017"
-  alt="The History panel listing recent commits beside a Claude Code session"
+  alt="The History panel listing recent commits beside a Claude Code tab"
   width={2584}
   height={1714}
 />
@@ -74,8 +74,8 @@ searches inside files, not just filenames. This is the “find in files” you k
 from an editor.
 
 Results read as excerpts, painted where the matcher hit, so you can tell which
-match you want before opening anything. Search follows the session too: a
-checkout on another machine is searched there, and a `cd` in that session moves
+match you want before opening anything. Search follows the tab too: a
+checkout on another machine is searched there, and a `cd` in that tab moves
 the search with it.
 
 <DocsImage
@@ -86,7 +86,7 @@ the search with it.
 />
 
 Looking for a file *by name* instead? That’s [Open Quickly](/docs/navigation)
-(`⇧⌘O`), which also jumps between sessions and recent projects.
+(`⇧⌘O`), which also jumps between tabs and recent projects.
 
 ## Opening files from the terminal
 
@@ -96,7 +96,7 @@ Termio opens it in the editor. Cmd-click a URL to open it in your browser, or a
 
 <DocsImage
   src="/screenshots/docs/22-open-terminal-path.png?v=20261017"
-  alt="SplitTree.swift open beside the Claude Code session that references it"
+  alt="SplitTree.swift open beside the Claude Code tab that references it"
   width={2584}
   height={1714}
 />

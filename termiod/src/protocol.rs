@@ -1828,7 +1828,7 @@ pub enum InputAction {
     Motion,
 }
 
-/// A row in `termio session ls --all`.
+/// A row in `termio tab ls --all`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionInfo {
     pub id: String,

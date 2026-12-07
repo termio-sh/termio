@@ -42,21 +42,21 @@
       ]
     },
     {
-      "title": "Session",
+      "title": "Tab",
       "commands": [
         {
           "id": "nextSession",
-          "title": "Next Session",
+          "title": "Next Tab",
           "shortcut": "⇧⌘]"
         },
         {
           "id": "previousSession",
-          "title": "Previous Session",
+          "title": "Previous Tab",
           "shortcut": "⇧⌘["
         },
         {
           "id": "closeSession",
-          "title": "Close Session",
+          "title": "Close Tab",
           "shortcut": "⌘W"
         }
       ]

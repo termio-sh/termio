@@ -199,7 +199,7 @@ final class ChatListViewController: UIViewController {
         emptyState.configure(
             icon: .bubbleChat,
             title: localized("No chats yet"),
-            message: localized("Chats are agent sessions that aren't tied to a project. Start one with ＋, or on your Mac."),
+            message: localized("Chats are agent tabs that aren't tied to a project. Start one with ＋, or on your Mac."),
             actionTitle: nil,
             busy: false
         )
@@ -267,7 +267,7 @@ extension ChatListViewController: UITableViewDataSource, UITableViewDelegate {
         store.openSession(groups[indexPath.section].sessions[indexPath.row])
     }
 
-    /// Trailing swipe: the Mac session menu's "Close Session".
+    /// Trailing swipe: the Mac session menu's "Close Tab".
     func tableView(
         _ tableView: UITableView,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath

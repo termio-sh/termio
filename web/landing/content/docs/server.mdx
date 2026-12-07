@@ -1,12 +1,12 @@
 ---
 title: The Termio server
-description: What runs on a machine so sessions outlive the app — how termiod is installed, kept alive, updated in place, and inspected when something looks wrong.
+description: What runs on a machine so tabs outlive the app — how termiod is installed, kept alive, updated in place, and inspected when something looks wrong.
 ---
 
-Every session runs inside `termiod`, the Termio server, on the machine that owns
+Every tab runs inside `termiod`, the Termio server, on the machine that owns
 it — including the ones on this Mac. The Mac app, the iOS app and the CLI
-are all *viewers*: they attach to a session and detach from it. Nothing about a
-session belongs to the window you were looking at.
+are all *viewers*: they attach to a tab and detach from it. Nothing about a
+tab belongs to the window you were looking at.
 
 That is the whole reason quitting Termio does not kill your agents.
 
@@ -15,8 +15,8 @@ That is the whole reason quitting Termio does not kill your agents.
 `termiod` is a session host, not a window manager. It owns the PTY, keeps the
 scrollback, and hands a viewer a snapshot when one attaches. Locally a viewer
 reaches it over a Unix socket; remotely the app opens an SSH pipe to the same
-binary on the far box. One protocol, both ways — which is why a session on a VPS
-behaves like a session here.
+binary on the far box. One protocol, both ways — which is why a tab on a VPS
+behaves like a tab here.
 
 Panes, splits and layout are the app's business and never the server's.
 
@@ -43,7 +43,7 @@ a pairing link and a QR code. Paste the link into **Settings ▸ Remote Hosts �
 ▸ Pair with a Device…** on a Mac, or scan the code with the iPhone app. No SSH is
 involved after that.
 
-Running it again upgrades in place, and sessions keep running through the
+Running it again upgrades in place, and tabs keep running through the
 upgrade. Options go after `sh -s --`:
 
 | Option | What it does |
@@ -69,7 +69,7 @@ same one. Termio reads `~/.ssh/config` to find the host, so a machine you can
 already `ssh` to needs nothing new. See [Devices](/docs/devices).
 
 `-H` (`--host`) works with every `termio` command, not only `deploy`:
-`termio -H mybox server status`, `termio -H mybox session attach api`.
+`termio -H mybox server status`, `termio -H mybox tab attach api`.
 
 ## Keeping it running
 
@@ -106,7 +106,7 @@ If your tailnet has HTTPS certificates turned on, clients reach the server at
 | `termio server tailscale off` | Leaves the tailnet until `on`. The device stays signed in. |
 | `termio server tailscale logout` | Signs the device out of Tailscale and turns it off. |
 
-## Updating without dropping sessions
+## Updating without dropping tabs
 
 On a Linux box, one command updates it to the newest release:
 
@@ -122,7 +122,7 @@ as they are. `--version 0.63.0` installs that release instead. On a Mac, Termio
 updates with the app.
 
 A new build replaces the running one **in place**: the process keeps its id and
-its PTYs, and the sessions never notice. To hand off to a build you put in place
+its PTYs, and the tabs never notice. To hand off to a build you put in place
 yourself:
 
 ```bash
@@ -141,7 +141,7 @@ Three commands answer nearly every "is it me or is it Termio" question:
 | Command | What it tells you |
 | --- | --- |
 | `termio server status` | What this machine has: the binary, its version, and whether a daemon is answering on the socket. |
-| `termio session ls --all` | The sessions the host is holding. `termio -H <box> session ls --all` asks another machine. |
+| `termio tab ls --all` | The terminals the host is holding. `termio -H <box> tab ls --all` asks another machine. |
 | `termio server logs` | What the server recorded while nobody was attached. `-f` follows it; `--path` prints the file for a bug report. |
 
 <Callout type="note">
@@ -157,5 +157,5 @@ termio server stop
 ```
 
 It declines while a command is still running or a viewer is attached, so a stray
-`stop` cannot take an agent's work with it. Sessions end when their process ends,
+`stop` cannot take an agent's work with it. Tabs end when their process ends,
 or when you close them.

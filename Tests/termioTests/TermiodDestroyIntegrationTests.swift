@@ -7,7 +7,7 @@ import TermioShared
 ///
 /// A session outliving its viewer is the point of the daemon, so almost every
 /// teardown path on this side must *detach*. The exceptions are the paths that
-/// destroy the session on purpose — Close Session, a respawn in place, and
+/// destroy the session on purpose — Close Tab, a respawn in place, and
 /// removing the project that holds them — and they have to say so explicitly,
 /// because doing nothing now means leaving an agent running with nothing left
 /// on this side that can reach it.
@@ -136,7 +136,7 @@ final class TermiodDestroyIntegrationTests: XCTestCase {
         XCTAssertNil(store.termiodLinks[project.sessions[0].id], "the attachment leaked")
     }
 
-    /// Close Session is the destroy verb for one row, and has always said so.
+    /// Close Tab is the destroy verb for one row, and has always said so.
     /// Pinned here beside the project case so the two cannot drift apart again.
     func testClosingASessionKillsItInTheDaemon() throws {
         let (store, session, _, name) = makeStoreWithLiveSession()
@@ -144,7 +144,7 @@ final class TermiodDestroyIntegrationTests: XCTestCase {
 
         store.closeSession(session.id)
 
-        XCTAssertTrue(waitUntilDaemonDrops(name), "Close Session left the process running")
+        XCTAssertTrue(waitUntilDaemonDrops(name), "Close Tab left the process running")
         XCTAssertNil(store.termiodLinks[session.id], "the attachment leaked")
     }
 

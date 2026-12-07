@@ -152,7 +152,7 @@ struct SimulatorElementCard: View {
                 if store.addSnippetToSelectedSessionPrompt("\(element.summary) — on the \(deviceName) simulator") {
                     dismiss()
                 } else {
-                    SimulatorHost.shared.notice = localized("Select a session to add this to.")
+                    SimulatorHost.shared.notice = localized("Select a tab to add this to.")
                 }
             }
             TreeHeaderButton(huge: .close, help: localized("Close")) { dismiss() }

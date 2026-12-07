@@ -40,14 +40,14 @@ Termio runs on Apple silicon and Intel Macs from the same download. Installation
 
 Launch Termio and you should land on the welcome screen with **Open Project** as
 the primary action. That’s the whole install — there is no setup wizard, no
-account step, and nothing to configure before the first session.
+account step, and nothing to configure before the first tab.
 
 On first launch Termio asks once whether to let your agents coordinate — that’s
-**Session control**, which installs a small skill teaching them the
-`termio session` commands. **Live agent status**, the hooks behind the sidebar’s
+**Tab control**, which installs a small skill teaching them the
+`termio tab` commands. **Live agent status**, the hooks behind the sidebar’s
 status dots, is a separate switch on the same tab; the sidebar offers it when it
 sees an agent running. Both are optional and reversible; see [Status hooks &
-session control](/docs/session-control).
+tab control](/docs/tab-control).
 
 If you already use [Ghostty](https://ghostty.org), there’s nothing to pick: Termio
 reads your `~/.config/ghostty/config` on first launch and starts with the font and
@@ -81,16 +81,16 @@ your Mac. Install whichever CLIs you use (for example `claude`, `codex`, or
 login shell, so anything your shell profile sets up will be available.
 
 Once an agent is installed, it shows up as a launchable option when you start a
-session. The same is true of the agents on another machine — Termio looks for
+tab. The same is true of the agents on another machine — Termio looks for
 them there and installs its hooks on that box. See [Devices](/docs/devices).
 
 ## The `termio` command (optional)
 
 Termio ships a small command-line tool. Open **Settings ▸ Server**
 and turn on **Command-line tool** to symlink `termio` onto your `PATH`. From then on
-`termio` in any directory opens it as a project, and `termio session …` lets your
+`termio` in any directory opens it as a project, and `termio tab …` lets your
 agents coordinate with each other. It’s entirely optional — see
-[Session control & the CLI](/docs/session-control).
+[Tab control & the CLI](/docs/tab-control).
 
 ## Where Termio keeps things
 
@@ -106,7 +106,7 @@ Nothing is hidden, and nothing lives on a server of ours:
 ## Uninstalling
 
 Quit Termio and drag it to the Trash. To remove what it wrote outside the bundle,
-turn off **Live agent status** and **Session control** under **Settings ▸ Agents**
+turn off **Live agent status** and **Tab control** under **Settings ▸ Agents**
 first — both toggles remove the hooks and the skill they installed on **this
 Mac**, leaving anything you wrote yourself alone. Then delete `~/.termio` and
 `~/Library/Application Support/termio` if you want the state gone too.
@@ -124,7 +124,7 @@ rm -f ~/.local/bin/termiod ~/.local/bin/termio
 ## Next steps
 
 <Cards>
-  <Card href="/docs/first-session" title="Your first session">
+  <Card href="/docs/first-tab" title="Your first tab">
     Open a project and launch your first agent in a real terminal.
   </Card>
   <Card href="/docs/agents" title="Running multiple agents">

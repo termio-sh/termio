@@ -99,6 +99,13 @@ impl Channel {
         }
     }
 
+    /// The channel `TERMIO_CHANNEL` names, the variable `resolve` pins and
+    /// `paths` derives the socket from. Code that has no `Channel` in hand
+    /// asks this, so it agrees with the socket it talks to.
+    pub fn pinned() -> Channel {
+        Channel::named(&std::env::var("TERMIO_CHANNEL").unwrap_or_default())
+    }
+
     /// The deep-link scheme this channel's app claims (`termio` /
     /// `termio-dev`), mirroring `AppChannel.urlScheme`.
     pub fn url_scheme(&self) -> String {

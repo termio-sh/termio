@@ -47,10 +47,10 @@ final class PresentationEnvironmentTests: XCTestCase {
     func testDoesNotCarrySessionIdentity() {
         let sent = environment(from: TermioStore.presentationEnvironment(from: [
             "TERM": "xterm-256color",
-            "TERMIO_SESSION": UUID().uuidString,
+            "TERMIO_TAB": TabID.encode(UUID()),
         ]))
 
-        XCTAssertNil(sent["TERMIO_SESSION"])
+        XCTAssertNil(sent["TERMIO_TAB"])
     }
 
     /// An absent key is omitted rather than sent empty — `COLORTERM=""` reads as

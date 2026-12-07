@@ -261,7 +261,7 @@ extension TermioStore {
         var env = Self.sanitizedEnvironment()
         // Stamp the session id so any agent hook running inside can echo it back,
         // letting `termio agent report` name this exact session.
-        env["TERMIO_SESSION"] = session.id.uuidString
+        env["TERMIO_TAB"] = TabID.encode(session.id)
         // Which app the session belongs to, so a plain `termio` run inside it — an agent's
         // sibling-session call — reaches this app rather than the release one its name implies.
         env["TERMIO_SESSION_CHANNEL"] = Termiod.channelName
@@ -302,7 +302,7 @@ extension TermioStore {
         // question, and the window is only sometimes the answer. Surfaces are
         // made lazily on first render, but not every caller is a pane: a phone
         // opening a session this Mac never showed surfaces it here to spawn the
-        // agent with its resume arguments, and `termio session send` does the
+        // agent with its resume arguments, and `termio tab send` does the
         // same for a background session. Declaring the window's grid for a pane
         // with no screen behind it made that attachment the newest-used
         // candidate the daemon sizes by, so every open moved the PTY to a width

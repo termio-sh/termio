@@ -446,7 +446,7 @@ final class CompanionServer {
         switch control {
         case .attach(let sessionID):
             guard let link = attachSession(sessionID) else {
-                sendControl(.error(message: "unknown session — pull the list to refresh"), to: connection)
+                sendControl(.error(message: "unknown tab — pull the list to refresh"), to: connection)
                 return
             }
             bridges[id]?.stop()
@@ -474,7 +474,7 @@ final class CompanionServer {
                     to: connection
                 )
             } else {
-                sendControl(.error(message: "could not start a session there"), to: connection)
+                sendControl(.error(message: "could not start a tab there"), to: connection)
             }
         case .startTerminal(let workspaceID):
             // "New Terminal": a plain shell in the loose terminals funnel of the
@@ -501,7 +501,7 @@ final class CompanionServer {
         case .stop(let sessionID):
             // Close on the Mac; the roster push drops the row on every phone.
             if !stopSession(sessionID) {
-                sendControl(.error(message: "unknown session — pull the list to refresh"), to: connection)
+                sendControl(.error(message: "unknown tab — pull the list to refresh"), to: connection)
             }
         case .resize(let cols, let rows, let rendering, let surface):
             // The phone reports its grid on attach, foreground, and layout.

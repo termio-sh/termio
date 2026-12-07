@@ -118,8 +118,8 @@
 	<string>A phone can attach straight to one of these instead, and keep working when this Mac is asleep.</string>
 	<key>A port is a number from 1 to 65535.</key>
 	<string>A port is a number from 1 to 65535.</string>
-	<key>A workspace scopes the sidebar to the projects and sessions filed under it, on the machine it belongs to.</key>
-	<string>A workspace scopes the sidebar to the projects and sessions filed under it, on the machine it belongs to.</string>
+	<key>A workspace scopes the sidebar to the projects and tabs filed under it, on the machine it belongs to.</key>
+	<string>A workspace scopes the sidebar to the projects and tabs filed under it, on the machine it belongs to.</string>
 	<key>Accept the Xcode License</key>
 	<string>Accept the Xcode License</string>
 	<key>Access</key>
@@ -358,18 +358,18 @@
 	<string>Close All Terminals</string>
 	<key>Close Panel</key>
 	<string>Close Panel</string>
-	<key>Close Session</key>
-	<string>Close Session</string>
+	<key>Close Tab</key>
+	<string>Close Tab</string>
 	<key>Close Window</key>
 	<string>Close Window</string>
-	<key>Close session</key>
-	<string>Close session</string>
+	<key>Close tab</key>
+	<string>Close tab</string>
 	<key>Closed</key>
 	<string>Closed</string>
-	<key>Closes every session in it. The folders on disk are left alone.</key>
-	<string>Closes every session in it. The folders on disk are left alone.</string>
-	<key>Closing it stops %lld session(s). The folders on disk are left alone.</key>
-	<string>Closing it stops %lld session(s). The folders on disk are left alone.</string>
+	<key>Closes every tab in it. The folders on disk are left alone.</key>
+	<string>Closes every tab in it. The folders on disk are left alone.</string>
+	<key>Closing it stops %lld tab(s). The folders on disk are left alone.</key>
+	<string>Closing it stops %lld tab(s). The folders on disk are left alone.</string>
 	<key>Collapse All</key>
 	<string>Collapse All</string>
 	<key>Collapse Results</key>
@@ -442,8 +442,8 @@
 	<string>Copy Relative Path</string>
 	<key>Copy Relative Paths</key>
 	<string>Copy Relative Paths</string>
-	<key>Copy Session Link</key>
-	<string>Copy Session Link</string>
+	<key>Copy Tab Link</key>
+	<string>Copy Tab Link</string>
 	<key>Copy on select</key>
 	<string>Copy on select</string>
 	<key>Copy ssh Command</key>
@@ -774,8 +774,8 @@
 	<string>Its apps, data and settings are removed, as on a new device. It restarts when the erase is done.</string>
 	<key>Join</key>
 	<string>Join</string>
-	<key>Jump to session, project, or file…</key>
-	<string>Jump to session, project, or file…</string>
+	<key>Jump to tab, project, or file…</key>
+	<string>Jump to tab, project, or file…</string>
 	<key>Key</key>
 	<string>Key</string>
 	<key>Key file</key>
@@ -800,10 +800,10 @@
 	<string>Leave a path empty to launch the agent the way %@’s login shell would. Which agents appear at all is Settings ▸ Agents.</string>
 	<key>Let your agents coordinate?</key>
 	<string>Let your agents coordinate?</string>
-	<key>Lets an agent see and drive its sibling sessions in this project via the `termio session` command.</key>
-	<string>Lets an agent see and drive its sibling sessions in this project via the `termio session` command.</string>
-	<key>Lets an agent see and drive its sibling sessions in this project via the `termio session` command. Installs the termio skill into each agent's skills folder.</key>
-	<string>Lets an agent see and drive its sibling sessions in this project via the `termio session` command. Installs the termio skill into each agent's skills folder.</string>
+	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</key>
+	<string>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</string>
+	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</key>
+	<string>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</string>
 	<key>Light</key>
 	<string>Light</string>
 	<key>Line height</key>
@@ -812,8 +812,8 @@
 	<string>Line height applies to the file editor and diffs; the terminal keeps the font’s own.</string>
 	<key>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</key>
 	<string>Line height applies to the file editor and diffs; the terminal keeps the font’s own. Font and theme values you haven’t set here follow your Ghostty config.</string>
-	<key>Links `%@` into /usr/local/bin so you (and agents) can run `%@ sessions …` from any shell.</key>
-	<string>Links `%@` into /usr/local/bin so you (and agents) can run `%@ sessions …` from any shell.</string>
+	<key>Links `%@` into /usr/local/bin so you (and agents) can run `%@ tab …` from any shell.</key>
+	<string>Links `%@` into /usr/local/bin so you (and agents) can run `%@ tab …` from any shell.</string>
 	<key>Live</key>
 	<string>Live</string>
 	<key>Live agent status</key>
@@ -868,10 +868,10 @@
 	<string>My Agent</string>
 	<key>Name</key>
 	<string>Name</string>
-	<key>Name the workspace. It starts empty; sessions and projects you open on %@ from now on are filed under it.</key>
-	<string>Name the workspace. It starts empty; sessions and projects you open on %@ from now on are filed under it.</string>
-	<key>Name the workspace. It starts empty; sessions and projects you open on this Mac from now on are filed under it.</key>
-	<string>Name the workspace. It starts empty; sessions and projects you open on this Mac from now on are filed under it.</string>
+	<key>Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.</key>
+	<string>Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.</string>
+	<key>Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.</key>
+	<string>Name the workspace. It starts empty; tabs and projects you open on this Mac from now on are filed under it.</string>
 	<key>Navigation</key>
 	<string>Navigation</string>
 	<key>Navigator</key>
@@ -886,14 +886,14 @@
 	<string>Network</string>
 	<key>New</key>
 	<string>New</string>
-	<key>New %@ Session</key>
-	<string>New %@ Session</string>
-	<key>New %@ session</key>
-	<string>New %@ session</string>
+	<key>New %@ Tab</key>
+	<string>New %@ Tab</string>
+	<key>New %@ tab</key>
+	<string>New %@ tab</string>
 	<key>New Agent</key>
 	<string>New Agent</string>
-	<key>New Agent Session</key>
-	<string>New Agent Session</string>
+	<key>New Agent Tab</key>
+	<string>New Agent Tab</string>
 	<key>New Chat</key>
 	<string>New Chat</string>
 	<key>New File</key>
@@ -906,10 +906,10 @@
 	<string>New SSH Connection</string>
 	<key>New SSH Connection…</key>
 	<string>New SSH Connection…</string>
-	<key>New Session</key>
-	<string>New Session</string>
 	<key>New Simulator</key>
 	<string>New Simulator</string>
+	<key>New Tab</key>
+	<string>New Tab</string>
 	<key>New Terminal</key>
 	<string>New Terminal</string>
 	<key>New Terminal at Home</key>
@@ -928,8 +928,8 @@
 	<string>New terminal or project</string>
 	<key>Next Match</key>
 	<string>Next Match</string>
-	<key>Next Session</key>
-	<string>Next Session</string>
+	<key>Next Tab</key>
+	<string>Next Tab</string>
 	<key>No Agents Enabled</key>
 	<string>No Agents Enabled</string>
 	<key>No Base Branch</key>
@@ -958,10 +958,10 @@
 	<string>No Project</string>
 	<key>No Pull Requests</key>
 	<string>No Pull Requests</string>
-	<key>No Session</key>
-	<string>No Session</string>
 	<key>No Simulator Running</key>
 	<string>No Simulator Running</string>
+	<key>No Tab</key>
+	<string>No Tab</string>
 	<key>No agent CLIs on %@ yet. Install one there and it shows up here.</key>
 	<string>No agent CLIs on %@ yet. Install one there and it shows up here.</string>
 	<key>No apps are installed on this simulator.</key>
@@ -1128,10 +1128,10 @@
 	<string>Opens the ~/.ssh/config entry this machine is defined in.</string>
 	<key>Other machines</key>
 	<string>Other machines</string>
-	<key>Other sessions are running in this project. Close them, then remove the project again.</key>
-	<string>Other sessions are running in this project. Close them, then remove the project again.</string>
-	<key>Other sessions are running in this project. Removing it ends them too.</key>
-	<string>Other sessions are running in this project. Removing it ends them too.</string>
+	<key>Other tabs are running in this project. Close them, then remove the project again.</key>
+	<string>Other tabs are running in this project. Close them, then remove the project again.</string>
+	<key>Other tabs are running in this project. Removing it ends them too.</key>
+	<string>Other tabs are running in this project. Removing it ends them too.</string>
 	<key>Overwrite</key>
 	<string>Overwrite</string>
 	<key>Padding</key>
@@ -1156,8 +1156,8 @@
 	<string>Panel</string>
 	<key>Panes</key>
 	<string>Panes</string>
-	<key>Passed to %@ every time a session starts.</key>
-	<string>Passed to %@ every time a session starts.</string>
+	<key>Passed to %@ every time it starts in a tab.</key>
+	<string>Passed to %@ every time it starts in a tab.</string>
 	<key>Password</key>
 	<string>Password</string>
 	<key>Paste</key>
@@ -1202,8 +1202,8 @@
 	<string>Preview is capped at 1 MB.</string>
 	<key>Previous Match</key>
 	<string>Previous Match</string>
-	<key>Previous Session</key>
-	<string>Previous Session</string>
+	<key>Previous Tab</key>
+	<string>Previous Tab</string>
 	<key>Privacy</key>
 	<string>Privacy</string>
 	<key>Project Files</key>
@@ -1294,16 +1294,16 @@
 	<string>Remove “%@”?</string>
 	<key>Removed from PATH.</key>
 	<string>Removed from PATH.</string>
-	<key>Removes this custom agent and its configuration file. Existing sessions keep running.</key>
-	<string>Removes this custom agent and its configuration file. Existing sessions keep running.</string>
+	<key>Removes this custom agent and its configuration file. Existing tabs keep running.</key>
+	<string>Removes this custom agent and its configuration file. Existing tabs keep running.</string>
 	<key>Remove…</key>
 	<string>Remove…</string>
 	<key>Rename</key>
 	<string>Rename</string>
-	<key>Rename Session</key>
-	<string>Rename Session</string>
 	<key>Rename Simulator</key>
 	<string>Rename Simulator</string>
+	<key>Rename Tab</key>
+	<string>Rename Tab</string>
 	<key>Rename Workspace</key>
 	<string>Rename Workspace</string>
 	<key>Rename “%@”</key>
@@ -1396,12 +1396,12 @@
 	<string>Select All</string>
 	<key>Select Element</key>
 	<string>Select Element</string>
-	<key>Select a session to add this to.</key>
-	<string>Select a session to add this to.</string>
-	<key>Select a session to browse its files.</key>
-	<string>Select a session to browse its files.</string>
-	<key>Select a session to see its info.</key>
-	<string>Select a session to see its info.</string>
+	<key>Select a tab to add this to.</key>
+	<string>Select a tab to add this to.</string>
+	<key>Select a tab to browse its files.</key>
+	<string>Select a tab to browse its files.</string>
+	<key>Select a tab to see its info.</key>
+	<string>Select a tab to see its info.</string>
 	<key>Select text in the document, then choose Highlight.</key>
 	<string>Select text in the document, then choose Highlight.</string>
 	<key>Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account.</key>
@@ -1410,12 +1410,6 @@
 	<string>Server</string>
 	<key>Serving</key>
 	<string>Serving</string>
-	<key>Session</key>
-	<string>Session</string>
-	<key>Session control</key>
-	<string>Session control</string>
-	<key>Sessions</key>
-	<string>Sessions</string>
 	<key>Set Up %@</key>
 	<string>Set Up %@</string>
 	<key>Set Up Key</key>
@@ -1564,20 +1558,24 @@
 	<string>System (%@)</string>
 	<key>System monospace</key>
 	<string>System monospace</string>
+	<key>Tab</key>
+	<string>Tab</string>
+	<key>Tab control</key>
+	<string>Tab control</string>
 	<key>Tabs</key>
 	<string>Tabs</string>
 	<key>Tailscale Account</key>
 	<string>Tailscale Account</string>
 	<key>Tailscale isn’t connected on this Mac. Connect it, then reopen this pane.</key>
 	<string>Tailscale isn’t connected on this Mac. Connect it, then reopen this pane.</string>
-	<key>Takes %@ out of the new-session menu. Its settings are kept.</key>
-	<string>Takes %@ out of the new-session menu. Its settings are kept.</string>
+	<key>Takes %@ out of the new-tab menu. Its settings are kept.</key>
+	<string>Takes %@ out of the new-tab menu. Its settings are kept.</string>
 	<key>Takes effect after Termio relaunches.</key>
 	<string>Takes effect after Termio relaunches.</string>
 	<key>Task completion</key>
 	<string>Task completion</string>
-	<key>Teaches agents the termio session commands.</key>
-	<string>Teaches agents the termio session commands.</string>
+	<key>Teaches agents the termio tab commands.</key>
+	<string>Teaches agents the termio tab commands.</string>
 	<key>Terminal</key>
 	<string>Terminal</string>
 	<key>Terminal default</key>
@@ -1672,8 +1670,8 @@
 	<string>The tunnel address works from any network, and terminates on the provider's servers. Pick Custom to run your own relay instead.</string>
 	<key>The working tree is clean.</key>
 	<string>The working tree is clean.</string>
-	<key>The workspace is empty. Projects and sessions you open later go to another workspace.</key>
-	<string>The workspace is empty. Projects and sessions you open later go to another workspace.</string>
+	<key>The workspace is empty. Projects and tabs you open later go to another workspace.</key>
+	<string>The workspace is empty. Projects and tabs you open later go to another workspace.</string>
 	<key>Theme</key>
 	<string>Theme</string>
 	<key>Themes</key>
@@ -1736,8 +1734,8 @@
 	<string>This host is no longer in your configuration.</string>
 	<key>This host takes a password. Termio signs in with keys, and ~/.ssh has none that ssh offers on its own — run ssh-keygen to make one, then set it up here.</key>
 	<string>This host takes a password. Termio signs in with keys, and ~/.ssh has none that ssh offers on its own — run ssh-keygen to make one, then set it up here.</string>
-	<key>This host takes a password. Termio signs in with keys, so set yours up once and every session, file tree and remote terminal can reach it.</key>
-	<string>This host takes a password. Termio signs in with keys, so set yours up once and every session, file tree and remote terminal can reach it.</string>
+	<key>This host takes a password. Termio signs in with keys, so set yours up once and every tab, file tree and remote terminal can reach it.</key>
+	<string>This host takes a password. Termio signs in with keys, so set yours up once and every tab, file tree and remote terminal can reach it.</string>
 	<key>This machine didn’t answer. Its termiod may be too old to search.</key>
 	<string>This machine didn’t answer. Its termiod may be too old to search.</string>
 	<key>This machine sent a name the file tree can’t show.</key>
@@ -1756,10 +1754,10 @@
 	<string>This pull request changes no files.</string>
 	<key>This relay has no valid URL pattern, so its address could never be read back.</key>
 	<string>This relay has no valid URL pattern, so its address could never be read back.</string>
-	<key>This session couldn’t be started.</key>
-	<string>This session couldn’t be started.</string>
-	<key>This session has no running terminal.</key>
-	<string>This session has no running terminal.</string>
+	<key>This tab couldn’t be started.</key>
+	<string>This tab couldn’t be started.</string>
+	<key>This tab has no running terminal.</key>
+	<string>This tab has no running terminal.</string>
 	<key>This workspace is no longer on your list.</key>
 	<string>This workspace is no longer on your list.</string>
 	<key>Timed out</key>
@@ -1904,8 +1902,8 @@
 	<string>Zoom Out</string>
 	<key>Zoom Split</key>
 	<string>Zoom Split</string>
-	<key>`%@` is on your PATH. Run `%@ sessions …` to drive sibling sessions, or `%@ .` to open a folder.</key>
-	<string>`%@` is on your PATH. Run `%@ sessions …` to drive sibling sessions, or `%@ .` to open a folder.</string>
+	<key>`%@` is on your PATH. Run `%@ tab …` to drive sibling tabs, or `%@ .` to open a folder.</key>
+	<string>`%@` is on your PATH. Run `%@ tab …` to drive sibling tabs, or `%@ .` to open a folder.</string>
 	<key>`termiod` on %@ isn’t answering.</key>
 	<string>`termiod` on %@ isn’t answering.</string>
 	<key>agents</key>
@@ -1944,10 +1942,10 @@
 	<string>set a command and URL pattern for the custom relay</string>
 	<key>ssh unavailable</key>
 	<string>ssh unavailable</string>
-	<key>termio can teach the agents you run (Claude Code, Codex, …) a `termio session` command so they can see, drive, and read each other's sessions in a project.
+	<key>termio can teach the agents you run (Claude Code, Codex, …) a `termio tab` command so they can see, drive, and read each other's tabs in a project.
 
 Enabling adds a short note to your ~/.claude/CLAUDE.md and installs status hooks. You can turn it off anytime in Settings ▸ Agents.</key>
-	<string>termio can teach the agents you run (Claude Code, Codex, …) a `termio session` command so they can see, drive, and read each other's sessions in a project.
+	<string>termio can teach the agents you run (Claude Code, Codex, …) a `termio tab` command so they can see, drive, and read each other's tabs in a project.
 
 Enabling adds a short note to your ~/.claude/CLAUDE.md and installs status hooks. You can turn it off anytime in Settings ▸ Agents.</string>
 	<key>termiod on %@ never opened its listener.

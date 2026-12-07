@@ -807,7 +807,7 @@ extension Termiod {
         // CLOEXEC_DEFAULT matters as much as SETSID: without it the daemon
         // inherits every open descriptor of the app — including its listening
         // control sockets, which then stay half-alive after the app quits and
-        // wedge the next binding (observed: `termio session` hanging against
+        // wedge the next binding (observed: `termio tab` hanging against
         // a socket the long-lived daemon still held open).
         posix_spawnattr_setflags(
             &attributes, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT))

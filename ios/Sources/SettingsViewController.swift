@@ -599,7 +599,7 @@ final class DevicesSettingsViewController: ThemedTableViewController {
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch sections[section] {
         case .macs:
-            localized("One device is connected at a time — tap another to switch to it. Switching closes the terminals open on this phone; the sessions keep running on the Mac.")
+            localized("One device is connected at a time — tap another to switch to it. Switching closes the terminals open on this phone; the tabs keep running on the Mac.")
         case .add:
             localized("Scan the QR code in Settings ▸ Mobile on a Mac, or the one `termio pair --qr` prints on a machine running the server. Re-scanning a paired device updates its address.")
         }

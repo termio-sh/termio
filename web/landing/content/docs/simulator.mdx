@@ -4,7 +4,7 @@ description: Run an iOS Simulator inside the inspector, drive it with the pointe
 ---
 
 The Simulator pane shows one iOS Simulator, live, in the inspector beside your
-sessions. You use it with the pointer and the Mac keyboard. Agents drive devices
+tabs. You use it with the pointer and the Mac keyboard. Agents drive devices
 through `termio sim`, and when an agent drives the device the pane shows, you see
 each tap as it happens and can take over at any point.
 
@@ -15,7 +15,7 @@ or download the iOS platform.
 
 ## Open the pane
 
-Choose **iOS Simulator** from the pane menu in the selected session’s header. The
+Choose **iOS Simulator** from the pane menu in the selected tab’s header. The
 pane opens on the device you used last, and boots it if it was shut down.
 
 The device menu at the top left switches devices. Booted devices are listed
@@ -34,7 +34,7 @@ The header holds the controls a pointer can’t reach:
 - **Save Screenshot to Desktop** and **Record Screen to Desktop**.
 - **Select Element**: pick an element on screen to see its type, label and
   accessibility traits. The card it opens can copy the element or add it to the
-  selected session’s prompt with **Add to Chat**, so an agent can tap it.
+  selected tab’s prompt with **Add to Chat**, so an agent can tap it.
 - **Annotate**: draw on a screenshot with a pen, a rectangle or an arrow.
 - **More** (`…`): the other hardware buttons, zoom, light or dark appearance, a
   clean status bar, slow animations, the frame rate, the app’s logs, and the
@@ -42,7 +42,7 @@ The header holds the controls a pointer can’t reach:
   it works while the screen has focus.
 
 A screenshot you take stays under the screen as a card. From it you can preview,
-annotate, copy the image, add it to the selected session with **Add to Chat**,
+annotate, copy the image, add it to the selected tab with **Add to Chat**,
 or move it to the Trash.
 
 ## Let agents drive it
@@ -52,7 +52,7 @@ iPhone 17?** Agents can then control that simulator and take screenshots of its
 entire screen, so don’t sign in to real accounts on it. Termio remembers each
 device you allow. If you don’t allow it, the agent’s next command asks again.
 
-An agent running in a Termio session drives a device with `termio sim`:
+An agent running in a Termio tab drives a device with `termio sim`:
 
 ```bash
 termio sim attach --device "iPhone 17"
@@ -71,9 +71,9 @@ compiles.
 
 Without `--device`, a command uses the first of these that is booted:
 
-1. The device this session used last.
-2. The device the pane shows, unless another session is driving it.
-3. A device no other session is driving.
+1. The device this tab used last.
+2. The device the pane shows, unless another tab is driving it.
+3. A device no other tab is driving.
 4. Any device.
 
 When nothing is booted, name a device with `attach --device`.

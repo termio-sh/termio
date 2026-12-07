@@ -4,7 +4,7 @@ description: Keep a fleet of agents side by side, read their live status at a gl
 ---
 
 Termio is built for running more than one agent at once. The sidebar is your
-control surface: every session is a row, and every row reports what its agent is
+control surface: every tab is a row, and every row reports what its agent is
 doing right now. Any terminal will let you open several agents at once; what
 this buys you is not having to watch them.
 
@@ -92,19 +92,19 @@ and later. Claude Code’s hook now only adds the tool it is running; Codex, Pi,
 and omp need no hook at all. An older version reports less: Claude Code’s and
 Codex’s dots follow their terminal titles, and Pi’s and omp’s follow their output.
 
-“Resumes its conversation” means reopening the session puts the agent back in the
+“Resumes its conversation” means reopening the tab puts the agent back in the
 *same* conversation rather than a blank one — see [What
 survives](/docs/persistence). Agents without it come back as a fresh run in the
 same directory.
 
 Hooks are installed for you, per machine, when **Live agent status** is on. An
 agent on a box you set up before turning that on has none, which is the usual
-reason a remote session’s dot never moves — see [Status hooks & session
-control](/docs/session-control).
+reason a remote tab’s dot never moves — see [Status hooks & tab
+control](/docs/tab-control).
 
 ## Reading status at a glance
 
-Every session row carries a live status dot — **working**, **idle**, **done**, or
+Every tab row carries a live status dot — **working**, **idle**, **done**, or
 **needs you**. The [sidebar guide](/docs/sidebar#status) explains what each state
 means, and [Concepts](/docs/concepts#status) covers where the signal comes from.
 
@@ -117,12 +117,12 @@ where walking away costs you time.
 
 <DocsImage
   src="/screenshots/docs/05-session-statuses.png?v=20261017"
-  alt="Eight project sessions listed with their agent types and idle, working, or done states beside Codex and Claude Code"
+  alt="Eight project tabs listed with their agent types and idle, working, or done states beside Codex and Claude Code"
   width={2584}
   height={1714}
 />
 
-Statuses roll up. A project’s row summarizes the sessions inside it, and the
+Statuses roll up. A project’s row summarizes the tabs inside it, and the
 menu-bar tray summarizes everything — so you can be in another app entirely and
 still know the moment something needs you.
 
@@ -149,13 +149,13 @@ its own.
 
 ## Switching without losing your place
 
-Clicking a session brings it forward instantly; the others keep running in the
-background. Because each session is a real process hosted on its machine, an
+Clicking a tab brings it forward instantly; the others keep running in the
+background. Because each tab is a real process hosted on its machine, an
 agent doesn’t pause when it’s off-screen — or when you switch workspaces, or
 close the window. Kick off a long run in one, switch to another, and come back
 when the first raises its hand.
 
-When you have more than a handful of sessions, `⇧⌘O` jumps straight to any of
+When you have more than a handful of tabs, `⇧⌘O` jumps straight to any of
 them by name — see [Navigation](/docs/navigation).
 
 ## Keeping two agents out of each other’s files
@@ -168,19 +168,19 @@ second clone, then open that folder as its own project.
 ## Letting agents drive each other
 
 Once a fleet is normal, the next thing you want is for one agent to run the
-fleet. `termio session` is that API: an agent can list its siblings, spawn new
-ones on a prompt, answer a session that’s blocked, and block until a turn
+fleet. `termio tab` is that API: an agent can list its siblings, spawn new
+ones on a prompt, answer a tab that’s blocked, and block until a turn
 settles — all over a local socket, scoped to its own project.
 
 ```bash
-termio session list
-termio session spawn "update the changelog for 0.54" --agent codex
-termio session watch
+termio tab list
+termio tab spawn "update the changelog for 0.54" --agent codex
+termio tab watch
 ```
 
 It’s opt-in, and turning it on also installs a small skill that teaches your
 agents the commands exist. See [Command-line tool](/docs/cli) for the full verb
-reference and [Session control](/docs/session-control) for the switch.
+reference and [Tab control](/docs/tab-control) for the switch.
 
 <Cards>
   <Card href="/docs/custom-agents" title="Custom agents">
@@ -190,6 +190,6 @@ reference and [Session control](/docs/session-control) for the switch.
     What happens to a running agent when you close, quit, or reboot.
   </Card>
   <Card href="/docs/cli" title="Command-line tool">
-    The `termio session` orchestration API, verb by verb.
+    The `termio tab` orchestration API, verb by verb.
   </Card>
 </Cards>

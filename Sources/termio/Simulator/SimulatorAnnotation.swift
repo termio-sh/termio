@@ -245,7 +245,7 @@ struct SimulatorAnnotationEditor: View {
             : "(a screenshot of the \(source.deviceName) simulator with my annotations drawn on top; "
                 + "use termio sim to inspect or act on the device)"
         guard store.addSnippetToSelectedSessionPrompt(TermioStore.promptToken(for: url) + " " + note + " ") else {
-            problem = localized("Select a session to add this to.")
+            problem = localized("Select a tab to add this to.")
             return
         }
         close()
