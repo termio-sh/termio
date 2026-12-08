@@ -784,8 +784,17 @@ final class TermioStore: ObservableObject {
         }
     }
 
+    /// The tab Add to Chat types into: the selected tab, or for a selected tool tab, the
+    /// first terminal grouped with it. A tool tab alone has nobody to send to.
+    var chatSessionID: Session.ID? {
+        guard let id = selectedSessionID, let session = session(id) else { return nil }
+        guard session.isTool else { return id }
+        return splitGroups.first { $0.leafIDs.contains(id) }?
+            .leafIDs.first { self.session($0)?.isTool == false }
+    }
+
     var selectedSessionRunsAgent: Bool {
-        guard let id = selectedSessionID, let session = session(id) else { return false }
+        guard let id = chatSessionID, let session = session(id) else { return false }
         return !session.agent.isShell
     }
 
@@ -794,7 +803,7 @@ final class TermioStore: ObservableObject {
     /// the row on the terminal (`TerminalPane.sendPaths`, which shares these tokens).
     @discardableResult
     func addPathToSelectedSessionPrompt(_ url: URL) -> Bool {
-        guard let id = selectedSessionID, let session = session(id) else { return false }
+        guard let id = chatSessionID, let session = session(id) else { return false }
         return typeAtPrompt(Self.promptToken(for: url) + " ", in: session)
     }
 
@@ -825,7 +834,7 @@ final class TermioStore: ObservableObject {
     /// PTY input.
     @discardableResult
     func addSnippetToSelectedSessionPrompt(_ text: String) -> Bool {
-        guard let id = selectedSessionID, let session = session(id), !session.isTool else { return false }
+        guard let id = chatSessionID, let session = session(id), !session.isTool else { return false }
         let state = surface(for: session)
         guard case let .inMemory(backend) = state.configuration.backend else { return false }
         backend.sendInput(Data(("\u{1B}[200~" + text + "\u{1B}[201~").utf8))

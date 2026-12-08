@@ -487,6 +487,8 @@ struct ToolDetail: Equatable {
     /// Whether zooming the tile also zoomed the tab's split, so unzooming undoes only that.
     var zoomedPane = false
     var diff: GitDiffRequest?
+    /// The issue or pull request an Issues tab has open.
+    var issue: IssueSummary?
 
     static let maxShown = 2
 
@@ -565,6 +567,8 @@ struct ToolDetail: Equatable {
     mutating func close() {
         if diff != nil {
             diff = nil
+        } else if issue != nil {
+            issue = nil
         } else if let active {
             remove(active)
         }

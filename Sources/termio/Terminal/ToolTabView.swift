@@ -20,6 +20,7 @@ struct ToolTabView: View {
 
     private var openFile: URL? { store.toolDetails[session.id]?.file }
     private var openDiff: GitDiffRequest? { store.toolDetails[session.id]?.diff }
+    private var openIssue: IssueSummary? { store.toolDetails[session.id]?.issue }
 
     private func update(_ change: (inout ToolDetail) -> Void) {
         var detail = store.toolDetails[session.id] ?? ToolDetail()
@@ -60,7 +61,7 @@ struct ToolTabView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let detailOpen = openFile != nil || openDiff != nil
+            let detailOpen = openFile != nil || openDiff != nil || openIssue != nil
             // A hidden list gives the detail the whole card, the way a narrow card does,
             // and comes back by itself once the detail closes.
             let fits = geometry.size.width >= Self.minListWidth + Self.minDetailWidth && !listHidden
@@ -136,7 +137,10 @@ struct ToolTabView: View {
             FileSearchView(scope: checkout.isOnAnotherDevice
                                ? .device(provider, host: checkout.device.name, root: root)
                                : .thisMac(provider, URL(fileURLWithPath: root)),
-                           onDismiss: {})
+                           onDismiss: {},
+                           mayTakeFocus: { [weak store, id = session.id] in
+                               store?.selectedSessionID == id && store?.isPaneOnScreen(id) == true
+                           })
                 .id(checkout.deviceIdentity + "\u{1f}" + root)
         } else {
             noFolder
@@ -150,7 +154,10 @@ struct ToolTabView: View {
                            icon: .serverStack,
                            message: localized("\(ToolKind.issues.title) isn’t available on this machine yet."))
         } else if let root = checkout?.localRoot {
-            IssuesView(repoRoot: root)
+            let id = session.id
+            IssuesView(repoRoot: root, openDetail: Binding(
+                get: { [weak store] in store?.toolDetails[id]?.issue },
+                set: { [weak store] item in store?.toolDetails[id, default: ToolDetail()].issue = item }))
                 .id(root)
         } else {
             noFolder
@@ -200,6 +207,9 @@ struct ToolTabView: View {
             GitDiffView(request: request, settings: settings, onClose: close,
                         onNavigate: { request in update { $0.diff = request } }, roomForTwoColumns: roomForTwoColumns)
                 .id(request)
+        } else if let item = openIssue, let root = checkout?.localRoot, let model = store.issuesModels[root] {
+            IssueDetailView(item: item, model: model, settings: settings, onBack: close)
+                .id(item.number)
         } else if let detail = store.toolDetails[session.id], !detail.files.isEmpty {
             let id = session.id
             stack(detail)

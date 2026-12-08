@@ -119,6 +119,9 @@ struct FileSearchView: View {
     let scope: SearchScope
     /// Leaves the pane (back to the Files tab) — Esc in an empty field.
     let onDismiss: () -> Void
+    /// Whether the field may take the keyboard now. Read live on each retry: a tool tab
+    /// stays mounted while its group is hidden, so appearing is not enough.
+    var mayTakeFocus: () -> Bool = { true }
 
     /// Total hits kept per query — past this the footer says so and the user
     /// should sharpen the query rather than scroll.
@@ -524,7 +527,8 @@ struct FileSearchView: View {
     /// ticks until the field actually has it (the palette's focus-retry gotcha).
     private func claimFocus(attempt: Int) {
         guard isVisible, attempt < 8 else { return }
-        focusRequest += 1
+        // Not yet shown is not a no: a new tab's layout can land a tick after it appears.
+        if mayTakeFocus() { focusRequest += 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(attempt + 1)) {
             if !fieldFocused { claimFocus(attempt: attempt + 1) }
         }
