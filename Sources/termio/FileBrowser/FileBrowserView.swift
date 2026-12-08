@@ -389,6 +389,10 @@ struct FileBrowserView: View {
     /// every checkout, New File / New Folder only where this Mac can create.
     private func header(_ tree: DeviceFileTreeModel) -> some View {
         HStack(spacing: 2) {
+            if let hideList = tile?.hideList {
+                TreeHeaderButton(huge: .panelLeftCollapse, help: localized("Hide the list"), action: hideList)
+                    .padding(.trailing, 4)
+            }
             Text(tree.rootName)
                 .font(.system(size: 11, weight: .semibold))
                 .textCase(.uppercase)
@@ -413,7 +417,7 @@ struct FileBrowserView: View {
                 browserState.tree?.collapseAll()
             }
         }
-        .padding(.leading, 14)
+        .padding(.leading, tile?.hideList == nil ? 14 : 8)
         .padding(.trailing, 8)
         .padding(.vertical, 3)
     }
@@ -726,4 +730,6 @@ struct FilesTile {
     let openRemote: (String, String, DeviceFileProvider) -> Void
     /// Whether the tab's card is on screen; a hidden tab lets its watch go.
     let isShown: Bool
+    /// Hides the list while a file shares the card with it; nil when there is no file.
+    var hideList: (() -> Void)? = nil
 }

@@ -85,7 +85,7 @@ struct ToolTabView: View {
             // The list stays mounted under a detail that covers it, so a narrow card
             // keeps the tree's open folders and scroll, as the panel does.
             ZStack(alignment: .topLeading) {
-                list
+                list(beside: detailOpen && fits)
                     .frame(width: detailOpen && fits ? width : geometry.size.width)
                     .frame(maxHeight: .infinity)
                     .opacity(listCollapsing ? 0.4 : 1)
@@ -122,8 +122,9 @@ struct ToolTabView: View {
         .environment(\.detailTakesFind, store.selectedSessionID == session.id)
     }
 
+    /// `beside`: the list shares the card with an open file, so its header row hides it.
     @ViewBuilder
-    private var list: some View {
+    private func list(beside: Bool) -> some View {
         switch kind {
         case .files:
             FileBrowserView(onQuickLook: {}, onActivate: { open($0) },
@@ -132,7 +133,11 @@ struct ToolTabView: View {
                                                 store.openRemoteFile(inTool: session.id, path: path,
                                                                      name: name, provider: provider)
                                             },
-                                            isShown: isVisible))
+                                            isShown: isVisible,
+                                            hideList: beside ? { [weak store, id = session.id] in
+                                                guard let store else { return }
+                                                Self.setList(visible: false, in: id, store: store)
+                                            } : nil))
                 .environmentObject(store.toolBrowserState(for: session.id))
         case .search:
             search
@@ -313,7 +318,8 @@ struct ToolTabView: View {
                 .environment(\.detailClose, { [weak store] in store?.closeToolFile(url, inTool: id) })
                 .environment(\.detailShowsClose, isSplit || (kind != .files && detail.files.count > 1))
                 .environment(\.detailTakesFind, store.selectedSessionID == id && isActive)
-                .environment(\.detailToolList, isFirst ? listToggle : nil)
+                // Shown, the list hides from its own header row; hidden, it comes back from here.
+                .environment(\.detailToolList, isFirst && (kind != .files || listHidden) ? listToggle : nil)
                 // One file draws its header in the card's row (`ToolCardFileHeader`).
                 .environment(\.detailLiftsHeader, detail.showsOneFile && kind == .files)
                 .environment(\.detailTileActions, DetailTileActions(
@@ -787,40 +793,48 @@ struct ToolCardFileHeader: View {
         }
     }
 
-    /// The name, its folder ahead of it, and the × that closes it, in the card title's type:
-    /// the folder in the branch's quiet ink, the name in the folder name's weight. No fill and
-    /// no coloured file mark, which nothing else in the row has. The × shows on hover, as a
-    /// tab's does, and keeps its room so the name never moves.
+    /// The file's path as an editor's breadcrumb, one folder per step past the title's root,
+    /// then the name and the × that closes it, in the card title's type: folders in quiet ink,
+    /// the name in the folder name's weight. No fill and no coloured file mark, which nothing
+    /// else in the row has. The × shows on hover, as a tab's does, and keeps its room so the
+    /// name never moves.
     private func chip(_ file: ToolFile) -> some View {
-        HStack(spacing: 2) {
-            if let folder = folder(of: file) {
-                Text(folder)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+            // Folders give up their room before the name does.
+            HStack(spacing: 6) {
+                ForEach(Array(folders(of: file).enumerated()), id: \.offset) { _, folder in
+                    Text(folder)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    HugeIconView(icon: .chevronRight, size: 11, color: .secondary)
+                }
+            }
+            .layoutPriority(-1)
+            HStack(spacing: 2) {
+                Text(file.displayName ?? file.url.lastPathComponent)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .truncationMode(.head)
+                    .truncationMode(.middle)
+                DetailChromeButton(icon: .close, help: "Close File (Esc)") {
+                    store.closeToolFile(file.url, inTool: sessionID)
+                }
+                .opacity(hoveringChip ? 1 : 0)
             }
-            Text(file.displayName ?? file.url.lastPathComponent)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            DetailChromeButton(icon: .close, help: "Close File (Esc)") {
-                store.closeToolFile(file.url, inTool: sessionID)
-            }
-            .opacity(hoveringChip ? 1 : 0)
         }
         .contentShape(Rectangle())
         .help(file.url.path)
         .onHover { hoveringChip = $0 }
     }
 
-    /// The file's folder inside the tab's checkout, with a trailing slash, or nil at its root
-    /// and for a copy from another machine, which names itself.
-    private func folder(of file: ToolFile) -> String? {
-        guard file.displayName == nil, let root = store.checkout(forSession: sessionID)?.root else { return nil }
+    /// The folders between the tab's checkout and the file, outermost first: none at its root
+    /// and none for a copy from another machine, which names itself.
+    private func folders(of file: ToolFile) -> [String] {
+        guard file.displayName == nil, let root = store.checkout(forSession: sessionID)?.root else { return [] }
         let directory = file.url.deletingLastPathComponent().path
-        guard directory.hasPrefix(root + "/") else { return nil }
-        return String(directory.dropFirst(root.count + 1)) + "/"
+        guard directory.hasPrefix(root + "/") else { return [] }
+        return directory.dropFirst(root.count + 1).split(separator: "/").map(String.init)
     }
 }
