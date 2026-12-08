@@ -306,14 +306,16 @@ extension TermioStore {
         return workspace.looseSessions + projects(inWorkspace: id).flatMap(\.sessions)
     }
 
-    /// The workspace's projects in sidebar display order: pinned first, then A→Z by
-    /// name. A computed view over `projects` — the stored array keeps its own insertion
-    /// order, so ordering is a presentation concern that never mutates (or persists) the tree.
+    /// The workspace's projects in sidebar display order: pinned first, then the
+    /// stored order, which is the order they were added in until a drag moves one
+    /// (`moveProject`). On a host with a view, the host's order (`orderRows`).
     func projects(inWorkspace id: Workspace.ID) -> [Project] {
-        projects.filter { $0.workspaceID == id }.sorted { a, b in
-            if a.pinned != b.pinned { return a.pinned }
-            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-        }
+        Self.sidebarArrangement(projects, inWorkspace: id)
+    }
+
+    static func sidebarArrangement(_ projects: [Project], inWorkspace id: Workspace.ID) -> [Project] {
+        let mine = projects.filter { $0.workspaceID == id }
+        return mine.filter(\.pinned) + mine.filter { !$0.pinned }
     }
 
     /// Every project, machine by machine, in the order the sidebar draws them.

@@ -2193,6 +2193,20 @@ async fn process_control(
             };
             send_response(out, response_cache, seq, response);
         }
+        Control::ProjectMove { project, before, seq } => {
+            let response = if !connection.capabilities.contains("project_move") {
+                error(seq, ErrorCode::Denied, "the project_move capability was not negotiated", false)
+            } else {
+                match manager.view.change(|view| {
+                    let changed = view.move_project(&project, before.as_deref())?;
+                    Ok(((), changed))
+                }) {
+                    Ok(((), revision)) => Control::Revised { revision, re: seq },
+                    Err(e) => view_error(seq, ErrorCode::NotFound, e),
+                }
+            };
+            send_response(out, response_cache, seq, response);
+        }
         Control::GroupNew {
             project,
             label,

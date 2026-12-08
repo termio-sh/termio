@@ -17,6 +17,24 @@ final class SidebarDragState: ObservableObject {
     /// the row joins where the gap is, and the floating copy follows the pointer rather
     /// than stacking onto a row.
     @Published var joinsInPlace = false
+    /// The project whose section is being dragged, and the gap it would land in.
+    @Published var movingProject: Project.ID?
+    @Published var projectDrop: TermioStore.ProjectDrop?
+}
+
+/// Where the sidebar's project sections are on screen, for a section drag to
+/// find its gap. One per sidebar, so two windows never mix their frames. Not
+/// observed: it changes on every scroll, and only the drop delegate reads it.
+@MainActor
+final class ProjectDropGeometry {
+    /// Keyed by the header on screen, not the project: pinning moves a project's
+    /// header between sections, and the old one may leave after the new one arrives.
+    var headers: [UUID: (project: Project.ID, frame: CGRect)] = [:]
+    var list: CGRect = .zero
+
+    func frame(of project: Project.ID) -> CGRect? {
+        headers.values.first { $0.project == project }?.frame
+    }
 }
 
 extension TermioStore {
@@ -219,6 +237,92 @@ extension TermioStore {
         }
         strandedSessionDragCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: check)
+    }
+
+    /// The gap a dragged project section would land in: before `before`, or after
+    /// the last section of its kind on its machine.
+    struct ProjectDrop: Equatable {
+        let before: Project.ID?
+    }
+
+    /// The machine's projects as the sidebar draws them: in the order a drop
+    /// would leave them, while a section is dragged.
+    func sidebarProjects(inWorkspace id: Workspace.ID) -> [Project] {
+        guard let moved = sidebarDrag.movingProject, let drop = sidebarDrag.projectDrop,
+              let order = projectsMoving(moved, before: drop.before) else { return projects(inWorkspace: id) }
+        return Self.sidebarArrangement(order, inWorkspace: id)
+    }
+
+    func beginProjectDrag(_ id: Project.ID) {
+        endSessionRowDrag()
+        sidebarDrag.projectDrop = nil
+        sidebarDrag.movingProject = id
+        projectDragWatch?.invalidate()
+        // A drag released where nothing takes it, outside the window say, calls no
+        // drop delegate. Once the button has been up for two ticks, nothing is coming.
+        var upTicks = 0
+        projectDragWatch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                upTicks = NSEvent.pressedMouseButtons & 1 == 0 ? upTicks + 1 : 0
+                guard upTicks >= 2 else { return }
+                withAnimation(Self.rowReflow) { self.endProjectDrag() }
+            }
+        }
+    }
+
+    /// Moves the gap to the first section on the dragged one's machine, and of its
+    /// kind (pinned or not), whose header sits below the pointer. Only the other
+    /// sections count, so the gap holds still once the rows move around it.
+    func previewProjectDrop(atY y: CGFloat, headers: ProjectDropGeometry) {
+        guard let moved = sidebarDrag.movingProject,
+              let project = projects.first(where: { $0.id == moved }) else { return }
+        let peers = projects(inWorkspace: project.workspaceID)
+            .filter { $0.pinned == project.pinned && $0.id != moved }
+        var before: Project.ID?
+        var lastAbove: Int?
+        var found = false
+        for (index, peer) in peers.enumerated() {
+            guard let frame = headers.frame(of: peer.id) else { continue }
+            if y < frame.midY {
+                before = peer.id
+                found = true
+                break
+            }
+            lastAbove = index
+        }
+        if !found {
+            // Below every header on screen: after the last one passed, which is the end
+            // only if no section further down has scrolled out of sight.
+            guard let lastAbove else { return }
+            before = peers.indices.contains(lastAbove + 1) ? peers[lastAbove + 1].id : nil
+        }
+        let drop = ProjectDrop(before: before)
+        guard sidebarDrag.projectDrop != drop else { return }
+        withAnimation(Self.rowReflow) { sidebarDrag.projectDrop = drop }
+    }
+
+    /// Off the sidebar: the sections close back up, so a release elsewhere moves nothing.
+    func withdrawProjectDrop() {
+        guard sidebarDrag.projectDrop != nil else { return }
+        withAnimation(Self.rowReflow) { sidebarDrag.projectDrop = nil }
+    }
+
+    /// Lands the dragged section in its gap. One transaction with the end of the
+    /// drag, so the order the preview drew and the order written are the same frame.
+    func commitProjectDrop() -> Bool {
+        guard let moved = sidebarDrag.movingProject else { return false }
+        let drop = sidebarDrag.projectDrop
+        endProjectDrag()
+        if let drop { moveProject(moved, before: drop.before) }
+        return true
+    }
+
+    func endProjectDrag() {
+        projectDragWatch?.invalidate()
+        projectDragWatch = nil
+        sidebarDrag.projectDrop = nil
+        sidebarDrag.movingProject = nil
     }
 
     /// How fast rows make room for a dragged one: short, with no overshoot, the

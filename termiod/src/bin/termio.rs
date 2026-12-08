@@ -2129,6 +2129,7 @@ const API_OPS: &[ApiOpSpec] = &[
     ApiOpSpec { op: "view", capability: Some("view"), summary: "Return the host's projects, groups, and panes.", example: r#"{"op":"view"}"# },
     ApiOpSpec { op: "project_add", capability: Some("view"), summary: "Register a directory as a host project.", example: r#"{"op":"project_add","path":"/path/to/repo"}"# },
     ApiOpSpec { op: "project_remove", capability: Some("view"), summary: "Remove a project from the host view.", example: r#"{"op":"project_remove","project":"<project_id>"}"# },
+    ApiOpSpec { op: "project_move", capability: Some("project_move"), summary: "Move a project before another, or to the end.", example: r#"{"op":"project_move","project":"<project_id>","before":"<project_id>"}"# },
     ApiOpSpec { op: "pane_split", capability: Some("arrange"), summary: "Split a pane in the host view.", example: r#"{"op":"pane_split","pane":"<pane_id>","axis":"vertical"}"# },
     ApiOpSpec { op: "pane_focus", capability: Some("arrange"), summary: "Focus a pane in the host view.", example: r#"{"op":"pane_focus","pane":"<pane_id>"}"# },
     ApiOpSpec { op: "pane_zoom", capability: Some("arrange"), summary: "Toggle zoom on a pane.", example: r#"{"op":"pane_zoom","pane":"<pane_id>"}"# },

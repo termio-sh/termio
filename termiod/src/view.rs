@@ -559,6 +559,31 @@ impl View {
         Ok(changed)
     }
 
+    /// Move a project to just before `before`, or to the end of the list
+    /// without one. The list's order is the sidebar's: a project is added at
+    /// the end, and stays where a person drags it. Returns whether the order
+    /// changed.
+    pub fn move_project(&mut self, id: &str, before: Option<&str>) -> Result<bool> {
+        let from = self.project_index(id)?;
+        if before == Some(id) {
+            return Ok(false);
+        }
+        if let Some(before) = before {
+            self.project_index(before)?;
+        }
+        let project = self.projects.remove(from);
+        let to = match before {
+            Some(before) => self
+                .projects
+                .iter()
+                .position(|project| project.id == before)
+                .unwrap_or(self.projects.len()),
+            None => self.projects.len(),
+        };
+        self.projects.insert(to, project);
+        Ok(to != from)
+    }
+
     /// Point the pane that shows the ended session `old` at `new`, when that
     /// pane sits where `place` asks, or without a place, where `cwd` would
     /// put the session. Returns the pane. A name reopened after
@@ -1328,6 +1353,27 @@ mod tests {
         let a = view.place_terminal("a", "/tmp", &Place::default()).unwrap();
         let b = view.place_terminal("b", "/tmp", &Place::default()).unwrap();
         (a, b)
+    }
+
+    #[test]
+    fn move_project_reorders_and_reports_change() {
+        let mut view = View::default();
+        let (a, _) = view.add_project("/a", None);
+        let (b, _) = view.add_project("/b", None);
+        let (c, _) = view.add_project("/c", None);
+        let order = |view: &View| view.projects.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        assert!(view.move_project(&c, Some(&a)).unwrap());
+        assert_eq!(order(&view), vec![c.clone(), a.clone(), b.clone()]);
+        assert!(view.move_project(&c, None).unwrap());
+        assert_eq!(order(&view), vec![a.clone(), b.clone(), c.clone()]);
+        assert!(!view.move_project(&c, None).unwrap());
+        assert!(!view.move_project(&a, Some(&b)).unwrap());
+        assert!(!view.move_project(&b, Some(&b)).unwrap());
+        assert!(view.move_project(&a, Some(&c)).unwrap());
+        assert_eq!(order(&view), vec![b.clone(), a.clone(), c.clone()]);
+        assert!(view.move_project("project:missing", None).is_err());
+        assert!(view.move_project(&a, Some("project:missing")).is_err());
+        assert_eq!(order(&view), vec![b, a, c]);
     }
 
     #[test]

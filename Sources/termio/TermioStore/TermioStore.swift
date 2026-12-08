@@ -289,6 +289,8 @@ final class TermioStore: ObservableObject {
     /// a pinned session shows twice. Not published: it changes on every
     /// scroll, and only that copy, which redraws every frame of a drag anyway, reads it.
     var sessionRowFrames: [UUID: CGRect] = [:]
+    /// Ends a project section drag released where no drop delegate saw it.
+    var projectDragWatch: Timer?
     /// The row on screen a drag picked up, and the one an armed group targets.
     var sessionDragSource: UUID?
     var sessionGroupTargetPlace: UUID?
@@ -1285,6 +1287,10 @@ final class TermioStore: ObservableObject {
     /// A path appears once per removal in flight, so two removals of one path
     /// do not clear each other's guard.
     var hostProjectsRemoving: [String: [String]] = [:]
+    /// Project moves sent to each host and not yet answered, by `KnownDevice.id`.
+    /// While one is out, a view from that host keeps the rows in the local order:
+    /// a roster already in flight carries the order from before the move.
+    var hostMovesInFlight: [String: Int] = [:]
 
     /// The lowest view revision each host may still apply, by `KnownDevice.id`:
     /// the revision a removal this app made returned. A roster that was already

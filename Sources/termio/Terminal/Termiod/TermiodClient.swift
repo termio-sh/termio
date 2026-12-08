@@ -1343,6 +1343,38 @@ extension Termiod {
         }
     }
 
+    /// Moves a host's project before `before`, or to the end without one,
+    /// then reads the roster and the view over the same connection.
+    static func moveHostProject(
+        route: TermiodRoute, project: String, before: String?
+    ) throws -> (sessions: SessionsPayload, view: HostView) {
+        try withControlChannel(
+            route: route, caps: [viewCapability, viewImportCapability, projectMoveCapability]
+        ) { transport, handshake in
+            guard handshake.capabilities.contains(projectMoveCapability) else {
+                throw TermiodClientError.requestFailed("the host does not take project_move")
+            }
+            try writeFrame(transport.writeDescriptor, kind: .control,
+                           payload: projectMovePayload(project: project, before: before, seq: 1))
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: listPayload(seq: 2))
+            try writeFrame(transport.writeDescriptor, kind: .control, payload: viewPayload(seq: 3))
+            _ = try readReply(transport) { reply -> UInt64? in
+                if case .revised(let payload) = reply { return payload.revision }
+                return nil
+            }
+            let sessions = try readReply(transport) { reply -> SessionsPayload? in
+                if case .sessions(let payload) = reply { return payload }
+                return nil
+            }
+            var view = try readReply(transport) { reply -> HostView? in
+                if case .viewState(let payload) = reply { return payload.view }
+                return nil
+            }
+            view.offersImport = true
+            return (sessions, view)
+        }
+    }
+
     /// Pins or unpins a host's project, then reads the roster and the view
     /// over the same connection.
     static func setHostProject(

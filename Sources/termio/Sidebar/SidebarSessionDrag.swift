@@ -94,20 +94,68 @@ private struct SessionRowDropDelegate: DropDelegate {
 /// The whole sidebar's drop target, behind the rows': what a session dragged over
 /// anything that is not a session row answers to. It keeps the gap where the rows
 /// last opened it, and a release there commits it.
+///
+/// A dragged project section lands here too, wherever the pointer is: the rows carry
+/// no project target, and the gap comes from the pointer's height against the headers.
 struct SidebarListDropDelegate: DropDelegate {
     let store: TermioStore
+    let projects: ProjectDropGeometry
+
+    private var movesProject: Bool { store.sidebarDrag.movingProject != nil }
 
     func validateDrop(info: DropInfo) -> Bool {
-        store.resolveDraggedSession() != nil
+        movesProject || store.resolveDraggedSession() != nil
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        store.leaveOwnSlot()
+        if movesProject {
+            store.previewProjectDrop(atY: projects.list.minY + info.location.y, headers: projects)
+        } else {
+            store.leaveOwnSlot()
+        }
         return DropProposal(operation: .move)
     }
 
+    func dropExited(info: DropInfo) {
+        if movesProject { store.withdrawProjectDrop() }
+    }
+
     func performDrop(info: DropInfo) -> Bool {
-        store.commitSessionRowDrop()
+        movesProject ? store.commitProjectDrop() : store.commitSessionRowDrop()
+    }
+}
+
+/// A project header picked up to move its whole section, as Rex lifts a session's
+/// header with its rows. The section itself moves into the gap while the drag runs
+/// (`TermioStore.sidebarProjects`), so the drop's result is on screen before the drop.
+struct ProjectHeaderDrag: ViewModifier {
+    @EnvironmentObject var store: TermioStore
+    @EnvironmentObject var settings: AppSettings
+    let project: Project
+    let geometry: ProjectDropGeometry
+    @State private var place = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onDrag {
+                store.beginProjectDrag(project.id)
+                // The folder's path: a stray drop on a terminal or a text field types
+                // something that works, as dragging the folder from Finder would.
+                return NSItemProvider(object: project.path as NSString)
+            } preview: {
+                Text(project.name)
+                    .font(settings.interfaceHeaderFont)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .global)
+            } action: { frame in
+                geometry.headers[place] = (project.id, frame)
+            }
+            .onDisappear { geometry.headers[place] = nil }
     }
 }
 
@@ -142,6 +190,9 @@ struct SessionRowDragAndDrop: ViewModifier {
             // it (see the drop below). It starts at all only because selection rides a
             // *simultaneous* tap (in the row) — an exclusive `.onTapGesture` kills the drag.
             .onDrag {
+                // A section drag released elsewhere a moment ago may not have been
+                // noticed yet; this drag is a row's.
+                store.endProjectDrag()
                 store.sessionDragLeading = leading
                 store.sessionDragSource = place
                 store.draggingSessionID = session.id
