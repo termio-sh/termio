@@ -1000,19 +1000,24 @@ private struct SessionRow: View {
         return .idle
     }
 
-    /// Shows the member list once the pointer has rested, and takes it down once it has
-    /// left both the row and the list.
     /// The group's panes and their split: what the member card draws.
     private var membersLayout: [AnyHashable] {
         [AnyHashable(groupMembers.map(\.id)), AnyHashable(store.splitGroups.first { $0.contains(session.id) })]
     }
 
     private func presentMembers() {
-        guard showsMembers, let row = membersAnchor.view else { return membersCard.hide() }
+        // A group that dissolved under the card takes the card with it.
+        guard showsMembers, isGroup, let row = membersAnchor.view else {
+            if showsMembers { showsMembers = false }
+            return membersCard.hide()
+        }
         membersCard.show(
             SidebarGroupMembers(members: groupMembers,
                                 layout: store.splitGroups.first { $0.contains(session.id) }) { id in
                 showsMembers = false
+                // The card's panel never activates its window, and the selection is the active
+                // window's: bring the row's window forward first, or the click selects in another.
+                membersAnchor.view?.window?.makeKeyAndOrderFront(nil)
                 store.selectedSessionID = id
             }
             .onHover { isOverMembers = $0; updateMembers() }
@@ -1021,6 +1026,8 @@ private struct SessionRow: View {
             beside: row)
     }
 
+    /// Shows the member list once the pointer has rested, and takes it down once it has
+    /// left both the row and the list.
     private func updateMembers() {
         guard isGroup else { return }
         let wanted = isHovering || isOverMembers
