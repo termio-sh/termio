@@ -713,6 +713,13 @@ pub enum Control {
         /// directory cannot be determined; clients fall back to `/`.
         #[serde(default)]
         home: String,
+        /// What kind of machine the daemon runs on (`machine::kind`): one of
+        /// `macbook`, `macmini`, `macstudio`, `imac`, `macpro`, `mac`,
+        /// `laptop`, `cloud`, `server`. A client draws its icon from it and
+        /// treats a word it does not know as `server`. Absent from a daemon
+        /// that predates it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<String>,
     },
     HelloErr {
         code: ErrorCode,

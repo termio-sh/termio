@@ -50,6 +50,31 @@ enum WorkspaceDevice: Hashable {
     /// to show and the host never supplies a display name, so the client picks one
     /// (the same name `KnownDevice` shows in every device menu).
     var displayName: String { alias ?? localized("This Mac") }
+
+    /// The SF Symbol drawn for this machine: the kind its daemon last reported, so a
+    /// Mac mini looks like a Mac mini and a VPS like a cloud.
+    var symbolName: String {
+        Self.symbolName(
+            machine: TermiodDeviceRegistry.shared.device(for: TermiodRoute(sshAlias: alias))?.machine,
+            isThisMac: isThisMac)
+    }
+
+    /// `hello_ok.machine` to a symbol. Before any daemon has answered, or from one
+    /// too old to say, This Mac is a laptop and anything else a server, as before;
+    /// a kind this build does not know is a server too.
+    static func symbolName(machine: String?, isThisMac: Bool) -> String {
+        switch machine {
+        case "macbook": "macbook"
+        case "macmini": "macmini"
+        case "macstudio": "macstudio"
+        case "macpro": "macpro.gen3"
+        case "imac", "mac": "desktopcomputer"
+        case "laptop": "laptopcomputer"
+        case "cloud": "cloud"
+        case nil: isThisMac ? "laptopcomputer" : "server.rack"
+        default: "server.rack"
+        }
+    }
 }
 
 /// One machine's part of the sidebar: its loose sessions, and the projects filed

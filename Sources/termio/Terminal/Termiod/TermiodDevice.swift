@@ -73,6 +73,9 @@ struct TermiodDevice: Codable, Identifiable, Hashable {
     /// The protocol version the last handshake with the device negotiated —
     /// `hello_ok.proto`. `nil` for a device recorded before the field existed.
     var negotiatedProtocol: Int? = nil
+    /// The kind of machine from the last `hello_ok.machine`, which picks the icon
+    /// drawn for the device. `nil` until a daemon that sends it has answered.
+    var machine: String? = nil
     /// When the last handshake completed, persisted. Unlike `lastSeen` this
     /// never claims reachability: it stamps *when the facts above were learned*,
     /// so `termio version` can say "as of last connect, 2h ago" instead of
@@ -86,6 +89,7 @@ struct TermiodDevice: Codable, Identifiable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case id, daemonVersion, routes
         case negotiatedProtocol = "proto"
+        case machine
         case observedAt
     }
 }
@@ -133,7 +137,7 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
     @discardableResult
     func record(
         hostID: String, daemonVersion: String, negotiatedProtocol: Int? = nil,
-        route: TermiodRoute
+        machine: String? = nil, route: TermiodRoute
     ) -> TermiodDevice {
         lock.lock()
         defer { lock.unlock() }
@@ -154,6 +158,7 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
             || previousRouteOwner != hostID
             || existing?.daemonVersion != daemonVersion
             || (negotiatedProtocol != nil && existing?.negotiatedProtocol != negotiatedProtocol)
+            || (machine != nil && existing?.machine != machine)
             || existing?.routes.first != route
 
         // A route that used to lead elsewhere is taken away from its old device
@@ -168,6 +173,9 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
         // did: overwriting a known protocol with `nil` would only unlearn it.
         if let negotiatedProtocol {
             device.negotiatedProtocol = negotiatedProtocol
+        }
+        if let machine {
+            device.machine = machine
         }
         // Most recently used first: the route that just worked is the one to try
         // again before probing the others.
@@ -236,6 +244,9 @@ final class TermiodDeviceRegistry: @unchecked Sendable {
             memory.daemonVersion = disk.daemonVersion
             if let negotiated = disk.negotiatedProtocol {
                 memory.negotiatedProtocol = negotiated
+            }
+            if let machine = disk.machine {
+                memory.machine = machine
             }
             memory.observedAt = disk.observedAt
             for route in disk.routes where !memory.routes.contains(route) {

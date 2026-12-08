@@ -793,6 +793,12 @@ pub async fn serve(
     // start opening descriptors of its own.
     raise_descriptor_limit();
 
+    // `machine::kind` spawns `ioreg` on macOS. Read it now, off the accept
+    // loop, so the first `hello_ok` never waits on it.
+    std::thread::spawn(|| {
+        crate::machine::kind();
+    });
+
     let sock_path = paths::socket_path()?;
 
     let inherited = match handoff_fd {
@@ -1718,6 +1724,7 @@ where
                     client_id: client_id.to_string(),
                     version: Some(crate::lifecycle::BUILD_VERSION.to_string()),
                     home: std::env::var("HOME").unwrap_or_default(),
+                    machine: Some(crate::machine::kind().to_string()),
                 },
             )
             .await?;
