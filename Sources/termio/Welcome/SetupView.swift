@@ -338,6 +338,7 @@ private struct SetupAgentsContent: View {
                 if notificationStatus == .denied {
                     // macOS asks only once; after a refusal only System Settings can change it.
                     Button(localized("Open System Settings")) {
+                        settings.notifyOnTaskCompletion = true
                         let id = Bundle.main.bundleIdentifier ?? ""
                         if let url = URL(string:
                             "x-apple.systempreferences:com.apple.preference.notifications?id=\(id)") {
@@ -361,6 +362,10 @@ private struct SetupAgentsContent: View {
         .task {
             notificationStatus = await TaskNotificationCenter.authorizationStatus()
             await model.check()
+        }
+        // A grant changed in System Settings shows the moment Termio is back in front.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { notificationStatus = await TaskNotificationCenter.authorizationStatus() }
         }
     }
 
