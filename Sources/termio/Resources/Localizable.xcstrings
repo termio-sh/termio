@@ -1076,6 +1076,16 @@
         }
       }
     },
+    "A tab on another machine needs you": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一台设备上有标签页需要你"
+          }
+        }
+      }
+    },
     "A box can only be paired with once its termiod is running and reachable from outside — a tunnel, or a proxy in front of it.": {
       "localizations": {
         "zh-Hans": {
@@ -4215,6 +4225,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "导航器"
+          }
+        }
+      }
+    },
+    "Needs You": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要你"
           }
         }
       }

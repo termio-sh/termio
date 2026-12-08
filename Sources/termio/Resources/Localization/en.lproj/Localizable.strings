@@ -124,6 +124,8 @@
 	<string>A phone can attach straight to one of these instead, and keep working when this Mac is asleep.</string>
 	<key>A port is a number from 1 to 65535.</key>
 	<string>A port is a number from 1 to 65535.</string>
+	<key>A tab on another machine needs you</key>
+	<string>A tab on another machine needs you</string>
 	<key>Accept the Xcode License</key>
 	<string>Accept the Xcode License</string>
 	<key>Access</key>
@@ -986,6 +988,8 @@
 	<string>Navigator</string>
 	<key>Needs Live agent status above: without it, nothing tells Termio an agent finished.</key>
 	<string>Needs Live agent status above: without it, nothing tells Termio an agent finished.</string>
+	<key>Needs You</key>
+	<string>Needs You</string>
 	<key>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</key>
 	<string>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</string>
 	<key>Neither</key>
