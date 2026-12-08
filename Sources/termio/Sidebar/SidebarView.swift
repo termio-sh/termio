@@ -978,32 +978,18 @@ struct FadingTitle: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shownWidth = $0 }
             .clipped()
-            .modifier(TitleFade(visible: visible, fullText: fullText, isCut: isCut))
-    }
-}
-
-/// The fade and the tooltip, applied only to a title that is cut: a title that fits pays for no
-/// mask and carries no empty tooltip.
-private struct TitleFade: ViewModifier {
-    let visible: CGFloat
-    let fullText: String
-    let isCut: Bool
-
-    func body(content: Content) -> some View {
-        if isCut {
-            content
-                .mask(alignment: .leading) {
-                    HStack(spacing: 0) {
-                        Rectangle().frame(width: max(visible - FadingTitle.fadeWidth, 0))
-                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: min(FadingTitle.fadeWidth, visible))
-                        Spacer(minLength: 0)
-                    }
+            // One mask that is always there, so a title crossing the edge keeps its identity and
+            // its measurements. Opaque black, not a bare shape: a shape fills with the label
+            // colour, whose alpha would dim the title. A title that fits gets a solid mask.
+            .mask(alignment: .leading) {
+                ZStack(alignment: .leading) {
+                    Color.black.frame(width: isCut ? max(visible - Self.fadeWidth, 0) : nil)
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: isCut ? min(Self.fadeWidth, visible) : 0)
+                        .padding(.leading, isCut ? max(visible - Self.fadeWidth, 0) : 0)
                 }
-                .help(fullText)
-        } else {
-            content
-        }
+            }
+            .help(isCut ? fullText : "")
     }
 }
 
