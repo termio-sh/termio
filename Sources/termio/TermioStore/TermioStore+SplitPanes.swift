@@ -315,6 +315,7 @@ extension TermioStore {
         if UserDefaults.standard.string(forKey: SetupStep.storageKey) == nil {
             UserDefaults.standard.set(SetupStep.welcome.rawValue, forKey: SetupStep.storageKey)
         }
+        settings.setupFinished = false
         openTool(.setup, beside: anchor)
     }
 

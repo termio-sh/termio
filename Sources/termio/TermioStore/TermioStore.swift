@@ -1700,6 +1700,12 @@ final class TermioStore: ObservableObject {
         // decode it, reads the whole file as missing, and starts over as a first
         // run. The walkthrough reopens at launch from its step instead (`openSetup`).
         let walkthrough = Set(allSessions.filter { $0.tool == .setup }.map(\.id))
+        // A walkthrough that left the tree without its own close (its project
+        // removed, a host dropping the row) is over too, or the stored step would
+        // bring it back at the next launch.
+        if walkthrough.isEmpty, UserDefaults.standard.string(forKey: SetupStep.storageKey) != nil {
+            setupDidClose()
+        }
         var savedWorkspaces = workspaces
         var savedProjects = projects
         var savedGroups = splitGroups
@@ -1714,8 +1720,10 @@ final class TermioStore: ObservableObject {
             savedGroups = savedGroups
                 .compactMap { group in walkthrough.reduce(Optional(group)) { $0?.removing(leaf: $1) } }
                 .filter { $0.leafIDs.count > 1 }
+            // The terminal grouped with it, so the next launch reopens the walkthrough
+            // on the same machine and in the same group.
             if let selection = savedSelection, walkthrough.contains(selection) {
-                savedSelection = allSessions.first { !$0.isTool }?.id
+                savedSelection = terminalBeside(selection)
             }
         }
         stateFile.save(.init(
@@ -1932,6 +1940,14 @@ final class TermioStore: ObservableObject {
         return projects[index]
     }
 
+    /// A terminal grouped with `id`, else any terminal, for a tool tab that has to
+    /// hand the keyboard or a file to one.
+    func terminalBeside(_ id: Session.ID) -> Session.ID? {
+        splitGroups.first { $0.leafIDs.contains(id) }
+            .flatMap { group in group.leafIDs.first { session($0)?.isTool == false } }
+            ?? allSessions.first { !$0.isTool }?.id
+    }
+
     /// Opens a file in the editor overlay in its normal **editable** mode — the inspector's own
     /// file-tree click path. Pairs with `openTerminalLink`, which opens read-only; routing through
     /// these two methods (rather than assigning `openFileURL` directly) keeps the read-only flag and
@@ -1942,9 +1958,11 @@ final class TermioStore: ObservableObject {
         // The setup walkthrough has no file view, so the file opens over the terminal
         // grouped with it.
         if let id = selectedSessionID, session(id)?.tool == .setup {
-            selectedSessionID = splitGroups.first { $0.leafIDs.contains(id) }
-                .flatMap { group in group.leafIDs.first { session($0)?.isTool == false } }
-                ?? allSessions.first { !$0.isTool }?.id
+            if let terminal = terminalBeside(id) {
+                selectedSessionID = terminal
+            } else {
+                addTerminalHere()
+            }
         }
         if let id = selectedSessionID, session(id)?.isTool == true {
             openFile(url, inTool: id)
