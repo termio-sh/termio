@@ -110,6 +110,8 @@
   --radius: 1rem;
   /* Apple's standard easing curve and the spring used for press feedback. */
   --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
+  /* A damped exponential settle for entrances and small state changes. */
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
   /* Apple's San Francisco via the system stack — termio's users are on macOS, so
      Safari/Chrome render native SF (Display/Text optical sizing chosen by size).
      SF Pro can't be self-hosted (Apple license), so we ride the OS font; non-Apple
@@ -440,10 +442,26 @@ html[data-theme-switching] *::after {
   }
   /* Headlines carry a touch of tight optical tracking, matching how Apple sets
      San Francisco at display sizes. */
-  h1,
-  h2,
+  h1 {
+    letter-spacing: -0.03em;
+  }
+  h2 {
+    letter-spacing: -0.025em;
+  }
   h3 {
-    letter-spacing: -0.035em;
+    letter-spacing: -0.015em;
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  /* Selection is ink on paper, never the system accent. */
+  ::selection {
+    background-color: var(--foreground);
+    color: var(--background);
   }
 }
 
@@ -463,37 +481,48 @@ html[data-theme-switching] *::after {
     );
   }
 
-  /* Film-grain "frosted" overlay — fine SVG fractal noise blended over the aurora
-     so the hero reads as matte/sanded rather than a glossy gradient. Static by
-     default; a barely-there step animation gives it a subtle film shimmer. */
+  /* Film-grain overlay: fine SVG fractal noise blended over the aurora so it
+     reads matte rather than glossy. Static, and drawn at one device pixel per
+     noise pixel on Retina screens. */
   .grain-overlay {
+    --grain-d: 1px;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-size: 160px 160px;
-    opacity: 0.04;
-    mix-blend-mode: multiply;
-    animation: grain-shift 6s steps(4) infinite;
+    background-size: calc(160 * var(--grain-d)) calc(160 * var(--grain-d));
+    image-rendering: pixelated;
+    opacity: 0.08;
+    mix-blend-mode: overlay;
   }
-  @keyframes grain-shift {
-    0% {
-      transform: translate(0, 0);
-    }
-    25% {
-      transform: translate(-3%, 2%);
-    }
-    50% {
-      transform: translate(2%, -3%);
-    }
-    75% {
-      transform: translate(-2%, -1%);
-    }
-    100% {
-      transform: translate(0, 0);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
+  @media (resolution >= 2x) {
     .grain-overlay {
-      animation: none;
+      --grain-d: 0.5px;
     }
+  }
+
+  /* A 1px rim lit from the top left, on dark surfaces only: the card reads as
+     a machined edge instead of a flat outline. The host needs `relative`. */
+  .surface-bevel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      145deg,
+      light-dark(transparent, rgb(255 255 255 / 0.24)) 0%,
+      light-dark(transparent, rgb(255 255 255 / 0.08)) 18%,
+      light-dark(transparent, rgb(255 255 255 / 0.02)) 45%,
+      transparent 60%,
+      light-dark(transparent, rgb(255 255 255 / 0.06)) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
   }
 
   /* Cool accent for keywords: blue → violet → magenta, deepened for white. */
@@ -593,20 +622,25 @@ html[data-theme-switching] *::after {
   /* Lightweight scroll-entrance: elements fade/slide in when revealed via IntersectionObserver. */
   .reveal {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(12px);
+    filter: blur(3px);
     transition:
-      opacity 0.6s var(--ease-apple),
-      transform 0.6s var(--ease-apple);
-    will-change: opacity, transform;
+      opacity 0.55s var(--ease-out-expo),
+      transform 0.55s var(--ease-out-expo),
+      filter 0.55s var(--ease-out-expo);
+    will-change: opacity, transform, filter;
   }
   .reveal[data-revealed="true"] {
     opacity: 1;
     transform: none;
+    filter: none;
+    will-change: auto;
   }
   @media (prefers-reduced-motion: reduce) {
     .reveal {
       opacity: 1;
       transform: none;
+      filter: none;
       transition: none;
     }
     html {
@@ -1043,4 +1077,283 @@ html[data-theme="light"]:has(.docs-surface) {
     top: calc(var(--docs-pane-inset) + 1px);
     z-index: 10;
   }
+}
+
+/* ── Landing page surface (scoped to `/` so docs and legal pages stay untouched) ── */
+
+html:has(.landing-surface) {
+  --landing-paper: light-dark(#f5f5f5, #0e0e0e);
+  --landing-ink: light-dark(#161616, #ececec);
+  /* Plain sheets sit white on paper; in dark mode they lift 6% toward ink. */
+  --landing-panel: light-dark(
+    #ffffff,
+    color-mix(in srgb, #ececec 6%, #0e0e0e)
+  );
+  --landing-muted: light-dark(rgb(22 22 22 / 0.62), rgb(236 236 236 / 0.62));
+  --landing-subtle: light-dark(rgb(22 22 22 / 0.45), rgb(236 236 236 / 0.45));
+  --landing-rule: light-dark(rgb(22 22 22 / 0.12), rgb(236 236 236 / 0.14));
+  --landing-fill: light-dark(rgb(22 22 22 / 0.06), rgb(236 236 236 / 0.09));
+  --landing-fill-hover: light-dark(
+    rgb(22 22 22 / 0.1),
+    rgb(236 236 236 / 0.14)
+  );
+}
+
+html:has(.landing-surface),
+html:has(.landing-surface) body,
+html[data-theme="light"]:has(.landing-surface) body,
+html[data-theme="dark"]:has(.landing-surface) body {
+  background-color: var(--landing-paper);
+  color: var(--landing-ink);
+}
+
+.landing-surface {
+  background-color: var(--landing-paper);
+  color: var(--landing-ink);
+  font-family: var(--font-landing), var(--font-system-sans);
+  font-weight: 400;
+  --background: var(--landing-paper);
+  --foreground: var(--landing-ink);
+  --card: var(--landing-panel);
+  --card-foreground: var(--landing-ink);
+  --primary: var(--landing-ink);
+  --primary-foreground: var(--landing-paper);
+  --secondary: var(--landing-fill);
+  --secondary-foreground: var(--landing-ink);
+  --muted: var(--landing-fill);
+  --muted-foreground: var(--landing-muted);
+  --accent: var(--landing-fill-hover);
+  --accent-foreground: var(--landing-ink);
+  --border: var(--landing-rule);
+  --ring: var(--landing-ink);
+  /* Two sizes only: statements, and everything that reads as a sentence. */
+  --landing-display: max(1.25rem, min(calc(1.5vw + 0.5rem), 2.75rem));
+  --landing-normal: min(calc(0.36vw + 1rem), 1.54rem);
+}
+
+.landing-surface :is(h1, h2, h3) {
+  font-weight: 400;
+}
+
+.landing-type-display {
+  font-size: var(--landing-display);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.landing-type-normal {
+  font-size: var(--landing-normal);
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.landing-panel {
+  position: relative;
+  min-width: 0;
+  border-radius: 22px;
+  background-color: var(--landing-panel);
+}
+
+/* Dark-mode edge light. Plain sheets get a soft sheen from two corners; the
+   picture stages get a sharper directional rim. */
+.landing-panel::after,
+.landing-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.landing-panel::after {
+  background:
+    radial-gradient(
+      90% 55% at 0 0,
+      light-dark(transparent, rgb(255 255 255 / 0.1)),
+      light-dark(transparent, rgb(255 255 255 / 0.024)) 45%,
+      transparent 75%
+    ),
+    radial-gradient(
+      60% 35% at 100% 100%,
+      light-dark(transparent, rgb(255 255 255 / 0.024)),
+      transparent 70%
+    );
+}
+
+.landing-stage::after {
+  padding: 1px;
+  background: linear-gradient(
+    145deg,
+    light-dark(transparent, rgb(255 255 255 / 0.32)) 0%,
+    light-dark(transparent, rgb(255 255 255 / 0.12)) 14%,
+    light-dark(transparent, rgb(255 255 255 / 0.03)) 38%,
+    transparent 55%,
+    light-dark(transparent, rgb(255 255 255 / 0.03)) 80%,
+    light-dark(transparent, rgb(255 255 255 / 0.1)) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+/* One plain pill per panel: no icon, no press bounce, opacity on hover. */
+.landing-pill {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 0.6rem 1.15rem;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  background-color: var(--landing-ink);
+  color: var(--landing-paper);
+  transition: opacity 0.15s;
+}
+
+.landing-pill:hover {
+  opacity: 0.82;
+}
+
+.landing-pill:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The pill on an aurora stage: paper on the dark picture. */
+.landing-pill-light {
+  background-color: #f5f5f5;
+  color: #141414;
+}
+
+/* A secondary action is a plain underlined link beside the pill. */
+.landing-link {
+  font-size: 1rem;
+  line-height: 1.25rem;
+  letter-spacing: -0.01em;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+  transition: opacity 0.15s;
+}
+
+.landing-link:hover {
+  opacity: 0.72;
+}
+
+/* Static label pills: filled for apps, outlined for server-only targets. */
+.landing-chip,
+.landing-chip-outline {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.45rem 1.05rem;
+  font-size: 1rem;
+  line-height: 1.25rem;
+  letter-spacing: -0.01em;
+  color: var(--landing-ink);
+}
+
+.landing-chip {
+  border: 1px solid transparent;
+  background-color: var(--landing-fill);
+}
+
+.landing-chip-outline {
+  border: 1px solid var(--landing-rule);
+}
+
+/* Matte print grain over the aurora stages: one noise pixel per device pixel. */
+.landing-grain {
+  --d: 1px;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("/grain.webp");
+  background-size: calc(256 * var(--d)) calc(256 * var(--d));
+  image-rendering: pixelated;
+  opacity: 0.35;
+}
+
+@media (resolution >= 2x) {
+  .landing-grain {
+    --d: 0.5px;
+  }
+}
+
+/* The hero iPhone, drawn in CSS: a black matte rim with its side buttons, a
+   black border, then the screen. The rim matches the dark Mac window beside
+   it. Sizes follow the hero stage's
+   width (cqw) so the device keeps its proportions at every size. */
+.iphone-metal {
+  --rim: clamp(2px, 0.42cqw, 5px);
+  --bezel: clamp(3px, 0.62cqw, 8px);
+  --radius: clamp(20px, 4.6cqw, 54px);
+  position: absolute;
+  padding: var(--rim);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(
+      135deg,
+      #3a3a3e 0%,
+      #1c1c1f 22%,
+      #2a2a2e 48%,
+      #141416 72%,
+      #26262a 100%
+    );
+  box-shadow:
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.14),
+    inset 0 1px 0.5px rgb(255 255 255 / 0.12),
+    inset 0 -1px 1px rgb(0 0 0 / 0.5),
+    0 0 0 0.5px rgb(0 0 0 / 0.8),
+    0 2px 4px rgb(0 0 0 / 0.35),
+    0 40px 80px -24px rgb(0 0 0 / 0.85);
+}
+
+/* Side buttons: the action button and volume keys on the left, power on the
+   right, in the same titanium. */
+.iphone-metal::before,
+.iphone-metal::after {
+  content: "";
+  position: absolute;
+  width: calc(var(--rim) * 0.9);
+  border-radius: 2px;
+  background: linear-gradient(90deg, #141416, #3a3a3e 50%, #1c1c1f);
+}
+
+.iphone-metal::before {
+  left: calc(var(--rim) * -0.75);
+  top: 18%;
+  height: 5%;
+  box-shadow:
+    0 calc(var(--radius) * 1.1) 0 0 #2a2a2e,
+    0 calc(var(--radius) * 2.05) 0 0 #2a2a2e;
+}
+
+.iphone-metal::after {
+  right: calc(var(--rim) * -0.75);
+  top: 27%;
+  height: 10%;
+}
+
+.iphone-bezel {
+  padding: var(--bezel);
+  border-radius: calc(var(--radius) - var(--rim));
+  background: #050506;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+.iphone-screen {
+  border-radius: calc(var(--radius) - var(--rim) - var(--bezel));
+  background: #000;
 }

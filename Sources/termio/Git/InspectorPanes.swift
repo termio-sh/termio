@@ -3,10 +3,9 @@ import SwiftUI
 
 // MARK: - Inspector panes
 
-/// The inspector's panes (Files / Search / Changes / Issues / Info / Simulator). A card's panel
-/// is opened, switched and closed from its session's right-click menu — on the sidebar row, the
-/// tab, and the card header — so the header carries no control for it. The open panel names its
-/// pane in the header strip above it, where a close button swaps in for the pane's icon.
+/// The inspector's panes (Files / Search / Changes / Issues / Info / Simulator). The menus no
+/// longer open the panel: each of these opens as a tool tab instead (`toolMenuItems`). The
+/// panel still shows a file opened from Open Quickly or a terminal link.
 enum InspectorPane {
     struct Entry {
         let tab: InspectorTab
@@ -68,7 +67,9 @@ extension TermioStore {
     func refreshRootFacts(_ root: String) async {
         let isRepository = await GitService.isWorkTree(at: root)
         let hasGitHubRemote = await !GitService.gitHubRemotes(in: root).isEmpty
-        rootFacts[root] = RootFacts(isRepository: isRepository, hasGitHubRemote: hasGitHubRemote)
+        let remotePage = await GitService.remotePage(in: root)
+        rootFacts[root] = RootFacts(isRepository: isRepository, hasGitHubRemote: hasGitHubRemote,
+                                    remotePage: remotePage)
     }
 
     func closePanel(for id: Session.ID) {
@@ -109,36 +110,78 @@ extension TermioStore {
     }
 }
 
-/// A session's right-click menu rows for its panel: each pane it can show, the open one
-/// checked, and Close Panel while one is open.
+/// A tab's right-click menu rows for its folder: Open Tab, then the folder's actions.
+/// Each Open Tab row opens one more tab, except Simulator (`openTool`).
 @MainActor
-func panelMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem] {
+func toolMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem] {
     let id = session.id
-    let isOpen = store.openPanels.contains(id)
-    let current = store.panelTab(for: id)
-    let available = InspectorPane.available(for: id, store: store)
-    // Files and Changes open as tabs of their own, beside this one.
-    var items: [SidebarMenuItem] = [.section(localized("Open Beside"))]
-    for kind in ToolKind.allCases where kind != .setup
-        && (kind != .changes || available.contains(where: { $0.tab == .changes })) {
-        items.append(.action(kind.title) { store.openTool(kind, beside: id) })
+    let place = store.checkout(forSession: id)
+    let available = InspectorPane.available(for: id, store: store).map(\.tab)
+    let kinds: [ToolKind] = [.files, .search, .changes, .issues, .simulator].filter { kind in
+        switch kind {
+        case .changes: available.contains(.changes)
+        case .issues: available.contains(.issues)
+        case .simulator: available.contains(.simulator)
+        default: true
+        }
     }
-    guard !session.isTool else { return items }
-    items.append(.section(localized("Panel")))
-    for pane in available where pane.tab != .files && pane.tab != .changes {
-        items.append(.checked(localized(pane.title), isOn: isOpen && pane.tab == current) {
-            store.showPanel(pane.tab, for: id)
-        })
+    let tools: [SidebarMenuItem] = kinds.map { kind in
+        .action(kind.title) { store.openTool(kind, beside: id) }
     }
-    if isOpen {
-        items.append(.action(localized("Close Panel")) { store.closePanel(for: id) })
-    }
+    var items: [SidebarMenuItem] = [.submenu(localized("Open Tab"), tools), .separator]
+    items.append(contentsOf: folderActionItems(store: store, session: session, place: place))
     // The menu is built from what is known now; a `git init` or a new remote since the last
     // probe shows from the next open on.
-    if let root = store.checkout(forSession: id)?.localRoot {
+    if let root = place?.localRoot {
         Task { await store.refreshRootFacts(root) }
     }
     return items
+}
+
+/// What the Info pane offered, as menu rows. A folder on another machine can only be
+/// copied as `host:path`: Reveal in Finder and the editors would open this Mac's disk.
+@MainActor
+private func folderActionItems(store: TermioStore, session: Session, place: Checkout?) -> [SidebarMenuItem] {
+    var items: [SidebarMenuItem] = []
+    if let place, place.isOnAnotherDevice {
+        let location = place.root.map { "\(place.device.name):\($0)" } ?? place.device.name
+        items.append(.action(localized("Copy Path")) { copyToPasteboard(location) })
+    } else if let path = place?.localRoot {
+        items.append(.action(localized("Copy Path")) { copyToPasteboard(path) })
+        items.append(.action(localized("Reveal in Finder")) {
+            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
+        })
+        let editors = EditorTarget.installed
+        if !editors.isEmpty {
+            items.append(.submenu(localized("Open in"), editors.map { editor in
+                .action(editor.name) { editor.open(URL(fileURLWithPath: path)) }
+            }))
+        }
+        if let page = store.rootFacts[path]?.remotePage {
+            items.append(.action(localized("View on \(page.forge.name)")) { NSWorkspace.shared.open(page.url) })
+        }
+    }
+    // Resolved on the click, not while the menu is built: finding a transcript on disk
+    // can mean a directory scan.
+    if !session.agent.isShell, session.launched {
+        let id = session.id
+        items.append(.action(localized("Copy Transcript Path")) {
+            guard let path = store.transcriptPaths[id] ?? store.resolveTranscriptPath(for: id) else {
+                Log.files.error("no transcript found for tab \(id.uuidString, privacy: .public)")
+                NSSound.beep()
+                return
+            }
+            store.transcriptPaths[id] = path
+            copyToPasteboard(path)
+        })
+    }
+    return items
+}
+
+@MainActor
+private func copyToPasteboard(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
 }
 
 /// Probes what a card's root holds, so its session's menu can offer Changes and Issues only

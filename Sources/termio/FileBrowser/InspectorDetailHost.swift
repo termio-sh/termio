@@ -322,17 +322,14 @@ struct InspectorDetailChromeButtons: View {
 
     private var buttons: some View {
         HStack(spacing: 6) {
-            if let tileActions {
-                if tileActions.canFold {
-                    DetailChromeButton(icon: .cardStack, help: "Fold to a row", action: tileActions.fold)
-                }
-                if tileActions.canZoom {
-                    DetailChromeButton(icon: tileActions.isZoomed ? .collapse : .expand,
-                                       help: tileActions.isZoomed ? "Exit Zoom (Esc)" : "Zoom (⇧⌘↩)",
-                                       action: tileActions.zoom)
-                }
+            if let tileActions, tileActions.canFold {
+                DetailChromeButton(icon: .cardStack, help: "Fold to a row", action: tileActions.fold)
             }
-            if showsClose { closeButton }
+            if showsClose {
+                // Laid out at rest, only hidden, so the name beside it never moves.
+                closeButton
+                    .opacity(tileActions.map(\.revealsClose) ?? true ? 1 : 0)
+            }
         }
     }
 
@@ -463,6 +460,8 @@ struct InspectorDetailContent: View {
 /// One file a tool tab holds open.
 struct ToolFile: Equatable {
     var url: URL
+    /// The line a search result opened the file at.
+    var line: Int?
     /// A copy of a file on another machine: shown, never saved back.
     var readOnly = false
     var displayName: String?
@@ -478,13 +477,11 @@ struct ToolDetail: Equatable {
     var files: [ToolFile] = []
     /// The files drawn as tiles, top to bottom: one, or two after a split.
     var shown: [URL] = []
-    /// The tile that Find, Zoom and Esc act on.
+    /// The tile that Find and Esc act on.
     var active: URL?
-    /// The tile that fills the card, with the list and the other files out of the way.
-    var zoomed: URL?
-    /// Whether zooming the tile also zoomed the tab's split, so unzooming undoes only that.
-    var zoomedPane = false
     var diff: GitDiffRequest?
+    /// The issue or pull request an Issues tab has open.
+    var issue: IssueSummary?
 
     static let maxShown = 2
 
@@ -494,6 +491,8 @@ struct ToolDetail: Equatable {
     var displayName: String? { activeFile?.displayName }
     var isRemoteCopy: Bool { activeFile?.isRemoteCopy ?? false }
     var folded: [ToolFile] { files.filter { !shown.contains($0.url) } }
+    /// One file fills the card, so its header rides the card's: one row, not two.
+    var showsOneFile: Bool { diff == nil && issue == nil && shown.count == 1 }
 
     func file(_ url: URL) -> ToolFile? { files.first { $0.url == url } }
 
@@ -501,6 +500,7 @@ struct ToolDetail: Equatable {
     /// one viewer, and a split keeps its other tile.
     mutating func open(_ file: ToolFile) {
         diff = nil
+        issue = nil
         files.removeAll { $0.url == file.url }
         files.insert(file, at: 0)
         if !shown.contains(file.url) {
@@ -512,7 +512,6 @@ struct ToolDetail: Equatable {
                 shown[shown.count - 1] = file.url
             }
         }
-        if zoomed != nil { zoomed = file.url }
         active = file.url
     }
 
@@ -540,7 +539,6 @@ struct ToolDetail: Equatable {
         guard shown.count > 1 else { return }
         shown.removeAll { $0 == url }
         if active == url { active = shown.first }
-        if zoomed == url { zoomed = nil }
     }
 
     /// Closes one file. The newest folded file takes the place of the last tile.
@@ -549,20 +547,20 @@ struct ToolDetail: Equatable {
         shown.removeAll { $0 == url }
         if shown.isEmpty, let next = files.first { shown = [next.url] }
         if active == url || active.map({ !shown.contains($0) }) == true { active = shown.first }
-        if zoomed == url { zoomed = nil }
     }
 
     mutating func removeFiles() {
         files = []
         shown = []
         active = nil
-        zoomed = nil
     }
 
     /// Closes the top layer: the diff first, then the active file.
     mutating func close() {
         if diff != nil {
             diff = nil
+        } else if issue != nil {
+            issue = nil
         } else if let active {
             remove(active)
         }
@@ -572,12 +570,27 @@ struct ToolDetail: Equatable {
 /// What a tile's header offers beyond Close.
 struct DetailTileActions {
     let canFold: Bool
-    /// One tile already fills its card, so zooming it would only repeat the card's Zoom Split.
-    /// A zoomed tile keeps the button: it is the way back to the file list.
-    let canZoom: Bool
-    let isZoomed: Bool
+    /// The pointer is over the tile, which shows its ×: at rest a stack reads as names.
+    let revealsClose: Bool
     let fold: () -> Void
-    let zoom: () -> Void
+}
+
+/// What a file's header adds to a card's header when the file fills the card: its state
+/// beside the name, and its own controls at the end.
+struct LiftedDetailHeader {
+    let status: AnyView
+    let trailing: AnyView
+}
+
+struct LiftedDetailHeaderKey: PreferenceKey {
+    static var defaultValue: LiftedDetailHeader? { nil }
+    static func reduce(value: inout LiftedDetailHeader?, nextValue: () -> LiftedDetailHeader?) {
+        if let next = nextValue() { value = next }
+    }
+}
+
+private struct DetailLiftsHeaderKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 private struct DetailTileActionsKey: EnvironmentKey {
@@ -639,7 +652,14 @@ extension EnvironmentValues {
         set { self[DetailShowsListToggleKey.self] = newValue }
     }
 
-    /// The Fold and Zoom of a tile in a tool tab's stack, or nil outside one.
+    /// Whether the file's header rides its card's header instead of drawing a row of its own.
+    /// It then hands its state and controls up through `LiftedDetailHeaderKey`.
+    var detailLiftsHeader: Bool {
+        get { self[DetailLiftsHeaderKey.self] }
+        set { self[DetailLiftsHeaderKey.self] = newValue }
+    }
+
+    /// The Fold of a tile in a tool tab's stack, or nil outside one.
     var detailTileActions: DetailTileActions? {
         get { self[DetailTileActionsKey.self] }
         set { self[DetailTileActionsKey.self] = newValue }

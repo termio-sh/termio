@@ -18,39 +18,34 @@ function DiscordMark({ className }: { className?: string }) {
   );
 }
 
-// Superwhisper's nav: a single centered floating pill holding the links + a white
-// Download button, with the wordmark parked on the far left.
+const navItemClass =
+  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground sm:px-3";
+
+// One bar across the top, aligned to the page's 6xl column: the wordmark on
+// the left at every width, quiet text links and the Download button on the right.
 export function SiteNav() {
   return (
-    <header className="fixed inset-x-0 top-0 z-50 pt-4">
-      {/* A blurred band behind the whole bar, fading out downward, so text
-          scrolling under the wordmark and the pill blurs instead of colliding
-          with them. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-24 bg-gradient-to-b from-background/80 to-transparent backdrop-blur-md [mask-image:linear-gradient(to_bottom,black_40%,transparent)]"
-      />
-      <div className="relative mx-auto flex w-full max-w-6xl items-center justify-center px-5 sm:px-8">
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-border/60 bg-background/80 backdrop-blur-md">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
         <Link
           href="/"
-          className="group absolute left-5 hidden rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:left-8 sm:block"
+          className="group rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
           aria-label="Termio home"
         >
-          <Logo size="lg" />
+          {/* Below 400px the bar drops the wordmark and Discord, so Docs,
+              GitHub and Download still fit a 320px screen. */}
+          <Logo className="max-[399px]:[&>span:last-child]:hidden" />
         </Link>
 
-        <nav
-          aria-label="Primary"
-          className="liquid-glass flex items-center gap-1 rounded-full p-1.5"
-        >
-          {/* Phone widths tighten the link padding and drop the Discord label
-              (icon stays) so the pill fits a 390pt viewport; sm restores the
-              full treatment. */}
+        <nav aria-label="Primary" className="flex items-center gap-0.5">
           {navLinks.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className="rounded-full px-3 py-1.5 text-sm font-medium text-foreground transition-all duration-200 ease-[var(--ease-apple)] hover:bg-foreground/[0.08] hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] sm:px-4"
+              className={cn(
+                navItemClass,
+                link.href === "/changelog" && "hidden sm:inline-flex",
+              )}
             >
               {link.label}
             </a>
@@ -60,26 +55,24 @@ export function SiteNav() {
             target="_blank"
             rel="noreferrer"
             aria-label="Join the Termio Discord"
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-foreground transition-all duration-200 ease-[var(--ease-apple)] hover:bg-foreground/[0.08] hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] sm:px-4"
+            className={cn(navItemClass, "max-[399px]:hidden")}
           >
             <DiscordMark className="h-4 w-4" />
-            <span className="hidden sm:inline">Discord</span>
+            <span className="hidden md:inline">Discord</span>
           </a>
           <a
             href={githubUrl}
             target="_blank"
             rel="noreferrer"
             aria-label="Termio on GitHub"
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-foreground transition-all duration-200 ease-[var(--ease-apple)] hover:bg-foreground/[0.08] hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] sm:px-4"
+            className={navItemClass}
           >
             <GitHubMark className="h-4 w-4" />
-            <span className="hidden sm:inline">GitHub</span>
+            <span className="hidden md:inline">GitHub</span>
           </a>
           <a
             href={downloadUrl}
-            className={cn(
-              "ml-1 inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-primary-foreground transition-all duration-200 ease-[var(--ease-apple)] hover:brightness-110 active:scale-[0.98] sm:px-4",
-            )}
+            className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground transition-opacity duration-150 hover:opacity-[0.84] active:scale-[0.98]"
           >
             <AppleMark className="h-3.5 w-3.5" />
             Download

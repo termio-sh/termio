@@ -75,7 +75,10 @@ export function FeatureVideo({ name, label }: { name: string; label: string }) {
           }
         }}
         aria-label={playing ? "Pause video" : "Play video"}
-        className="absolute bottom-3 right-3 inline-flex size-8 items-center justify-center rounded-full bg-black/40 text-white/80 backdrop-blur-md transition-colors hover:bg-black/60 hover:text-white"
+        // A stopped video always shows Play. A playing one shows Pause on hover
+        // or keyboard focus, and always on touch screens and under reduced
+        // motion, where there is no hover to reveal it.
+        className={`absolute bottom-3 right-3 inline-flex size-8 items-center justify-center rounded-full bg-black/40 text-white/80 backdrop-blur-md transition-[opacity,background-color] duration-150 hover:bg-black/60 hover:text-white focus-visible:opacity-100 ${playing ? "opacity-0 group-hover:opacity-100 motion-reduce:opacity-100 [@media(hover:none)]:opacity-100" : "opacity-100"}`}
       >
         <svg
           viewBox="0 0 16 16"

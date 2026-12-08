@@ -732,7 +732,7 @@ func sessionMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem]
         }))
     }
     items.append(.separator)
-    items.append(contentsOf: panelMenuItems(store: store, session: session))
+    items.append(contentsOf: toolMenuItems(store: store, session: session))
     items.append(contentsOf: [
         .separator,
         .action(session.pinned ? localized("Unpin") : localized("Pin")) { store.toggleSessionPinned(session.id) },
@@ -954,6 +954,45 @@ private struct PressShrinkStyle: ButtonStyle {
 
 /// A session row. Hovering reveals a close button on the trailing edge (same
 /// opacity-reveal pattern as the project header).
+/// A one-line title that fades out at its end instead of ending in "…", as Rex's tab titles do
+/// (`TabItemView.titleFadeMask`, applied only when the measured title overflows). A fade loses
+/// no glyph to an ellipsis and still shows how the text goes on. `trailingClearance` is the width
+/// at the end covered by controls drawn over the title; the title fades out before it. A title
+/// that is cut shows in full in its tooltip.
+struct FadingTitle: View {
+    let text: Text
+    let fullText: String
+    var trailingClearance: CGFloat = 0
+    static let fadeWidth: CGFloat = 20
+    @State private var fullWidth: CGFloat = 0
+    @State private var shownWidth: CGFloat = 0
+
+    var body: some View {
+        let visible = max(shownWidth - trailingClearance, 0)
+        // Before the first layout both widths are 0: nothing is known to be cut yet.
+        let isCut = shownWidth > 0 && fullWidth > visible + 0.5
+        text
+            .lineLimit(1)
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullWidth = $0 }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shownWidth = $0 }
+            .clipped()
+            // One mask that is always there, so a title crossing the edge keeps its identity and
+            // its measurements. Opaque black, not a bare shape: a shape fills with the label
+            // colour, whose alpha would dim the title. A title that fits gets a solid mask.
+            .mask(alignment: .leading) {
+                ZStack(alignment: .leading) {
+                    Color.black.frame(width: isCut ? max(visible - Self.fadeWidth, 0) : nil)
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: isCut ? min(Self.fadeWidth, visible) : 0)
+                        .padding(.leading, isCut ? max(visible - Self.fadeWidth, 0) : 0)
+                }
+            }
+            .help(isCut ? fullText : "")
+    }
+}
+
 private struct SessionRow: View {
     @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
     @EnvironmentObject var store: TermioStore
@@ -1125,12 +1164,25 @@ private struct SessionRow: View {
             }
             .frame(width: TabIconStack.tile, height: TabIconStack.tile)
             .help(store.statusDescription(for: session.id))
+            // The trailing cluster sits over the title rather than beside it, so the title runs to
+            // the row's end and fades under the cluster only while one of its marks shows.
+            // A device mark ends the flow on a remote row, and the cluster covers the mark, not the title.
+            let clearance: CGFloat = (isHovering || status.showsTrailingMark) && remoteDevice == nil
+                ? Self.closeButtonReserve : 0
+            let title = store.displayTitle(for: session)
             VStack(alignment: .leading, spacing: 0) {
-                Text(store.displayTitle(for: session))
-                    .font(settings.interfaceFont)
-                    .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                // The origin trail on a pinned shortcut row rides in the title's own line, so a
+                // session lifted to the top working set still says which project it belongs to,
+                // and the trail is what fades first when the row is tight.
+                FadingTitle(
+                    text: Text(title)
+                        .font(settings.interfaceFont)
+                        .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary))
+                        + (breadcrumb.map {
+                            Text("  · \($0)").font(.system(size: 10)).foregroundStyle(.tertiary)
+                        } ?? Text(verbatim: "")),
+                    fullText: breadcrumb.map { "\(title) · \($0)" } ?? title,
+                    trailingClearance: clearance)
                 // The agent left but its wrapped shell survives ("Claude Code
                 // exited — shell"): the row says what happened in its own place
                 // instead of changing identity (#528). A link that is down
@@ -1138,31 +1190,15 @@ private struct SessionRow: View {
                 // session at all.
                 if let notice = store.connectionNotice(for: session.id)
                     ?? store.agentExitNotice(for: session.id) {
-                    Text(notice)
-                        .font(settings.interfaceFont)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    FadingTitle(
+                        text: Text(notice)
+                            .font(settings.interfaceFont)
+                            .foregroundStyle(.secondary),
+                        fullText: notice,
+                        trailingClearance: clearance)
                 }
             }
-            // The origin trail on a pinned shortcut row, so a session lifted to the top
-            // working set still says which project/branch it belongs to. Muted and
-            // shrink-last so the title keeps priority when the row is tight.
-            if let breadcrumb {
-                Text("· \(breadcrumb)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .layoutPriority(-1)
-            }
-            // At rest nothing trails the title in the flow, so it spans the full row.
-            // On hover the close button in the trailing overlay takes room, and the
-            // title truncates before it instead of running under it, as a Safari tab's does.
-            Spacer(minLength: 4)
-            if isHovering || status.showsTrailingMark {
-                Color.clear.frame(width: Self.closeButtonReserve)
-            }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             // The machine the row runs on, when that is not this Mac. Almost
             // always the workspace's own machine — everything filed under a
             // workspace is on it — but not always: a remote terminal opened from
@@ -1176,8 +1212,8 @@ private struct SessionRow: View {
                     name: device.name)
             }
         }
-        // VSCode-style trailing edge: the status mark rests here, and the close button takes its
-        // place on hover. Room is reserved in the flow only while one of them shows. Reordering
+        // The trailing edge, as in Rex: the status mark rests here and the close button takes its
+        // place on hover, both over the title, which fades out beneath them (`FadingTitle`). Reordering
         // is a drag of the whole row (no separate handle), so the cluster carries no handle.
         .overlay(alignment: .trailing) {
             ZStack(alignment: .trailing) {

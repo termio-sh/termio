@@ -1,70 +1,73 @@
 import Link from "next/link";
-import { Reveal } from "@/components/reveal";
-import { Section } from "@/components/section-label";
 import { AgentIcon } from "@/components/agent-icons";
 import { supportedAgents } from "@/lib/site";
 
-const cardClass =
-  "flex items-center gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:bg-accent sm:gap-4 sm:p-5";
+const rowClass =
+  "group flex items-center gap-3 border-t border-[var(--landing-rule)] py-3.5 transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-// After VS Code's extension grid: a short heading on the left, and one card
-// per agent on the right, each naming the command it runs. The last card is
-// the way out for an agent Termio has no manifest for.
+// A statement sheet beside a sheet that lists every agent Termio ships a
+// manifest for, as plain rows on the panel, ending in the custom-CLI link.
 export function Agents() {
   return (
-    <Section id="agents">
-      <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-16">
-        <Reveal>
-          <h2 className="text-balance text-4xl font-medium tracking-tight sm:text-5xl">
-            Bring your agents.
-          </h2>
-          <p className="mt-5 max-w-sm text-pretty text-lg text-muted-foreground">
+    <section
+      id="agents"
+      className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+    >
+      <div className="landing-panel flex min-h-[16rem] items-center p-6 sm:p-8 lg:p-10 lg:min-h-[24rem]">
+        <h2 className="landing-type-display max-w-[26rem] text-pretty">
+          <span className="text-[var(--landing-ink)]">Bring your agents.</span>{" "}
+          <span className="text-[var(--landing-muted)]">
             Termio sets up status hooks for each one. Any other CLI runs too.
-          </p>
-        </Reveal>
-        <Reveal delayMs={80}>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {supportedAgents.map((agent) => (
-              <li key={agent.name}>
-                <a
-                  href={agent.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={cardClass}
-                >
-                  <AgentIcon name={agent.name} size={28} color />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium text-foreground">
-                      {agent.name}
-                    </span>
-                    <span className="block truncate font-mono text-xs text-muted-foreground">
-                      {agent.command}
-                    </span>
-                  </span>
-                </a>
-              </li>
-            ))}
-            <li>
-              <Link href="/docs/custom-agents" className={cardClass}>
-                <span
-                  aria-hidden="true"
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-dashed border-foreground/30 text-lg text-muted-foreground"
-                >
-                  +
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-medium text-foreground">
-                    Your own
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    Add any CLI →
-                  </span>
-                </span>
-              </Link>
-            </li>
-          </ul>
-        </Reveal>
+          </span>
+        </h2>
       </div>
-    </Section>
+
+      <div className="landing-panel flex items-center p-6 sm:p-8 lg:p-10">
+        <ul className="grid w-full grid-cols-2 gap-x-8 sm:grid-cols-3">
+          {supportedAgents.map((agent) => (
+            <li key={agent.name}>
+              <a
+                href={agent.href}
+                target="_blank"
+                rel="noreferrer"
+                className={rowClass}
+              >
+                <AgentIcon
+                  name={agent.name}
+                  size={20}
+                  className="text-[var(--landing-ink)]"
+                />
+                <span className="min-w-0">
+                  <span className="block truncate text-base text-[var(--landing-ink)]">
+                    {agent.name}
+                  </span>
+                  <span className="block truncate font-mono text-xs text-[var(--landing-muted)]">
+                    {agent.command}
+                  </span>
+                </span>
+              </a>
+            </li>
+          ))}
+          <li>
+            <Link href="/docs/custom-agents" className={rowClass}>
+              <span
+                aria-hidden="true"
+                className="inline-flex size-5 shrink-0 items-center justify-center text-lg text-[var(--landing-muted)]"
+              >
+                +
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-base text-[var(--landing-ink)]">
+                  Your own
+                </span>
+                <span className="block truncate text-xs text-[var(--landing-muted)]">
+                  Add any CLI →
+                </span>
+              </span>
+            </Link>
+          </li>
+        </ul>
+      </div>
+    </section>
   );
 }

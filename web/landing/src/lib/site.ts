@@ -81,30 +81,52 @@ export const testflightUrl = "https://testflight.apple.com/join/1Arf1UKR";
 // Real app captures for the hero carousel (public/screenshots/hero*.png, all
 // 2584×1714 @2x, Atom One Dark). The first one is the LCP
 // image, so lead with the strongest shot.
+// Each hero tab pairs a Mac window with an iPhone screen. The phone images are
+// plain captures of the iOS app (no marketing text), portrait.
+const phone = {
+  codex: {
+    src: "/screenshots/phone-codex.webp",
+    width: 662,
+    height: 1440,
+    alt: "Codex running in a Termio tab on iPhone.",
+  },
+  shell: {
+    src: "/screenshots/phone-shell.webp",
+    width: 662,
+    height: 1440,
+    alt: "A shell tab on iPhone showing recent commits.",
+  },
+} as const;
+
 export const heroSlides = [
   {
     src: "/screenshots/hero1.png?v=20261017",
     label: "Agents",
+    phone: phone.codex,
     alt: "Codex and Claude Code above a running development server in Atom One Dark.",
   },
   {
     src: "/screenshots/hero2.png?v=20261017",
     label: "Editor",
+    phone: phone.codex,
     alt: "SplitTree.swift open in the editor beside a Claude Code walkthrough.",
   },
   {
     src: "/screenshots/hero3.png?v=20261017",
     label: "Search",
+    phone: phone.codex,
     alt: "Project search showing SplitBranch matches grouped by file beside Claude Code.",
   },
   {
     src: "/screenshots/hero4.png?v=20261017",
     label: "Diff",
+    phone: phone.shell,
     alt: "A unified diff with red and green changes beside Claude Code.",
   },
   {
     src: "/screenshots/hero5.png?v=20261017",
     label: "History",
+    phone: phone.shell,
     alt: "Recent commits in the History panel beside a Claude Code session.",
   },
 ].map((slide) => ({ ...slide, width: 2584, height: 1714 }));

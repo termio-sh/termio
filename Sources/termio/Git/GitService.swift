@@ -690,7 +690,7 @@ enum GitService {
     /// A recognized code-hosting forge, detected from the origin remote's hostname.
     /// Each forge shapes its branch-tree URL differently, so a "view remote" link
     /// must know which one it's talking to.
-    enum Forge {
+    enum Forge: Equatable {
         case github, gitlab, bitbucket, gitea
 
         var name: String {
@@ -738,7 +738,7 @@ enum GitService {
         }
     }
 
-    struct RemotePage {
+    struct RemotePage: Equatable {
         let forge: Forge
         let url: URL
     }

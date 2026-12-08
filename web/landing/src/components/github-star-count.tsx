@@ -46,8 +46,8 @@ export function GitHubStarCount({
 
   if (stars === null) return null;
   return (
-    <span className="ml-1 inline-flex items-center gap-1 border-l border-foreground/15 pl-3 text-muted-foreground">
-      <StarMark className="h-3.5 w-3.5 text-brand-gold" />
+    <span className="ml-1 inline-flex items-center gap-1 border-l border-current/20 pl-3 text-current/75">
+      <StarMark className="h-3.5 w-3.5 text-current" />
       {formatStarCount(stars)}
     </span>
   );

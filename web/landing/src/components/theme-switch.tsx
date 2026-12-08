@@ -95,7 +95,14 @@ function readThemeOnServer(): undefined {
 
 // The site's appearance switch: System, Light, Dark. One choice covers the
 // landing and the docs.
-export function ThemeSwitch({ labels }: { labels: ThemeLabels }) {
+export function ThemeSwitch({
+  labels,
+  bare = false,
+}: {
+  labels: ThemeLabels;
+  /** Drop the outline box, for a footer row of plain text. */
+  bare?: boolean;
+}) {
   const theme = useSyncExternalStore(subscribe, readTheme, readThemeOnServer);
 
   const options: { value: Theme; label: string; icon: React.ReactNode }[] = [
@@ -106,7 +113,10 @@ export function ThemeSwitch({ labels }: { labels: ThemeLabels }) {
 
   return (
     <div
-      className="inline-flex items-center gap-0.5 rounded-lg border border-border p-0.5"
+      className={cn(
+        "inline-flex items-center gap-0.5",
+        !bare && "rounded-lg border border-border p-0.5",
+      )}
       role="group"
       aria-label={labels.theme}
     >

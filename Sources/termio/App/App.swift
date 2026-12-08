@@ -916,7 +916,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// View ▸ Zoom Split (⌘⇧↩) — maximise the focused pane, or restore the split.
     @objc func toggleSplitZoom(_ sender: Any?) {
-        if let id = store.selectedSessionID, store.session(id)?.isTool == true, store.toggleToolZoom(id) { return }
         store.toggleSelectedPaneZoom()
     }
 

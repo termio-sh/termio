@@ -260,6 +260,14 @@ final class PaneDragRearrange {
         let start = geometry.notchWidth(hit.id)
         let fallbackEnd = max(start, hit.size.width - 48)
         let end = geometry.controlsMinX(hit.id) ?? fallbackEnd
+        // A Files tab holding one file puts its list toggle in the icon slot and the file's
+        // name and controls in the header: only the title and the run between them drag.
+        if let run = geometry.liftedRun(hit.id) {
+            let titleStart = PaneCard.iconSlotEnd(notchWidth: start)
+            let titleEnd = geometry.titleMaxX(hit.id) ?? titleStart
+            let onTitle = hit.local.x >= titleStart && hit.local.x < titleEnd
+            return onTitle || run.contains(hit.local.x)
+        }
         return hit.local.x >= start && hit.local.x < end
     }
 

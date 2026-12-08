@@ -67,10 +67,14 @@ struct PDFReaderView: View {
     /// plus window controls on the other, so a centered title clears the wider of the two.
     private static let titleClearance: CGFloat = 200
 
+    @Environment(\.detailLiftsHeader) private var liftsHeader
+
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            if !liftsHeader {
+                header
+                Divider()
+            }
             if model.opened {
                 GeometryReader { geo in
                     // Never let the rail eat the page on a narrow window.
@@ -102,6 +106,9 @@ struct PDFReaderView: View {
             }
         }
         .background(Color(nsColor: settings.terminalBackgroundColor).ignoresSafeArea())
+        .preference(key: LiftedDetailHeaderKey.self,
+                    value: liftsHeader ? LiftedDetailHeader(status: AnyView(EmptyView()),
+                                                            trailing: AnyView(liftedControls)) : nil)
         // Esc puts away the innermost thing first: the search, then the reader.
         .onExitCommand { if findVisible { closeFind() } else { onClose() } }
         .onReceive(NotificationCenter.default.publisher(for: .termioShowFindBar)) { _ in
@@ -229,6 +236,17 @@ struct PDFReaderView: View {
         .frame(height: GitChangesView.topBarHeight)
         .modifier(DetailHeaderTitlebarInset())
         .background(Color(nsColor: settings.terminalBackgroundColor))
+    }
+
+    /// The reader's controls in a card's header, after the name the card already shows.
+    private var liftedControls: some View {
+        HStack(spacing: 8) {
+            PDFSidebarSwitch(model: model)
+            PDFHistoryButtons(model: model)
+            if model.pageCount > 0 {
+                PDFPageField(model: model)
+            }
+        }
     }
 }
 

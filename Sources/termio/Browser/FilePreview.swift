@@ -56,10 +56,15 @@ struct FilePreviewView: View {
         }
     }
 
+    @Environment(\.detailLiftsHeader) private var liftsHeader
+
     private var preview: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            // A card that holds only this file names it in its own header.
+            if !liftsHeader {
+                header
+                Divider()
+            }
             content
         }
         // Opaque terminal-colored fill so the overlay fully covers the terminal, running up under

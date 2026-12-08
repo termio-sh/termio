@@ -10,6 +10,7 @@ import SwiftUI
 /// "Close" (terminal-style), or Escape — all dismiss back to the terminal.
 /// Non-text files that can't be decoded as UTF-8 show a short notice rather than a wall of mojibake.
 struct FileEditorView: View {
+    @Environment(\.detailLiftsHeader) private var liftsHeader
     @Environment(\.detailTakesFind) private var takesFind
     let url: URL
     @ObservedObject var settings: AppSettings
@@ -230,7 +231,7 @@ struct FileEditorView: View {
             if loadFailed, isWebPage {
                 // A page in another encoding still renders; only its source is out of reach.
                 VStack(spacing: 0) {
-                    header
+                    if !liftsHeader { header }
                     WebPreview(url: url)
                 }
             } else if loadFailed {
@@ -248,11 +249,14 @@ struct FileEditorView: View {
                 // panes' pinned headers (File Explorer's "TERMIO", Issues, Git) — the file name
                 // stays put while you scroll rather than sliding away and leaving you place-blind.
                 VStack(spacing: 0) {
-                    header
+                    if !liftsHeader { header }
                     editorContent
                 }
             }
         }
+        .preference(key: LiftedDetailHeaderKey.self,
+                    value: liftsHeader ? LiftedDetailHeader(status: AnyView(status),
+                                                            trailing: AnyView(trailingControls)) : nil)
         // Match the diff overlay (`GitDiffView`): a plain VStack whose background bleeds under the
         // titlebar — no outer `.frame`, which was reserving an empty band above the header.
         .background(Color(nsColor: settings.terminalBackgroundColor).ignoresSafeArea())
@@ -454,6 +458,30 @@ struct FileEditorView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            status
+            Spacer()
+            trailingControls
+            // The content-area window controls (maximize / close) ride the header's
+            // trailing edge, after the file's own controls.
+            if showsInspectorChrome {
+                InspectorDetailChromeButtons()
+            }
+        }
+        // Leading edge matches the Markdown reader's body padding (20) so the file name lines up
+        // with the document text beneath it.
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
+        // One explicit height for every file type, so a header with buttons in it is no taller
+        // than one without.
+        .frame(height: Self.headerHeight)
+        .modifier(DetailHeaderTitlebarInset())
+        .background(Color(nsColor: settings.terminalBackgroundColor))
+    }
+
+    /// The save state beside the name, in this header or in a card's that lifted it.
+    @ViewBuilder
+    private var status: some View {
+        HStack(spacing: 8) {
             // A faint dot while an auto-save is pending — quieter than a word, no button to click.
             // On a device document the dot means something stronger: the bytes are
             // still on this Mac only, and it clears when the machine has taken
@@ -477,28 +505,17 @@ struct FileEditorView: View {
                     .foregroundStyle(.orange)
                     .lineLimit(1)
             }
-            Spacer()
-            // Markdown and HTML read as documents by default; the toggle keeps the source one
-            // click away.
-            if hasPreview, !loadFailed {
-                modeToggle
-            }
-            // The content-area window controls (maximize / close) ride the header's
-            // trailing edge, after the file's own controls.
-            if showsInspectorChrome {
-                InspectorDetailChromeButtons()
-            }
         }
-        // Leading edge matches the Markdown reader's body padding (20) so the file name lines up
-        // with the document text beneath it.
-        .padding(.leading, 20)
-        .padding(.trailing, 12)
-        // One explicit height for every file type, so a header with buttons in it is no taller
-        // than one without.
-        .frame(height: Self.headerHeight)
-        .modifier(DetailHeaderTitlebarInset())
-        .background(Color(nsColor: settings.terminalBackgroundColor))
         .animation(.easeOut(duration: 0.15), value: isDirty)
+    }
+
+    /// Markdown and HTML read as documents by default; the toggle keeps the source one
+    /// click away.
+    @ViewBuilder
+    private var trailingControls: some View {
+        if hasPreview, !loadFailed {
+            modeToggle
+        }
     }
 
     /// Uniform header height across file types, so a Markdown header sits level with a plain file's.

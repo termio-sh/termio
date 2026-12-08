@@ -1,6 +1,246 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A banner when an agent finishes or needs you.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 完成或需要你时弹出横幅。"
+          }
+        }
+      }
+    },
+    "Add a machine": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加设备"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
+          }
+        }
+      }
+    },
+    "From your current key bindings. Change them in Settings ▸ Keyboard.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自你当前的快捷键设置。可在“设置 ▸ 键盘”中修改。"
+          }
+        }
+      }
+    },
+    "Get Started": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始使用"
+          }
+        }
+      }
+    },
+    "Get started with Termio": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始使用 Termio"
+          }
+        }
+      }
+    },
+    "Install Termio from the App Store, then scan the code this Mac shows. The phone reaches this Mac on the same network, or anywhere over Tailscale.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 App Store 安装 Termio，然后扫描这台 Mac 显示的二维码。手机在同一网络下可直接连到这台 Mac，也可以通过 Tailscale 在任何地方连接。"
+          }
+        }
+      }
+    },
+    "Installs the termio command, then a hook and skill in each agent.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装 termio 命令，然后为每个 Agent 安装 hook 和技能。"
+          }
+        }
+      }
+    },
+    "Keys worth knowing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "值得记住的快捷键"
+          }
+        }
+      }
+    },
+    "Let your agents report to Termio": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让你的 Agent 向 Termio 报告状态"
+          }
+        }
+      }
+    },
+    "No agents found on this Mac yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 上还没有找到 Agent。"
+          }
+        }
+      }
+    },
+    "No hosts in ~/.ssh/config yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~/.ssh/config 中还没有主机。"
+          }
+        }
+      }
+    },
+    "Not reporting yet": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未报告状态"
+          }
+        }
+      }
+    },
+    "Open this walkthrough again from the command palette: Set Up Termio.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后可在命令面板中通过“设置 Termio”再次打开本向导。"
+          }
+        }
+      }
+    },
+    "Reports its status": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会报告状态"
+          }
+        }
+      }
+    },
+    "Run agents on a server or devbox from your SSH config. Termio installs itself there the first time you connect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 SSH 配置里的服务器或开发机上运行 Agent。首次连接时，Termio 会自动安装到那里。"
+          }
+        }
+      }
+    },
+    "See which agents need you, and answer them, from your phone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在手机上查看哪些 Agent 需要你，并直接回复。"
+          }
+        }
+      }
+    },
+    "Set Up Termio": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置 Termio"
+          }
+        }
+      }
+    },
+    "Set Up This Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置这台 Mac"
+          }
+        }
+      }
+    },
+    "Skip Setup": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过设置"
+          }
+        }
+      }
+    },
+    "Supervise from your iPhone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 iPhone 上照看"
+          }
+        }
+      }
+    },
+    "Termio installs a hook in each agent, so every tab shows whether it is working, waiting for you, or done.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termio 会在每个 Agent 中安装一个 hook，让每个标签页都显示它是在工作、在等你，还是已完成。"
+          }
+        }
+      }
+    },
+    "This Mac is set up.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 已设置完成。"
+          }
+        }
+      }
+    },
+    "Your tabs run on your own machines. Close the window or shut the laptop, and agents keep working. This takes a minute.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的标签页运行在你自己的设备上。关掉窗口或合上笔记本，Agent 也会继续工作。只需一分钟。"
+          }
+        }
+      }
+    },
     "Back": {
       "comment": "Settings window header",
       "localizations": {
@@ -10609,6 +10849,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "此标签页没有可读取的文件夹。"
+          }
+        }
+      }
+    },
+    "Open in": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开方式"
+          }
+        }
+      }
+    },
+    "Copy Transcript Path": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝对话记录路径"
+          }
+        }
+      }
+    },
+    "Open Tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开标签页"
           }
         }
       }

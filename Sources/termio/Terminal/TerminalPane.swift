@@ -248,6 +248,15 @@ struct TerminalPane: View {
                         .frame(width: rect.width, height: rect.height)
                         .clipShape(PaneCard.bodyClip(leading: true, trailing: true,
                                                      topLeading: notch != nil))
+                        // One open file's name and controls, in the card's header row above.
+                        .overlayPreferenceValue(LiftedDetailHeaderKey.self, alignment: .topLeading) { lifted in
+                            if tool == .files, store.toolDetails[id]?.showsOneFile == true {
+                                ToolCardFileHeader(sessionID: id, lifted: lifted, cardWidth: card.width,
+                                                   publishesGeometry: true)
+                                    .offset(x: card.minX - rect.minX, y: card.minY - rect.minY)
+                                    .opacity(fade)
+                            }
+                        }
                         .position(x: rect.midX, y: rect.midY)
                         .opacity(isVisible ? 1 : 0)
                         .allowsHitTesting(isVisible)
@@ -1729,6 +1738,10 @@ enum PaneCard {
     /// Content opacity of the source card while it is being dragged.
     static let liftedSourceOpacity: Double = 0.35
 
+    /// Where a header's leading icon slot ends, from the card's edge: past the notch, the
+    /// header's 10pt inset, and the 14pt slot with room around it.
+    static func iconSlotEnd(notchWidth: CGFloat) -> CGFloat { notchWidth + 10 + 16 }
+
     /// The card's own coordinate space, top-left origin: where its header measures its
     /// trailing buttons so header dragging stays clear of them.
     static let coordinateSpace = "termio.paneCard"
@@ -1938,8 +1951,21 @@ private struct PaneCardChrome: View {
         HStack(spacing: 6) {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
-                    PaneCardIcon(session: session, store: store)
-                        .frame(width: 14)
+                    Group {
+                        if liftsFile {
+                            // The file fills the card, so the tool's mark gives way to the switch
+                            // that brings its list back beside it.
+                            let hidden = store.toolListHidden.contains(session.id)
+                            DetailChromeButton(icon: hidden ? .panelLeftExpand : .panelLeftCollapse,
+                                               help: hidden ? "Show the list" : "Hide the list") {
+                                ToolTabView.setList(visible: hidden, in: session.id, store: store)
+                            }
+                            .padding(.horizontal, -5)
+                        } else {
+                            PaneCardIcon(session: session, store: store)
+                        }
+                    }
+                    .frame(width: 14)
                     if let tool = session.tool {
                         Text(tool.title)
                             .font(.system(size: 12, weight: .medium))
@@ -1970,6 +1996,12 @@ private struct PaneCardChrome: View {
                     }
                 }
                 .layoutPriority(1)
+                // Beside a lifted file the title gives up room to the file's name and controls.
+                .frame(maxWidth: liftsFile ? 240 : nil, alignment: .leading)
+                // Where the title ends: a file lifted into this row starts past it.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).maxX } action: {
+                    if publishesGeometry { PaneCardGeometry.shared.setTitleMaxX($0, for: session.id) }
+                }
                 Spacer(minLength: 8)
                 // Always laid out, only hidden: showing them must not reflow the title.
                 // Only the focused card's: the buttons act on the card you are in, and a row of
@@ -2069,8 +2101,18 @@ private struct PaneCardChrome: View {
 
     /// Where the session runs: the box for a plain SSH terminal, `box:path` for a
     /// session on another machine, and the home-abbreviated folder here.
+    /// A Files tab holding one file, whose name and controls ride this row (`ToolCardFileHeader`).
+    private var liftsFile: Bool {
+        session.tool == .files && store.toolDetails[session.id]?.showsOneFile == true
+    }
+
     private var location: String {
-        PaneCard.locationTitle(for: session, store: store)
+        let folder = store.titleFolder(for: session.id)
+        // Beside a file's name the folder's own name is enough; the full path is its tooltip.
+        if liftsFile, session.termiodRemoteHost == nil, session.sshHost == nil, let folder {
+            return (folder as NSString).lastPathComponent
+        }
+        return PaneCard.locationTitle(for: session, store: store)
     }
 
     /// The live branch, or nil to hide it. A checkout on another machine only has
@@ -2152,6 +2194,37 @@ final class PaneCardGeometry {
     func setControlsMinX(_ x: CGFloat, for id: Session.ID) {
         guard controlsMinXs[id] != x else { return }
         controlsMinXs[id] = x
+    }
+
+    /// Where each header's title ends, from the card's leading edge.
+    private var titleMaxXs: [Session.ID: CGFloat] = [:]
+
+    func titleMaxX(_ id: Session.ID) -> CGFloat? {
+        titleMaxXs[id]
+    }
+
+    func setTitleMaxX(_ x: CGFloat, for id: Session.ID) {
+        guard titleMaxXs[id] != x else { return }
+        titleMaxXs[id] = x
+    }
+
+    /// The empty run left in a header that a file's name and controls ride: a header drag
+    /// keeps to it, so a press on those controls never starts a pane drag.
+    private var liftedRuns: [Session.ID: (run: ClosedRange<CGFloat>, owner: UUID)] = [:]
+
+    func liftedRun(_ id: Session.ID) -> ClosedRange<CGFloat>? {
+        liftedRuns[id]?.run
+    }
+
+    /// `nil` clears the run, but only one `owner` set: a header leaving one window must not
+    /// clear what its card's header in another already published.
+    func setLiftedRun(_ run: ClosedRange<CGFloat>?, for id: Session.ID, owner: UUID) {
+        if let run {
+            guard liftedRuns[id]?.run != run || liftedRuns[id]?.owner != owner else { return }
+            liftedRuns[id] = (run, owner)
+        } else if liftedRuns[id]?.owner == owner {
+            liftedRuns[id] = nil
+        }
     }
 }
 
