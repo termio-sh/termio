@@ -1,16 +1,13 @@
 import { FeatureVideo } from "@/components/feature-video";
-import { Reveal } from "@/components/reveal";
-import { Section, Stage } from "@/components/section-label";
 import { cn } from "@/lib/utils";
 import { testflightUrl } from "@/lib/site";
 
-// Five panels after Cursor's feature sections: the text and the picture share
-// one card, so the words sit against the thing they describe instead of
-// floating in the page. The text is anchored to the panel's bottom corner and
-// the sides swap panel by panel. Every picture is a silent, level loop rendered
+// One panel per feature, two to a row: the picture floats in the upper part of
+// the panel, and one sentence sits at the bottom left, the title in ink and the
+// rest in grey at the same size. Every picture is a silent, level loop rendered
 // from a real capture (termio-sh/launch-video, 20261024-landing-* and
-// 20261025-ios-simulator/site); each carries its own aurora, so it fills the
-// stage edge to edge.
+// 20261025-ios-simulator/site). The last panel spans the row and lists where
+// Termio runs.
 const rows = [
   {
     title: "See which agent needs you.",
@@ -56,51 +53,91 @@ const rows = [
     label:
       "The iPhone app: open a project, see Claude Code's live terminal, tap the prompt and type",
     link: { label: "Get the iOS beta", href: testflightUrl },
+    platforms: [
+      { label: "Apps", items: ["Mac", "iPhone"], outline: false },
+      { label: "Server only", items: ["Linux"], outline: true },
+    ],
   },
 ] as const;
 
+// The picture floats in the upper part of the sheet on a soft shadow, with no
+// frame of its own.
+function FeaturePicture({ video, label }: { video: string; label: string }) {
+  return (
+    <div className="flex flex-1 items-center justify-center px-2 py-10 sm:px-4 sm:py-14 lg:py-16">
+      <div className="shadow-soft group relative aspect-video w-full overflow-hidden rounded-[12px]">
+        <FeatureVideo name={video} label={label} />
+      </div>
+    </div>
+  );
+}
+
 export function Features() {
   return (
-    <Section id="features">
-      <div className="flex flex-col gap-6">
-        {rows.map((row, i) => {
-          const flipped = i % 2 === 1;
-          return (
-            <Reveal
-              key={row.title}
+    <section
+      id="features"
+      className="grid scroll-mt-6 gap-3 lg:grid-cols-2"
+    >
+      {rows.map((row, i) => {
+        const wide = i === rows.length - 1 && rows.length % 2 === 1;
+        return (
+          <div
+            key={row.title}
+            className={cn(
+              "landing-panel flex flex-col p-6 sm:p-8 lg:p-10",
+              // Two cards in a row share one picture row and one text row, so
+              // the pictures and the first lines of text line up across them
+              // whatever each sentence's length.
+              wide
+                ? "lg:col-span-2 lg:row-span-2 lg:grid lg:grid-cols-2 lg:gap-10"
+                : "lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:gap-y-0",
+            )}
+          >
+            <FeaturePicture video={row.video} label={row.label} />
+            <div
               className={cn(
-                "grid overflow-hidden rounded-2xl border border-border bg-card",
-                flipped
-                  ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
-                  : "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
+                "flex flex-col items-start",
+                wide ? "lg:justify-center" : "lg:justify-start",
               )}
             >
-              <div
-                className={cn(
-                  "flex flex-col justify-end p-8 sm:p-10",
-                  flipped && "lg:order-last",
-                )}
-              >
-                <p className="max-w-sm text-pretty text-xl font-medium leading-snug tracking-tight sm:text-2xl">
-                  <span className="text-foreground">{row.title}</span>{" "}
-                  <span className="text-muted-foreground">{row.blurb}</span>
-                </p>
-                {"link" in row ? (
-                  <a
-                    href={row.link.href}
-                    className="mt-5 inline-block text-sm font-medium text-foreground underline-offset-4 hover:underline"
-                  >
-                    {row.link.label} →
-                  </a>
-                ) : null}
-              </div>
-              <Stage className="aspect-video rounded-none">
-                <FeatureVideo name={row.video} label={row.label} />
-              </Stage>
-            </Reveal>
-          );
-        })}
-      </div>
-    </Section>
+              <h3 className="landing-type-normal max-w-[34rem] text-pretty">
+                <span className="text-[var(--landing-ink)]">{row.title}</span>{" "}
+                <span className="text-[var(--landing-muted)]">{row.blurb}</span>
+              </h3>
+              {"platforms" in row ? (
+                <dl className="mt-7 grid grid-cols-[auto_1fr] items-center gap-x-8 gap-y-3">
+                  {row.platforms.map((group) => (
+                    <div key={group.label} className="contents">
+                      <dt className="text-base text-[var(--landing-muted)]">
+                        {group.label}
+                      </dt>
+                      <dd className="flex flex-wrap gap-2">
+                        {group.items.map((item) => (
+                          <span
+                            key={item}
+                            className={
+                              group.outline
+                                ? "landing-chip-outline"
+                                : "landing-chip"
+                            }
+                          >
+                            {item}
+                          </span>
+                        ))}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+              {"link" in row ? (
+                <a href={row.link.href} className="landing-pill mt-7">
+                  {row.link.label}
+                </a>
+              ) : null}
+            </div>
+          </div>
+        );
+      })}
+    </section>
   );
 }
