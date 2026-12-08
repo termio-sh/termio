@@ -239,9 +239,10 @@ struct CloseHoverChip: View {
     var ink: Color = .primary
     var diameter: CGFloat = 20
 
-    /// Rounded like every other chrome button's chip, never a circle.
+    /// A circle, as Chrome and Arc give the ✕: the glyph is symmetric every way, so a round chip
+    /// sits on it evenly where a rounded square reads as a box around it.
     var body: some View {
-        RoundedRectangle(cornerRadius: ChromeGlyph.chipRadius, style: .continuous)
+        Circle()
             .fill(ink.opacity(isHovering ? 0.1 : 0))
             .frame(width: diameter, height: diameter)
     }
@@ -267,7 +268,7 @@ struct ChromeSymbolButton: View {
                 .foregroundStyle(color)
                 .frame(width: ChromeGlyph.frame.width, height: ChromeGlyph.frame.height)
                 .contentShape(Rectangle())
-                .background(ChromeHoverChip(isHovering: isHovering, isOn: isOn))
+                .background(ChromeHoverChip(isHovering: isHovering, isOn: isOn, isCircle: systemName == "xmark"))
         }
         .buttonStyle(.plain)
         .help(help)
@@ -403,10 +404,17 @@ struct ChromeGlass: ViewModifier {
 struct ChromeHoverChip: View {
     let isHovering: Bool
     var isOn = false
+    /// A circle for a close ✕, matching `CloseHoverChip`; a rounded square for every other glyph.
+    var isCircle = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: ChromeGlyph.chipRadius, style: .continuous)
-            .fill(Color.primary.opacity(isOn ? 0.12 : isHovering ? 0.1 : 0))
+        let fill = Color.primary.opacity(isOn ? 0.12 : isHovering ? 0.1 : 0)
+        if isCircle {
+            Circle().fill(fill)
+                .frame(width: ChromeGlyph.frame.height, height: ChromeGlyph.frame.height)
+        } else {
+            RoundedRectangle(cornerRadius: ChromeGlyph.chipRadius, style: .continuous).fill(fill)
+        }
     }
 }
 
@@ -806,7 +814,33 @@ final class SidebarSlideController: NSViewController {
             if !holdsWidth, bounds.width > 0 { restingWidth = bounds.width }
             let width = holdsWidth ? max(restingWidth, bounds.width) : bounds.width
             content.frame = NSRect(x: bounds.width - width, y: 0, width: width, height: bounds.height)
+            outsetScroller()
             onTravel?(width - bounds.width)
+        }
+
+        /// Sets the list's scroller knob flush with the column's edge, as Rex does, so the only
+        /// room between it and the cards is the divider. The overlay scroller otherwise keeps its
+        /// knob about 2.5pt in from the edge.
+        private func outsetScroller() {
+            guard let scrollView = Self.listScrollView(in: content) else { return }
+            let inset = -Self.scrollerKnobMargin
+            if scrollView.scrollerInsets.right != inset {
+                scrollView.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: inset)
+            }
+        }
+
+        private static let scrollerKnobMargin: CGFloat = 2
+
+        /// The sidebar `List`'s own scroll view: the first one in the column holding a table.
+        private static func listScrollView(in view: NSView?) -> NSScrollView? {
+            guard let view else { return nil }
+            if let scrollView = view as? NSScrollView, scrollView.documentView is NSTableView {
+                return scrollView
+            }
+            for subview in view.subviews {
+                if let found = listScrollView(in: subview) { return found }
+            }
+            return nil
         }
     }
 }
