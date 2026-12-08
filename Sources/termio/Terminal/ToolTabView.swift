@@ -139,9 +139,10 @@ struct ToolTabView: View {
                                : .thisMac(provider, URL(fileURLWithPath: root)),
                            onDismiss: {},
                            mayTakeFocus: { [weak store, id = session.id] in
-                               store?.selectedSessionID == id && store?.isPaneOnScreen(id) == true
+                               guard let store else { return false }
+                               return Self.searchMayTakeFocus(id, store: store)
                            },
-                           isFrontmost: isVisible && store.selectedSessionID == session.id)
+                           isFrontmost: isVisible && Self.searchMayTakeFocus(session.id, store: store))
                 .id(checkout.deviceIdentity + "\u{1f}" + root)
         } else {
             noFolder
@@ -159,11 +160,28 @@ struct ToolTabView: View {
             IssuesView(repoRoot: root, openDetail: Binding(
                 get: { [weak store] in store?.toolDetails[id]?.issue },
                 set: { [weak store] item in store?.toolDetails[id, default: ToolDetail()].issue = item }),
-                onModel: { [weak store] model in store?.toolIssuesModels[id] = model })
+                onModel: { [weak store] model in
+                    guard let store else { return }
+                    // A remount builds a new model: it keeps the kind, filters and last
+                    // open row, as the panel's registry does.
+                    if let outgoing = store.toolIssuesModels[id], outgoing !== model {
+                        model.query = outgoing.query
+                        model.openItem = outgoing.openItem
+                    }
+                    store.toolIssuesModels[id] = model
+                })
                 .id(root)
         } else {
             noFolder
         }
+    }
+
+    /// The search field takes the keyboard only while its tab is selected and on screen,
+    /// and nothing is open over the results: a file or diff someone is reading keeps it.
+    private static func searchMayTakeFocus(_ id: Session.ID, store: TermioStore) -> Bool {
+        guard store.selectedSessionID == id, store.isPaneOnScreen(id) else { return false }
+        let detail = store.toolDetails[id]
+        return detail?.files.isEmpty ?? true && detail?.diff == nil
     }
 
     private var noFolder: some View {

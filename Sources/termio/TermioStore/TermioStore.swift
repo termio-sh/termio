@@ -788,12 +788,23 @@ final class TermioStore: ObservableObject {
     }
 
     /// The tab Add to Chat types into: the selected tab, or for a selected tool tab, the
-    /// first terminal grouped with it. A tool tab alone has nobody to send to.
+    /// terminal grouped with it, an agent before a shell and the nearest first. A tool
+    /// opens right after the tab it came from, so the nearest is usually that tab. A
+    /// tool tab alone has nobody to send to.
     var chatSessionID: Session.ID? {
         guard let id = selectedSessionID, let session = session(id) else { return nil }
         guard session.isTool else { return id }
-        return splitGroups.first { $0.leafIDs.contains(id) }?
-            .leafIDs.first { self.session($0)?.isTool == false }
+        guard let leaves = splitGroups.first(where: { $0.leafIDs.contains(id) })?.leafIDs,
+              let position = leaves.firstIndex(of: id) else { return nil }
+        let terminals = leaves.enumerated().compactMap { index, leaf -> (Session, Int)? in
+            guard let terminal = self.session(leaf), !terminal.isTool else { return nil }
+            return (terminal, abs(index - position))
+        }
+        return terminals.min { first, second in
+            let firstIsAgent = !first.0.agent.isShell, secondIsAgent = !second.0.agent.isShell
+            if firstIsAgent != secondIsAgent { return firstIsAgent }
+            return first.1 < second.1
+        }?.0.id
     }
 
     var selectedSessionRunsAgent: Bool {
