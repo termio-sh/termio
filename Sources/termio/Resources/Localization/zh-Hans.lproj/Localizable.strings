@@ -376,6 +376,8 @@
 	<string>选取…</string>
 	<key>Clear</key>
 	<string>清除</string>
+	<key>Clear Filter</key>
+	<string>清除过滤</string>
 	<key>Clear filter</key>
 	<string>清除筛选</string>
 	<key>Clear search</key>
@@ -1014,6 +1016,8 @@
 	<string>新建模拟器</string>
 	<key>New Terminal</key>
 	<string>新建终端</string>
+	<key>New Terminal on Host</key>
+	<string>在主机上新建终端</string>
 	<key>New Window</key>
 	<string>新建窗口</string>
 	<key>New Workspace on %@</key>

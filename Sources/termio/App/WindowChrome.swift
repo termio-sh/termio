@@ -186,6 +186,9 @@ enum ChromeGlyph {
         max(1.1, base * 1.5 / 24)
     }
     static let chipRadius: CGFloat = 5
+    /// The sidebar's own symbols — a section header's ＋ and fold chevron, the footer's filter,
+    /// new-section and host buttons — at one size, a step above the 13pt rows.
+    static let sidebarSymbolSize: CGFloat = 14
 }
 
 /// The glass of whatever is "this one": the selected tab, a selected session row, the row in your
@@ -283,6 +286,11 @@ struct ChromeIconButton: View {
     let help: String
     var isOn = false
     var prominence: Prominence = .plain
+    /// An SF Symbol drawn in place of `icon`, for a control that wears the exact symbol Rex
+    /// gives it and no `HugeIcon` names.
+    var symbol: String? = nil
+    /// The point size `symbol` draws at, when not the prominence's own.
+    var symbolSize: CGFloat? = nil
     let action: () -> Void
     @State private var isHovering = false
     @Environment(\.controlActiveState) private var controlActive
@@ -301,10 +309,17 @@ struct ChromeIconButton: View {
         Button(action: action) {
             let frame = prominent ? ChromeGlyph.prominentFrame : ChromeGlyph.frame
             let base = prominent ? ChromeGlyph.prominentSize : ChromeGlyph.size
-            let glyph = HugeIconView(icon: icon,
-                                     size: ChromeGlyph.size(for: icon, base: base),
-                                     color: color,
-                                     lineWidthOverride: ChromeGlyph.lineWidth(base: base))
+            let glyph = Group {
+                if let symbol {
+                    // The same 0.8 of the box a `HugeIcon` drawn as its SF Symbol takes.
+                    SymbolGlyph(name: symbol, size: symbolSize ?? base * 0.8, color: color)
+                } else {
+                    HugeIconView(icon: icon,
+                                 size: ChromeGlyph.size(for: icon, base: base),
+                                 color: color,
+                                 lineWidthOverride: ChromeGlyph.lineWidth(base: base))
+                }
+            }
                 .frame(width: frame.width, height: frame.height)
                 .contentShape(Rectangle())
             switch prominence {
@@ -321,6 +336,47 @@ struct ChromeIconButton: View {
     private var color: Color {
         if controlActive == .inactive { return Color(nsColor: .disabledControlTextColor) }
         return isOn || prominent ? .primary : .secondary
+    }
+}
+
+/// An SF Symbol by name. `globe.badge.plus`, which Rex draws and macOS does not ship, is built
+/// from `globe` and the system's plus badge, placed where `rectangle.stack.badge.plus` has it, so
+/// the two sit side by side as one family.
+struct SymbolGlyph: View {
+    static let globeBadgePlus = "globe.badge.plus"
+    let name: String
+    let size: CGFloat
+    let color: Color
+
+    var body: some View {
+        if name == Self.globeBadgePlus {
+            let badge = size * 0.6
+            // The ring cut out of the globe around the badge, as SF cuts it.
+            let cut = badge + size * 0.13
+            let shift = cut * 0.18
+            Image(systemName: "globe")
+                .font(.system(size: size))
+                .foregroundStyle(color)
+                .mask {
+                    ZStack(alignment: .bottomLeading) {
+                        Rectangle()
+                        Circle().frame(width: cut, height: cut)
+                            .offset(x: -shift, y: shift)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                }
+                .overlay(alignment: .bottomLeading) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: badge))
+                        .foregroundStyle(color)
+                        .offset(x: -shift + (cut - badge) / 2, y: shift - (cut - badge) / 2)
+                }
+        } else {
+            Image(systemName: name)
+                .font(.system(size: size))
+                .foregroundStyle(color)
+        }
     }
 }
 
@@ -359,11 +415,13 @@ struct ChromeMenuButton: View {
     let icon: HugeIcon
     let help: String
     var prominence: ChromeIconButton.Prominence = .glass
+    var symbol: String? = nil
+    var symbolSize: CGFloat? = nil
     let makeMenu: @MainActor () -> NSMenu
     @State private var anchor = MenuAnchor()
 
     var body: some View {
-        ChromeIconButton(icon: icon, help: help, prominence: prominence) {
+        ChromeIconButton(icon: icon, help: help, prominence: prominence, symbol: symbol, symbolSize: symbolSize) {
             guard let view = anchor.view else { return }
             makeMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
         }
