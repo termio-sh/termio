@@ -32,7 +32,9 @@ export function SiteNav() {
           className="group rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
           aria-label="Termio home"
         >
-          <Logo />
+          {/* Below 400px the bar drops the wordmark and Discord, so Docs,
+              GitHub and Download still fit a 320px screen. */}
+          <Logo className="max-[399px]:[&>span:last-child]:hidden" />
         </Link>
 
         <nav aria-label="Primary" className="flex items-center gap-0.5">
@@ -53,7 +55,7 @@ export function SiteNav() {
             target="_blank"
             rel="noreferrer"
             aria-label="Join the Termio Discord"
-            className={navItemClass}
+            className={cn(navItemClass, "max-[399px]:hidden")}
           >
             <DiscordMark className="h-4 w-4" />
             <span className="hidden md:inline">Discord</span>
