@@ -969,7 +969,8 @@ struct FadingTitle: View {
 
     var body: some View {
         let visible = max(shownWidth - trailingClearance, 0)
-        let isCut = fullWidth > visible + 0.5
+        // Before the first layout both widths are 0: nothing is known to be cut yet.
+        let isCut = shownWidth > 0 && fullWidth > visible + 0.5
         text
             .lineLimit(1)
             .fixedSize()
@@ -977,19 +978,32 @@ struct FadingTitle: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shownWidth = $0 }
             .clipped()
-            .mask(alignment: .leading) {
-                if isCut {
+            .modifier(TitleFade(visible: visible, fullText: fullText, isCut: isCut))
+    }
+}
+
+/// The fade and the tooltip, applied only to a title that is cut: a title that fits pays for no
+/// mask and carries no empty tooltip.
+private struct TitleFade: ViewModifier {
+    let visible: CGFloat
+    let fullText: String
+    let isCut: Bool
+
+    func body(content: Content) -> some View {
+        if isCut {
+            content
+                .mask(alignment: .leading) {
                     HStack(spacing: 0) {
-                        Rectangle().frame(width: max(visible - Self.fadeWidth, 0))
+                        Rectangle().frame(width: max(visible - FadingTitle.fadeWidth, 0))
                         LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: min(Self.fadeWidth, visible))
+                            .frame(width: min(FadingTitle.fadeWidth, visible))
                         Spacer(minLength: 0)
                     }
-                } else {
-                    Rectangle()
                 }
-            }
-            .help(isCut ? fullText : "")
+                .help(fullText)
+        } else {
+            content
+        }
     }
 }
 
@@ -1166,13 +1180,22 @@ private struct SessionRow: View {
             .help(store.statusDescription(for: session.id))
             // The trailing cluster sits over the title rather than beside it, so the title runs to
             // the row's end and fades under the cluster only while one of its marks shows.
-            let clearance: CGFloat = isHovering || status.showsTrailingMark ? Self.closeButtonReserve : 0
+            // A device mark ends the flow on a remote row, and the cluster covers the mark, not the title.
+            let clearance: CGFloat = (isHovering || status.showsTrailingMark) && remoteDevice == nil
+                ? Self.closeButtonReserve : 0
+            let title = store.displayTitle(for: session)
             VStack(alignment: .leading, spacing: 0) {
+                // The origin trail on a pinned shortcut row rides in the title's own line, so a
+                // session lifted to the top working set still says which project it belongs to,
+                // and the trail is what fades first when the row is tight.
                 FadingTitle(
-                    text: Text(store.displayTitle(for: session))
+                    text: Text(title)
                         .font(settings.interfaceFont)
-                        .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary)),
-                    fullText: store.displayTitle(for: session),
+                        .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary))
+                        + (breadcrumb.map {
+                            Text("  · \($0)").font(.system(size: 10)).foregroundStyle(.tertiary)
+                        } ?? Text(verbatim: "")),
+                    fullText: breadcrumb.map { "\(title) · \($0)" } ?? title,
                     trailingClearance: clearance)
                 // The agent left but its wrapped shell survives ("Claude Code
                 // exited — shell"): the row says what happened in its own place
@@ -1190,17 +1213,6 @@ private struct SessionRow: View {
                 }
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            // The origin trail on a pinned shortcut row, so a session lifted to the top
-            // working set still says which project/branch it belongs to. Muted and
-            // shrink-last so the title keeps priority when the row is tight.
-            if let breadcrumb {
-                Text("· \(breadcrumb)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .layoutPriority(-1)
-            }
             // The machine the row runs on, when that is not this Mac. Almost
             // always the workspace's own machine — everything filed under a
             // workspace is on it — but not always: a remote terminal opened from
