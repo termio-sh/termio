@@ -1613,6 +1613,15 @@ extension TermioStore {
         }
         guard let moved, let index = projects.firstIndex(where: { $0.id == target }) else { return }
         projects[index].sessions.append(moved)
+        followSelectionAcrossHosts(id)
+    }
+
+    /// A refiled tab can change host without the selection changing, so the verbs follow
+    /// it here; the sidebar already does, through the window's selection.
+    private func followSelectionAcrossHosts(_ id: Session.ID) {
+        guard id == selectedSessionID else { return }
+        enterWorkspace(of: id)
+        if let host = workspace(for: id) { lastHostSelection[host.id] = id }
     }
 
     /// Takes a session out of a project row into its workspace's loose
@@ -1628,6 +1637,7 @@ extension TermioStore {
         } ?? project.workspaceID
         guard let workspace = workspaces.firstIndex(where: { $0.id == owner }) else { return }
         workspaces[workspace].looseSessions.append(projects[row].sessions.remove(at: at))
+        followSelectionAcrossHosts(id)
     }
 
     /// Puts the rows of one machine's workspaces in the host's order, in the
