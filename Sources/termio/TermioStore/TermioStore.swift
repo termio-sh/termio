@@ -295,6 +295,8 @@ final class TermioStore: ObservableObject {
     /// a pinned session shows twice. Not published: it changes on every
     /// scroll, and only that copy, which redraws every frame of a drag anyway, reads it.
     var sessionRowFrames: [UUID: CGRect] = [:]
+    /// Ends a project section drag released where no drop delegate saw it.
+    var projectDragWatch: Timer?
     /// The row on screen a drag picked up, and the one an armed group targets.
     var sessionDragSource: UUID?
     var sessionGroupTargetPlace: UUID?
@@ -596,7 +598,18 @@ final class TermioStore: ObservableObject {
 
     /// What each tool tab has open. Kept here, not in the tab's view, so a tab keeps
     /// it while its window is in the back and its cards are torn down.
-    @Published var toolDetails: [Session.ID: ToolDetail] = [:]
+    @Published var toolDetails: [Session.ID: ToolDetail] = [:] {
+        // A staged copy lives as long as its tab holds the file.
+        didSet {
+            for (id, leases) in toolPreviews {
+                let open = Set(toolDetails[id]?.files.map(\.url) ?? [])
+                let kept = leases.filter { open.contains($0.key) }
+                if kept.count != leases.count { toolPreviews[id] = kept }
+            }
+        }
+    }
+    /// The tool tabs whose list is hidden, so the open file takes the whole card.
+    @Published var toolListHidden: Set<Session.ID> = []
     /// Each Files tab's tree selection and bridge, kept for the same reason.
     private(set) var toolBrowserStates: [Session.ID: FileBrowserState] = [:]
 
@@ -610,20 +623,113 @@ final class TermioStore: ObservableObject {
     /// Whether a tool tab holds `url` in an editable buffer.
     func isEditedInTool(_ url: URL?) -> Bool {
         guard let path = url?.resolvingSymlinksInPath().path else { return false }
-        return toolDetails.values.contains { !$0.readOnly && $0.file?.resolvingSymlinksInPath().path == path }
+        return toolDetails.values.contains { detail in
+            detail.files.contains { !$0.readOnly && $0.url.resolvingSymlinksInPath().path == path }
+        }
     }
 
     func forgetTool(_ id: Session.ID) {
         toolDetails[id] = nil
+        toolListHidden.remove(id)
         toolBrowserStates[id] = nil
         toolPreviews[id] = nil
         toolReads[id] = nil
     }
 
     /// Closes the top of a tool tab's detail, and drops a read still on its way.
+    /// Esc in a tool tab: a zoomed tile unzooms before anything closes.
     func closeToolDetail(_ id: Session.ID) {
         toolReads[id] = nil
+        if let detail = toolDetails[id], detail.diff == nil, detail.zoomed != nil {
+            setToolZoom(id, file: nil)
+            return
+        }
         toolDetails[id]?.close()
+        refreshShown(inTool: id)
+    }
+
+    /// A close brings a folded file up as a tile; it decides again whether it may be edited.
+    private func refreshShown(inTool id: Session.ID) {
+        guard let detail = toolDetails[id] else { return }
+        for url in detail.shown {
+            if let file = detail.file(url) {
+                let fresh = refreshed(file, inTool: id)
+                if fresh != file { toolDetails[id]?.replace(fresh) }
+            }
+        }
+    }
+
+    /// A tile's own Esc: unzoom first, as the tab's Esc does.
+    func closeToolTile(_ url: URL, inTool id: Session.ID) {
+        toolReads[id] = nil
+        if toolDetails[id]?.zoomed == url {
+            setToolZoom(id, file: nil)
+        } else {
+            toolDetails[id]?.remove(url)
+            refreshShown(inTool: id)
+        }
+    }
+
+    /// Brings a folded file back in the active tile's place. A read still on its way
+    /// would land over it, so it ends here.
+    func showToolFile(_ file: ToolFile, inTool id: Session.ID) {
+        toolReads[id] = nil
+        toolDetails[id]?.open(refreshed(file, inTool: id))
+    }
+
+    func splitToolFile(_ url: URL, inTool id: Session.ID) {
+        toolReads[id] = nil
+        guard let file = toolDetails[id]?.file(url) else { return }
+        toolDetails[id]?.replace(refreshed(file, inTool: id))
+        toolDetails[id]?.split(url)
+    }
+
+    /// A folded local file decides again whether it may be edited: the tab that held
+    /// it writable may have closed it since.
+    private func refreshed(_ file: ToolFile, inTool id: Session.ID) -> ToolFile {
+        guard !file.isRemoteCopy else { return file }
+        var file = file
+        file.readOnly = isEditedElsewhere(file.url.resolvingSymlinksInPath().path, notIn: id)
+        return file
+    }
+
+    private func isEditedElsewhere(_ path: String, notIn id: Session.ID) -> Bool {
+        toolDetails.contains { other, detail in
+            other != id && detail.files.contains { !$0.readOnly && $0.url.resolvingSymlinksInPath().path == path }
+        } || (openFileURL?.resolvingSymlinksInPath().path == path && !openFileReadOnly)
+    }
+
+    func closeToolFile(_ url: URL, inTool id: Session.ID) {
+        toolReads[id] = nil
+        if toolDetails[id]?.zoomed == url { setToolZoom(id, file: nil) }
+        toolDetails[id]?.remove(url)
+        refreshShown(inTool: id)
+    }
+
+    /// Zooms one tile to fill its card, and the card to fill its group when the tab
+    /// is the focused split, so one file takes the window. `nil` unzooms.
+    func setToolZoom(_ id: Session.ID, file: URL?) {
+        guard var detail = toolDetails[id] else { return }
+        if let file {
+            detail.zoomed = file
+            detail.active = file
+            if !isPaneZoomed, selectedSessionID == id, splitRoot != nil {
+                toggleSelectedPaneZoom()
+                detail.zoomedPane = isPaneZoomed
+            }
+        } else {
+            if detail.zoomedPane, isPaneZoomed { toggleSelectedPaneZoom() }
+            detail.zoomed = nil
+            detail.zoomedPane = false
+        }
+        toolDetails[id] = detail
+    }
+
+    /// ⇧⌘↩ in a Files tab with a file open zooms its active tile; false leaves it to Zoom Split.
+    func toggleToolZoom(_ id: Session.ID) -> Bool {
+        guard let detail = toolDetails[id], detail.diff == nil, let active = detail.active else { return false }
+        setToolZoom(id, file: detail.zoomed == nil ? active : nil)
+        return true
     }
 
     /// Opens a local file in a tool tab, ending any read still on its way.
@@ -632,10 +738,16 @@ final class TermioStore: ObservableObject {
     func openFile(_ url: URL, inTool id: Session.ID) {
         toolReads[id] = nil
         let path = url.resolvingSymlinksInPath().path
-        let editedElsewhere = toolDetails.contains { other, detail in
-            other != id && !detail.readOnly && detail.file?.resolvingSymlinksInPath().path == path
-        } || (openFileURL?.resolvingSymlinksInPath().path == path && !openFileReadOnly)
-        toolDetails[id] = ToolDetail(file: url, readOnly: editedElsewhere)
+        let editedElsewhere = isEditedElsewhere(path, notIn: id)
+        // The same file under another path, through a symlink, is the tile already open:
+        // two buffers of it in one tab would each save over the other.
+        // Its read-only state is decided again: the tab that held it writable may be gone.
+        if var held = toolDetails[id]?.files.first(where: { $0.url.resolvingSymlinksInPath().path == path }) {
+            held.readOnly = editedElsewhere
+            toolDetails[id]?.open(held)
+            return
+        }
+        toolDetails[id, default: ToolDetail()].open(ToolFile(url: url, readOnly: editedElsewhere))
     }
 
     /// The read each tool tab is waiting on: a later open or a close replaces it,
@@ -643,7 +755,7 @@ final class TermioStore: ObservableObject {
     private var toolReads: [Session.ID: UUID] = [:]
 
     /// The staged copies tool tabs show, held so each lives as long as its tab shows it.
-    private var toolPreviews: [Session.ID: RemotePreviewLease] = [:]
+    private var toolPreviews: [Session.ID: [URL: RemotePreviewLease]] = [:]
     /// Cached stream renderer appearance & dark/light themes keyed by the exact
     /// settings inputs so `TerminalPane.body` avoids scanning fonts and merging
     /// 256-entry palettes on every SwiftUI update.
@@ -661,9 +773,9 @@ final class TermioStore: ObservableObject {
                 toolReads[id] = nil
                 let lease = try RemotePreviewStorage.stage(file.data, named: name)
                 guard session(id) != nil else { return }
-                toolPreviews[id] = lease
-                toolDetails[id] = ToolDetail(file: lease.fileURL, readOnly: true, displayName: name,
-                                             isRemoteCopy: true)
+                toolPreviews[id, default: [:]][lease.fileURL] = lease
+                toolDetails[id, default: ToolDetail()].open(ToolFile(url: lease.fileURL, readOnly: true,
+                                                                     displayName: name, isRemoteCopy: true))
             } catch {
                 Log.files.error("tool tab read \(path, privacy: .public): \(String(describing: error), privacy: .public)")
             }
@@ -1295,6 +1407,10 @@ final class TermioStore: ObservableObject {
     /// A path appears once per removal in flight, so two removals of one path
     /// do not clear each other's guard.
     var hostProjectsRemoving: [String: [String]] = [:]
+    /// Project moves sent to each host and not yet answered, by `KnownDevice.id`.
+    /// While one is out, a view from that host keeps the rows in the local order:
+    /// a roster already in flight carries the order from before the move.
+    var hostMovesInFlight: [String: Int] = [:]
 
     /// The lowest view revision each host may still apply, by `KnownDevice.id`:
     /// the revision a removal this app made returned. A roster that was already

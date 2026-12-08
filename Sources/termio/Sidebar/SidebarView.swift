@@ -169,6 +169,8 @@ struct SidebarView: View {
     // fold and omit the collapsed project's rows.
     @State private var collapsedProjects: Set<Project.ID> = []
     @State private var pinnedCollapsed = false
+    /// Where this sidebar's project headers are, for a dragged section to find its gap.
+    @State private var projectGeometry = ProjectDropGeometry()
 
     // Chrome colors borrowed from the selected terminal theme; `nil` keeps the
     // default system look untouched.
@@ -186,20 +188,15 @@ struct SidebarView: View {
         // macOS has no `listSectionSpacing`. So the grouping is hand-rolled — our
         // own quiet section labels — keeping folded rows tight.
         //
-        // Row order: the "Pinned" working set first (above everything — the curated,
-        // deliberately-elevated items, from every host); then one section per host,
-        // This Mac first: its loose sessions, then its projects. A project's
-        // membership in the pinned group is itself the pin cue, so pinned rows carry
-        // no per-row badge.
-        //
-        // Every window shows every host. The machine a row runs on is its section,
-        // so rows in a remote host's section carry no device mark; rows in This
-        // Mac's section and in Pinned still mark a session that runs elsewhere.
+        // Row order: the shown host's "Pinned" working set first, then its loose
+        // sessions, then its projects. A project's membership in the pinned group is
+        // itself the pin cue, so pinned rows carry no per-row badge. A row marks its
+        // device only when it runs on a machine other than the shown host.
         // One machine at a time: the host switcher above the list picks which
         // (`SidebarHostSwitcher`), and the selection moves it too.
         let host = store.shownHost(selection: window.selectedSessionID, emptyHost: window.emptyHostID)
         let hosts = [host]
-        let pinnedProjects = hosts.flatMap { store.projects(inWorkspace: $0.id) }.filter(\.pinned)
+        let pinnedProjects = hosts.flatMap { store.sidebarProjects(inWorkspace: $0.id) }.filter(\.pinned)
         // Pinned sessions, minus any already shown inside a pinned project, so the
         // working set never shows the same session twice.
         let pinnedSessions: [PinnedSessionEntry] = hosts.flatMap { host -> [PinnedSessionEntry] in
@@ -269,7 +266,12 @@ struct SidebarView: View {
         // Under the rows' own drop targets: a session dragged over blank space, a header or
         // the gap between projects still lands in the gap the rows opened, instead of being
         // refused and sliding back.
-        .onDrop(of: [.text], delegate: SidebarListDropDelegate(store: store))
+        .onDrop(of: [.text], delegate: SidebarListDropDelegate(store: store, projects: projectGeometry))
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            projectGeometry.list = frame
+        }
         .environment(\.sidebarLeadingTrim,
                      window.isFullScreen ? .sidebarLeadingTrimFullScreen : SidebarLeadingTrimKey.defaultValue)
         .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
@@ -285,7 +287,7 @@ struct SidebarView: View {
             SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
                        marksDevice: marksDevice(row.shown, in: host), groupMembers: row.members)
         }
-        ForEach(store.projects(inWorkspace: host.id).filter {
+        ForEach(store.sidebarProjects(inWorkspace: host.id).filter {
             !$0.pinned && (!sessionsShown(in: $0).isEmpty || projectMatches($0))
         }) {
             projectBlock($0, in: host)
@@ -297,6 +299,8 @@ struct SidebarView: View {
     /// so the pinned and unpinned groups render identical project blocks.
     @ViewBuilder
     private func projectBlock(_ project: Project, in section: Workspace?) -> some View {
+        // The section in your hand, dimmed in the gap it would land in.
+        let lifted = sidebarDrag.movingProject == project.id
         ProjectHeader(
             project: project,
             isCollapsed: collapsedProjects.contains(project.id),
@@ -307,6 +311,8 @@ struct SidebarView: View {
             leadingIndent: sidebarRowInset,
             marksDevice: section?.device.isThisMac ?? true
         )
+        .modifier(ProjectHeaderDrag(project: project, geometry: projectGeometry))
+        .opacity(lifted ? 0.4 : 1)
         if !collapsedProjects.contains(project.id) || isFiltering {
             // Every session the project owns, whichever machine it runs on. A session
             // opened from this row with "New Terminal ▸ <device>" belongs to the row
@@ -315,6 +321,7 @@ struct SidebarView: View {
             ForEach(groupedRows(sessions)) { row in
                 SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
                            marksDevice: marksDevice(row.shown, in: section), groupMembers: row.members)
+                    .opacity(lifted ? 0.4 : 1)
             }
         }
     }
@@ -546,6 +553,14 @@ private struct ProjectHeader: View {
                 Color.clear.frame(width: isHovering ? Self.trailingControlsWidth + 6 : 0)
             }
         )
+        .padding(.top, 10)
+        .padding(.bottom, 2)
+        .padding(.leading, leadingIndent - sidebarLeadingTrim)
+        .contentShape(Rectangle())
+        // Simultaneous, as the session rows' selection is: an exclusive tap swallows
+        // the mouse-down and the header could never be dragged (`ProjectHeaderDrag`).
+        // Above the overlay, so a click on its ＋ opens the menu without folding.
+        .simultaneousGesture(TapGesture().onEnded { toggleCollapsed() })
         // As in Rex: one ＋ that opens a menu of what the project can start, then the
         // fold chevron. They sit in an overlay so they reserve no width while hidden.
         // A folded project keeps its chevron at rest, so the fold stays visible.
@@ -563,14 +578,14 @@ private struct ProjectHeader: View {
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                     .frame(width: 22, height: 22)
                     .opacity(isCollapsed || isHovering ? 1 : 0)
+                    // A click on the chevron reaches the header's tap, which folds.
+                    .allowsHitTesting(false)
             }
+            // The header's padding, so the controls stay centred on the title.
+            .padding(.top, 10)
+            .padding(.bottom, 2)
         }
-        .padding(.top, 10)
-        .padding(.bottom, 2)
-        .padding(.leading, leadingIndent - sidebarLeadingTrim)
-        .contentShape(Rectangle())
         .onHover { isHovering = $0 }
-        .onTapGesture { toggleCollapsed() }
         // Right-click mirrors the hover controls, so every action is reachable both
         // ways. Built as an `NSMenu` (see `SidebarRowContextMenu`) rather than
         // SwiftUI's `.contextMenu`, which paints an un-styleable blue accent ring

@@ -83,6 +83,8 @@ pub const HOST_CAPABILITIES: &[&str] = &[
     // `RESUME` does: `stream_position` after each snapshot, `resume` on the
     // attach, `stream_resumed` when the ring still holds the gap.
     "vt_resume",
+    // `project_move`: the project list keeps the order a person drags it into.
+    "project_move",
 ];
 /// Where a `vt_resume` client's stream stood when its connection dropped: the
 /// stream it was on, how many of its bytes it had taken, and how many
@@ -1144,6 +1146,15 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
     },
+    /// Move a project to just before `before`, or to the end without one.
+    /// Capability `project_move`.
+    ProjectMove {
+        project: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seq: Option<u64>,
+    },
     /// Start a session in a new group of its own: in `project`, or loose
     /// without one, whatever its cwd. Capability `view_import`.
     GroupNew {
@@ -1550,6 +1561,7 @@ impl Control {
             | Control::PaneClose { seq, .. }
             | Control::ViewImport { seq, .. }
             | Control::ProjectSet { seq, .. }
+            | Control::ProjectMove { seq, .. }
             | Control::GroupNew { seq, .. }
             | Control::PaneSplit { seq, .. }
             | Control::PaneMove { seq, .. }
