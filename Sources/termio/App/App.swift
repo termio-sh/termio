@@ -177,6 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         LaunchTrace.mark("content installed")
         first.show()
         LaunchTrace.mark("window front")
+        if store.opensSetupOnLaunch { store.openSetup() }
         applyChromeAppearance()
 
         // The user opening a detail (a file, a diff, a PR row) is the only thing that

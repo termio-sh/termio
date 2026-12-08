@@ -1315,6 +1315,10 @@ final class TermioStore: ObservableObject {
     /// push completes. Kept across retries: the host is marked arranged by the
     /// first group the seed lands, before the rest of it has.
     var seedingHosts: Set<String> = []
+
+    /// Set when this launch found no saved state, so the window opens the first-run
+    /// walkthrough beside the seeded terminal (`openSetup`).
+    var opensSetupOnLaunch = false
     /// The hosts this run has pushed its arrangement to at least once.
     var arrangedHosts: Set<String> = []
     /// The hosts that answered without `arrange` this run. Not asked again until
@@ -1603,7 +1607,9 @@ final class TermioStore: ObservableObject {
         guard let snapshot = StateFile().load(),
               let workspaces = snapshot.workspaces, !workspaces.isEmpty
         else {
-            return TermioStore(workspaces: Workspace.firstRun(), settings: settings)
+            let store = TermioStore(workspaces: Workspace.firstRun(), settings: settings)
+            store.opensSetupOnLaunch = !settings.setupFinished
+            return store
         }
 
         if let stored = snapshot.currentWorkspaceID { settings.currentWorkspaceID = stored }

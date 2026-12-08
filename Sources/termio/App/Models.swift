@@ -628,11 +628,15 @@ struct Session: Identifiable, Hashable, Codable {
 enum ToolKind: String, Codable, CaseIterable {
     case files
     case changes
+    /// The first-run walkthrough. It reads no checkout, so it never opens beside a
+    /// tab from the Open Beside menu.
+    case setup
 
     var title: String {
         switch self {
         case .files: localized("Files")
         case .changes: localized("Changes")
+        case .setup: localized("Set Up Termio")
         }
     }
 
@@ -640,6 +644,7 @@ enum ToolKind: String, Codable, CaseIterable {
         switch self {
         case .files: .folder
         case .changes: .gitBranch
+        case .setup: .home
         }
     }
 }

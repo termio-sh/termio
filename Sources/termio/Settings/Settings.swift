@@ -283,6 +283,7 @@ final class AppSettings: ObservableObject {
         static let diffSplitView = "diff.splitView"
         static let tabLayout = "sidebar.tabLayout"
         static let recentProjects = "welcome.recentProjects"
+        static let setupFinished = "setup.finished"
         static let lastChatAgent = "chats.lastAgent"
         static let currentDevice = "devices.current"
         static let currentWorkspace = "workspaces.current"
@@ -483,6 +484,12 @@ final class AppSettings: ObservableObject {
     /// back to the first enabled agent (see `TermioStore.defaultChatAgent`).
     @Published var lastChatAgentID: String? {
         didSet { defaults.set(lastChatAgentID, forKey: Key.lastChatAgent) }
+    }
+
+    /// Whether the first-run walkthrough was finished or skipped. Only a launch with
+    /// no saved state opens it unasked, and this stops that from repeating.
+    @Published var setupFinished: Bool {
+        didSet { defaults.set(setupFinished, forKey: Key.setupFinished) }
     }
 
 
@@ -937,6 +944,7 @@ final class AppSettings: ObservableObject {
         recentProjects = defaults.data(forKey: Key.recentProjects)
             .flatMap { try? JSONDecoder().decode([RecentProject].self, from: $0) } ?? []
         lastChatAgentID = defaults.string(forKey: Key.lastChatAgent)
+        setupFinished = defaults.bool(forKey: Key.setupFinished)
         currentDeviceAlias = defaults.string(forKey: Key.currentDevice)
         currentWorkspaceID = defaults.string(forKey: Key.currentWorkspace).flatMap(UUID.init)
 

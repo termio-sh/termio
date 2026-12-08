@@ -462,6 +462,10 @@ struct CommandPaletteView: View {
                              icon: .network, shortcut: nil) {
             $0.presentSSHConnectPanel()
         })
+        actions.append(.init(id: "set-up-termio", title: localized("Set Up Termio"),
+                             icon: .home, shortcut: nil) {
+            $0.openSetup()
+        })
         actions.append(.init(id: "open-project", title: localized("Open Project…"),
                              icon: .folder, shortcut: keys.display(for: .openProject)) {
             $0.presentOpenProjectPanel()
