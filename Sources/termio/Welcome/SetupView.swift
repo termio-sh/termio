@@ -279,7 +279,7 @@ private struct SetupWelcomeContent: View {
 private struct SetupAgentsContent: View {
     @ObservedObject var settings: AppSettings
     @StateObject private var model: DevicePaneModel
-    @State private var notificationsAllowed: Bool?
+    @State private var notificationStatus: UNAuthorizationStatus?
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -335,20 +335,31 @@ private struct SetupAgentsContent: View {
                      detail: localized("A banner when an agent finishes or needs you.")) {
                 HugeIconView(icon: .inbox, size: 16, color: .primary)
             } trailing: {
-                if notificationsAllowed == true && settings.notifyOnTaskCompletion {
+                if notificationStatus == .denied {
+                    // macOS asks only once; after a refusal only System Settings can change it.
+                    Button(localized("Open System Settings")) {
+                        let id = Bundle.main.bundleIdentifier ?? ""
+                        if let url = URL(string:
+                            "x-apple.systempreferences:com.apple.preference.notifications?id=\(id)") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                } else if (notificationStatus == .authorized || notificationStatus == .provisional)
+                            && settings.notifyOnTaskCompletion {
                     SetupCheck(isDone: true)
                 } else {
                     Button(localized("Allow")) {
                         settings.notifyOnTaskCompletion = true
-                        Task { notificationsAllowed = await TaskNotificationCenter.requestPermission() }
+                        Task {
+                            _ = await TaskNotificationCenter.requestPermission()
+                            notificationStatus = await TaskNotificationCenter.authorizationStatus()
+                        }
                     }
                 }
             }
         }
         .task {
-            if let status = await TaskNotificationCenter.authorizationStatus() {
-                notificationsAllowed = status == .authorized || status == .provisional
-            }
+            notificationStatus = await TaskNotificationCenter.authorizationStatus()
             await model.check()
         }
     }
@@ -406,7 +417,7 @@ private struct SetupMachinesContent: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
-            ForEach(hosts.prefix(6)) { host in
+            ForEach(hosts) { host in
                 SetupRow(title: host.alias, detail: host.destinationLabel) {
                     HugeIconView(icon: .serverStack, size: 16, color: .primary)
                 } trailing: {
