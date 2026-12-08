@@ -574,9 +574,8 @@ private struct ProjectHeader: View {
                 ProjectAddButton(chrome: chrome) { addMenuItems }
                     .opacity(isHovering ? 1 : 0)
                     .allowsHitTesting(isHovering)
-                HugeIconView(icon: .chevronRight, size: 9,
-                             color: chrome?.foreground.opacity(0.55) ?? .secondary,
-                             lineWidthOverride: 1.75)
+                SymbolGlyph(name: "chevron.right", size: ChromeGlyph.sidebarSymbolSize * 0.85,
+                            color: chrome?.foreground.opacity(0.55) ?? .secondary)
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                     .frame(width: 22, height: 22)
                     .opacity(isCollapsed || isHovering ? 1 : 0)
@@ -908,13 +907,10 @@ private struct ProjectAddButton: View {
             sidebarMenu(items()).popUp(
                 positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
         } label: {
+            // A bare ＋ as in Rex, drawn like the fold chevron beside it and the footer's symbols.
             let ink = chrome?.foreground ?? .secondary
-            ZStack {
-                Circle().stroke(ink.opacity(isHovering ? 0.9 : 0.55), lineWidth: 1.25)
-                    .frame(width: 15, height: 15)
-                HugeIconView(icon: .add, size: 9, color: ink.opacity(isHovering ? 0.9 : 0.55),
-                             lineWidthOverride: 1.75)
-            }
+            SymbolGlyph(name: "plus", size: ChromeGlyph.sidebarSymbolSize,
+                        color: ink.opacity(isHovering ? 0.9 : 0.55))
             .frame(width: 22, height: 22)
             .contentShape(Rectangle())
         }
@@ -986,6 +982,9 @@ private struct SessionRow: View {
     @State private var isHovering = false
     /// The group's member list, shown while the pointer rests on the row or the list.
     @State private var showsMembers = false
+    /// The row's frame, for placing the member card beside it.
+    @State private var membersAnchor = MenuAnchor()
+    @State private var membersCard = HoverCard()
     @State private var isOverMembers = false
 
     private var isGroup: Bool { groupMembers.count > 1 }
@@ -1088,13 +1087,11 @@ private struct SessionRow: View {
             // The tile is the icon, as in Rex: a square plate and a one-colour glyph.
             Group {
                 if isGroup {
-                    // A group stacks its panes' cards straight up, as Rex does: the shown
-                    // pane in front, a band of each other one above it. The front card is
-                    // centred where a lone tile sits; the bands rise past the slot's top.
+                    // A group stacks at most three of its panes' cards straight up, as Rex
+                    // does. The stack reads as one mark, so the whole of it — bands and front
+                    // card — is centred on the row, not the front card alone.
                     TabIconStack(ids: [session.id] + groupMembers.map(\.id).filter { $0 != session.id },
                                  status: .idle, showsStatus: false)
-                        .frame(width: TabIconStack.tile, height: TabIconStack.tile, alignment: .bottom)
-                        .offset(y: -(TabIconStack.tile - TabIconStack.cardHeight) / 2)
                 } else {
                     TabIconTile(session: session, agent: store.effectiveAgent(for: session),
                                 foreground: store.foregroundCommand(for: session.id), size: 20)
@@ -1213,13 +1210,23 @@ private struct SessionRow: View {
         .modifier(SessionRowDragAndDrop(session: session,
                                          leading: leadingIndent - sidebarLeadingTrim))
         .onHover { isHovering = $0; updateMembers() }
-        .popover(isPresented: $showsMembers, arrowEdge: .trailing) {
-            SidebarGroupMembers(members: groupMembers) { id in
-                showsMembers = false
-                store.selectedSessionID = id
-            }
-            .onHover { isOverMembers = $0; updateMembers() }
+        // The member list floats beside the row as a card, not a popover: a popover's arrow
+        // was the one curved shape in a column of straight edges.
+        .background(MenuAnchorView(anchor: membersAnchor))
+        .onChange(of: showsMembers) { _, shown in
+            guard shown, let row = membersAnchor.view else { return membersCard.hide() }
+            membersCard.show(
+                SidebarGroupMembers(members: groupMembers,
+                                    layout: store.splitGroups.first { $0.contains(session.id) }) { id in
+                    showsMembers = false
+                    store.selectedSessionID = id
+                }
+                .onHover { isOverMembers = $0; updateMembers() }
+                .environmentObject(store)
+                .environmentObject(settings),
+                beside: row)
         }
+        .onDisappear { membersCard.hide() }
         // Click-to-select rides a *simultaneous* tap, not `.onTapGesture`: an
         // exclusive tap gesture preempts the row drag (it never starts), while a
         // simultaneous one fires only when the mouse goes down and up in place, so
@@ -1524,72 +1531,88 @@ private struct AgentHooksOffBanner: View {
     }
 }
 
-/// The panes a split-group row stands for, as Rex lists them under the pointer: each
-/// member's mark, title, status and folder. A click focuses that member.
+/// The panes a split-group row stands for, listed under the pointer as Rex lists them. One line
+/// per pane: its tile, its title and folder, its status, and a map of the split with its own
+/// pane lit — two panes of the same agent in the same folder are told apart by where they sit.
+/// A click focuses that pane.
 private struct SidebarGroupMembers: View {
     let members: [Session]
+    let layout: SplitNode?
     let select: (Session.ID) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(members) { member in
-                SidebarGroupMemberRow(member: member, select: select)
+                SidebarGroupMemberRow(member: member, layout: layout, select: select)
             }
         }
-        .padding(6)
-        .frame(width: 300)
+        .padding(Self.padding)
+        .frame(width: 280)
+        // Solid, not see-through glass: the card opens over the terminal, and a busy screen
+        // behind the rows made them hard to read.
+        .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+            .fill(Color(nsColor: .windowBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
     }
+
+    static let radius: CGFloat = 12
+    static let padding: CGFloat = 5
+    /// A row's highlight sits `padding` inside the card, so its corner is the card's less that:
+    /// the two curves then share a centre and the gap between them stays even all the way round.
+    static var rowRadius: CGFloat { radius - padding }
 }
 
 private struct SidebarGroupMemberRow: View {
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var settings: AppSettings
     let member: Session
+    let layout: SplitNode?
     let select: (Session.ID) -> Void
     @State private var isHovering = false
 
     var body: some View {
+        let status = store.status(for: member.id)
         Button { select(member.id) } label: {
-            HStack(alignment: .top, spacing: 8) {
-                Group {
-                    if let tool = member.tool {
-                        HugeIconView(icon: tool.icon, size: 12, color: .secondary)
-                    } else {
-                        AgentIconView(agent: store.effectiveAgent(for: member), size: 12)
-                    }
-                }
-                .frame(width: 16, height: 16)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack {
-                        Text(store.displayTitle(for: member))
-                            .font(settings.interfaceFont)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 8)
-                        if store.status(for: member.id) != .idle {
-                            Text(store.statusDescription(for: member.id))
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
+            HStack(spacing: 8) {
+                TabIconTile(session: member, agent: store.effectiveAgent(for: member),
+                            foreground: store.foregroundCommand(for: member.id), size: 20)
+                HStack(spacing: 4) {
+                    Text(store.displayTitle(for: member))
+                        .font(settings.interfaceFont)
+                        .lineLimit(1)
                     if let folder = store.titleFolder(for: member.id) {
                         Text(Self.abbreviatingHome(folder))
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .font(settings.interfaceFont)
+                            .foregroundStyle(.tertiary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                 }
+                .layoutPriority(1)
+                Spacer(minLength: 6)
+                if status == .working {
+                    WorkingIndicator(tint: .sidebarWorkingInk).frame(width: 12, height: 12)
+                } else if status.showsTrailingMark {
+                    StatusDot(status: status, isBadge: false).frame(width: 12, height: 12)
+                }
+                if let layout {
+                    PaneMapGlyph(layout: layout, lit: member.id)
+                        .frame(width: 18, height: 13)
+                }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 6)
+            .frame(height: 30)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ChromeHoverChip(isHovering: isHovering, isOn: store.selectedSessionID == member.id))
+            .background(
+                RoundedRectangle(cornerRadius: SidebarGroupMembers.rowRadius, style: .continuous)
+                    .fill(Color.primary.opacity(store.selectedSessionID == member.id ? 0.12
+                                                : isHovering ? 0.08 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
+        .help(store.statusDescription(for: member.id))
     }
 
     private static func abbreviatingHome(_ path: String) -> String {
@@ -1597,5 +1620,89 @@ private struct SidebarGroupMemberRow: View {
         if path == home { return "~" }
         if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
         return path
+    }
+}
+
+/// A split group's layout in miniature, with one pane filled: where that pane sits on screen.
+/// Drawn from the group's own split tree, so it matches what the cards show.
+struct PaneMapGlyph: View {
+    let layout: SplitNode
+    let lit: Session.ID
+
+    var body: some View {
+        Canvas { context, size in
+            draw(layout, in: CGRect(origin: .zero, size: size), context: &context)
+        }
+    }
+
+    private func draw(_ node: SplitNode, in rect: CGRect, context: inout GraphicsContext) {
+        switch node {
+        case .leaf(let id):
+            let pane = Path(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2)
+            if id == lit {
+                context.fill(pane, with: .color(.primary.opacity(0.85)))
+            } else {
+                context.stroke(pane, with: .color(.primary.opacity(0.35)), lineWidth: 1)
+            }
+        case .split(let branch):
+            let gap: CGFloat = 1.5
+            let (first, second): (CGRect, CGRect)
+            if branch.direction == .horizontal {
+                let width = (rect.width - gap) * branch.ratio
+                first = CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height)
+                second = CGRect(x: rect.minX + width + gap, y: rect.minY,
+                                width: rect.width - width - gap, height: rect.height)
+            } else {
+                let height = (rect.height - gap) * branch.ratio
+                first = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: height)
+                second = CGRect(x: rect.minX, y: rect.minY + height + gap,
+                                width: rect.width, height: rect.height - height - gap)
+            }
+            draw(branch.first, in: first, context: &context)
+            draw(branch.second, in: second, context: &context)
+        }
+    }
+}
+
+/// A card that floats beside a sidebar row while the pointer rests on it: a borderless child
+/// window of the row's window, so it can sit over the terminal and carries no popover arrow.
+@MainActor
+final class HoverCard {
+    private var panel: NSPanel?
+
+    func show(_ content: some View, beside anchor: NSView) {
+        guard let window = anchor.window else { return }
+        let host = NSHostingView(rootView: AnyView(content))
+        let size = host.fittingSize
+        let panel = self.panel ?? Self.makePanel()
+        panel.contentView = host
+        let row = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        // Beside the row's trailing edge, centred on it, kept on the screen.
+        var origin = NSPoint(x: row.maxX + 14, y: row.midY - size.height / 2)
+        if let visible = window.screen?.visibleFrame {
+            origin.y = min(max(origin.y, visible.minY + 4), visible.maxY - size.height - 4)
+        }
+        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        if panel.parent == nil { window.addChildWindow(panel, ordered: .above) }
+        panel.orderFront(nil)
+        self.panel = panel
+    }
+
+    func hide() {
+        guard let panel else { return }
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
+    }
+
+    private static func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        // The window's shadow follows the card's rounded shape, since the rest is clear.
+        panel.hasShadow = true
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.isReleasedWhenClosed = false
+        return panel
     }
 }

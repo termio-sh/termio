@@ -376,6 +376,8 @@
 	<string>Choose…</string>
 	<key>Clear</key>
 	<string>Clear</string>
+	<key>Clear Filter</key>
+	<string>Clear Filter</string>
 	<key>Clear filter</key>
 	<string>Clear filter</string>
 	<key>Clear search</key>
@@ -1014,6 +1016,8 @@
 	<string>New Simulator</string>
 	<key>New Terminal</key>
 	<string>New Terminal</string>
+	<key>New Terminal on Host</key>
+	<string>New Terminal on Host</string>
 	<key>New Window</key>
 	<string>New Window</string>
 	<key>New Workspace on %@</key>

@@ -23,7 +23,8 @@ struct SidebarColumn: View {
 }
 
 /// The strip under the sidebar's list, as in Rex: filter the rows, open a new section, and
-/// reach, add or configure a host. Filtering swaps the buttons for the field.
+/// open a terminal on another machine. Filtering swaps the trailing buttons for the field. The
+/// symbols are Rex's: its footer's filter (filled while on), and its globe with a ＋ for hosts.
 private struct SidebarHostBar: View {
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var window: WindowContext
@@ -32,28 +33,36 @@ private struct SidebarHostBar: View {
 
     var body: some View {
         HStack(spacing: 2) {
+            ChromeIconButton(icon: .filter, help: localized("Filter"), isOn: isFiltering, prominence: .glass,
+                             symbol: isFiltering ? "line.3.horizontal.decrease.circle.fill"
+                                                 : "line.3.horizontal.decrease.circle",
+                             symbolSize: ChromeGlyph.sidebarSymbolSize) {
+                if isFiltering { endFiltering() } else { isFiltering = true }
+            }
             if isFiltering {
                 filterField
             } else {
-                ChromeIconButton(icon: .filter, help: localized("Filter"), prominence: .glass) {
-                    isFiltering = true
-                }
                 Spacer(minLength: 0)
-                // A section is a project: a folder opened on the current host.
-                ChromeIconButton(icon: .plusSquare, help: localized("New Section"), prominence: .glass) {
+                // A section is a project: a folder opened on the current host. Rex adds to a
+                // stack with this symbol.
+                ChromeIconButton(icon: .plusSquare, help: localized("Open Project…"), prominence: .glass,
+                                 symbol: "rectangle.stack.badge.plus", symbolSize: ChromeGlyph.sidebarSymbolSize) {
                     (NSApp.delegate as? AppDelegate)?.openProject(nil)
                 }
-                ChromeMenuButton(icon: .network, help: localized("Hosts"),
-                                 makeMenu: { sidebarMenu(hostManagementItems(store: store)) })
+                ChromeMenuButton(icon: .network, help: localized("New Terminal on Host"),
+                                 symbol: SymbolGlyph.globeBadgePlus,
+                                 symbolSize: ChromeGlyph.sidebarSymbolSize,
+                                 makeMenu: { sidebarMenu(newRemoteTerminalItems(store: store)) })
             }
         }
-        .padding(.horizontal, 8)
+        // The filter sits on the rows' icon column, the globe under the titlebar's `+`.
+        .padding(.leading, 13)
+        .padding(.trailing, 8)
         .frame(height: WindowChrome.rowHeight + 4)
     }
 
     private var filterField: some View {
         HStack(spacing: 6) {
-            HugeIconView(icon: .search, size: 13, color: .secondary)
             TextField(localized("Filter"), text: $window.sidebarFilter)
                 .textFieldStyle(.plain)
                 .focused($fieldFocused)
@@ -73,34 +82,24 @@ private struct SidebarHostBar: View {
     }
 }
 
-/// The host bar's menu: every machine with its own verbs, then the ways a new one joins.
+/// The globe ＋'s menu, as in Rex: another machine is a place a tab runs, not a thing to
+/// manage here. Each host is one row that opens a terminal on it — the machines Termio has worked
+/// on, then the rest of `~/.ssh/config` — and Add Host… writes a new one. A host's own verbs stay
+/// on its section header, its settings in Settings ▸ Remote Hosts.
 @MainActor
-func hostManagementItems(store: TermioStore) -> [SidebarMenuItem] {
-    var items: [SidebarMenuItem] = [.section(localized("Hosts"))]
-    for host in store.orderedWorkspaces {
-        items.append(.submenu(host.device.displayName, hostMenuItems(store: store, workspace: host.id)))
+func newRemoteTerminalItems(store: TermioStore) -> [SidebarMenuItem] {
+    let known = DeviceRoster.known(in: store)
+    let aliases = known.compactMap(\.alias) + DeviceRoster.unusedAliases(known: known)
+    var items: [SidebarMenuItem] = [.section(localized("New Terminal"))]
+    if aliases.isEmpty {
+        items.append(.disabled(localized("No hosts yet — add one, or write a Host block in ~/.ssh/config.")))
     }
-    // A machine whose section emptied out and went still belongs here: it is
-    // known, so Connect to… no longer lists it.
-    let sectioned = Set(store.workspaces.compactMap(\.deviceAlias))
-    for device in DeviceRoster.known(in: store) {
-        guard let alias = device.alias, !sectioned.contains(alias) else { continue }
-        items.append(.submenu(device.name, [
-            .action(localized("New Terminal")) { store.addRemoteTerminal(host: alias) },
-        ]))
+    for alias in aliases {
+        items.append(.action(alias) { store.addRemoteTerminal(host: alias) })
     }
     items.append(.separator)
-    let unused = DeviceRoster.unusedAliases(known: DeviceRoster.known(in: store))
-    if !unused.isEmpty {
-        items.append(.submenu(localized("Connect to…"), unused.map { alias in
-            .action(alias) { store.addRemoteTerminal(host: alias) }
-        }))
-    }
     items.append(.action(localized("Add Host…")) {
         (NSApp.delegate as? AppDelegate)?.addSSHHost(nil)
-    })
-    items.append(.action(localized("Remote Hosts…")) {
-        (NSApp.delegate as? AppDelegate)?.openSettings(initialTab: .remoteHosts)
     })
     return items
 }

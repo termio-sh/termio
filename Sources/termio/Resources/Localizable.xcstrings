@@ -4349,6 +4349,16 @@
         }
       }
     },
+    "New Terminal on Host": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在主机上新建终端"
+          }
+        }
+      }
+    },
     "New Workspace on %@": {
       "localizations": {
         "zh-Hans": {
@@ -10199,6 +10209,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择 Termio 的显示语言。"
+          }
+        }
+      }
+    },
+    "Clear Filter": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除过滤"
           }
         }
       }
