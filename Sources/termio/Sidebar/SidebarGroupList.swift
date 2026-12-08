@@ -142,6 +142,12 @@ struct SidebarHostSwitcher: View {
 
     private func showMenu() {
         guard let view = anchor.view else { return }
+        // A ⌘-click does not make its window key, and the menu acts on the active window's
+        // selection. Make this window active first, as a row's right-click menu does.
+        if let host = view.window, !host.isKeyWindow {
+            host.makeKeyAndOrderFront(nil)
+            MainWindowController.all.first { $0.window === host }?.activate()
+        }
         let current = store.shownHost(selection: window.selectedSessionID, emptyHost: window.emptyHostID)
         let menu = NSMenu()
         for host in store.orderedWorkspaces {

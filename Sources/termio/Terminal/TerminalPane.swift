@@ -189,7 +189,9 @@ struct TerminalPane: View {
         let slidePanels = panelsThroughSlide(bounds: bounds, zoomed: zoomed)
         let visibleIDs = Set(store.visiblePaneIDs)
         ZStack {
-            if mounted.isEmpty {
+            // Nothing selected — the last tab closed, or a host with no tabs picked in the
+            // switcher — shows Welcome over the hidden cards, not a blank pane.
+            if mounted.isEmpty || store.selectedSessionID == nil {
                 WelcomeView()
             }
             ForEach(mounted, id: \.session.id) { item in

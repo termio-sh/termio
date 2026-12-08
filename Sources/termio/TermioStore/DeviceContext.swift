@@ -150,7 +150,11 @@ extension TermioStore {
     /// so it must not move the selection back — it changes the context only.
     func enterDevice(of id: Session.ID) {
         guard let session = session(id) else { return }
-        let alias = session.termiodRemoteHost ?? session.sshHost
+        enterDevice(alias: session.termiodRemoteHost ?? session.sshHost)
+    }
+
+    /// Makes `alias` (nil for this Mac) the device the context reads, and fetches its roster.
+    func enterDevice(alias: String?) {
         guard alias != currentDeviceAlias else { return }
         currentDeviceAlias = alias
         settings.currentDeviceAlias = alias

@@ -324,10 +324,17 @@ extension TermioStore {
         } else {
             window.emptyHostID = id
             selectedSessionID = nil
-            // After the selection's reset to This Mac: the verbs land on the host shown.
-            currentWorkspaceID = id
-            settings.currentWorkspaceID = id
+            enterHostWithoutTab(id)
         }
+    }
+
+    /// With nothing selected, makes `id` (else This Mac) the machine the verbs and the device
+    /// context land on. Runs after the selection's reset, which hands both to This Mac.
+    func enterHostWithoutTab(_ id: Workspace.ID?) {
+        let host = id.flatMap { id in workspaces.first { $0.id == id } } ?? workspaceForThisMac
+        currentWorkspaceID = host.id
+        settings.currentWorkspaceID = host.id
+        enterDevice(alias: host.deviceAlias)
     }
 
     /// Whether a tab on host `id` is blocked on the person. The switcher marks such a host,

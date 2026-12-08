@@ -1045,8 +1045,10 @@ extension TermioStore {
             projects[projectIndex].sessions.append(session)
             return
         }
+        // A session on this Mac is filed under This Mac, never under the host the
+        // selection happens to be on.
         let workspaceID = device.alias.map { deviceWorkspace(for: $0, deviceID: device.deviceID) }
-            ?? currentWorkspace.id
+            ?? workspaceForThisMac.id
         guard let index = workspaces.firstIndex(where: { $0.id == workspaceID }) else {
             Log.termiod.error("""
             adopting \(information.name, privacy: .public) found no workspace to file it under
