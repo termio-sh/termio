@@ -300,6 +300,38 @@ extension TermioStore {
         settings.currentWorkspaceID = workspace.id
     }
 
+    /// The host switcher's verb: shows `id`'s tabs and selects the one last left there, else
+    /// its first. A host with no tabs gets a terminal, as an empty project does in `open(_:)`,
+    /// so the sidebar never names one machine while the window shows another's terminal.
+    func switchHost(to id: Workspace.ID) {
+        guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
+        let tabs = sessions(inWorkspace: id)
+        if let last = lastHostSelection[id], tabs.contains(where: { $0.id == last }) {
+            selectedSessionID = last
+        } else if let first = tabs.first {
+            selectedSessionID = first.id
+        } else {
+            // The sidebar moves now; a remote terminal lands once the box answers.
+            currentWorkspaceID = id
+            settings.currentWorkspaceID = id
+            newTerminal(on: workspace)
+        }
+    }
+
+    private func newTerminal(on workspace: Workspace) {
+        if let alias = workspace.deviceAlias {
+            addRemoteTerminal(host: alias)
+        } else {
+            addScratchSession(agent: .terminal)
+        }
+    }
+
+    /// Whether a tab on host `id` is blocked on the person. The switcher marks such a host,
+    /// so a tab that needs you is never hidden behind the machine you are not looking at.
+    func hostNeedsYou(_ id: Workspace.ID) -> Bool {
+        sessions(inWorkspace: id).contains { status(for: $0.id) == .needsAttention }
+    }
+
     /// Every session filed under one workspace, in sidebar order.
     func sessions(inWorkspace id: Workspace.ID) -> [Session] {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return [] }

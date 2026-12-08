@@ -82,6 +82,79 @@ private struct SidebarHostBar: View {
     }
 }
 
+/// The machine the sidebar shows, in the titlebar row beside the sidebar toggle: machine, then
+/// its projects, then their tabs. Its menu switches to another machine, carries the shown machine's own verbs, and
+/// marks a machine with a tab that needs you — so switching away never hides a blocked agent.
+struct SidebarHostSwitcher: View {
+    @EnvironmentObject var store: TermioStore
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var anchor = MenuAnchor()
+    @State private var isHovering = false
+
+    var body: some View {
+        let current = store.currentWorkspace
+        let chrome = settings.chromeTheme(for: colorScheme)
+        let ink = chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary)
+        let needsYouElsewhere = store.workspaces.contains { $0.id != current.id && store.hostNeedsYou($0.id) }
+        Button(action: showMenu) {
+            HStack(spacing: 8) {
+                Image(systemName: Self.symbol(for: current))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16)
+                Text(current.device.displayName)
+                    .font(settings.interfaceFont.weight(.medium))
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                if needsYouElsewhere {
+                    StatusDot(status: .needsAttention, isBadge: false)
+                        .frame(width: 12, height: 12)
+                        .help(localized("A tab on another machine needs you"))
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color.primary.opacity(isHovering ? 0.07 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .background(MenuAnchorView(anchor: anchor))
+    }
+
+    private func showMenu() {
+        guard let view = anchor.view else { return }
+        let current = store.currentWorkspace
+        let menu = NSMenu()
+        for host in store.orderedWorkspaces {
+            let item = ClosureMenuItem(title: host.device.displayName) { store.switchHost(to: host.id) }
+            item.image = NSImage(systemSymbolName: Self.symbol(for: host), accessibilityDescription: nil)
+            item.state = host.id == current.id ? .on : .off
+            if host.id != current.id && store.hostNeedsYou(host.id) {
+                item.badge = NSMenuItemBadge(string: localized("Needs You"))
+            }
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let verbs = sidebarMenu(hostMenuItems(store: store, workspace: current.id))
+        for item in verbs.items {
+            verbs.removeItem(item)
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
+
+    private static func symbol(for host: Workspace) -> String {
+        host.device.isThisMac ? "laptopcomputer" : "server.rack"
+    }
+}
+
 /// The globe ＋'s menu, as in Rex: another machine is a place a tab runs, not a thing to
 /// manage here. Each host is one row that opens a terminal on it — the machines Termio has worked
 /// on, then the rest of `~/.ssh/config` — and Add Host… writes a new one. A host's own verbs stay
@@ -116,7 +189,9 @@ struct SidebarGroupList: View {
         let selected = window.selectedSessionID.flatMap(store.group(of:))
         let chrome = settings.chromeTheme(for: colorScheme)
         List {
-            ForEach(store.sessionGroups, id: \.self) { group in
+            // The host switcher above picks the machine, as in the vertical layout.
+            ForEach(store.sessionGroups.filter { store.workspaceID(of: $0) == store.currentWorkspaceID },
+                    id: \.self) { group in
                 SidebarGroupRow(group: group, isSelected: group == selected, chrome: chrome)
             }
         }

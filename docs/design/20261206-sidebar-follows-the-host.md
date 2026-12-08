@@ -3,7 +3,7 @@ title: The sidebar follows the host
 status: draft
 type: design
 created: 2026-12-06
-updated: 2026-12-07
+updated: 2026-12-08
 related:
   - 20261025-termiod-owns-the-view.md
   - 20260713-loose-terminal-entity.md
@@ -106,7 +106,29 @@ DEVBOX              ⌄        +
 - A row in a remote host's section carries no device mark, because the header
   names the machine. Rows in This Mac's section and in Pinned keep their marks.
 
-## Loose sessions
+## Host switcher
+
+Changed on 2026-12-08. The sidebar shows one host at a time: machine, then
+its projects, then their tabs. This replaces the bullets above that put every
+host on screen and gave each remote host a header.
+
+- A switcher at the top of the column names the shown host. It appears only
+  when there is more than one host.
+- Its menu lists every host, with a checkmark on the shown one, then the shown
+  host's verbs: New Terminal, Open Project… and Close Loose Tabs.
+- Picking a host selects the tab last selected there, else its first tab. A
+  host with no tabs gets a new terminal, so the sidebar never names one host
+  while the window shows another host's terminal.
+- Selecting a tab on another host by any other path (the palette, a link, a
+  notification) moves the switcher too. The shown host is
+  `currentWorkspaceID`, which already follows the selection.
+- Pinned shows only the shown host's pins.
+- A hidden host with a tab that needs you puts a dot on the switcher, and its
+  menu row carries a Needs You badge. This keeps the reason the workspace
+  switcher was removed: a blocked tab must not be hidden.
+- Rex has a host filter (`SidebarHostFilterPopover`) and a switch-host command.
+  I read those names in its binary; I have not seen them render.
+
 
 - A workspace keeps one loose list, `Workspace.looseSessions`, for shells and
   agents together.
