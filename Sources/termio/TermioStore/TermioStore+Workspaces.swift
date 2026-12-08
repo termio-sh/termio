@@ -314,6 +314,8 @@ extension TermioStore {
     /// stay reachable — to open a tab in, or to remove — even while the box is offline.
     func switchHost(to id: Workspace.ID, in window: WindowContext) {
         guard workspaces.contains(where: { $0.id == id }) else { return }
+        // The host already on screen: keep the tab that is there.
+        if let current = selectedSessionID, workspace(for: current)?.id == id { return }
         let tabs = sessions(inWorkspace: id)
         if let last = lastHostSelection[id], tabs.contains(where: { $0.id == last }) {
             window.emptyHostID = nil
@@ -323,6 +325,8 @@ extension TermioStore {
             selectedSessionID = first.id
         } else {
             window.emptyHostID = id
+            // The hidden cards stay mounted, so a file editor in one could keep taking keys.
+            NSApp.keyWindow?.makeFirstResponder(nil)
             selectedSessionID = nil
             enterHostWithoutTab(id)
         }
