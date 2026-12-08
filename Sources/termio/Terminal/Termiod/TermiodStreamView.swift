@@ -116,6 +116,16 @@ final class TermiodStreamView: NSView {
         metalLayer.framebufferOnly = true
         metalLayer.isOpaque = appearance.backgroundOpacity >= 1
         metalLayer.maximumDrawableCount = 3
+        // Anchor to top-left so an older drawable is never stretched to new
+        // bounds during resize, and suppress Core Animation's default
+        // implicit transitions on geometry and content updates.
+        metalLayer.contentsGravity = .topLeft
+        metalLayer.actions = [
+            "bounds": NSNull(),
+            "position": NSNull(),
+            "contents": NSNull(),
+            "contentsScale": NSNull(),
+        ]
         layer = metalLayer
         scroller.onScrollToRow = { [weak self] row in
             guard let self else { return }
@@ -264,11 +274,28 @@ final class TermiodStreamView: NSView {
         resizeDrawable()
     }
 
+    override func viewWillStartLiveResize() {
+        super.viewWillStartLiveResize()
+        // Synchronize presentation with Core Animation's transaction during
+        // live resize so resized drawables land on the same frame as the window.
+        metalLayer.presentsWithTransaction = true
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        metalLayer.presentsWithTransaction = false
+        needsFullDraw = true
+        drawFrame()
+    }
+
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         scroller.frame = bounds
         resizeDrawable()
         declareViewport()
+        if inLiveResize {
+            drawFrame()
+        }
     }
 
     private func resizeDrawable() {
@@ -292,6 +319,10 @@ final class TermiodStreamView: NSView {
     }
 
     @objc private func tick() {
+        drawFrame()
+    }
+
+    private func drawFrame() {
         guard let renderer, let terminal = terminal() else { return }
         // Poll hovered links only while ⌘ is held (or clearing a previously
         // highlighted link), avoiding per-vsync mouse location work at rest.
@@ -1112,6 +1143,9 @@ struct TermiodStreamPane: NSViewRepresentable {
 
     func makeNSView(context: Context) -> TermiodStreamView {
         let view = TermiodStreamView(appearance: appearance)
+        // Wire before any layout pass can run `declareViewport` and cache
+        // `lastViewport` against the default no-op closure.
+        view.onViewport = onViewport
         // A pane that cannot draw this plane hands the session back to the
         // embedded surface rather than stay blank.
         if !view.hasRenderer { link.abandonStream() }

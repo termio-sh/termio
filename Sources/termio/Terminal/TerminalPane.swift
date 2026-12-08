@@ -240,13 +240,14 @@ struct TerminalPane: View {
                 } else if let link = store.runtime(for: id).streamLink {
                     // Stays mounted while the view comes and goes, so the link
                     // hears a hidden pane stop counting toward the session's size.
-                    // The viewer names the link as well as the window: the view this one
-                    // replaces says it left only after this one said it is showing, and
-                    // under one shared name that late report hid a pane still on screen.
+                    // Each mounted instance carries its own viewer identity: SwiftUI can
+                    // deliver an outgoing view's `onDisappear` after its replacement's
+                    // initial `onChange`, and a shared key lets that late report clear
+                    // `rendering` for a pane still on screen.
                     StreamLinkReport(isVisible: isVisible, colors: store.streamTheme(dark: colorScheme == .dark),
                                      scrollbackBytes: store.streamScrollbackBytes,
-                                     link: link) {
-                        store.reportRendering($0, for: id, viewer: [ObjectIdentifier(window), ObjectIdentifier(link)])
+                                     link: link) { visible, viewer in
+                        store.reportRendering(visible, for: id, viewer: viewer)
                     }
                         .id(ObjectIdentifier(link))
                     // Unlike the embedded surface, which owns its terminal and so
@@ -294,8 +295,8 @@ struct TerminalPane: View {
                         mayTakeFocus: store.maximizedPanel != id,
                         isVisible: isVisible,
                         onFocused: { selectFocusedSurface(id) },
-                        onVisibility: {
-                            store.reportRendering($0, for: id, viewer: [ObjectIdentifier(window), ObjectIdentifier(context)])
+                        onVisibility: { visible, viewer in
+                            store.reportRendering(visible, for: id, viewer: viewer)
                         },
                         requestFocus: { reason in
                             requestTerminalFocus(for: id, reason: reason)
@@ -1053,15 +1054,16 @@ private struct StreamLinkReport: View {
     let colors: TermiodStreamTerminal.Theme?
     let scrollbackBytes: Int
     let link: TermiodSessionLink
-    let report: (Bool) -> Void
+    let report: (Bool, UUID) -> Void
+    @State private var viewer = UUID()
 
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
             .allowsHitTesting(false)
-            .onChange(of: isVisible, initial: true) { _, visible in report(visible) }
+            .onChange(of: isVisible, initial: true) { _, visible in report(visible, viewer) }
             // The window went inactive or closed: it shows nothing any more.
-            .onDisappear { report(false) }
+            .onDisappear { report(false, viewer) }
             .onChange(of: colors, initial: true) { _, colors in
                 if let colors { link.setStreamTheme(colors) }
             }
@@ -1086,10 +1088,11 @@ private struct ManagedTerminalSurface: View {
     /// The same fact `setSurfaceVisible` acts on, told to the daemon: a pane
     /// that is not showing is not rendering, and stops holding the session down
     /// to its width.
-    let onVisibility: (Bool) -> Void
+    let onVisibility: (Bool, UUID) -> Void
     let requestFocus: (TerminalFocusReason) -> Void
 
     @FocusState private var surfaceFocus: Bool
+    @State private var viewer = UUID()
 
     var body: some View {
         TerminalSurfaceView(context: context)
@@ -1125,9 +1128,9 @@ private struct ManagedTerminalSurface: View {
             .onChange(of: isVisible, initial: true) { _, visible in
                 applySurfaceVisibility(visible, for: context)
                 DispatchQueue.main.async { applySurfaceVisibility(visible, for: context) }
-                onVisibility(visible)
+                onVisibility(visible, viewer)
             }
-            .onDisappear { onVisibility(false) }
+            .onDisappear { onVisibility(false, viewer) }
             // A relaunched session gets a fresh TerminalViewState (see
             // `relaunchSession`); keying the mounted view on the state's identity
             // remounts the NSView for the new surface. Without this the

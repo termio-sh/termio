@@ -274,10 +274,19 @@ public final class TermiodStreamRenderer {
             builder.invalidate()
             return false
         }
-        buffer.present(drawable)
         let semaphore = inFlight
-        buffer.addCompletedHandler { _ in semaphore.signal() }
-        buffer.commit()
+        if layer.presentsWithTransaction {
+            // Core Animation commits the drawable with the current transaction
+            // only once the command buffer has been scheduled.
+            buffer.addCompletedHandler { _ in semaphore.signal() }
+            buffer.commit()
+            buffer.waitUntilScheduled()
+            drawable.present()
+        } else {
+            buffer.present(drawable)
+            buffer.addCompletedHandler { _ in semaphore.signal() }
+            buffer.commit()
+        }
         return true
     }
 

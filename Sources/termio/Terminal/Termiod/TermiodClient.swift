@@ -2864,10 +2864,13 @@ final class TermiodSessionLink: @unchecked Sendable {
     func setViewport(rows: Int, cols: Int, userDriven: Bool = false) {
         let size = TerminalGrid(rows: UInt16(clamping: rows), cols: UInt16(clamping: cols))
         workQueue.async { [self] in
-            guard !closed, viewportGrid != size else { return }
+            // Record the geometry even while disconnected so the next attach
+            // declares it; the view deduplicates by `lastViewport` and will not
+            // re-report an unchanged frame after reconnect.
+            guard viewportGrid != size else { return }
             viewportGrid = size
             viewportIsUserDriven = userDriven
-            guard attached else { return }
+            guard !closed, attached else { return }
             scheduleViewportLocked()
         }
     }
@@ -2895,9 +2898,11 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// back in the running.
     func setRendering(_ showing: Bool) {
         workQueue.async { [self] in
-            guard !closed, rendering != showing else { return }
+            // Record visibility while disconnected so a pane already on screen
+            // does not reattach with `rendering = false` and ignore later drags.
+            guard rendering != showing else { return }
             rendering = showing
-            guard attached else { return }
+            guard !closed, attached else { return }
             scheduleViewportLocked()
             // Coming back on screen is a boundary, and it gets a snapshot the
             // way attach does. A hidden pane keeps parsing live output into a
@@ -3173,11 +3178,13 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// — what applies is Ghostty's behaviour, where the screen reflows
     /// continuously while the edge moves. A split divider is as much under the
     /// hand as a window edge; it only lacked a way to say so
-    /// (`GeometryDragTracker`). Per-frame is an in-process
-    /// luxury; over the daemon socket each declaration is a resize barrier
-    /// with a keyframe to every attached device, so the stream is throttled
-    /// to a handful per second, which reads as live.
-    private static let liveResizeStreamNanoseconds = UInt64(150_000_000)
+    /// (`GeometryDragTracker`). On the `vt_stream` plane a resize is an in-band
+    /// `vt_resize` marker, not a keyframe barrier, so a drag paces at one
+    /// display frame and the text reflows under the hand as it does in Rex.
+    /// The embedded surface still gets a barrier with a keyframe to every
+    /// attached device per declaration, so it keeps a handful per second.
+    private static let liveResizeStreamNanoseconds = UInt64(16_000_000)
+    private static let liveResizeBarrierNanoseconds = UInt64(150_000_000)
 
     /// When the last viewport declaration actually went out, for the throttle's
     /// leading edge. Must only be touched on `workQueue`.
@@ -3201,11 +3208,12 @@ final class TermiodSessionLink: @unchecked Sendable {
         if viewportIsUserDriven {
             let now = DispatchTime.now()
             let elapsed = now.uptimeNanoseconds - lastViewportFlush.uptimeNanoseconds
-            if elapsed >= Self.liveResizeStreamNanoseconds {
+            let interval = streamingNow ? Self.liveResizeStreamNanoseconds : Self.liveResizeBarrierNanoseconds
+            if elapsed >= interval {
                 flushViewportLocked()
                 return
             }
-            let remainder = Self.liveResizeStreamNanoseconds - elapsed
+            let remainder = interval - elapsed
             workQueue.asyncAfter(
                 deadline: .now() + .nanoseconds(Int(min(remainder, UInt64(Int.max))))
             ) { [self] in
@@ -3246,7 +3254,6 @@ final class TermiodSessionLink: @unchecked Sendable {
         guard hostSizesByPolicy || isWriter else { return }
         let showing = hostSizesByPolicy ? rendering : true
         if let sent = sentViewport, sent.grid == viewportGrid, sent.rendering == showing { return }
-        sentViewport = (viewportGrid, showing)
         // A shrinking surface stays at the session's grid until this declaration
         // is answered; leading there would split rows at widths the child never
         // drew. A growing surface may already have widened with the pane, and the
@@ -3260,6 +3267,7 @@ final class TermiodSessionLink: @unchecked Sendable {
             transport, kind: .resize,
             payload: Termiod.viewportPayload(
                 rows: viewportGrid.rows, cols: viewportGrid.cols, rendering: showing))
+        sentViewport = (viewportGrid, showing)
     }
 
     /// Leaves the stream but keeps the session alive in the daemon — the
