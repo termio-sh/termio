@@ -550,6 +550,12 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         trafficLights?.place()
     }
 
+    func windowDidEndLiveResize(_ notification: Notification) {
+        // The drag stream leads, so the final size can still sit on a timer
+        // when the user lets go; flush on the next turn after final layout.
+        DispatchQueue.main.async { self.store.flushViewports() }
+    }
+
     /// The AppKit half of the container trace installed in
     /// `makeContentSplitViewController`.
     private func logTerminalContainerBounds() {
