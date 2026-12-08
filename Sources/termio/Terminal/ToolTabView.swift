@@ -227,6 +227,7 @@ struct ToolTabView: View {
                 .environment(\.detailToolList, isFirst && detail.zoomed == nil ? listToggle : nil)
                 .environment(\.detailTileActions, DetailTileActions(
                     canFold: isSplit,
+                    canZoom: detail.shown.count > 1 || detail.zoomed == url,
                     isZoomed: detail.zoomed == url,
                     fold: { [weak store] in
                         withAnimation(.easeOut(duration: 0.2)) { store?.toolDetails[id]?.fold(url) }

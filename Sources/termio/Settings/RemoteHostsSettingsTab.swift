@@ -224,13 +224,11 @@ private struct RemoteHostListRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // The same glyph, size and ink the main sidebar gives a remote
-            // machine — whose comment already claims it matches "its host row in
-            // Settings", which was untrue while this drew a filled accent-blue
-            // square with an SF Symbol in it. Every row in this list is the same
-            // kind of thing, so a tinted chip repeated down the column
-            // distinguished nothing and just pulled the eye off the names.
-            HugeIconView(icon: .serverStack, size: 15, color: .secondary)
+            // The symbol the host switcher draws for this machine, in secondary ink:
+            // the kind of machine is the one thing the icon says.
+            Image(systemName: WorkspaceDevice(alias: machine.alias).symbolName)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
                 .frame(width: settingsRowIconWidth, alignment: .center)
             VStack(alignment: .leading, spacing: 2) {
                 Text(machine.name)

@@ -31,6 +31,7 @@ pub mod id;
 pub mod keep_awake;
 pub mod lifecycle;
 pub mod log;
+pub mod machine;
 pub mod paths;
 pub mod proc;
 pub mod protocol;
