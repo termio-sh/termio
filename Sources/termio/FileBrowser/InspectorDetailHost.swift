@@ -326,9 +326,11 @@ struct InspectorDetailChromeButtons: View {
                 if tileActions.canFold {
                     DetailChromeButton(icon: .cardStack, help: "Fold to a row", action: tileActions.fold)
                 }
-                DetailChromeButton(icon: tileActions.isZoomed ? .collapse : .expand,
-                                   help: tileActions.isZoomed ? "Exit Zoom (Esc)" : "Zoom (⇧⌘↩)",
-                                   action: tileActions.zoom)
+                if tileActions.canZoom {
+                    DetailChromeButton(icon: tileActions.isZoomed ? .collapse : .expand,
+                                       help: tileActions.isZoomed ? "Exit Zoom (Esc)" : "Zoom (⇧⌘↩)",
+                                       action: tileActions.zoom)
+                }
             }
             if showsClose { closeButton }
         }
@@ -570,6 +572,9 @@ struct ToolDetail: Equatable {
 /// What a tile's header offers beyond Close.
 struct DetailTileActions {
     let canFold: Bool
+    /// One tile already fills its card, so zooming it would only repeat the card's Zoom Split.
+    /// A zoomed tile keeps the button: it is the way back to the file list.
+    let canZoom: Bool
     let isZoomed: Bool
     let fold: () -> Void
     let zoom: () -> Void
