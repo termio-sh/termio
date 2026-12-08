@@ -197,7 +197,8 @@ struct SidebarView: View {
         // Mac's section and in Pinned still mark a session that runs elsewhere.
         // One machine at a time: the host switcher above the list picks which
         // (`SidebarHostSwitcher`), and the selection moves it too.
-        let hosts = [store.currentWorkspace]
+        let host = store.shownHost(selection: window.selectedSessionID)
+        let hosts = [host]
         let pinnedProjects = hosts.flatMap { store.projects(inWorkspace: $0.id) }.filter(\.pinned)
         // Pinned sessions, minus any already shown inside a pinned project, so the
         // working set never shows the same session twice.
@@ -230,10 +231,13 @@ struct SidebarView: View {
                     }
                 )
                 if !pinnedCollapsed || isFiltering {
-                    ForEach(shownPinnedProjects) { projectBlock($0, in: nil) }
+                    // Pinned holds only the shown host's pins, so its rows mark a device the
+                    // way that host's own rows do.
+                    ForEach(shownPinnedProjects) { projectBlock($0, in: host) }
                     ForEach(shownPinnedSessions) { entry in
                         SessionRow(session: entry.session, chrome: chrome, leadingIndent: 16,
-                                   breadcrumb: entry.project?.name)
+                                   breadcrumb: entry.project?.name,
+                                   marksDevice: marksDevice(entry.session, in: host))
                     }
                 }
             }

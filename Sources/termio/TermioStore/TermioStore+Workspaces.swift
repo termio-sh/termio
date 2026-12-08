@@ -300,20 +300,30 @@ extension TermioStore {
         settings.currentWorkspaceID = workspace.id
     }
 
-    /// The host switcher's verb: shows `id`'s tabs and selects the one last left there, else
-    /// its first. A host with no tabs gets a terminal, as an empty project does in `open(_:)`,
-    /// so the sidebar never names one machine while the window shows another's terminal.
+    /// The host a window's sidebar shows: the host of the tab that window shows, so a sidebar
+    /// never names one machine beside another machine's terminal — in any window, not only the
+    /// active one. With nothing selected, the machine the verbs land on.
+    func shownHost(selection: Session.ID?) -> Workspace {
+        selection.flatMap { workspace(for: $0) } ?? currentWorkspace
+    }
+
+    /// The host switcher's verb: selects the tab last left on `id`, else its first. The sidebar
+    /// follows the selection, so it moves only once a tab on that host is on screen. A host
+    /// with no tabs gets a terminal, as an empty project does in `open(_:)`; the sidebar moves
+    /// when it lands, and stays put if the box never answers.
     func switchHost(to id: Workspace.ID) {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
+        // Remember where this host was left, including the tab restored at launch, which
+        // never passed through the selection's `didSet`.
+        if let current = selectedSessionID, let host = self.workspace(for: current) {
+            lastHostSelection[host.id] = current
+        }
         let tabs = sessions(inWorkspace: id)
         if let last = lastHostSelection[id], tabs.contains(where: { $0.id == last }) {
             selectedSessionID = last
         } else if let first = tabs.first {
             selectedSessionID = first.id
         } else {
-            // The sidebar moves now; a remote terminal lands once the box answers.
-            currentWorkspaceID = id
-            settings.currentWorkspaceID = id
             newTerminal(on: workspace)
         }
     }
@@ -329,7 +339,12 @@ extension TermioStore {
     /// Whether a tab on host `id` is blocked on the person. The switcher marks such a host,
     /// so a tab that needs you is never hidden behind the machine you are not looking at.
     func hostNeedsYou(_ id: Workspace.ID) -> Bool {
-        sessions(inWorkspace: id).contains { status(for: $0.id) == .needsAttention }
+        // Unsorted on purpose: the switcher asks this for every host on every render.
+        let loose = workspaces.first { $0.id == id }?.looseSessions ?? []
+        if loose.contains(where: { status(for: $0.id) == .needsAttention }) { return true }
+        return projects.contains { project in
+            project.workspaceID == id && project.sessions.contains { status(for: $0.id) == .needsAttention }
+        }
     }
 
     /// Every session filed under one workspace, in sidebar order.

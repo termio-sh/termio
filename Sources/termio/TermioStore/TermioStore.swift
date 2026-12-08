@@ -111,7 +111,7 @@ final class TermioStore: ObservableObject {
                 // with no row of their own land there.
                 enterWorkspace(of: id)
                 if let group = group(of: id) { lastGroupSelection[group] = id }
-                lastHostSelection[currentWorkspaceID] = id
+                if let host = workspace(for: id) { lastHostSelection[host.id] = id }
                 // Looking at a session is being on its machine. Every path that
                 // moves the selection — a deep link, the palette, a notification,
                 // a split, a freshly opened remote terminal — lands here, so this

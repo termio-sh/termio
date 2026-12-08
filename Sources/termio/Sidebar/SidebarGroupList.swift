@@ -87,35 +87,22 @@ private struct SidebarHostBar: View {
 /// marks a machine with a tab that needs you — so switching away never hides a blocked agent.
 struct SidebarHostSwitcher: View {
     @EnvironmentObject var store: TermioStore
+    @EnvironmentObject var window: WindowContext
     @EnvironmentObject var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @State private var anchor = MenuAnchor()
     @State private var isHovering = false
 
     var body: some View {
-        let current = store.currentWorkspace
+        let current = store.shownHost(selection: window.selectedSessionID)
         let chrome = settings.chromeTheme(for: colorScheme)
         let ink = chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary)
         let needsYouElsewhere = store.workspaces.contains { $0.id != current.id && store.hostNeedsYou($0.id) }
         Button(action: showMenu) {
-            HStack(spacing: 8) {
-                Image(systemName: Self.symbol(for: current))
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16)
-                Text(current.device.displayName)
-                    .font(settings.interfaceFont.weight(.medium))
-                    .foregroundStyle(ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                if needsYouElsewhere {
-                    StatusDot(status: .needsAttention, isBadge: false)
-                        .frame(width: 12, height: 12)
-                        .help(localized("A tab on another machine needs you"))
-                }
+            // The icon goes first when the titlebar row is narrow, so the name keeps room.
+            ViewThatFits(in: .horizontal) {
+                label(current, showsIcon: true, needsYouElsewhere: needsYouElsewhere, ink: ink)
+                label(current, showsIcon: false, needsYouElsewhere: needsYouElsewhere, ink: ink)
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
@@ -128,9 +115,34 @@ struct SidebarHostSwitcher: View {
         .background(MenuAnchorView(anchor: anchor))
     }
 
+    private func label(_ host: Workspace, showsIcon: Bool, needsYouElsewhere: Bool,
+                       ink: AnyShapeStyle) -> some View {
+        HStack(spacing: 6) {
+            if showsIcon {
+                Image(systemName: Self.symbol(for: host))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16)
+            }
+            Text(host.device.displayName)
+                .font(settings.interfaceFont.weight(.medium))
+                .foregroundStyle(ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.secondary)
+            if needsYouElsewhere {
+                StatusDot(status: .needsAttention, isBadge: false)
+                    .frame(width: 12, height: 12)
+                    .help(localized("A tab on another machine needs you"))
+            }
+        }
+    }
+
     private func showMenu() {
         guard let view = anchor.view else { return }
-        let current = store.currentWorkspace
+        let current = store.shownHost(selection: window.selectedSessionID)
         let menu = NSMenu()
         for host in store.orderedWorkspaces {
             let item = ClosureMenuItem(title: host.device.displayName) { store.switchHost(to: host.id) }
@@ -190,7 +202,8 @@ struct SidebarGroupList: View {
         let chrome = settings.chromeTheme(for: colorScheme)
         List {
             // The host switcher above picks the machine, as in the vertical layout.
-            ForEach(store.sessionGroups.filter { store.workspaceID(of: $0) == store.currentWorkspaceID },
+            let host = store.shownHost(selection: window.selectedSessionID).id
+            ForEach(store.sessionGroups.filter { store.workspaceID(of: $0) == host },
                     id: \.self) { group in
                 SidebarGroupRow(group: group, isSelected: group == selected, chrome: chrome)
             }
