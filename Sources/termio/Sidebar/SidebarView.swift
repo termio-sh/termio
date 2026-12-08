@@ -954,6 +954,45 @@ private struct PressShrinkStyle: ButtonStyle {
 
 /// A session row. Hovering reveals a close button on the trailing edge (same
 /// opacity-reveal pattern as the project header).
+/// A one-line title that fades out at its end instead of ending in "…", as Rex's tab titles do
+/// (`TabItemView.titleFadeMask`, applied only when the measured title overflows). A fade loses
+/// no glyph to an ellipsis and still shows how the text goes on. `trailingClearance` is the width
+/// at the end covered by controls drawn over the title; the title fades out before it. A title
+/// that is cut shows in full in its tooltip.
+struct FadingTitle: View {
+    let text: Text
+    let fullText: String
+    var trailingClearance: CGFloat = 0
+    static let fadeWidth: CGFloat = 20
+    @State private var fullWidth: CGFloat = 0
+    @State private var shownWidth: CGFloat = 0
+
+    var body: some View {
+        let visible = max(shownWidth - trailingClearance, 0)
+        let isCut = fullWidth > visible + 0.5
+        text
+            .lineLimit(1)
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullWidth = $0 }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shownWidth = $0 }
+            .clipped()
+            .mask(alignment: .leading) {
+                if isCut {
+                    HStack(spacing: 0) {
+                        Rectangle().frame(width: max(visible - Self.fadeWidth, 0))
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: min(Self.fadeWidth, visible))
+                        Spacer(minLength: 0)
+                    }
+                } else {
+                    Rectangle()
+                }
+            }
+            .help(isCut ? fullText : "")
+    }
+}
+
 private struct SessionRow: View {
     @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
     @EnvironmentObject var store: TermioStore
@@ -1125,12 +1164,16 @@ private struct SessionRow: View {
             }
             .frame(width: TabIconStack.tile, height: TabIconStack.tile)
             .help(store.statusDescription(for: session.id))
+            // The trailing cluster sits over the title rather than beside it, so the title runs to
+            // the row's end and fades under the cluster only while one of its marks shows.
+            let clearance: CGFloat = isHovering || status.showsTrailingMark ? Self.closeButtonReserve : 0
             VStack(alignment: .leading, spacing: 0) {
-                Text(store.displayTitle(for: session))
-                    .font(settings.interfaceFont)
-                    .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                FadingTitle(
+                    text: Text(store.displayTitle(for: session))
+                        .font(settings.interfaceFont)
+                        .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary)),
+                    fullText: store.displayTitle(for: session),
+                    trailingClearance: clearance)
                 // The agent left but its wrapped shell survives ("Claude Code
                 // exited — shell"): the row says what happened in its own place
                 // instead of changing identity (#528). A link that is down
@@ -1138,13 +1181,15 @@ private struct SessionRow: View {
                 // session at all.
                 if let notice = store.connectionNotice(for: session.id)
                     ?? store.agentExitNotice(for: session.id) {
-                    Text(notice)
-                        .font(settings.interfaceFont)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    FadingTitle(
+                        text: Text(notice)
+                            .font(settings.interfaceFont)
+                            .foregroundStyle(.secondary),
+                        fullText: notice,
+                        trailingClearance: clearance)
                 }
             }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             // The origin trail on a pinned shortcut row, so a session lifted to the top
             // working set still says which project/branch it belongs to. Muted and
             // shrink-last so the title keeps priority when the row is tight.
@@ -1155,13 +1200,6 @@ private struct SessionRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .layoutPriority(-1)
-            }
-            // At rest nothing trails the title in the flow, so it spans the full row.
-            // On hover the close button in the trailing overlay takes room, and the
-            // title truncates before it instead of running under it, as a Safari tab's does.
-            Spacer(minLength: 4)
-            if isHovering || status.showsTrailingMark {
-                Color.clear.frame(width: Self.closeButtonReserve)
             }
             // The machine the row runs on, when that is not this Mac. Almost
             // always the workspace's own machine — everything filed under a
@@ -1176,8 +1214,8 @@ private struct SessionRow: View {
                     name: device.name)
             }
         }
-        // VSCode-style trailing edge: the status mark rests here, and the close button takes its
-        // place on hover. Room is reserved in the flow only while one of them shows. Reordering
+        // The trailing edge, as in Rex: the status mark rests here and the close button takes its
+        // place on hover, both over the title, which fades out beneath them (`FadingTitle`). Reordering
         // is a drag of the whole row (no separate handle), so the cluster carries no handle.
         .overlay(alignment: .trailing) {
             ZStack(alignment: .trailing) {
