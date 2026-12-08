@@ -17,6 +17,30 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.80.0",
+    date: "2026-12-08",
+    title: "Panes that move, and a sidebar drawn like Rex",
+    changes: {
+      new: [
+        "Panes: splitting, closing, zooming and ungrouping animate. A terminal resizes once, when its pane lands.",
+        "Tabs: Files and Changes open as tabs of their own.",
+        "Sidebar: a split group is one row with its panes' icons stacked. Point at it to list each pane and where it sits.",
+        "Sidebar: the globe opens a terminal on any host in `~/.ssh/config`.",
+        "Termio runs as one binary: `termio server run` starts the server.",
+      ],
+      improved: [
+        "Sidebar: tab icons are square tiles that follow the running program, and a project header has one `+` menu.",
+        "Command palette: denser, grouped commands, keycaps and a footer of hints.",
+        "The window is named after its tab and project.",
+        "Typing never waits on a busy lock, the network or the input method.",
+        "Fewer redraws and less network work while the terminal is idle.",
+      ],
+      fixed: [
+        "A tab whose session the server lost restarts instead of staying dead.",
+      ],
+    },
+  },
+  {
     version: "0.79.0",
     date: "2026-12-07",
     title: "Every machine in one sidebar, and terminal type your way",
