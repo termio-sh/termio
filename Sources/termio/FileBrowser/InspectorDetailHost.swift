@@ -280,9 +280,18 @@ struct DetailListColumnToggle: View {
     var outset: CGFloat = 0
 
     @Environment(\.detailShowsListToggle) private var showsToggle
+    @Environment(\.detailToolList) private var toolList
 
     var body: some View {
-        if showsToggle, store.inspectorFitsTwoColumns, !store.inspectorMaximized {
+        if let toolList {
+            DetailChromeButton(
+                icon: toolList.isVisible ? .panelLeftCollapse : .panelLeftExpand,
+                help: toolList.isVisible ? "Hide the list column" : "Show the list column"
+            ) {
+                toolList.setVisible(!toolList.isVisible)
+            }
+            .padding(.leading, -outset)
+        } else if showsToggle, store.inspectorFitsTwoColumns, !store.inspectorMaximized {
             let showing = store.inspectorListColumnVisible
             DetailChromeButton(
                 icon: showing ? .panelLeftCollapse : .panelLeftExpand,
@@ -303,14 +312,29 @@ struct InspectorDetailChromeButtons: View {
     @EnvironmentObject var store: TermioStore
     @Environment(\.detailClose) private var detailClose
     @Environment(\.detailShowsClose) private var showsClose
+    @Environment(\.detailTileActions) private var tileActions
 
     var body: some View {
         // A tool tab's card header already carries the tab's ×: one per tab, never a second
-        // a row below it. Esc, or picking another row, closes the file there.
-        if showsClose { buttons }
+        // a row below it while the tab holds one file. Esc, or picking another row, closes it.
+        if showsClose || tileActions != nil { buttons }
     }
 
     private var buttons: some View {
+        HStack(spacing: 6) {
+            if let tileActions {
+                if tileActions.canFold {
+                    DetailChromeButton(icon: .cardStack, help: "Fold to a row", action: tileActions.fold)
+                }
+                DetailChromeButton(icon: tileActions.isZoomed ? .collapse : .expand,
+                                   help: tileActions.isZoomed ? "Exit Zoom (Esc)" : "Zoom (⇧⌘↩)",
+                                   action: tileActions.zoom)
+            }
+            if showsClose { closeButton }
+        }
+    }
+
+    private var closeButton: some View {
         HStack(spacing: 6) {
             // No maximize of its own: the panel header's maximize fills the card with the panel,
             // detail included, and a second one a row below read as the same button twice.
@@ -434,20 +458,125 @@ struct InspectorDetailContent: View {
     }
 }
 
-/// What a tool tab has open: a diff over the list, or a file.
-struct ToolDetail: Equatable {
-    var file: URL?
-    var diff: GitDiffRequest?
+/// One file a tool tab holds open.
+struct ToolFile: Equatable {
+    var url: URL
     /// A copy of a file on another machine: shown, never saved back.
     var readOnly = false
     var displayName: String?
     /// A copy staged from another machine: never run as live web content.
     var isRemoteCopy = false
+}
 
-    /// Closes the top layer: the diff first, then the file.
-    mutating func close() {
-        if diff != nil { diff = nil } else { self = ToolDetail() }
+/// What a tool tab has open: a diff over the list, or a stack of files. One or two
+/// files show as tiles; the rest fold to a row each above them, the way Acme folds
+/// a window to its tag.
+struct ToolDetail: Equatable {
+    /// Every open file, newest first.
+    var files: [ToolFile] = []
+    /// The files drawn as tiles, top to bottom: one, or two after a split.
+    var shown: [URL] = []
+    /// The tile that Find, Zoom and Esc act on.
+    var active: URL?
+    /// The tile that fills the card, with the list and the other files out of the way.
+    var zoomed: URL?
+    /// Whether zooming the tile also zoomed the tab's split, so unzooming undoes only that.
+    var zoomedPane = false
+    var diff: GitDiffRequest?
+
+    static let maxShown = 2
+
+    var file: URL? { active }
+    var activeFile: ToolFile? { files.first { $0.url == active } }
+    var readOnly: Bool { activeFile?.readOnly ?? false }
+    var displayName: String? { activeFile?.displayName }
+    var isRemoteCopy: Bool { activeFile?.isRemoteCopy ?? false }
+    var folded: [ToolFile] { files.filter { !shown.contains($0.url) } }
+
+    func file(_ url: URL) -> ToolFile? { files.first { $0.url == url } }
+
+    /// Opens a file in the active tile's place, so a click in the list reads like
+    /// one viewer, and a split keeps its other tile.
+    mutating func open(_ file: ToolFile) {
+        diff = nil
+        files.removeAll { $0.url == file.url }
+        files.insert(file, at: 0)
+        if !shown.contains(file.url) {
+            if let active, let index = shown.firstIndex(of: active) {
+                shown[index] = file.url
+            } else if shown.count < Self.maxShown {
+                shown.append(file.url)
+            } else {
+                shown[shown.count - 1] = file.url
+            }
+        }
+        if zoomed != nil { zoomed = file.url }
+        active = file.url
     }
+
+    /// Updates a held file in place, keeping its spot in the stack.
+    mutating func replace(_ file: ToolFile) {
+        guard let index = files.firstIndex(where: { $0.url == file.url }) else { return }
+        files[index] = file
+    }
+
+    /// Shows a folded file as a second tile, replacing the tile that is not active.
+    mutating func split(_ url: URL) {
+        guard file(url) != nil else { return }
+        if !shown.contains(url) {
+            if shown.count < Self.maxShown {
+                shown.append(url)
+            } else if let other = shown.firstIndex(where: { $0 != active }) {
+                shown[other] = url
+            }
+        }
+        active = url
+    }
+
+    /// Folds a tile to its row. The last tile never folds: the card would be empty.
+    mutating func fold(_ url: URL) {
+        guard shown.count > 1 else { return }
+        shown.removeAll { $0 == url }
+        if active == url { active = shown.first }
+        if zoomed == url { zoomed = nil }
+    }
+
+    /// Closes one file. The newest folded file takes the place of the last tile.
+    mutating func remove(_ url: URL) {
+        files.removeAll { $0.url == url }
+        shown.removeAll { $0 == url }
+        if shown.isEmpty, let next = files.first { shown = [next.url] }
+        if active == url || active.map({ !shown.contains($0) }) == true { active = shown.first }
+        if zoomed == url { zoomed = nil }
+    }
+
+    mutating func removeFiles() {
+        files = []
+        shown = []
+        active = nil
+        zoomed = nil
+    }
+
+    /// Closes the top layer: the diff first, then the active file.
+    mutating func close() {
+        if diff != nil {
+            diff = nil
+        } else if let active {
+            remove(active)
+        }
+    }
+}
+
+/// What a tile's header offers beyond Close.
+struct DetailTileActions {
+    let canFold: Bool
+    let isZoomed: Bool
+    let fold: () -> Void
+    let zoom: () -> Void
+}
+
+private struct DetailTileActionsKey: EnvironmentKey {
+    nonisolated(unsafe) static let defaultValue: DetailTileActions? = nil
 }
 
 private struct DetailCloseKey: EnvironmentKey {
@@ -464,6 +593,16 @@ private struct DetailShowsCloseKey: EnvironmentKey {
 
 private struct DetailShowsListToggleKey: EnvironmentKey {
     static let defaultValue = true
+}
+
+/// A tool tab's own list column, which its detail's toggle hides and shows.
+struct DetailToolList {
+    let isVisible: Bool
+    let setVisible: (Bool) -> Void
+}
+
+private struct DetailToolListKey: EnvironmentKey {
+    nonisolated(unsafe) static let defaultValue: DetailToolList? = nil
 }
 
 private struct DetailTakesFindKey: EnvironmentKey {
@@ -493,6 +632,18 @@ extension EnvironmentValues {
     var detailShowsListToggle: Bool {
         get { self[DetailShowsListToggleKey.self] }
         set { self[DetailShowsListToggleKey.self] = newValue }
+    }
+
+    /// The Fold and Zoom of a tile in a tool tab's stack, or nil outside one.
+    var detailTileActions: DetailTileActions? {
+        get { self[DetailTileActionsKey.self] }
+        set { self[DetailTileActionsKey.self] = newValue }
+    }
+
+    /// The tool tab's list column the detail's toggle acts on, or nil for the panel's.
+    var detailToolList: DetailToolList? {
+        get { self[DetailToolListKey.self] }
+        set { self[DetailToolListKey.self] = newValue }
     }
 
     /// Whether ⌘F and Find Next reach this detail: only the one in the focused card.
