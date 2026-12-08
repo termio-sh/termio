@@ -1000,6 +1000,32 @@ private struct SessionRow: View {
         return .idle
     }
 
+    /// The group's panes and their split: what the member card draws.
+    private var membersLayout: [AnyHashable] {
+        [AnyHashable(groupMembers.map(\.id)), AnyHashable(store.splitGroups.first { $0.contains(session.id) })]
+    }
+
+    private func presentMembers() {
+        // A group that dissolved under the card takes the card with it.
+        guard showsMembers, isGroup, let row = membersAnchor.view else {
+            if showsMembers { showsMembers = false }
+            return membersCard.hide()
+        }
+        membersCard.show(
+            SidebarGroupMembers(members: groupMembers,
+                                layout: store.splitGroups.first { $0.contains(session.id) }) { id in
+                showsMembers = false
+                // The card's panel never activates its window, and the selection is the active
+                // window's: bring the row's window forward first, or the click selects in another.
+                membersAnchor.view?.window?.makeKeyAndOrderFront(nil)
+                store.selectedSessionID = id
+            }
+            .onHover { isOverMembers = $0; updateMembers() }
+            .environmentObject(store)
+            .environmentObject(settings),
+            beside: row)
+    }
+
     /// Shows the member list once the pointer has rested, and takes it down once it has
     /// left both the row and the list.
     private func updateMembers() {
@@ -1213,19 +1239,10 @@ private struct SessionRow: View {
         // The member list floats beside the row as a card, not a popover: a popover's arrow
         // was the one curved shape in a column of straight edges.
         .background(MenuAnchorView(anchor: membersAnchor))
-        .onChange(of: showsMembers) { _, shown in
-            guard shown, let row = membersAnchor.view else { return membersCard.hide() }
-            membersCard.show(
-                SidebarGroupMembers(members: groupMembers,
-                                    layout: store.splitGroups.first { $0.contains(session.id) }) { id in
-                    showsMembers = false
-                    store.selectedSessionID = id
-                }
-                .onHover { isOverMembers = $0; updateMembers() }
-                .environmentObject(store)
-                .environmentObject(settings),
-                beside: row)
-        }
+        .onChange(of: showsMembers) { _, _ in presentMembers() }
+        // A pane that closes or moves while the card is up is redrawn out of it at once, so the
+        // card never offers a pane that is gone.
+        .onChange(of: membersLayout) { _, _ in if showsMembers { presentMembers() } }
         .onDisappear { membersCard.hide() }
         // Click-to-select rides a *simultaneous* tap, not `.onTapGesture`: an
         // exclusive tap gesture preempts the row drag (it never starts), while a
@@ -1677,10 +1694,14 @@ final class HoverCard {
         let panel = self.panel ?? Self.makePanel()
         panel.contentView = host
         let row = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
-        // Beside the row's trailing edge, centred on it, kept on the screen.
+        // Beside the row's trailing edge, centred on it, kept on the screen: past the screen's
+        // trailing edge it opens on the row's leading side instead.
         var origin = NSPoint(x: row.maxX + 14, y: row.midY - size.height / 2)
         if let visible = window.screen?.visibleFrame {
             origin.y = min(max(origin.y, visible.minY + 4), visible.maxY - size.height - 4)
+            if origin.x + size.width > visible.maxX - 4 {
+                origin.x = max(visible.minX + 4, row.minX - 14 - size.width)
+            }
         }
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
         if panel.parent == nil { window.addChildWindow(panel, ordered: .above) }
@@ -1692,6 +1713,9 @@ final class HoverCard {
         guard let panel else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
+        // The hosted card's closures hold the row, and the row holds this card: let go of the
+        // content, or a row that leaves keeps its panel alive.
+        panel.contentView = nil
     }
 
     private static func makePanel() -> NSPanel {
