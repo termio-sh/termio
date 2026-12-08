@@ -114,24 +114,31 @@ final class SplitTreeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(frames[agent]!.minY, frames[run1]!.maxY - 0.001)
     }
 
-    /// The drop-zone hit regions (top-left-origin space): a middle box swaps,
-    /// and outside it the nearest edge wins, so the regions are the four
-    /// corner-to-corner triangles.
+    /// Adaptive edge bands: narrow panes reserve 1/3 per edge, medium panes use
+    /// 80 pt, wide panes grow to 25% so the center swap target stays generous.
     func testDropZoneRegions() {
-        let size = CGSize(width: 100, height: 100)
-        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 50, y: 50), in: size), .center)
-        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 65, y: 65), in: size), .center)
-        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 5, y: 50), in: size), .left)
-        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 95, y: 50), in: size), .right)
-        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 50, y: 5), in: size), .top)
-        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 50, y: 95), in: size), .bottom)
-        // Diagonal tie-breaking: near a corner the closer edge wins.
-        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 10, y: 20), in: size), .left)
-        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 20, y: 10), in: size), .top)
+        let small = CGSize(width: 100, height: 100)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 50, y: 50), in: small), .center)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 65, y: 65), in: small), .center)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 5, y: 50), in: small), .left)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 95, y: 50), in: small), .right)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 50, y: 5), in: small), .top)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 50, y: 95), in: small), .bottom)
+        // Corner tie-breaking: the edge with smaller normalized band depth wins.
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 10, y: 20), in: small), .left)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 20, y: 10), in: small), .top)
+
+        // Medium pane (280 pt): edge band clamps to 80 pt.
+        XCTAssertEqual(PaneDropZone.edgeBand(for: 280), 80, accuracy: 0.001)
+        // Wide pane (600 pt): edge band grows to 25% (150 pt), leaving a 50% center.
+        let wide = CGSize(width: 600, height: 400)
+        XCTAssertEqual(PaneDropZone.edgeBand(for: 600), 150, accuracy: 0.001)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 140, y: 200), in: wide), .left)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 160, y: 200), in: wide), .center)
+        XCTAssertEqual(PaneDropZone.zone(at: CGPoint(x: 460, y: 200), in: wide), .right)
     }
 
-    /// The highlight previews exactly what the drop commits: the occupied half
-    /// for an edge, the whole pane for a swap.
+    /// Both raw highlight geometry and the inset card slot preview match the drop outcome.
     func testDropZoneHighlightMatchesOutcome() {
         let frame = CGRect(x: 10, y: 20, width: 100, height: 50)
         XCTAssertEqual(PaneDropZone.left.highlightRect(in: frame),
@@ -139,6 +146,17 @@ final class SplitTreeTests: XCTestCase {
         XCTAssertEqual(PaneDropZone.bottom.highlightRect(in: frame),
                        CGRect(x: 10, y: 45, width: 100, height: 25))
         XCTAssertEqual(PaneDropZone.center.highlightRect(in: frame), frame)
+
+        XCTAssertEqual(PaneDropZone.left.slotRect(in: frame, inset: 4),
+                       CGRect(x: 14, y: 24, width: 46, height: 42))
+        XCTAssertEqual(PaneDropZone.right.slotRect(in: frame, inset: 4),
+                       CGRect(x: 60, y: 24, width: 46, height: 42))
+        XCTAssertEqual(PaneDropZone.top.slotRect(in: frame, inset: 4),
+                       CGRect(x: 14, y: 24, width: 92, height: 21))
+        XCTAssertEqual(PaneDropZone.bottom.slotRect(in: frame, inset: 4),
+                       CGRect(x: 14, y: 45, width: 92, height: 21))
+        XCTAssertEqual(PaneDropZone.center.slotRect(in: frame, inset: 4),
+                       CGRect(x: 14, y: 24, width: 92, height: 42))
     }
 
     /// Issue #245: a pane's frame must not depend on which group is selected.

@@ -12,8 +12,6 @@ import TermioStream
 @MainActor @Observable
 final class PaneGestureState {
     var paneDrag: PaneDragState?
-    var paneHandleHover: PaneHandleHover?
-    var paneDragPreview: NSImage?
     var draggingSessionID: Session.ID?
     var sessionDropTarget: SessionDropTarget?
 }
@@ -191,32 +189,12 @@ final class TermioStore: ObservableObject {
     let paneGesture = PaneGestureState()
 
     /// The in-flight pane drag (issue #183): written by `PaneDragRearrange`
-    /// as the pointer moves, read by `TerminalPane` to draw the drop-zone
-    /// highlight. Transient gesture state, never persisted.
+    /// as the pointer moves, read by `TerminalPane` to dim the lifted source
+    /// card. Transient gesture state, never persisted.
     var paneDrag: PaneDragState? {
         get { paneGesture.paneDrag }
         set { paneGesture.paneDrag = newValue }
     }
-
-    /// The pane whose grab handle is revealed right now — the pointer is on its
-    /// top edge. Also written by `PaneDragRearrange`; nil means no handle is
-    /// showing.
-    var paneHandleHover: PaneHandleHover? {
-        get { paneGesture.paneHandleHover }
-        set { paneGesture.paneHandleHover = newValue }
-    }
-
-    /// A still of the pane picked up by the current drag, drawn scaled under the
-    /// pointer. Nil when no drag is in flight, or when the surface could not be
-    /// captured — the drag then simply has no preview.
-    var paneDragPreview: NSImage? {
-        get { paneGesture.paneDragPreview }
-        set { paneGesture.paneDragPreview = newValue }
-    }
-
-    /// Drives the visible surfaces while a pane drag is in flight (see
-    /// `beginPaneDragRepaint`). Not published: nothing renders from it.
-    var paneDragRepaintTimer: Timer?
 
     /// Activation *requests* for sessions that are neither selected nor in the
     /// visible group: a background spawn's fresh pane, a `send` target never

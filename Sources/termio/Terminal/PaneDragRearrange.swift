@@ -1,102 +1,59 @@
 import AppKit
+import Observation
 import SwiftUI
 import GhosttyTerminal
 
-/// Which pane is showing its grab handle, and whether the pointer is on the
-/// handle itself rather than in the band that reveals it — ghostty dims the
-/// glyph in the band and brightens it under the pointer.
-struct PaneHandleHover: Equatable {
-    var pane: Session.ID
-    var overHandle: Bool
-}
-
-/// A point inside a pane, in that pane's top-left-origin space.
-struct PanePointer: Equatable {
-    var pane: Session.ID
-    var local: CGPoint
-}
-
-/// A pane drag in flight: the lifted pane, plus the pane and drop zone under the
-/// pointer right now. `PaneDragRearrange` writes it, `TerminalPane` draws it —
-/// the store's published copy keeps the two in step.
+/// A pane drag in flight: the lifted source pane, plus the target pane and drop
+/// zone currently under the pointer. Written by `PaneDragRearrange`, observed
+/// by `TerminalPane` to dim the lifted source card.
 struct PaneDragState: Equatable {
     var source: Session.ID
-    /// The visible pane under the pointer — nil over a divider, outside the
-    /// terminal area, or off the window. The source pane is a valid hover but
-    /// never a valid drop.
     var target: Session.ID?
     var zone: PaneDropZone?
-    /// Where the pointer is, in the form the hit test already produces — enough
-    /// for the overlay to place the drag preview without a second coordinate
-    /// bridge.
-    var pointer: PanePointer?
 }
 
-/// Direct-manipulation rearrange (issue #183) through ghostty's grab handle: a
-/// strip at the top of each pane, revealed as the pointer reaches it, that drags
-/// the pane onto a drop zone on another — release to re-split (edge halves) or
-/// swap (center).
+/// Direct-manipulation pane rearrange: drag anywhere along a split card's
+/// header (outside its trailing controls and traffic-light notch), or hold ⌘
+/// and drag anywhere in a pane's body.
 ///
-/// The gesture used to be a ⌘⌥⇧ chord over the pane body, which worked and
-/// nobody could find. Ghostty's answer to the same problem — chromeless surfaces
-/// with no title bar to grab — is a visible handle (`SurfaceGrabHandle`), and a
-/// handle explains itself.
-///
-/// Like `TerminalContextMenu`, this hooks in one level above the wrapper's own
-/// view class: local event monitors held for the app's lifetime. Hit-testing the
-/// handle here rather than mounting a view over the surface is what keeps the
-/// press from ever reaching a mouse-reporting TUI. The drag is plain geometry
-/// against the visible panes; the release is one `dropPane` call into the store,
-/// which owns the tree mutation.
+/// A compact floating pill (`PaneDragChipPanel`) tracks the cursor at window
+/// level, and a child `NSPanel` (`PaneDropIndicatorPanel`) draws the concentric
+/// rounded drop slot above live Metal terminal surfaces without needing a
+/// continuous surface repaint timer. Release commits the tree edit with
+/// `PaneMotion` animation; Esc cancels cleanly.
 @MainActor
 final class PaneDragRearrange {
     private weak var store: TermioStore?
     // Held for the app's lifetime; never removed.
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
-    /// True from the press to the release. Esc cancels the drag but leaves this
-    /// set, so the tail of the gesture is still swallowed rather than leaking
-    /// into the terminal.
+
+    private struct PendingDrag {
+        let source: Session.ID
+        let originScreen: NSPoint
+        let window: NSWindow
+    }
+
+    private var pending: PendingDrag?
+    /// True from drag promotion (or cancellation) until mouse release, so the
+    /// tail of a cancelled gesture stays swallowed rather than leaking into
+    /// the terminal.
     private var dragging = false
     private var cancelled = false
     private var cursorPushed = false
+    private weak var dragWindow: NSWindow?
 
-    /// Ghostty's handle dimensions (`SurfaceGrabHandle`), centered in the card's
-    /// header, so a press on it never reaches the terminal.
-    static let handleSize = CGSize(width: 80, height: 12)
+    private let chipPanel = PaneDragChipPanel()
+    private let indicatorPanel = PaneDropIndicatorPanel()
 
-    /// The handle's rect in a card of `size`, top-left origin — the space both
-    /// this hit test and `TerminalPane`'s overlay work in. Centred, but only in the header's
-    /// free run between the leading icon and the trailing buttons: on a narrow card, or one
-    /// notched for the window's controls, a full-width handle would sit under a control and
-    /// take its press. It narrows to fit, and a run too short for a grip has none.
-    static func handleRect(in size: CGSize, notchWidth: CGFloat, controlsMinX: CGFloat?) -> CGRect? {
-        let start = PaneCard.iconSlotEnd(notchWidth: notchWidth)
-        let end = controlsMinX ?? size.width
-        let width = min(handleSize.width, end - start)
-        guard width >= minimumHandleWidth else { return nil }
-        let x = min(max((size.width - width) / 2, start), end - width)
-        return CGRect(x: x, y: (PaneCard.headerHeight - handleSize.height) / 2,
-                      width: width, height: handleSize.height)
-    }
-
-    private static let minimumHandleWidth: CGFloat = 24
-
-    private func isOnHandle(_ hit: PaneHit) -> Bool {
-        let geometry = PaneCardGeometry.shared
-        return Self.handleRect(in: hit.size, notchWidth: geometry.notchWidth(hit.id),
-                               controlsMinX: geometry.controlsMinX(hit.id))?.contains(hit.point) ?? false
-    }
-
-    /// The header reveals the handle.
-    private static func isInHoverRegion(_ point: CGPoint, in size: CGSize) -> Bool {
-        point.y >= 0 && point.y <= min(size.height, PaneCard.headerHeight)
-    }
+    /// Travel required before a press promotes to a drag, keeping short clicks
+    /// on the header or ⌘-clicks clean.
+    private static let dragThreshold: CGFloat = 4
 
     init(store: TermioStore) {
         self.store = store
-        // Local event monitors are always called on the main thread; the
-        // annotation just can't say so (see `TerminalContextMenu`).
+        // Local event monitors always run on the main thread; the signature
+        // just omits `@MainActor` (see `TerminalContextMenu`).
         func monitor(_ mask: NSEvent.EventTypeMask,
                      _ handler: @escaping @MainActor (NSEvent) -> Bool) {
             let installed = NSEvent.addLocalMonitorForEvents(matching: mask) { event in
@@ -110,65 +67,41 @@ final class PaneDragRearrange {
         monitor(.leftMouseDragged) { [weak self] in self?.moved($0) ?? false }
         monitor(.leftMouseUp) { [weak self] _ in self?.ended() ?? false }
         monitor(.keyDown) { [weak self] in self?.pressedKey($0) ?? false }
-        // Never consumed: the reveal only reads the pointer, so it can't
-        // interfere with a TUI's own mouse reporting.
-        monitor(.mouseMoved) { [weak self] in
-            self?.hovered($0)
+        monitor(.mouseMoved) { [weak self] _ in
             self?.clearStrandedDropCue()
             return false
         }
-        // A pointer that leaves for another app sends no further mouse-moved
-        // events, so the last reveal would hang on screen until it came back.
+        // Cancel any in-flight drag if the window or app loses focus so floating
+        // panels can never be stranded on screen.
         for name in [NSApplication.didResignActiveNotification, NSWindow.didResignKeyNotification] {
             let token = NotificationCenter.default.addObserver(
                 forName: name, object: nil, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.setHover(nil) }
+                MainActor.assumeIsolated { self?.cancelIfActive() }
             }
             observers.append(token)
         }
     }
 
-    // MARK: - Hover
-
-    private func hovered(_ event: NSEvent) {
-        guard !dragging, let hit = rearrangeablePane(under: event),
-              Self.isInHoverRegion(hit.point, in: hit.size)
-        else { return setHover(nil) }
-        setHover(PaneHandleHover(pane: hit.id, overHandle: isOnHandle(hit)))
-    }
-
     /// Takes down a sidebar-drag cue that outlived its drag.
     ///
-    /// The panes' drop delegate clears the cue on exit and on drop, but SwiftUI
-    /// gives a `DropDelegate` no "the session ended" hook, so a drag ending where
-    /// neither fires would strand the highlight. Mouse-moved events resume the
-    /// moment a drag session lets go of the pointer, and a drag cannot be in flight
-    /// with the button up — making this the first thing to run after any drag,
-    /// however it ended, for the cost of a comparison the rest of the time.
+    /// SwiftUI's `DropDelegate` has no "drag session ended" hook, so a drag
+    /// ending where neither exit nor drop fires would strand the highlight.
+    /// Mouse-moved events resume as soon as the button releases.
     private func clearStrandedDropCue() {
         guard let store, NSEvent.pressedMouseButtons & 1 == 0,
               store.sessionDropTarget != nil || store.sessionRowDrop != nil
                   || store.sessionRowGroupTarget != nil || store.draggingSessionID != nil
         else { return }
         store.sessionDropTarget = nil
-        // The rows drawn out of order for a drop that never came slide back.
         withAnimation(TermioStore.rowReflow) { store.endSessionRowDrag() }
     }
 
-    /// Republishing on every mouse-moved event would redraw the pane tree at
-    /// pointer rate; only a change is worth a render.
-    private func setHover(_ hover: PaneHandleHover?) {
-        guard let store, store.paneHandleHover != hover else { return }
-        store.paneHandleHover = hover
-    }
+    // MARK: - Drag lifecycle
 
-    // MARK: - Drag
-
-    /// Starts a drag from a press on a pane's grab handle. Any press in a card also focuses it.
+    /// Arms a potential drag on a card's header run or on a ⌘-press in its body.
+    /// Any press in a card also focuses it.
     private func began(_ event: NSEvent) -> Bool {
-        // A press in a tool tab's body selects it before AppKit hands the press on, so a
-        // drag-select in its editor leaves that tab, not the last card, selected.
         if let store, let window = event.window, window.isKeyWindow,
            let tool = ToolTabAnchor.visibleTab(at: event.locationInWindow, in: window),
            store.selectedSessionID != tool {
@@ -176,87 +109,128 @@ final class PaneDragRearrange {
             store.selectedSessionID = tool
         }
         guard let store, !dragging,
+              let window = event.window,
               let hit = rearrangeablePane(under: event)
         else { return false }
-        // A press anywhere in a card makes it the focused one — the bright border, the
-        // header's buttons, the panel. The surface becoming first responder was the only
-        // path, and a click could move the keyboard to a terminal without that report
-        // arriving, leaving the border on the card the user had just left. Not consumed:
-        // the press still reaches the terminal.
         if store.selectedSessionID != hit.id { store.selectedSessionID = hit.id }
-        guard isOnHandle(hit),
-              let contentView = event.window?.contentView
-        else { return false }
-        dragging = true
+
+        // Double-clicks on the header stay with `WindowDragArea` (window zoom).
+        guard event.clickCount == 1 else { return false }
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let headerPress = mods.isEmpty && isInHeaderDragRun(hit)
+        let commandBodyPress = mods == .command && TerminalLinkState.hoveredURL == nil
+        guard headerPress || commandBodyPress else { return false }
+
+        pending = PendingDrag(
+            source: hit.id,
+            originScreen: NSEvent.mouseLocation,
+            window: window
+        )
         cancelled = false
-        // Snapshot before anything moves, the way ghostty builds its drag image.
-        // A surface that won't cache leaves this nil and the drag runs without a
-        // preview rather than showing a blank card.
-        store.paneDragPreview = surface(for: hit.id, in: contentView)?.paneSnapshot
-        store.paneDrag = PaneDragState(source: hit.id,
-                                       pointer: PanePointer(pane: hit.id, local: hit.point))
-        // The overlay washes translucently over live surfaces, which have to
-        // keep producing frames for the length of the gesture.
-        store.beginPaneDragRepaint()
-        // The hand closes on the press, over the open hand of the handle's cursor rect.
-        NSCursor.closedHand.push()
-        cursorPushed = true
         return true
     }
 
-    /// Tracks the pointer across panes. Once a drag has begun only the mouse
-    /// button ends it.
     private func moved(_ event: NSEvent) -> Bool {
+        let screenPoint = NSEvent.mouseLocation
+        if let pending, !dragging {
+            let distance = hypot(screenPoint.x - pending.originScreen.x,
+                                 screenPoint.y - pending.originScreen.y)
+            guard distance >= Self.dragThreshold else { return true }
+            startDrag(from: pending, at: screenPoint)
+        }
         guard dragging else { return false }
         guard !cancelled, let store, var drag = store.paneDrag,
-              let window = event.window, let contentView = window.contentView
+              let window = dragWindow, let contentView = window.contentView
         else { return true }
-        let hit = paneGeometry(at: event.locationInWindow, in: contentView, window: window)
+
+        chipPanel.move(to: screenPoint)
+
+        let windowPoint = window.convertPoint(fromScreen: screenPoint)
+        let hit = dropCandidate(at: windowPoint, in: contentView, window: window)
         drag.target = hit?.id
-        drag.zone = hit.map { PaneDropZone.zone(at: $0.point, in: $0.size) }
-        // Off every pane (a divider, the sidebar) the preview holds its last
-        // position rather than snapping to a corner.
-        if let hit { drag.pointer = PanePointer(pane: hit.id, local: hit.point) }
-        store.paneDrag = drag
+        drag.zone = hit.map { PaneDropZone.zone(at: $0.local, in: $0.card.size) }
+        if store.paneDrag != drag {
+            store.paneDrag = drag
+        }
+
+        if let hit, hit.id != drag.source, let zone = drag.zone {
+            let contentInWindow = contentView.convert(contentView.bounds, to: nil)
+            let topLeftCard = CGRect(
+                x: hit.card.minX - contentInWindow.minX,
+                y: contentInWindow.maxY - hit.card.maxY,
+                width: hit.card.width,
+                height: hit.card.height
+            )
+            let slot = zone.slotRect(in: topLeftCard, inset: PaneCard.dropSlotInset)
+            indicatorPanel.show(rect: slot, zone: zone, in: window)
+        } else {
+            indicatorPanel.hide()
+        }
         return true
+    }
+
+    private func startDrag(from pending: PendingDrag, at screenPoint: NSPoint) {
+        guard let store, let session = store.session(pending.source) else {
+            self.pending = nil
+            return
+        }
+        self.pending = nil
+        dragging = true
+        cancelled = false
+        dragWindow = pending.window
+        store.paneDrag = PaneDragState(source: pending.source)
+        indicatorPanel.attach(to: pending.window)
+        chipPanel.show(session: session, store: store, at: screenPoint,
+                       appearance: pending.window.effectiveAppearance)
+        NSCursor.closedHand.push()
+        cursorPushed = true
     }
 
     private func ended() -> Bool {
+        if pending != nil, !dragging {
+            pending = nil
+            return true
+        }
         guard dragging else { return false }
-        defer { finish() }
-        guard !cancelled, let store, let drag = store.paneDrag,
-              let target = drag.target, let zone = drag.zone,
-              target != drag.source else { return true }
-        store.dropPane(drag.source, onto: target, zone: zone)
+        let committedDrag = (!cancelled) ? store?.paneDrag : nil
+        finish()
+        if let store, let drag = committedDrag,
+           let target = drag.target, let zone = drag.zone,
+           target != drag.source {
+            store.dropPane(drag.source, onto: target, zone: zone)
+        }
         return true
     }
 
-    /// Esc abandons the drag. The mouse is still down, so `dragging` stays set
-    /// and the gesture's tail is swallowed until the release.
+    /// Esc abandons an active drag while keeping `dragging` set until mouseUp
+    /// so the tail of the gesture cannot leak into the terminal.
     private func pressedKey(_ event: NSEvent) -> Bool {
         guard dragging, !cancelled, event.keyCode == 53 else { return false }
         cancelled = true
-        clearDrag()
+        tearDownOverlays()
         popCursorIfNeeded()
         return true
     }
 
+    private func cancelIfActive() {
+        pending = nil
+        guard dragging else { return }
+        finish()
+    }
+
     private func finish() {
+        pending = nil
         dragging = false
         cancelled = false
-        clearDrag()
-        // The drop rebuilt the layout under the pointer, so whichever pane was
-        // showing a handle may not be there any more; the next move decides.
-        setHover(nil)
+        dragWindow = nil
+        tearDownOverlays()
         popCursorIfNeeded()
     }
 
-    /// Drops the overlay and stops the drag pump — whose parting repaint is what
-    /// clears the wash back off the panes.
-    private func clearDrag() {
+    private func tearDownOverlays() {
         store?.paneDrag = nil
-        store?.paneDragPreview = nil
-        store?.endPaneDragRepaint()
+        chipPanel.hide()
+        indicatorPanel.detach()
     }
 
     private func popCursorIfNeeded() {
@@ -267,9 +241,30 @@ final class PaneDragRearrange {
 
     // MARK: - Geometry
 
-    /// The pane under the pointer, once everything that makes a rearrange
-    /// meaningful holds: a split on screen, not zoomed, no full-window inspector
-    /// over it, and the pointer in the key main window.
+    /// A visible pane, its card frame in window coordinates (bottom-left origin),
+    /// and the pointer in card-local top-left-origin coordinates.
+    private struct PaneHit {
+        let id: Session.ID
+        let card: CGRect
+        let local: CGPoint
+        var size: CGSize { card.size }
+    }
+
+    /// Header area that starts a drag: past the traffic-light/sidebar notch and
+    /// before the card's trailing action buttons.
+    private func isInHeaderDragRun(_ hit: PaneHit) -> Bool {
+        guard hit.local.y >= 0, hit.local.y <= min(hit.size.height, PaneCard.headerHeight) else {
+            return false
+        }
+        let geometry = PaneCardGeometry.shared
+        let start = geometry.notchWidth(hit.id)
+        let fallbackEnd = max(start, hit.size.width - 48)
+        let end = geometry.controlsMinX(hit.id) ?? fallbackEnd
+        return hit.local.x >= start && hit.local.x < end
+    }
+
+    /// The pane under `event`, when a rearrange is meaningful: an active split
+    /// on screen, not zoomed, no maximized inspector, in the key main window.
     private func rearrangeablePane(under event: NSEvent) -> PaneHit? {
         guard let store, store.splitRoot != nil, !store.isPaneZoomed,
               !(store.isDetailPresented && store.inspectorMaximized),
@@ -277,52 +272,80 @@ final class PaneDragRearrange {
               MainWindowController.isMain(window),
               let contentView = window.contentView
         else { return nil }
-        return paneGeometry(at: event.locationInWindow, in: contentView, window: window)
+        return exactCardHit(at: event.locationInWindow, in: contentView, window: window)
     }
 
-    /// A visible pane, the pointer in its card's top-left-origin space, and the
-    /// card's size — what the handle hit test and the drop-zone lookup are both
-    /// expressed in, and the frames `TerminalPane` lays the cards out at.
-    private typealias PaneHit = (id: Session.ID, point: CGPoint, size: CGSize)
-
-    /// Resolved by geometry rather than `hitTest` for the same reason as
-    /// `TerminalContextMenu`: invisible siblings stay mounted and laid out, so
-    /// AppKit's topmost hit may be a hidden view. Visible panes tile without
-    /// overlapping, so "contains the point and is visible" is unambiguous.
-    private func paneGeometry(at point: NSPoint, in contentView: NSView,
+    /// Exact hit for mouse-down: ignores presses covered by an open inspector panel.
+    private func exactCardHit(at point: NSPoint, in contentView: NSView,
                               window: NSWindow) -> PaneHit? {
         guard let store else { return nil }
-        // A press on a panel laid over a card's terminal is the panel's, not the pane's.
         if InspectorPanelHost.shared.contains(point, in: window, store: store) { return nil }
         let geometry = PaneCardGeometry.shared
-        for (view, id) in surfaces(in: contentView) {
-            guard view.window === window,
-                  store.visiblePaneIDs.contains(id) else { continue }
-            // The surface sits inside its card: under the header, inside the border, and before
-            // any panel beside it. Window space is bottom-left-origin, so the header is above `maxY`.
-            let surface = view.convert(view.bounds, to: nil)
-            let border = PaneCard.borderWidth
-            let card = geometry.cardFrame(for: id, in: window)
-                ?? CGRect(x: surface.minX - border, y: surface.minY - border,
-                          width: surface.width + 2 * border,
-                          height: surface.height + PaneCard.headerHeight + border)
+        for (id, card) in visibleCardFrames(in: contentView, window: window) {
             guard card.contains(point) else { continue }
-            // A panel over the terminal — the picture an unfocused card's panel left included —
-            // takes the presses on it; the header above it is still the card's.
             if geometry.panelCovers(id), point.y < card.maxY - PaneCard.headerHeight { return nil }
             let local = CGPoint(x: point.x - card.minX, y: card.maxY - point.y)
-            return (id, local, card.size)
+            return PaneHit(id: id, card: card, local: local)
         }
         return nil
     }
 
-    private func surface(for id: Session.ID, in root: NSView) -> NSView? {
-        surfaces(in: root).first { $0.id == id }?.view
+    /// Target pane during an active drag. Checks exact card frames first, then
+    /// falls back to the nearest card inside the split bounds so crossing a
+    /// divider gap never flickers the drop indicator off.
+    private func dropCandidate(at point: NSPoint, in contentView: NSView,
+                               window: NSWindow) -> PaneHit? {
+        let cards = visibleCardFrames(in: contentView, window: window)
+        guard !cards.isEmpty else { return nil }
+
+        for (id, card) in cards where card.contains(point) {
+            let local = CGPoint(x: point.x - card.minX, y: card.maxY - point.y)
+            return PaneHit(id: id, card: card, local: local)
+        }
+
+        // Only snap across internal divider gaps; outside the split area (e.g.
+        // sidebar or off-window) returns nil so the indicator hides cleanly.
+        let groupBounds = cards.reduce(CGRect.null) { $0.union($1.card) }
+        guard groupBounds.contains(point) else { return nil }
+
+        var nearest: (id: Session.ID, card: CGRect, distSq: CGFloat)?
+        for (id, card) in cards {
+            let dx = max(card.minX - point.x, 0, point.x - card.maxX)
+            let dy = max(card.minY - point.y, 0, point.y - card.maxY)
+            let distSq = dx * dx + dy * dy
+            if nearest.map({ distSq < $0.distSq }) ?? true {
+                nearest = (id, card, distSq)
+            }
+        }
+        guard let hit = nearest else { return nil }
+        let clampedX = min(max(point.x - hit.card.minX, 0), hit.card.width)
+        let clampedY = min(max(hit.card.maxY - point.y, 0), hit.card.height)
+        return PaneHit(id: hit.id, card: hit.card, local: CGPoint(x: clampedX, y: clampedY))
     }
 
-    /// Every pane surface under `root` with its session, in tree order: the embedded
-    /// Ghostty surface, and the stream pane that termiod sessions draw in by default.
-    /// Looking for the embedded kind alone left a stream pane with no handle to drag.
+    private func visibleCardFrames(in contentView: NSView,
+                                   window: NSWindow) -> [(id: Session.ID, card: CGRect)] {
+        guard let store else { return [] }
+        let geometry = PaneCardGeometry.shared
+        let border = PaneCard.borderWidth
+        var result: [(Session.ID, CGRect)] = []
+        var seen = Set<Session.ID>()
+        for (view, id) in surfaces(in: contentView) {
+            guard view.window === window,
+                  store.visiblePaneIDs.contains(id),
+                  seen.insert(id).inserted else { continue }
+            let surface = view.convert(view.bounds, to: nil)
+            let card = geometry.cardFrame(for: id, in: window)
+                ?? CGRect(x: surface.minX - border, y: surface.minY - border,
+                          width: surface.width + 2 * border,
+                          height: surface.height + PaneCard.headerHeight + border)
+            result.append((id, card))
+        }
+        return result
+    }
+
+    /// Every pane surface under `root` with its session: embedded Ghostty
+    /// surfaces, termiod stream views, and tool tab anchors.
     private func surfaces(in root: NSView) -> [(view: NSView, id: Session.ID)] {
         var found: [(view: NSView, id: Session.ID)] = []
         var stack: [NSView] = [root]
@@ -334,34 +357,263 @@ final class PaneDragRearrange {
             }
             stack.append(contentsOf: view.subviews)
         }
-        // A tool tab has no surface; its body's anchor stands in, so it drags and
-        // takes drops like any card.
         found += ToolTabAnchor.anchors(in: root.window)
         return found
     }
 
-    /// Maps a surface view back to its session through the store's surface
-    /// cache — the view and its cached `TerminalViewState` share a controller.
-    /// Mirrors `TerminalContextMenu`'s private copy.
     private func sessionID(for view: TerminalView) -> Session.ID? {
         store?.surfaces.first { $0.value.controller === view.controller }?.key
     }
 }
 
-private extension NSView {
-    /// A still of the view, the way ghostty builds its drag image
-    /// (`SurfaceView.asImage`). Nil for an empty or uncacheable view, so callers
-    /// degrade to no preview.
-    var paneSnapshot: NSImage? {
-        guard bounds.width > 1, bounds.height > 1 else { return nil }
-        // A stream pane draws into a Metal layer, which `cacheDisplay` cannot read.
-        if let stream = self as? TermiodStreamView {
-            return stream.screenImage().map { NSImage(cgImage: $0, size: bounds.size) }
+// MARK: - Floating drag chip
+
+/// Floating borderless `NSPanel` carrying the dragged pane's compact pill chip
+/// (icon + title). Lives above all windows so it tracks the cursor smoothly
+/// without clipping at pane boundaries or capturing Metal screenshots.
+@MainActor
+private final class PaneDragChipPanel {
+    private var panel: NSPanel?
+
+    func show(session: Session, store: TermioStore, at screenPoint: NSPoint, appearance: NSAppearance) {
+        hide()
+        let hosting = NSHostingView(rootView: PaneDragChipView(session: session, store: store))
+        hosting.appearance = appearance
+        let size = hosting.fittingSize
+        guard size.width > 0, size.height > 0 else { return }
+        hosting.frame = CGRect(origin: .zero, size: size)
+
+        let origin = NSPoint(x: screenPoint.x - size.width / 2,
+                             y: screenPoint.y - size.height / 2)
+        let panel = NSPanel(
+            contentRect: CGRect(origin: origin, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.appearance = appearance
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.ignoresMouseEvents = true
+        panel.isReleasedWhenClosed = false
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .transient]
+        panel.contentView = hosting
+        panel.orderFront(nil)
+        panel.invalidateShadow()
+        self.panel = panel
+    }
+
+    func move(to screenPoint: NSPoint) {
+        guard let panel else { return }
+        let size = panel.frame.size
+        panel.setFrameOrigin(NSPoint(x: screenPoint.x - size.width / 2,
+                                     y: screenPoint.y - size.height / 2))
+    }
+
+    func hide() {
+        guard let panel else { return }
+        panel.orderOut(nil)
+        panel.contentView = nil
+        panel.close()
+        self.panel = nil
+    }
+}
+
+private struct PaneDragChipView: View {
+    let session: Session
+    @ObservedObject var store: TermioStore
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 7) {
+            PaneCardIcon(session: session, store: store)
+                .frame(width: 14)
+            Text(PaneCard.chipTitle(for: session, store: store))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 220, alignment: .leading)
         }
-        guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
-        cacheDisplay(in: bounds, to: rep)
-        let image = NSImage(size: bounds.size)
-        image.addRepresentation(rep)
-        return image
+        .padding(.horizontal, 12)
+        .frame(height: 30)
+        .background(.regularMaterial, in: Capsule())
+        .overlay {
+            Capsule()
+                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.12), lineWidth: 0.5)
+        }
+        .fixedSize()
+    }
+}
+
+// MARK: - Child-window drop slot overlay
+
+@MainActor @Observable
+private final class PaneDropIndicatorModel {
+    var rect: CGRect = .zero
+    var zone: PaneDropZone?
+    var isVisible = false
+}
+
+/// Child `NSPanel` pinned above the main window's content area that draws the
+/// animated drop-slot highlight. Living in a child window keeps the highlight
+/// cleanly above Metal terminal surfaces without a repaint pump.
+@MainActor
+private final class PaneDropIndicatorPanel {
+    private var panel: NSPanel?
+    private weak var parentWindow: NSWindow?
+    private let model = PaneDropIndicatorModel()
+
+    func attach(to window: NSWindow) {
+        detach()
+        guard let contentView = window.contentView else { return }
+        let contentInWindow = contentView.convert(contentView.bounds, to: nil)
+        let screenRect = window.convertToScreen(contentInWindow)
+
+        model.rect = .zero
+        model.zone = nil
+        model.isVisible = false
+
+        let hosting = NSHostingView(rootView: PaneDropIndicatorOverlay(model: model))
+        hosting.appearance = window.effectiveAppearance
+        hosting.frame = CGRect(origin: .zero, size: screenRect.size)
+        hosting.autoresizingMask = [.width, .height]
+
+        let panel = NSPanel(
+            contentRect: screenRect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.appearance = window.effectiveAppearance
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .transient]
+        panel.contentView = hosting
+
+        window.addChildWindow(panel, ordered: .above)
+        panel.orderFront(nil)
+        self.panel = panel
+        self.parentWindow = window
+    }
+
+    func show(rect: CGRect, zone: PaneDropZone, in window: NSWindow) {
+        guard let panel, let contentView = window.contentView else { return }
+        let contentInWindow = contentView.convert(contentView.bounds, to: nil)
+        let screenRect = window.convertToScreen(contentInWindow)
+        if panel.frame != screenRect {
+            panel.setFrame(screenRect, display: false)
+        }
+        if !model.isVisible {
+            // Snap to the initial slot before fading in so it never glides from (0, 0).
+            var snap = Transaction()
+            snap.disablesAnimations = true
+            withTransaction(snap) {
+                model.rect = rect
+                model.zone = zone
+            }
+            withAnimation(PaneDropSlotStyle.motion) {
+                model.isVisible = true
+            }
+        } else {
+            withAnimation(PaneDropSlotStyle.motion) {
+                model.rect = rect
+                model.zone = zone
+            }
+        }
+    }
+
+    func hide() {
+        guard model.isVisible else { return }
+        withAnimation(PaneDropSlotStyle.motion) {
+            model.isVisible = false
+        }
+    }
+
+    func detach() {
+        if let panel, let parentWindow {
+            parentWindow.removeChildWindow(panel)
+        }
+        if let panel {
+            panel.orderOut(nil)
+            panel.contentView = nil
+            panel.close()
+        }
+        panel = nil
+        parentWindow = nil
+        model.isVisible = false
+        model.zone = nil
+        model.rect = .zero
+    }
+}
+
+/// Shared visual tokens for the rounded drop-slot highlight used by both pane
+/// rearrange (`PaneDropIndicatorOverlay`) and sidebar-to-pane drops (`PaneDropWash`).
+enum PaneDropSlotStyle {
+    /// Rex's fast ease-out curve for drop-slot glides (`cubic-bezier(0.2, 0.9, 0.3, 1.0)`, 160 ms).
+    static var motion: Animation? {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
+        return .timingCurve(0.2, 0.9, 0.3, 1.0, duration: 0.16)
+    }
+
+    static func fillColor(for scheme: ColorScheme) -> Color {
+        Color.accentColor.opacity(scheme == .dark ? 0.22 : 0.16)
+    }
+
+    static func strokeColor(for scheme: ColorScheme) -> Color {
+        Color.accentColor.opacity(scheme == .dark ? 0.90 : 0.85)
+    }
+
+    static let strokeWidth: CGFloat = 1.5
+}
+
+private struct PaneDropIndicatorOverlay: View {
+    let model: PaneDropIndicatorModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: PaneCard.dropSlotCornerRadius, style: .continuous)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if model.rect.width > 0, model.rect.height > 0 {
+                ZStack {
+                    shape.fill(PaneDropSlotStyle.fillColor(for: colorScheme))
+                    shape.strokeBorder(PaneDropSlotStyle.strokeColor(for: colorScheme),
+                                       lineWidth: PaneDropSlotStyle.strokeWidth)
+                    if model.zone == .center {
+                        swapBadge
+                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                    }
+                }
+                .frame(width: model.rect.width, height: model.rect.height)
+                .position(x: model.rect.midX, y: model.rect.midY)
+                .opacity(model.isVisible ? 1 : 0)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+
+    private var swapBadge: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "arrow.left.arrow.right")
+                .font(.system(size: 11, weight: .semibold))
+            Text(localized("Swap"))
+                .font(.system(size: 12, weight: .medium))
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(.regularMaterial, in: Capsule())
+        .overlay {
+            Capsule()
+                .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 0.75)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
     }
 }

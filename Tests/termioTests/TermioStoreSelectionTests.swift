@@ -111,8 +111,8 @@ final class TermioStoreSelectionTests: XCTestCase {
         let token = store.objectWillChange.sink { storeChanges += 1 }
         defer { token.cancel() }
 
-        store.paneHandleHover = PaneHandleHover(pane: first.id, overHandle: true)
-        store.paneHandleHover = nil
+        store.paneDrag = PaneDragState(source: first.id, target: second.id, zone: .right)
+        store.paneDrag = nil
         store.draggingSessionID = first.id
         store.sessionDropTarget = SessionDropTarget(pane: second.id, zone: .right)
         store.sessionDropTarget = nil

@@ -541,19 +541,21 @@ extension TermioStore {
     /// self-drop guard matters, because removing the pane and then missing
     /// the (gone) target would otherwise drop it from the tree entirely.
     func dropPane(_ source: Session.ID, onto target: Session.ID, zone: PaneDropZone) {
-        guard source != target,
-              let group = groupIndex(containing: source),
-              group == groupIndex(containing: target) else { return }
-        if let direction = zone.splitDirection {
-            guard let vacated = splitGroups[group].removing(leaf: source) else { return }
-            splitGroups[group] = vacated.splitting(leaf: target, direction: direction,
-                                                   adding: source, slot: zone.slot)
-                                        .equalized()
-        } else {
-            splitGroups[group] = splitGroups[group].swapping(source, and: target)
+        withPaneMotion {
+            guard source != target,
+                  let group = groupIndex(containing: source),
+                  group == groupIndex(containing: target) else { return }
+            if let direction = zone.splitDirection {
+                guard let vacated = splitGroups[group].removing(leaf: source) else { return }
+                splitGroups[group] = vacated.splitting(leaf: target, direction: direction,
+                                                       adding: source, slot: zone.slot)
+                                            .equalized()
+            } else {
+                splitGroups[group] = splitGroups[group].swapping(source, and: target)
+            }
+            selectedSessionID = source
+            isPaneZoomed = false
         }
-        selectedSessionID = source
-        isPaneZoomed = false
     }
 
 

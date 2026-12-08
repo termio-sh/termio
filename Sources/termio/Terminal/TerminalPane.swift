@@ -197,9 +197,12 @@ struct TerminalPane: View {
             ForEach(mounted, id: \.session.id) { item in
                 let id = item.session.id
                 let isSelected = store.selectedSessionID == id
+                let isDraggedSource = store.paneDrag?.source == id
                 // Rex's inactive-pane fade, mode "both": a card without focus draws its surface
-                // and its content each at this opacity, so the focused card stands out.
-                let fade = isSelected || store.splitRoot == nil ? 1 : PaneCard.inactivePaneOpacity
+                // and its content each at this opacity, so the focused card stands out. A lifted
+                // card dims further so it reads as vacated while in hand.
+                let baseFade = isSelected || store.splitRoot == nil ? 1 : PaneCard.inactivePaneOpacity
+                let fade = isDraggedSource ? PaneCard.liftedSourceOpacity : baseFade
                 let isVisible = zoomed ? isSelected : visibleIDs.contains(id)
                 // Zoom is a real geometry change, so the zoomed pane does take the
                 // full bounds; its hidden siblings keep their laid-out frames. An
@@ -338,7 +341,8 @@ struct TerminalPane: View {
                 }
                 // Over the surface, not behind it: the surface is square-cornered, so
                 // a border drawn underneath would lose its rounded bottom corners.
-                PaneCardBorder(notch: notch)
+                PaneCardBorder(isDraggedSource: isDraggedSource,
+                               notch: notch)
                     .frame(width: card.width, height: card.height)
                     .position(x: card.midX, y: card.midY)
                     .opacity(isVisible ? 1 : 0)
@@ -370,45 +374,12 @@ struct TerminalPane: View {
                         onDragEnded: { store.flushViewports() })
                 }
             }
-            // The open hand over each visible card's handle, as a cursor rect on a real view.
-            // A cursor pushed from the event monitor lost to the header's own views, which set
-            // theirs on the next pointer move, so the hand came and went. The press itself is
-            // still taken by the monitor.
-            if let layout, !zoomed, store.paneDrag == nil {
-                ForEach(Array(layout.frames.keys).filter { store.visiblePaneIDs.contains($0) }, id: \.self) { id in
-                    if let frame = layout.frames[id],
-                       let handle = PaneDragRearrange.handleRect(in: frame.size,
-                                                                 notchWidth: cardNotch(frame, in: bounds)?.width ?? 0,
-                                                                 controlsMinX: PaneCardGeometry.shared.controlsMinX(id)) {
-                        CursorArea(cursor: .openHand)
-                            .frame(width: handle.width, height: handle.height)
-                            .position(x: frame.minX + handle.midX, y: frame.minY + handle.midY)
-                    }
-                }
-            }
-            // The handle that starts a rearrange, on the pane the pointer is
-            // near (see `PaneDragRearrange`). Never hit-testable: the press is
-            // taken by the event monitor, so this is purely the affordance.
-            if let layout, !zoomed, store.paneDrag == nil,
-               let hovered = store.paneHandleHover, let frame = layout.frames[hovered.pane] {
-                PaneGrabHandle(paneFrame: frame, isOverHandle: hovered.overHandle,
-                               notchWidth: cardNotch(frame, in: bounds)?.width ?? 0,
-                               controlsMinX: PaneCardGeometry.shared.controlsMinX(hovered.pane))
-                    .allowsHitTesting(false)
-            }
-            // The drag's preview (issue #183): the drop-zone highlight is what
-            // resolves the ambiguity a drag-rearrange otherwise has — you see
-            // the half (or the swap) the release would commit.
-            if let drag = store.paneDrag, let layout, !zoomed {
-                PaneDragOverlay(drag: drag, layout: layout, preview: store.paneDragPreview)
-            }
             // Under the wash, so the pane you are carrying can still show a target
             // on it — the two say different things and have to be able to coexist.
             SessionDragLift(rect: draggedPaneRect(bounds: bounds, paneFrames: paneFrames, zoomed: zoomed))
-            // Dragging a file, an issue or a session in reads the same as dragging a
-            // pane around: the identical wash over what the release would land in,
-            // sliding as the pointer moves rather than blinking. A whole pane means
-            // the payload is typed at its prompt; a half means the layout changes.
+            // Dragging a file, an issue or a session in uses the same concentric
+            // drop-slot highlight as pane rearrange: whole card for prompt payloads,
+            // half card for grouping in beside a pane.
             PaneDropWash(rect: dropWashRect(bounds: bounds, paneFrames: paneFrames, zoomed: zoomed))
         }
         // One destination for the whole group, never one per pane. A pane's own
@@ -427,10 +398,6 @@ struct TerminalPane: View {
             store: store,
             send: { urls, id in sendPaths(urls, to: id) }
         ))
-        // Ghostty's own timing (`SurfaceDragSource`): the handle fades in and
-        // brightens rather than blinking. The drag overlay animates its own
-        // pieces — the highlight slides, the preview must not.
-        .animation(.easeInOut(duration: 0.15), value: store.paneHandleHover)
         // At the slide's first frame, while the bounds are still the ones it starts from.
         .onChange(of: geometry.slide.map { [$0.from, $0.to] }) { previous, _ in
             capPanelWidthsWhenHiding(bounds: bounds, paneFrames: paneFrames, zoomed: zoomed)
@@ -558,7 +525,7 @@ struct TerminalPane: View {
         else { return .zero }
         let frame = zoomed && store.selectedSessionID == target.pane
             ? bounds : (paneFrames[target.pane] ?? bounds)
-        return target.zone.highlightRect(in: frame)
+        return target.zone.slotRect(in: frame, inset: PaneCard.dropSlotInset)
     }
 
     /// The on-screen pane of the session being dragged out of the sidebar, or
@@ -1453,72 +1420,43 @@ private final class TerminalFocusDriver {
     }
 }
 
-/// The pane's drag affordance: ghostty's ellipsis strip on the top edge, drawn
-/// while the pointer is on it. Drawing only — the press that starts the drag is
-/// hit-tested in `PaneDragRearrange`, so this never stands between the pointer
-/// and the terminal.
-private struct PaneGrabHandle: View {
-    let paneFrame: CGRect
-    /// True once the pointer is on the handle itself rather than in the band
-    /// that reveals it: ghostty's two strengths, present then ready.
-    let isOverHandle: Bool
-    let notchWidth: CGFloat
-    let controlsMinX: CGFloat?
-
-    var body: some View {
-        if let rect = PaneDragRearrange.handleRect(in: paneFrame.size, notchWidth: notchWidth,
-                                                   controlsMinX: controlsMinX) {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.primary.opacity(isOverHandle ? 0.8 : 0.3))
-                .frame(width: rect.width, height: rect.height)
-                .position(x: paneFrame.minX + rect.midX, y: paneFrame.minY + rect.midY)
-                .transition(.opacity)
-        }
-    }
-}
-
-/// The visual half of the pane drag (issue #183): a wash over the lifted source
-/// pane, a highlight over the region the release would commit — the half of the
-/// target the pane would occupy, or the whole target for a swap — and a scaled
-/// still of the pane riding under the pointer. Geometry comes straight from the
-/// tree's `layout`, so the preview and the drop can never disagree. The tint
-/// family is the file-drop wash's desaturated blue-grey, not accent blue.
-/// Where a release would land: a fill in the split tint over one pane (or one half of
-/// it), no border — the rect's own edge already draws the boundary, a stroke would say
-/// it twice. Shared by the pane-rearrange drag and by dragging a file or an issue in,
-/// so both drags speak with the same highlight.
-///
-/// Always mounted and hidden by opacity, because a view that survives every target
-/// change is what lets SwiftUI interpolate the rect — the wash then slides from pane to
-/// pane instead of blinking out and back in somewhere else. Leaving every target keeps
-/// the last rect and only fades it; animating the frame to nothing reads as the wash
-/// shrinking away rather than releasing.
+/// Concentric rounded drop slot shown when dragging a session, file, or issue
+/// onto a pane. Matches `PaneDropIndicatorOverlay`'s fill, border, and glide
+/// curve so sidebar drops and pane-rearrange drops share one visual language.
 private struct PaneDropWash: View {
     /// `.zero` when the pointer is over nothing droppable.
     let rect: CGRect
     @Environment(\.colorScheme) private var colorScheme
-    @State private var lastRect: CGRect = .zero
-
-    static func tint(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(.sRGB, red: 0.62, green: 0.70, blue: 0.82, opacity: 1)
-            : Color(.sRGB, red: 0.40, green: 0.52, blue: 0.68, opacity: 1)
-    }
+    @State private var drawnRect: CGRect = .zero
+    @State private var isVisible = false
 
     var body: some View {
-        let drawn = rect == .zero ? lastRect : rect
-        return Rectangle()
-            .fill(Self.tint(for: colorScheme).opacity(colorScheme == .dark ? 0.20 : 0.17))
-            .frame(width: drawn.width, height: drawn.height)
-            .position(x: drawn.midX, y: drawn.midY)
-            .opacity(rect == .zero ? 0 : 1)
-            .allowsHitTesting(false)
-            .animation(.easeInOut(duration: 0.15), value: drawn)
-            .animation(.easeInOut(duration: 0.15), value: rect == .zero)
-            .onChange(of: rect) { _, new in
-                if new != .zero { lastRect = new }
+        let shape = RoundedRectangle(cornerRadius: PaneCard.dropSlotCornerRadius, style: .continuous)
+        ZStack {
+            if drawnRect.width > 0, drawnRect.height > 0 {
+                ZStack {
+                    shape.fill(PaneDropSlotStyle.fillColor(for: colorScheme))
+                    shape.strokeBorder(PaneDropSlotStyle.strokeColor(for: colorScheme),
+                                       lineWidth: PaneDropSlotStyle.strokeWidth)
+                }
+                .frame(width: drawnRect.width, height: drawnRect.height)
+                .position(x: drawnRect.midX, y: drawnRect.midY)
+                .opacity(isVisible ? 1 : 0)
             }
+        }
+        .allowsHitTesting(false)
+        .onChange(of: rect) { _, new in
+            if new == .zero {
+                withAnimation(PaneDropSlotStyle.motion) { isVisible = false }
+            } else if !isVisible {
+                var snap = Transaction()
+                snap.disablesAnimations = true
+                withTransaction(snap) { drawnRect = new }
+                withAnimation(PaneDropSlotStyle.motion) { isVisible = true }
+            } else {
+                withAnimation(PaneDropSlotStyle.motion) { drawnRect = new }
+            }
+        }
     }
 }
 
@@ -1689,75 +1627,6 @@ private struct SessionDragLift: View {
     }
 }
 
-private struct PaneDragOverlay: View {
-    /// Ghostty's own drag-image scale (`SurfaceDragSource.previewScale`).
-    private static let previewScale: CGFloat = 0.2
-
-    let drag: PaneDragState
-    let layout: SplitNode.PaneLayout
-    /// The pane as it looked when picked up, or nil when the surface could not
-    /// be captured — the drag then runs without a preview rather than showing an
-    /// empty card.
-    let preview: NSImage?
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// The pointer in the pane area's coordinate space, rebuilt from the pane it
-    /// is over plus the local point the hit test already resolved.
-    private var pointerCenter: CGPoint? {
-        guard let pointer = drag.pointer, let frame = layout.frames[pointer.pane] else { return nil }
-        return CGPoint(x: frame.minX + pointer.local.x, y: frame.minY + pointer.local.y)
-    }
-
-    private var tint: Color { PaneDropWash.tint(for: colorScheme) }
-
-    /// The half (or whole pane) the release would fill, or `.zero` when the
-    /// pointer is over nothing droppable.
-    private var highlightRect: CGRect {
-        guard let target = drag.target, target != drag.source,
-              let zone = drag.zone, let frame = layout.frames[target]
-        else { return .zero }
-        return zone.highlightRect(in: frame)
-    }
-
-    var body: some View {
-        ZStack {
-            liftedSource
-            PaneDropWash(rect: highlightRect)
-            draggedPreview
-        }
-        .allowsHitTesting(false)
-    }
-
-    /// The pane you picked up, faintly washed so it reads as lifted.
-    @ViewBuilder private var liftedSource: some View {
-        if let source = layout.frames[drag.source] {
-            Rectangle()
-                .fill(tint.opacity(colorScheme == .dark ? 0.08 : 0.07))
-                .frame(width: source.width, height: source.height)
-                .position(x: source.midX, y: source.midY)
-        }
-    }
-
-    /// A still of the dragged pane under the pointer, at ghostty's drag-image
-    /// scale and translucent like the image a real dragging session carries — an
-    /// opaque card reads as a second window dropped on the layout. Never
-    /// animated: an interpolated position is a preview that lags the mouse.
-    @ViewBuilder private var draggedPreview: some View {
-        if let preview, let center = pointerCenter {
-            Image(nsImage: preview)
-                .resizable()
-                .interpolation(.medium)
-                .frame(width: preview.size.width * Self.previewScale,
-                       height: preview.size.height * Self.previewScale)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-                .opacity(0.8)
-                .position(center)
-                .animation(nil, value: drag)
-        }
-    }
-}
-
 /// The draggable divider between two split panes: the gap between their cards,
 /// with a slightly wider invisible hit area. Nothing is drawn — the two borders
 /// already mark the seam. Dragging writes
@@ -1827,14 +1696,41 @@ enum PaneCard {
     /// The room between the navigator toggle and the notch's edge.
     static let notchGap: CGFloat = 4
 
-    /// Where a header's leading icon slot ends, from the card's edge: past the notch, the
-    /// header's 10pt inset, and the 14pt slot with room around it. A narrow card's grab handle
-    /// starts past it.
-    static func iconSlotEnd(notchWidth: CGFloat) -> CGFloat { notchWidth + 10 + 16 }
+    /// Inset from a target card's outer edges to its drop-slot preview, and the
+    /// concentric corner radius that pairs with `cornerRadius`.
+    static let dropSlotInset: CGFloat = 4
+    static let dropSlotCornerRadius: CGFloat = cornerRadius - dropSlotInset
+    /// Content opacity of the source card while it is being dragged.
+    static let liftedSourceOpacity: Double = 0.35
 
     /// The card's own coordinate space, top-left origin: where its header measures its
-    /// trailing buttons for the grab handle to keep clear of.
+    /// trailing buttons so header dragging stays clear of them.
     static let coordinateSpace = "termio.paneCard"
+
+    /// Concise title for a card's header and floating drag chip.
+    @MainActor static func locationTitle(for session: Session, store: TermioStore) -> String {
+        let folder = store.titleFolder(for: session.id)
+        if let remote = session.termiodRemoteHost ?? session.sshHost {
+            guard session.termiodRemoteHost != nil, let folder else { return remote }
+            return "\(remote):\(folder)"
+        }
+        guard let folder else { return store.displayTitle(for: session) }
+        return abbreviatingHome(folder)
+    }
+
+    @MainActor static func chipTitle(for session: Session, store: TermioStore) -> String {
+        if let tool = session.tool {
+            return tool == .setup ? tool.title : "\(tool.title) · \(locationTitle(for: session, store: store))"
+        }
+        return locationTitle(for: session, store: store)
+    }
+
+    private static func abbreviatingHome(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
+        return path
+    }
 
     /// The corner the top-leading card leaves out where it runs under the traffic lights and the
     /// navigator toggle: window controls, not the card's, so they sit on the window's ground and
@@ -2016,16 +1912,8 @@ private struct PaneCardChrome: View {
         HStack(spacing: 6) {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
-                    Group {
-                        if let tool = session.tool {
-                            HugeIconView(icon: tool.icon, size: 13, color: .secondary)
-                        } else if session.isSSH {
-                            HugeIconView(icon: .serverStack, size: 13, color: .secondary)
-                        } else {
-                            AgentIconView(agent: store.effectiveAgent(for: session), size: 13)
-                        }
-                    }
-                    .frame(width: 14)
+                    PaneCardIcon(session: session, store: store)
+                        .frame(width: 14)
                     if let tool = session.tool {
                         Text(tool.title)
                             .font(.system(size: 12, weight: .medium))
@@ -2156,13 +2044,7 @@ private struct PaneCardChrome: View {
     /// Where the session runs: the box for a plain SSH terminal, `box:path` for a
     /// session on another machine, and the home-abbreviated folder here.
     private var location: String {
-        let folder = store.titleFolder(for: session.id)
-        if let remote = session.termiodRemoteHost ?? session.sshHost {
-            guard session.termiodRemoteHost != nil, let folder else { return remote }
-            return "\(remote):\(folder)"
-        }
-        guard let folder else { return store.displayTitle(for: session) }
-        return Self.abbreviatingHome(folder)
+        PaneCard.locationTitle(for: session, store: store)
     }
 
     /// The live branch, or nil to hide it. A checkout on another machine only has
@@ -2178,39 +2060,21 @@ private struct PaneCardChrome: View {
               let branch = store.branch(forFolder: folder), !branch.isEmpty else { return nil }
         return branch
     }
-
-    private static func abbreviatingHome(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        if path == home { return "~" }
-        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
-        return path
-    }
 }
 
-/// A region that shows `cursor` while the pointer is over it, by cursor rect. Takes no clicks of
-/// its own: a press goes to whatever the window's event monitors decide.
-private struct CursorArea: NSViewRepresentable {
-    let cursor: NSCursor
+/// Shared leading icon for both a card's header and its floating drag chip.
+struct PaneCardIcon: View {
+    let session: Session
+    @ObservedObject var store: TermioStore
 
-    func makeNSView(context: Context) -> AreaView {
-        let view = AreaView()
-        view.cursor = cursor
-        return view
-    }
-
-    func updateNSView(_ view: AreaView, context: Context) {
-        guard view.cursor != cursor else { return }
-        view.cursor = cursor
-        view.window?.invalidateCursorRects(for: view)
-    }
-
-    final class AreaView: NSView {
-        var cursor: NSCursor = .arrow
-        override var mouseDownCanMoveWindow: Bool { false }
-        override func resetCursorRects() { addCursorRect(bounds, cursor: cursor) }
-        // A cursor rect needs no hit test, and one here would take the press of any header
-        // button the handle reaches on a narrow card.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    var body: some View {
+        if let tool = session.tool {
+            HugeIconView(icon: tool.icon, size: 13, color: .secondary)
+        } else if session.isSSH {
+            HugeIconView(icon: .serverStack, size: 13, color: .secondary)
+        } else {
+            AgentIconView(agent: store.effectiveAgent(for: session), size: 13)
+        }
     }
 }
 
@@ -2356,13 +2220,17 @@ struct PaneCardShape: InsettableShape {
 /// focus shows only through the fade. Light: the theme stroke at 75%, one device pixel wide.
 /// Rex draws 0.7 pt, which a Retina display smears across two pixels.
 private struct PaneCardBorder: View {
+    var isDraggedSource = false
     let notch: CGSize?
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let shape = PaneCardShape(notch: notch)
-        if colorScheme == .dark {
+        if isDraggedSource {
+            shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.22),
+                               style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        } else if colorScheme == .dark {
             shape.strokeBorder(Color.white.opacity(0.15), lineWidth: 0.8)
                 .blendMode(.plusLighter)
         } else {

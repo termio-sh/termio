@@ -23,31 +23,42 @@ enum SplitSlot {
     case first, second
 }
 
-/// Where a modifier-dragged pane is about to land on the pane under the
-/// pointer (issue #183): an edge half → the target splits and the dragged pane
-/// takes that side; the center → the two panes trade places (the existing
-/// `swapping` behaviour). Pure math on pane-local geometry, so the hit regions
-/// are testable without a view in sight. Points are in top-left-origin space.
+/// Where a dragged pane is about to land on the pane under the pointer: an edge
+/// half splits the target and places the dragged pane on that side; the center
+/// trades places (`swapping`). Pure math on pane-local geometry in top-left-origin
+/// space, testable without a view.
 enum PaneDropZone: Equatable {
     case left, right, top, bottom
     case center
 
-    /// The middle box (as a fraction of each axis) that reads as "swap" rather
-    /// than an edge: 0.4 keeps the swap target hittable without aiming while
-    /// leaving each edge a generous 30% band.
-    private static let centerFraction: CGFloat = 0.4
+    /// Adaptive edge band along one axis: 1/3 on narrow panes so edges stay
+    /// hittable, at least 80 pt on medium panes, and 25% on wide panes so the
+    /// center swap target stays generous without shoving the pointer to the rim.
+    static func edgeBand(for span: CGFloat) -> CGFloat {
+        min(span / 3, max(span * 0.25, 80))
+    }
 
-    /// The zone for a pointer at `point` in a pane of `size`. Outside the
-    /// center box the nearest edge wins — the corner-to-corner diagonals
-    /// ghostty's split drag uses, which give each edge a natural triangular
-    /// region.
+    /// The zone for a pointer at `point` in a pane of `size`. Inside both edge
+    /// bands at a corner, the closer edge by normalized band depth wins; inside
+    /// neither band, the center swap zone wins.
     static func zone(at point: CGPoint, in size: CGSize) -> PaneDropZone {
         guard size.width > 0, size.height > 0 else { return .center }
-        let relX = point.x / size.width
-        let relY = point.y / size.height
-        let half = centerFraction / 2
-        if abs(relX - 0.5) <= half, abs(relY - 0.5) <= half { return .center }
-        return edge(at: point, in: size)
+        let edgeX = edgeBand(for: size.width)
+        let edgeY = edgeBand(for: size.height)
+        let horizontal: (zone: PaneDropZone, depth: CGFloat)? =
+            point.x < edgeX ? (.left, max(0, point.x) / edgeX)
+            : point.x > size.width - edgeX ? (.right, max(0, size.width - point.x) / edgeX)
+            : nil
+        let vertical: (zone: PaneDropZone, depth: CGFloat)? =
+            point.y < edgeY ? (.top, max(0, point.y) / edgeY)
+            : point.y > size.height - edgeY ? (.bottom, max(0, size.height - point.y) / edgeY)
+            : nil
+        switch (horizontal, vertical) {
+        case (nil, nil): return .center
+        case (let h?, nil): return h.zone
+        case (nil, let v?): return v.zone
+        case (let h?, let v?): return h.depth <= v.depth ? h.zone : v.zone
+        }
     }
 
     /// The nearest edge, with no center box — the zoning a session dragged out of
@@ -64,21 +75,41 @@ enum PaneDropZone: Equatable {
         return edges.min { $0.1 < $1.1 }?.0 ?? .left
     }
 
-    /// The part of the target pane to highlight while this zone is hovered:
-    /// the half the dropped pane would occupy, or the whole pane for a swap —
-    /// the preview that makes the drop unambiguous before the mouse releases.
+    /// The raw half (or whole pane) the drop commits, without visual inset.
     func highlightRect(in frame: CGRect) -> CGRect {
+        slotRect(in: frame, inset: 0)
+    }
+
+    /// The inset card-shaped slot drawn while this zone is hovered: inset from
+    /// outer card edges so the rounded preview sits concentrically inside the
+    /// target card, and flush to the split seam on edge splits.
+    func slotRect(in frame: CGRect, inset: CGFloat = 4) -> CGRect {
         switch self {
         case .left:
-            CGRect(x: frame.minX, y: frame.minY, width: frame.width / 2, height: frame.height)
+            CGRect(x: frame.minX + inset,
+                   y: frame.minY + inset,
+                   width: max(0, frame.width / 2 - inset),
+                   height: max(0, frame.height - 2 * inset))
         case .right:
-            CGRect(x: frame.midX, y: frame.minY, width: frame.width / 2, height: frame.height)
+            CGRect(x: frame.midX,
+                   y: frame.minY + inset,
+                   width: max(0, frame.width / 2 - inset),
+                   height: max(0, frame.height - 2 * inset))
         case .top:
-            CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height / 2)
+            CGRect(x: frame.minX + inset,
+                   y: frame.minY + inset,
+                   width: max(0, frame.width - 2 * inset),
+                   height: max(0, frame.height / 2 - inset))
         case .bottom:
-            CGRect(x: frame.minX, y: frame.midY, width: frame.width, height: frame.height / 2)
+            CGRect(x: frame.minX + inset,
+                   y: frame.midY,
+                   width: max(0, frame.width - 2 * inset),
+                   height: max(0, frame.height / 2 - inset))
         case .center:
-            frame
+            CGRect(x: frame.minX + inset,
+                   y: frame.minY + inset,
+                   width: max(0, frame.width - 2 * inset),
+                   height: max(0, frame.height - 2 * inset))
         }
     }
 
