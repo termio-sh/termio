@@ -106,6 +106,8 @@
 	<string>9:41</string>
 	<key>9:41, Full Signal and Battery</key>
 	<string>9:41，满格信号和电量</string>
+	<key>A banner when an agent finishes or needs you.</key>
+	<string>Agent 完成或需要你时弹出横幅。</string>
 	<key>A box can only be paired with once its termiod is running and reachable from outside — a tunnel, or a proxy in front of it.</key>
 	<string>只有当机器上的 termiod 正在运行、并且可以从外部访问时才能配对——需要隧道，或在它前面加一层代理。</string>
 	<key>A different `%@` already exists at %@. Remove it first — Termio won’t overwrite a file it didn’t create.</key>
@@ -148,6 +150,8 @@
 	<string>添加 SSH 主机</string>
 	<key>Add a host you reach over SSH and Termio can run sessions on it, with agents that keep working after you disconnect.</key>
 	<string>添加一台你用 SSH 连接的主机，Termio 就能在上面运行会话；断开连接后 Agent 仍会继续工作。</string>
+	<key>Add a machine</key>
+	<string>添加设备</string>
 	<key>Add to Chat</key>
 	<string>添加到聊天</string>
 	<key>Address</key>
@@ -474,6 +478,8 @@
 	<string>连接被拒绝</string>
 	<key>Contents</key>
 	<string>目录</string>
+	<key>Continue</key>
+	<string>继续</string>
 	<key>Conversation</key>
 	<string>对话</string>
 	<key>Copied</key>
@@ -744,12 +750,18 @@
 	<string>前进</string>
 	<key>Forward (⌘])</key>
 	<string>前进 (⌘])</string>
+	<key>From your current key bindings. Change them in Settings ▸ Keyboard.</key>
+	<string>来自你当前的快捷键设置。可在“设置 ▸ 键盘”中修改。</string>
 	<key>From your session history</key>
 	<string>来自你的会话历史</string>
 	<key>General</key>
 	<string>通用</string>
 	<key>Get %@</key>
 	<string>获取 %@</string>
+	<key>Get Started</key>
+	<string>开始使用</string>
+	<key>Get started with Termio</key>
+	<string>开始使用 Termio</string>
 	<key>Git ignore patterns cannot represent a filename containing a line break.</key>
 	<string>Git 忽略模式无法表示包含换行符的文件名。</string>
 	<key>GitHub</key>
@@ -832,6 +844,8 @@
 	<string>安装 %@</string>
 	<key>Install Page</key>
 	<string>安装页面</string>
+	<key>Install Termio from the App Store, then scan the code this Mac shows. The phone reaches this Mac on the same network, or anywhere over Tailscale.</key>
+	<string>从 App Store 安装 Termio，然后扫描这台 Mac 显示的二维码。手机在同一网络下可直接连到这台 Mac，也可以通过 Tailscale 在任何地方连接。</string>
 	<key>Install Xcode</key>
 	<string>安装 Xcode</string>
 	<key>Install hooks to show sidebar spinners and menu-bar pulses.</key>
@@ -850,6 +864,8 @@
 	<string>正在安装 hooks 和技能…</string>
 	<key>Installs the `%@` command-line tool, then Termio’s hooks and skill for each agent.</key>
 	<string>安装 `%@` 命令行工具，然后为每个 Agent 安装 Termio 的 hooks 和技能。</string>
+	<key>Installs the termio command, then a hook and skill in each agent.</key>
+	<string>安装 termio 命令，然后为每个 Agent 安装 hook 和技能。</string>
 	<key>Integration</key>
 	<string>集成</string>
 	<key>Integrations</key>
@@ -880,6 +896,8 @@
 	<string>密钥文件</string>
 	<key>Keyboard</key>
 	<string>键盘</string>
+	<key>Keys worth knowing</key>
+	<string>值得记住的快捷键</string>
 	<key>Labels</key>
 	<string>标签</string>
 	<key>Language</key>
@@ -900,6 +918,8 @@
 	<string>让 Agent 通过 termio tab 命令查看和操控同项目的其他标签页。</string>
 	<key>Let your agents coordinate?</key>
 	<string>让你的 Agent 相互协作？</string>
+	<key>Let your agents report to Termio</key>
+	<string>让你的 Agent 向 Termio 报告状态</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</key>
 	<string>让 Agent 通过 `termio tab` 命令查看并驱动本项目中的同级标签页。</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</key>
@@ -1066,6 +1086,8 @@
 	<string>没有标签页</string>
 	<key>No agent CLIs on %@ yet. Install one there and it shows up here.</key>
 	<string>%@ 上还没有 Agent 命令行工具。在那台机器上装一个，这里就会显示。</string>
+	<key>No agents found on this Mac yet.</key>
+	<string>这台 Mac 上还没有找到 Agent。</string>
 	<key>No apps are installed on this simulator.</key>
 	<string>这台模拟器上没有安装 App。</string>
 	<key>No bundled tool to install from.</key>
@@ -1082,6 +1104,8 @@
 	<string>没有文件更改</string>
 	<key>No highlights</key>
 	<string>没有标注</string>
+	<key>No hosts in ~/.ssh/config yet.</key>
+	<string>~/.ssh/config 中还没有主机。</string>
 	<key>No hosts yet — add one, or write a Host block in ~/.ssh/config.</key>
 	<string>暂无主机——添加一个，或在 ~/.ssh/config 中写入 Host 块。</string>
 	<key>No iOS runtimes are installed in Xcode.</key>
@@ -1140,6 +1164,8 @@
 	<string>未安装在 %@ 上。</string>
 	<key>Not pushed to upstream</key>
 	<string>尚未推送到上游</string>
+	<key>Not reporting yet</key>
+	<string>尚未报告状态</string>
 	<key>Not running yet. Sessions start it, and keep running after you quit Termio.</key>
 	<string>尚未运行。会话会启动它，并在你退出 Termio 后继续运行。</string>
 	<key>Not set up yet</key>
@@ -1230,6 +1256,8 @@
 	<string>打开 App Store</string>
 	<key>Open the invite on your iPhone to install it with TestFlight.</key>
 	<string>在 iPhone 上打开邀请链接，用 TestFlight 安装。</string>
+	<key>Open this walkthrough again from the command palette: Set Up Termio.</key>
+	<string>之后可在命令面板中通过“设置 Termio”再次打开本向导。</string>
 	<key>Opened outside Termio on this device</key>
 	<string>在这台设备上由 Termio 之外打开</string>
 	<key>Opening the listener needs the daemon restarted, which ends what it is hosting:
@@ -1436,6 +1464,8 @@
 	<string>全部替换</string>
 	<key>Report each agent’s status back to Termio.</key>
 	<string>把每个 Agent 的状态报告回 Termio。</string>
+	<key>Reports its status</key>
+	<string>会报告状态</string>
 	<key>Repository</key>
 	<string>仓库</string>
 	<key>Request Permission</key>
@@ -1470,6 +1500,8 @@
 	<string>从打包后的 App 运行 Termio 才能安装其命令行工具。</string>
 	<key>Run a command…</key>
 	<string>运行命令…</string>
+	<key>Run agents on a server or devbox from your SSH config. Termio installs itself there the first time you connect.</key>
+	<string>在 SSH 配置里的服务器或开发机上运行 Agent。首次连接时，Termio 会自动安装到那里。</string>
 	<key>Running</key>
 	<string>运行中</string>
 	<key>Running terminal sessions will end. You can relaunch later instead.</key>
@@ -1524,6 +1556,8 @@
 	<string>搜索主题…</string>
 	<key>Searching…</key>
 	<string>正在搜索…</string>
+	<key>See which agents need you, and answer them, from your phone.</key>
+	<string>在手机上查看哪些 Agent 需要你，并直接回复。</string>
 	<key>Select All</key>
 	<string>全选</string>
 	<key>Select Element</key>
@@ -1552,6 +1586,10 @@
 	<string>设置密钥</string>
 	<key>Set Up Key…</key>
 	<string>设置密钥…</string>
+	<key>Set Up Termio</key>
+	<string>设置 Termio</string>
+	<key>Set Up This Mac</key>
+	<string>设置这台 Mac</string>
 	<key>Set up this Mac</key>
 	<string>设置这台 Mac</string>
 	<key>Set up this device</key>
@@ -1646,6 +1684,8 @@
 	<string>技能已安装</string>
 	<key>Skill reinstalled</key>
 	<string>技能已重新安装</string>
+	<key>Skip Setup</key>
+	<string>跳过设置</string>
 	<key>Skip permission prompts</key>
 	<string>跳过权限确认</string>
 	<key>Slow</key>
@@ -1698,6 +1738,8 @@
 	<string>已停止</string>
 	<key>Style</key>
 	<string>样式</string>
+	<key>Supervise from your iPhone</key>
+	<string>在 iPhone 上照看</string>
 	<key>Switch between project files, search, changes, and info</key>
 	<string>在项目文件、搜索、更改和信息之间切换</string>
 	<key>Switch between vertical sidebar list and horizontal tabs.</key>
@@ -1744,6 +1786,8 @@
 	<string>Termio 无法为模拟器的屏幕打开通道。</string>
 	<key>Termio for iPhone is in beta</key>
 	<string>Termio for iPhone 正在测试中</string>
+	<key>Termio installs a hook in each agent, so every tab shows whether it is working, waiting for you, or done.</key>
+	<string>Termio 会在每个 Agent 中安装一个 hook，让每个标签页都显示它是在工作、在等你，还是已完成。</string>
 	<key>Termio is open source — star the repo, report bugs, and request features.</key>
 	<string>Termio 是开源软件：欢迎给仓库加星标、报告 bug 和提出功能请求。</string>
 	<key>Termio notifies you about the agents above, wherever they run.</key>
@@ -1834,6 +1878,8 @@
 	<string>本机</string>
 	<key>This Mac and the machines you reach from it</key>
 	<string>本机以及你能连接的设备</string>
+	<key>This Mac is set up.</key>
+	<string>这台 Mac 已设置完成。</string>
 	<key>This Mac joins your tailnet as a device of its own. It doesn’t need the Tailscale app.</key>
 	<string>这台 Mac 作为一台独立设备加入你的 tailnet，不需要 Tailscale 应用。</string>
 	<key>This Mac uses the Command Line Tools, which have no simulator. Switch to Xcode in Terminal.</key>
@@ -2056,6 +2102,8 @@
 	<string>来自 ~/.ssh/config 的 Host 条目，与 `ssh` 解析的别名一致。右键点按主机即可连接。</string>
 	<key>Your iPhone must be on the same network as this Mac.</key>
 	<string>iPhone 须与这台 Mac 处于同一网络。</string>
+	<key>Your tabs run on your own machines. Close the window or shut the laptop, and agents keep working. This takes a minute.</key>
+	<string>你的标签页运行在你自己的设备上。关掉窗口或合上笔记本，Agent 也会继续工作。只需一分钟。</string>
 	<key>Zoom</key>
 	<string>缩放</string>
 	<key>Zoom In</key>
