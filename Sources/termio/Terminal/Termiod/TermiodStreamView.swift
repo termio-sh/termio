@@ -116,6 +116,7 @@ final class TermiodStreamView: NSView {
         metalLayer.framebufferOnly = true
         metalLayer.isOpaque = appearance.backgroundOpacity >= 1
         metalLayer.maximumDrawableCount = 3
+        metalLayer.contentsScale = currentScale
         // Anchor to top-left so an older drawable is never stretched to new
         // bounds during resize, and suppress Core Animation's default
         // implicit transitions on geometry and content updates.
@@ -234,7 +235,21 @@ final class TermiodStreamView: NSView {
                 self, selector: #selector(keyWindowChanged), name: name, object: window
             )
         }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(occlusionStateChanged),
+            name: NSWindow.didChangeOcclusionStateNotification, object: window
+        )
         viewDidChangeBackingProperties()
+        // When the terminal is already at this pane's grid (the normal tab
+        // switch), draw synchronously so the freshly mounted Metal layer never
+        // flashes empty for one vsync. When it differs, let the first display
+        // tick draw instead so a local daemon's `vt_resize` can land first.
+        if bounds.width > 0, bounds.height > 0,
+           let activeTerminal = terminal(),
+           let expected = lastViewport,
+           activeTerminal.grid == (rows: expected.rows, cols: expected.cols) {
+            drawFrame()
+        }
         if claimsFocus {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.claimsFocus, let window = self.window, window.firstResponder !== self else { return }
@@ -243,8 +258,20 @@ final class TermiodStreamView: NSView {
         }
         guard displayLinkHandle == nil else { return }
         let link = displayLink(target: self, selector: #selector(tick))
+        link.isPaused = !window.occlusionState.contains(.visible)
         link.add(to: .main, forMode: .common)
         displayLinkHandle = link
+    }
+
+    /// Pause vsync ticks while the window is completely covered by another app
+    /// so `CAMetalLayer.nextDrawable()` cannot stall or churn drawables in the
+    /// background, and resume cleanly the instant the window is visible again.
+    @objc private func occlusionStateChanged() {
+        let visible = window?.occlusionState.contains(.visible) == true
+        displayLinkHandle?.isPaused = !visible
+        if visible {
+            needsFullDraw = true
+        }
     }
 
     /// The screen as this view draws it, offscreen at the drawable's size:
@@ -411,7 +438,10 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
             }
         }
         let composingBefore = markedText.length > 0
-        let layoutBefore = composingBefore ? nil : Self.keyboardLayoutID
+        // Read AppKit's cached input source rather than calling Carbon's
+        // `TISCopyCurrentKeyboardInputSource()` twice per keystroke: HIToolbox
+        // IPC stalls the main thread right after app switches and with CJK IMEs.
+        let layoutBefore = composingBefore ? nil : inputContext?.selectedKeyboardInputSource
         collectedText = []
         interpretedCommand = false
         // As the embedded surface does: a key equivalent that reached here is
@@ -421,7 +451,7 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
         let collected = collectedText ?? []
         collectedText = nil
         // A keystroke that switched the input source types nothing.
-        if !composingBefore, layoutBefore != Self.keyboardLayoutID { return }
+        if !composingBefore, layoutBefore != inputContext?.selectedKeyboardInputSource { return }
         if !collected.isEmpty {
             for text in collected {
                 pressKey(TermiodStreamKeyboard.input(for: event, action: action, text: text), keyCode: event.keyCode)
@@ -630,13 +660,6 @@ extension TermiodStreamView: @preconcurrency NSTextInputClient {
 
     func characterIndex(for point: NSPoint) -> Int {
         NSNotFound
-    }
-
-    private static var keyboardLayoutID: String? {
-        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-              let pointer = TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
-        else { return nil }
-        return Unmanaged<CFString>.fromOpaque(pointer).takeUnretainedValue() as String
     }
 
     // MARK: - Paste
@@ -1144,7 +1167,10 @@ struct TermiodStreamPane: NSViewRepresentable {
     func makeNSView(context: Context) -> TermiodStreamView {
         let view = TermiodStreamView(appearance: appearance)
         // Wire before any layout pass can run `declareViewport` and cache
-        // `lastViewport` against the default no-op closure.
+        // `lastViewport` against the default no-op closure, and before
+        // `viewDidMoveToWindow` draws the first frame.
+        let link = link
+        view.terminal = { link.streamTerminal }
         view.onViewport = onViewport
         // A pane that cannot draw this plane hands the session back to the
         // embedded surface rather than stay blank.

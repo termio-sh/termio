@@ -94,6 +94,44 @@ final class StreamLinkIntegrationTests: XCTestCase {
         try wait("input echoed back through the stream") { try text(link).contains("typed after") }
     }
 
+    /// Returning a hidden `vt_stream` tab to screen updates its viewport
+    /// immediately without requesting a resync snapshot that would replace its
+    /// terminal.
+    func testReturningStreamTabToVisibleResizesImmediatelyWithoutResync() throws {
+        let link = TermiodSessionLink(
+            sessionName: "switch-\(UUID().uuidString.prefix(8))",
+            specification: Termiod.CreateSpecification(
+                cwd: NSTemporaryDirectory(),
+                argv: ["/bin/sh", "-c", "printf 'tab content\\n'; exec /bin/cat"],
+                env: [], rows: 20, cols: 60),
+            rows: 20, cols: 60, offersStream: true)
+        link.start()
+        defer { link.detach() }
+
+        try wait("the initial output reached the client terminal") {
+            try link.isStreaming && text(link).contains("tab content")
+        }
+        let initial = try XCTUnwrap(link.streamTerminal)
+
+        // Hide the tab and wait long enough for `rendering = false` to land.
+        link.setRendering(false)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+
+        // Show it again at a new size, the way switching back after a window
+        // resize does: it must resize right away (well inside the 400 ms
+        // animation debounce) and keep the same terminal instance.
+        let started = ContinuousClock.now
+        link.setRendering(true, viewport: TerminalGrid(rows: 30, cols: 90), immediate: true)
+        try wait("the returning tab resized to the new viewport") {
+            let screen = try link.streamTerminal?.screen()
+            return screen?.rows == 30 && screen?.cols == 90
+        }
+        let elapsed = started.duration(to: .now)
+        XCTAssertLessThan(elapsed, .milliseconds(350), "tab return waited on the animation debounce (\(elapsed))")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertTrue(link.streamTerminal === initial, "returning a stream tab replaced its terminal via resync")
+    }
+
     /// A dropped connection comes back where it left off (`vt_resume`): the
     /// output written while it was gone arrives from termiod's ring, into the
     /// same terminal, with no snapshot to replace it.

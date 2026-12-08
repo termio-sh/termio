@@ -1017,6 +1017,12 @@ final class TermioStore: ObservableObject {
 
     /// The pane areas showing each session right now (see `reportRendering`).
     var renderingViewers: [Session.ID: Set<AnyHashable>] = [:]
+    /// Sessions with a coalesced next-turn viewport flush queued (see `reportViewport`).
+    var pendingViewportFlushIDs: Set<Session.ID> = []
+    /// Last time refocus re-asserted local agent hooks; throttled so Cmd-Tabbing
+    /// back into termio does not spawn a login shell probe on every activation.
+    private var lastRefocusIntegrationSync: ContinuousClock.Instant?
+    private var deferredRefocusIntegrationTask: Task<Void, Never>?
 
     /// A per-session snapshot of the inspector's *content* — which tab is showing, which
     /// detail (file / diff / PR-issue) is open, and how that detail splits the
@@ -1652,11 +1658,23 @@ final class TermioStore: ObservableObject {
                 // than any backoff timer — so every session whose link is down
                 // tries again right now.
                 self.retryLostSessionsNow()
-                // Re-assert agent hooks on refocus: a third-party tool can overwrite the
-                // shared hooks file while termio is backgrounded, wiping ours. Re-installing
-                // restores them (and drops the conflicting entries); skipped when the file
-                // is already byte-identical.
-                if self.settings.agentHooksEnabled { self.syncAgentIntegration() }
+                // Re-assert agent hooks on refocus, throttled and deferred past the
+                // activation burst: `install_agents` spawns a login shell (`zsh -ilc`)
+                // to probe PATH and checks every agent's config, so running it eagerly
+                // on every Cmd-Tab competes directly with typing into an agent TUI.
+                if self.settings.agentHooksEnabled {
+                    let now = ContinuousClock.now
+                    let due = self.lastRefocusIntegrationSync.map { now - $0 >= .seconds(300) } ?? true
+                    if due {
+                        self.lastRefocusIntegrationSync = now
+                        self.deferredRefocusIntegrationTask?.cancel()
+                        self.deferredRefocusIntegrationTask = Task(priority: .utility) { [weak self] in
+                            try? await Task.sleep(for: .seconds(2))
+                            guard let self, !Task.isCancelled, self.settings.agentHooksEnabled else { return }
+                            self.syncAgentIntegration(priority: .utility)
+                        }
+                    }
+                }
             }
 
         // The support copy exists to version-update with the app, but the

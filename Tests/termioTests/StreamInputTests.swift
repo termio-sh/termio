@@ -753,9 +753,12 @@ final class StreamInputTests: XCTestCase {
         }
 
         // While the background thread holds `TermiodStreamTerminal.lock`, these
-        // main-thread reads and keystrokes must complete without blocking.
+        // main-thread reads, IME candidate-rect lookups, and keystrokes must
+        // complete without blocking.
         XCTAssertTrue(terminal.followsLiveScreen)
         XCTAssertFalse(terminal.hasSelection)
+        XCTAssertNotNil(terminal.cursorPosition)
+        _ = view.firstRect(forCharacterRange: NSRange(location: 0, length: 0), actualRange: nil)
         terminal.scrollViewportToBottom()
         view.keyDown(with: try event(kVK_LeftArrow, "\u{F702}", .command))
         view.keyDown(with: try event(kVK_ANSI_A, "a"))

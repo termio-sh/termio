@@ -180,7 +180,7 @@ extension TermioStore {
     /// Returns the cached terminal surface for a session, creating and starting
     /// it on first access. The surface launches `session.command` (or the login
     /// shell) in the session's working directory via the real PTY (`.exec`).
-    func surface(for session: Session) -> TerminalViewState {
+    func surface(for session: Session, initialGrid: TerminalGrid? = nil) -> TerminalViewState {
         if let existing = surfaces[session.id] {
             return existing
         }
@@ -318,7 +318,7 @@ extension TermioStore {
         let termiodLink = makeTermiodLink(
             for: session, argv: argv, cwd: spawnPath, env: env,
             command: agentCommand,
-            viewport: onScreen ? nil : TerminalGrid(rows: 0, cols: 0),
+            viewport: onScreen ? initialGrid : TerminalGrid(rows: 0, cols: 0),
             rendering: onScreen,
             offersStream: Self.streamTerminalEnabled,
             offersAnswers: true)

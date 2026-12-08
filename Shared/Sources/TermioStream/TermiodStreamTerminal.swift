@@ -55,11 +55,13 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
     public var changes: UInt64 { wakeState.withLock(\.revision) }
     public var frameWakeState: FrameWakeState { wakeState.withLock { $0 } }
 
-    /// Snapshot of viewport-at-bottom and selection presence updated under
-    /// `lock`, so every keystroke can check both without acquiring `lock`.
+    /// Snapshot of viewport-at-bottom, selection presence, and cursor position
+    /// updated under `lock`, so keystrokes and IME candidate placement never
+    /// contend on `lock` while the reader thread is writing output.
     private struct InputFastState: Sendable {
         var viewportAtBottom = true
         var hasSelection = false
+        var cursorPosition: (x: UInt16, y: UInt16)?
     }
     private let fastState = OSAllocatedUnfairLock(initialState: InputFastState())
 
@@ -68,9 +70,16 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
         _ = ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_VIEWPORT_ACTIVE, &active)
         var selection = GhosttySelection()
         let selected = ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS
+        var cursorX: UInt16 = 0
+        var cursorY: UInt16 = 0
+        let hasCursor = ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &cursorX) == GHOSTTY_SUCCESS
+            && ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &cursorY) == GHOSTTY_SUCCESS
+        let viewportAtBottom = active
+        let cursor: (x: UInt16, y: UInt16)? = hasCursor ? (cursorX, cursorY) : nil
         fastState.withLock {
-            $0.viewportAtBottom = active
+            $0.viewportAtBottom = viewportAtBottom
             $0.hasSelection = selected
+            $0.cursorPosition = cursor
         }
     }
 
@@ -1587,14 +1596,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
 
     /// The cursor's cell on the active screen.
     public var cursorPosition: (x: UInt16, y: UInt16)? {
-        locked {
-            var x: UInt16 = 0
-            var y: UInt16 = 0
-            guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &x) == GHOSTTY_SUCCESS,
-                  ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y) == GHOSTTY_SUCCESS
-            else { return nil }
-            return (x, y)
-        }
+        fastState.withLock(\.cursorPosition)
     }
 
     private func scrollToBottomLocked() {

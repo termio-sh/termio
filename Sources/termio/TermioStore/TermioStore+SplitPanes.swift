@@ -26,6 +26,8 @@ enum PaneMotion {
     /// flush while another motion still runs would declare a size from mid-flight.
     @MainActor private static var inFlight = 0
 
+    @MainActor static var isActive: Bool { inFlight > 0 }
+
     @MainActor static func begin() { inFlight += 1 }
 
     /// Ends one motion. Every `begin` needs exactly one `end`.

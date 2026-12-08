@@ -214,6 +214,15 @@ public final class TermiodStreamRenderer {
         CGSize(width: CGFloat(atlas.metrics.width) / scale, height: CGFloat(atlas.metrics.height) / scale)
     }
 
+    /// Cell metrics in points from the shared atlas cache, so a hidden or
+    /// not-yet-mounted pane can compute its exact grid without creating a view.
+    public static func cellSize(for appearance: Appearance, scale: CGFloat) -> CGSize? {
+        guard scale > 0, let atlas = try? shared.get().atlas(appearance: appearance, scale: scale) else {
+            return nil
+        }
+        return CGSize(width: CGFloat(atlas.metrics.width) / scale, height: CGFloat(atlas.metrics.height) / scale)
+    }
+
     /// Rebuilds the atlas when the font or the display's scale changed, and
     /// says whether the grid a pane holds may have changed — font or padding —
     /// so the caller can redeclare its viewport.

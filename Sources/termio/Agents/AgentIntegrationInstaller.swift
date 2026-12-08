@@ -62,18 +62,19 @@ enum AgentIntegrationInstaller {
         hooks: Termiod.AgentHalfAction,
         skills: Termiod.AgentHalfAction,
         target: Target = .thisMac,
-        commands: [String: String] = [:]
+        commands: [String: String] = [:],
+        priority: TaskPriority = .userInitiated
     ) async -> InstallOutcome {
-        // Every local hook invokes the channel-stable CLI copy, so make sure it
-        // carries this build's content before the daemon stamps its path
-        // anywhere. A device's hooks invoke its own `termiod`, which the
-        // foundation rung keeps current; there is nothing here to refresh for it.
-        if target.isLocal { CommandLineTool.refreshSupportCopy() }
         // Whether a switch is on decides install-or-remove; whether the caller
         // named that half decides whether it is touched at all.
         do {
-            let reply = try await Task.detached(priority: .userInitiated) {
-                try Termiod.installAgents(
+            let reply = try await Task.detached(priority: priority) {
+                // Every local hook invokes the channel-stable CLI copy, so make sure it
+                // carries this build's content before the daemon stamps its path
+                // anywhere. A device's hooks invoke its own `termiod`, which the
+                // foundation rung keeps current; there is nothing here to refresh for it.
+                if target.isLocal { CommandLineTool.refreshSupportCopy() }
+                return try Termiod.installAgents(
                     route: target.route,
                     agents: nil,
                     hooks: hooks,

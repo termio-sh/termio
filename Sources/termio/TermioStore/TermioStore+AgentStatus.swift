@@ -74,7 +74,7 @@ extension TermioStore {
     /// none of those has a place to show a failure, so a failure is logged (by
     /// `AgentIntegrationInstaller`) and the previous state is left alone. The
     /// place that *does* report is Settings, where the user asked.
-    func syncAgentIntegration() {
+    func syncAgentIntegration(priority: TaskPriority = .userInitiated) {
         // A test's store would otherwise send this to the release daemon's
         // socket, or to whatever stub `TERMIOD_SOCK` names at that moment.
         guard mayAskHost(.thisMac) else { return }
@@ -87,9 +87,9 @@ extension TermioStore {
         // observable object from inside the task is the kind of re-entrancy that
         // only shows up later, somewhere else.
         let commands = settings.authoredCommands()
-        Task {
+        Task(priority: priority) {
             let outcome = await AgentIntegrationInstaller.sync(
-                hooks: hooks, skills: skills, commands: commands)
+                hooks: hooks, skills: skills, commands: commands, priority: priority)
             // Stamped for the same reason a machine's pane stamps after its own
             // install: the stamp is what "Not installed on This Mac" reads, and
             // this is the only thing that ever puts the files here. Unstamped, the

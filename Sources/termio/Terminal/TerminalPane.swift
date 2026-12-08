@@ -48,6 +48,7 @@ struct TerminalPane: View {
     @EnvironmentObject var geometry: NavigatorGeometry
     @EnvironmentObject var window: WindowContext
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     @State private var focusDriver = TerminalFocusDriver()
     @State private var activated: [Session.ID] = []
     @State private var lastLivePanelFrame: CGRect = .zero
@@ -188,6 +189,8 @@ struct TerminalPane: View {
                                               dividerThickness: PaneCard.spacing)
         let slidePanels = panelsThroughSlide(bounds: bounds, zoomed: zoomed)
         let visibleIDs = Set(store.visiblePaneIDs)
+        let streamAppearance = store.streamAppearance()
+        let streamCellSize = TermiodStreamRenderer.cellSize(for: streamAppearance, scale: displayScale)
         ZStack {
             // Nothing selected — the last tab closed, or a host with no tabs picked in the
             // switcher — shows Welcome over the hidden cards, not a blank pane.
@@ -249,17 +252,29 @@ struct TerminalPane: View {
                         .opacity(isVisible ? 1 : 0)
                         .allowsHitTesting(isVisible)
                 } else if let link = store.runtime(for: id).streamLink {
+                    let streamViewport = streamCellSize.flatMap {
+                        TerminalGrid.fitting(
+                            rect.size, cell: $0,
+                            paddingX: streamAppearance.paddingX, paddingY: streamAppearance.paddingY
+                        )
+                    }
                     // Stays mounted while the view comes and goes, so the link
-                    // hears a hidden pane stop counting toward the session's size.
+                    // hears a hidden pane stop counting toward the session's size
+                    // and already holds its current viewport before returning on screen.
                     // Each mounted instance carries its own viewer identity: SwiftUI can
                     // deliver an outgoing view's `onDisappear` after its replacement's
                     // initial `onChange`, and a shared key lets that late report clear
                     // `rendering` for a pane still on screen.
-                    StreamLinkReport(isVisible: isVisible, colors: store.streamTheme(dark: colorScheme == .dark),
+                    StreamLinkReport(isVisible: isVisible, viewport: streamViewport,
+                                     colors: store.streamTheme(dark: colorScheme == .dark),
                                      scrollbackBytes: store.streamScrollbackBytes,
-                                     link: link) { visible, viewer in
-                        store.reportRendering(visible, for: id, viewer: viewer)
-                    }
+                                     link: link,
+                                     report: { visible, viewer, viewport in
+                                         store.reportRendering(visible, for: id, viewer: viewer, viewport: viewport)
+                                     },
+                                     reportViewport: { grid in
+                                         store.reportViewport(grid, for: id)
+                                     })
                         .id(ObjectIdentifier(link))
                     // Unlike the embedded surface, which owns its terminal and so
                     // stays mounted at zero opacity, the stream view is mounted
@@ -271,7 +286,7 @@ struct TerminalPane: View {
                         TermiodStreamPane(
                             link: link,
                             sessionID: id,
-                            appearance: store.streamAppearance(),
+                            appearance: streamAppearance,
                             takesKeyboard: Self.terminalMayTakeKeyboard(id, store: store),
                             copyOnSelect: settings.copyOnSelect,
                             onViewport: { grid in store.reportViewport(grid, for: id) },
@@ -288,7 +303,13 @@ struct TerminalPane: View {
                         .opacity(terminalFade)
                     }
                 } else {
-                let context = store.surface(for: item.session)
+                let initialGrid = streamCellSize.flatMap {
+                    TerminalGrid.fitting(
+                        rect.size, cell: $0,
+                        paddingX: streamAppearance.paddingX, paddingY: streamAppearance.paddingY
+                    )
+                }
+                let context = store.surface(for: item.session, initialGrid: initialGrid)
                 SharedGridLetterbox(
                     runtime: store.runtime(for: id),
                     sessionName: id.uuidString,
@@ -1025,19 +1046,24 @@ private struct InactiveWindowPane: View {
 
 private struct StreamLinkReport: View {
     let isVisible: Bool
+    let viewport: TerminalGrid?
     let colors: TermiodStreamTerminal.Theme?
     let scrollbackBytes: Int
     let link: TermiodSessionLink
-    let report: (Bool, UUID) -> Void
+    let report: (Bool, UUID, TerminalGrid?) -> Void
+    let reportViewport: (TerminalGrid) -> Void
     @State private var viewer = UUID()
 
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
             .allowsHitTesting(false)
-            .onChange(of: isVisible, initial: true) { _, visible in report(visible, viewer) }
+            .onChange(of: isVisible, initial: true) { _, visible in report(visible, viewer, viewport) }
+            .onChange(of: viewport) { _, grid in
+                if let grid { reportViewport(grid) }
+            }
             // The window went inactive or closed: it shows nothing any more.
-            .onDisappear { report(false, viewer) }
+            .onDisappear { report(false, viewer, nil) }
             .onChange(of: colors, initial: true) { _, colors in
                 if let colors { link.setStreamTheme(colors) }
             }

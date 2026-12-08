@@ -1835,6 +1835,9 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// Whether the viewport now pending was measured while a person was
     /// dragging geometry. See `setViewport`.
     private var viewportIsUserDriven = false
+    /// Whether the pending viewport/visibility update should flush immediately
+    /// once attached rather than waiting out the animation debounce.
+    private var viewportImmediate = false
     /// The grid libghostty says this surface is actually laid out at, nil until
     /// it first says. Read only by the repaint arming below — it is never what
     /// goes on the wire.
@@ -2625,7 +2628,12 @@ final class TermiodSessionLink: @unchecked Sendable {
             repaintPending = sharedGrid != surfaceGrid
             let currentRendering = hostSizesByPolicy ? rendering : true
             if viewportGrid != outcome.requested || currentRendering != outcome.declaredRendering {
-                scheduleViewportLocked()
+                if viewportImmediate, currentRendering {
+                    viewportGeneration &+= 1
+                    flushViewportLocked()
+                } else {
+                    scheduleViewportLocked()
+                }
             }
             Log.termiod.info("""
             attached session=\(self.sessionName, privacy: .public) \
@@ -2894,7 +2902,7 @@ final class TermiodSessionLink: @unchecked Sendable {
     /// caller rather than read from `GeometryDragTracker` here: this runs on
     /// `workQueue`, a drag is an AppKit fact, and the two are not the same
     /// instant.
-    func setViewport(rows: Int, cols: Int, userDriven: Bool = false) {
+    func setViewport(rows: Int, cols: Int, userDriven: Bool = false, immediate: Bool = false) {
         let size = TerminalGrid(rows: UInt16(clamping: rows), cols: UInt16(clamping: cols))
         workQueue.async { [self] in
             // Record the geometry even while disconnected so the next attach
@@ -2903,8 +2911,14 @@ final class TermiodSessionLink: @unchecked Sendable {
             guard viewportGrid != size else { return }
             viewportGrid = size
             viewportIsUserDriven = userDriven
+            viewportImmediate = immediate
             guard !closed, attached else { return }
-            scheduleViewportLocked()
+            if immediate, !userDriven {
+                viewportGeneration &+= 1
+                flushViewportLocked()
+            } else {
+                scheduleViewportLocked()
+            }
         }
     }
 
@@ -2928,27 +2942,39 @@ final class TermiodSessionLink: @unchecked Sendable {
 
     /// Whether this pane is on screen. A hidden pane is not rendering and stops
     /// counting toward the session's size; showing it again puts its viewport
-    /// back in the running.
-    func setRendering(_ showing: Bool) {
+    /// back in the running. Passing `viewport` updates both atomically so a
+    /// returning tab never declares `rendering = true` with a stale grid first.
+    func setRendering(_ showing: Bool, viewport: TerminalGrid? = nil, immediate: Bool = false) {
         workQueue.async { [self] in
-            // Record visibility while disconnected so a pane already on screen
-            // does not reattach with `rendering = false` and ignore later drags.
-            guard rendering != showing else { return }
-            rendering = showing
+            var changed = false
+            if let viewport, viewport.rows > 0, viewport.cols > 0, viewportGrid != viewport {
+                viewportGrid = viewport
+                viewportIsUserDriven = false
+                changed = true
+            }
+            let becameVisible = showing && !rendering
+            if rendering != showing {
+                rendering = showing
+                changed = true
+            }
+            if immediate, showing {
+                viewportImmediate = true
+            }
             guard !closed, attached else { return }
-            scheduleViewportLocked()
-            // Coming back on screen is a boundary, and it gets a snapshot the
-            // way attach does. A hidden pane keeps parsing live output into a
-            // surface stuck at whatever grid it had when it left the layout —
-            // the session may have been resized many times since, and every
-            // byte drawn for those widths wrapped at the stale one. The wrap
-            // points are baked into the surface's own state, so no amount of
-            // re-layout repairs them: showing the pane again re-wraps the lie
-            // at the new width. Only a fresh keyframe painted over it does,
-            // and `repaintPending` cannot be relied on to ask for one — it is
-            // set by surface reports, which a pane outside the layout never
-            // delivers.
-            if showing {
+            if changed {
+                if immediate, showing {
+                    viewportGeneration &+= 1
+                    flushViewportLocked()
+                } else {
+                    scheduleViewportLocked()
+                }
+            }
+            // Coming back on screen is a boundary for the embedded surface, which
+            // keeps parsing into a stale grid while hidden and needs a fresh
+            // keyframe. On `vt_stream`, the client VT follows `vt_resize` markers
+            // in band and never drifts — requesting a snapshot there would tear
+            // down and rebuild the terminal on every tab switch.
+            if becameVisible, !streamingNow {
                 requestResyncLocked(paintImmediately: false)
             }
         }
@@ -3263,6 +3289,7 @@ final class TermiodSessionLink: @unchecked Sendable {
 
     /// Must run on `workQueue`.
     private func flushViewportLocked() {
+        viewportImmediate = false
         lastViewportFlush = DispatchTime.now()
         do {
             try sendViewportLocked()

@@ -51,25 +51,26 @@ extension TermioStore {
         // when the caller chose one (a cloned repo directory): the remote
         // daemon `cd`s there before the process. Local sessions keep the full
         // spec, unchanged.
+        let spawnGrid = viewport.flatMap { $0.rows > 0 && $0.cols > 0 ? $0 : nil }
+            ?? TerminalGrid(rows: UInt16(clamping: lastHostGridRows), cols: UInt16(clamping: lastHostGridColumns))
         var specification = remoteHost == nil
             ? Termiod.CreateSpecification(
                 cwd: cwd,
                 argv: argv,
                 env: env.map { [$0.key, $0.value] },
-                rows: UInt16(clamping: lastHostGridRows),
-                cols: UInt16(clamping: lastHostGridColumns))
+                rows: spawnGrid.rows,
+                cols: spawnGrid.cols)
             : Termiod.CreateSpecification(
                 cwd: session.termiodRemoteCwd ?? "",
                 argv: [],
                 env: Self.presentationEnvironment(from: env),
-                rows: UInt16(clamping: lastHostGridRows),
-                cols: UInt16(clamping: lastHostGridColumns),
+                rows: spawnGrid.rows,
+                cols: spawnGrid.cols,
                 command: command)
         // The host files the pane where the row is, so the view and this
         // sidebar agree without the host guessing from the cwd.
         specification.place = hostPlace(for: session)
-        let opening = viewport ?? TerminalGrid(
-            rows: UInt16(clamping: lastHostGridRows), cols: UInt16(clamping: lastHostGridColumns))
+        let opening = viewport ?? spawnGrid
         return TermiodSessionLink(
             // Its uuid for a session Termio opened; the name it already had for
             // one adopted off the device's roster (see `Session.termiodSessionName`).
@@ -231,12 +232,33 @@ extension TermioStore {
     /// used, and a pane that just changed shape is one somebody has their hands
     /// on — so this is both the Mac's declaration and its claim to the size.
     func reportViewport(_ grid: TerminalGrid, for id: Session.ID) {
+        let onScreen = isPaneOnScreen(id)
+        let dragging = GeometryDragTracker.shared.isActive
+        let animating = PaneMotion.isActive
+        // Keep the remembered full-pane grid fresh on `vt_stream` too, so new
+        // tabs spawn at the window's real dimensions instead of a stale cached size.
+        if !animating, !openPanels.contains(id),
+           splitGroups.allSatisfy({ !$0.contains(id) }) {
+            rememberHostGrid(columns: Int(grid.cols), rows: Int(grid.rows))
+        }
         // Sampled here, on the main thread, at the moment the pane measured:
         // whether a person is dragging is an AppKit fact, and the link's work
         // queue reads it a scheduling hop later, when the drag may be over.
         termiodLinks[id]?.setViewport(
             rows: Int(grid.rows), cols: Int(grid.cols),
-            userDriven: GeometryDragTracker.shared.isActive)
+            userDriven: onScreen && dragging)
+        // Settled, non-animated geometry changes (tab mount, panel toggle, font
+        // resize, window snap, Reduce Motion) flush on the next runloop turn once
+        // the current layout pass finishes instead of stalling for 400 ms.
+        guard onScreen, !dragging, !animating else { return }
+        if pendingViewportFlushIDs.insert(id).inserted {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.pendingViewportFlushIDs.remove(id)
+                guard !PaneMotion.isActive, !GeometryDragTracker.shared.isActive else { return }
+                self.termiodLinks[id]?.flushViewport()
+            }
+        }
     }
 
     /// Sends every pane's pending viewport now — the end of a drag.
@@ -256,11 +278,14 @@ extension TermioStore {
     /// Each window's pane area reports as its own `viewer`, and the session counts
     /// as on screen while any of them shows it: a second window must not hide a
     /// session the first is still showing.
-    func reportRendering(_ showing: Bool, for id: Session.ID, viewer: AnyHashable) {
+    func reportRendering(_ showing: Bool, for id: Session.ID, viewer: AnyHashable,
+                         viewport: TerminalGrid? = nil) {
         var viewers = renderingViewers[id] ?? []
         if showing { viewers.insert(viewer) } else { viewers.remove(viewer) }
         renderingViewers[id] = viewers.isEmpty ? nil : viewers
-        termiodLinks[id]?.setRendering(!viewers.isEmpty)
+        let visible = !viewers.isEmpty
+        let immediate = visible && !PaneMotion.isActive && !GeometryDragTracker.shared.isActive
+        termiodLinks[id]?.setRendering(visible, viewport: viewport, immediate: immediate)
     }
 
     // MARK: - Host-reported workstream status

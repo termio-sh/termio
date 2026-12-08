@@ -772,10 +772,20 @@ enum CommandLineTool {
     /// Aligns the support copy's content with the bundled tool. A bare `swift run`
     /// binary has no bundle to copy from, so an existing copy (from the last real
     /// app build) is left serving. Returns whether a usable copy exists afterwards.
+    private static let supportCopyLock = NSLock()
+    /// Whether this process has already verified that `supportCopyURL` matches the
+    /// immutable bundled binary (so repeated refocus/sync checks avoid re-reading
+    /// tens of megabytes into memory).
+    nonisolated(unsafe) private static var supportCopyVerified = false
+
     @discardableResult
     static func refreshSupportCopy() -> Bool {
         let fileManager = FileManager.default
         let copy = supportCopyURL
+        let alreadyVerified = supportCopyLock.withLock { supportCopyVerified }
+        if alreadyVerified, fileManager.isExecutableFile(atPath: copy.path) {
+            return true
+        }
         guard let bundled = bundledURL, let content = try? Data(contentsOf: bundled) else {
             return fileManager.isExecutableFile(atPath: copy.path)
         }
@@ -793,6 +803,7 @@ enum CommandLineTool {
         // An atomic write lands with default (non-executable) permissions, and hooks
         // exec the copy directly, so re-assert the mode even on the unchanged path.
         try? fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: copy.path)
+        supportCopyLock.withLock { supportCopyVerified = true }
         return true
     }
 
