@@ -356,6 +356,41 @@ extension TermioStore {
         }
     }
 
+    /// Moves a project to just before `before`, or after the last project on its
+    /// machine without one: the sidebar's order, which a drag sets and the host keeps.
+    func moveProject(_ id: Project.ID, before: Project.ID?) {
+        guard let order = projectsMoving(id, before: before), order.map(\.id) != projects.map(\.id),
+              let to = order.firstIndex(where: { $0.id == id }) else { return }
+        projects = order
+        let project = order[to]
+        guard let device = hostDevice(of: project), let hostID = project.hostProjectID else { return }
+        // The host knows only its own projects: the next one of those after the
+        // moved row, or the end of its list.
+        let next = order[(to + 1)...].first {
+            $0.workspaceID == project.workspaceID && $0.hostProjectID != nil
+        }
+        setHostOrder(project, hostID: hostID, before: next?.hostProjectID, on: device)
+    }
+
+    /// `projects` with `id` moved as `moveProject` moves it, or `nil` when `before`
+    /// is not a project on the same machine.
+    func projectsMoving(_ id: Project.ID, before: Project.ID?) -> [Project]? {
+        guard id != before, let from = projects.firstIndex(where: { $0.id == id }) else { return nil }
+        let workspaceID = projects[from].workspaceID
+        var order = projects
+        let project = order.remove(at: from)
+        let to: Int
+        if let before {
+            guard let index = order.firstIndex(where: { $0.id == before }),
+                  order[index].workspaceID == workspaceID else { return nil }
+            to = index
+        } else {
+            to = (order.lastIndex { $0.workspaceID == workspaceID }).map { $0 + 1 } ?? order.endIndex
+        }
+        order.insert(project, at: to)
+        return order
+    }
+
     /// Pins or unpins a session into the sidebar's top "Pinned" working set. The row
     /// stays in its normal tree spot; the pin adds a shortcut up top.
     func toggleSessionPinned(_ id: Session.ID) {

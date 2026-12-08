@@ -143,4 +143,36 @@ final class WorkspaceProjectFilingTests: XCTestCase {
         XCTAssertEqual(workspaces.first { $0.id == ukvps.id }?.device, .ssh(alias: "ukvps"))
         XCTAssertEqual(projects.first?.workspaceID, ukvps.id)
     }
+
+    // MARK: - Project order
+
+    /// Projects keep the order they were added in, pinned first; never A→Z.
+    func testProjectsKeepTheirOrderPinnedFirst() {
+        let local = Workspace(name: "Sessions")
+        var pinned = project("zeta", in: local)
+        pinned.pinned = true
+        let store = makeStore(workspaces: [local], projects: [
+            project("mango", in: local), project("apple", in: local), pinned,
+        ])
+        XCTAssertEqual(store.projects(inWorkspace: local.id).map(\.name), ["zeta", "mango", "apple"])
+    }
+
+    /// A drag moves a project before another on its machine, or to the end of it,
+    /// and never beside a project on another machine.
+    func testMoveProjectStaysOnItsMachine() {
+        let local = Workspace(name: "Sessions")
+        let box = Workspace(name: "box", deviceAlias: "box")
+        let a = project("a", in: local), b = project("b", in: local), c = project("c", in: local)
+        let remote = project("r", in: box)
+        let store = makeStore(workspaces: [local, box], projects: [a, b, remote, c])
+
+        store.moveProject(c.id, before: a.id)
+        XCTAssertEqual(store.projects(inWorkspace: local.id).map(\.name), ["c", "a", "b"])
+        store.moveProject(c.id, before: nil)
+        XCTAssertEqual(store.projects(inWorkspace: local.id).map(\.name), ["a", "b", "c"])
+        store.moveProject(a.id, before: remote.id)
+        XCTAssertEqual(store.projects(inWorkspace: local.id).map(\.name), ["a", "b", "c"],
+                       "a project on another machine is no gap")
+        XCTAssertEqual(store.projects(inWorkspace: box.id).map(\.name), ["r"])
+    }
 }

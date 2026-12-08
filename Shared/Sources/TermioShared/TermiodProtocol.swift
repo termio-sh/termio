@@ -123,6 +123,8 @@ public enum Termiod {
     /// `pane_split`, `pane_move`, `pane_focus`, `pane_zoom` and `group_arrange`:
     /// a client that arranges panes on the host.
     public static let arrangeCapability = "arrange"
+    /// `project_move`: a client that reorders the host's projects.
+    public static let projectMoveCapability = "project_move"
 
     /// What a plain control channel (`list`, `kill`) offers: nothing. Both verbs
     /// are unconditional, and tombstones ride the `sessions` reply un-gated.
@@ -773,6 +775,13 @@ public enum Termiod {
         let op = "project_set"
         let project: String
         let pinned: Bool?
+        let seq: UInt64
+    }
+
+    private struct ProjectMoveOperation: Encodable {
+        let op = "project_move"
+        let project: String
+        let before: String?
         let seq: UInt64
     }
 
@@ -2494,6 +2503,10 @@ public enum Termiod {
 
     public static func projectSetPayload(project: String, pinned: Bool?, seq: UInt64 = 1) throws -> Data {
         try encodeControl(ProjectSetOperation(project: project, pinned: pinned, seq: seq))
+    }
+
+    public static func projectMovePayload(project: String, before: String?, seq: UInt64 = 1) throws -> Data {
+        try encodeControl(ProjectMoveOperation(project: project, before: before, seq: seq))
     }
 
     public static func paneClosePayload(pane: String, seq: UInt64 = 1) throws -> Data {

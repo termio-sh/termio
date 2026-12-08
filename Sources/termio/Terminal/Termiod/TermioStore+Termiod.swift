@@ -1545,7 +1545,9 @@ extension TermioStore {
             dropProjectRow(project.id)
         }
 
-        orderRows(on: onDevice, as: view.projects.compactMap { rowFor[$0.id] })
+        if hostMovesInFlight[device.id, default: 0] == 0 {
+            orderRows(on: onDevice, as: view.projects.compactMap { rowFor[$0.id] })
+        }
 
         for project in projects
         where onDevice.contains(project.workspaceID) && project.hostProjectID == nil
@@ -1780,6 +1782,40 @@ extension TermioStore {
                     case .failure(let error):
                         Log.termiod.error("""
                         pinning \(project.path, privacy: .public) on \
+                        \(route.description, privacy: .public) failed: \
+                        \(error.localizedDescription, privacy: .public)
+                        """)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Moves a row on its host, and draws the view that comes back. The row
+    /// moves at once; a host that refuses, or is too old to take a move, puts it
+    /// back on the next view.
+    func setHostOrder(_ project: Project, hostID: String, before: String?, on device: KnownDevice) {
+        guard mayAskHost(device) else { return }
+        let route = device.route
+        hostMovesInFlight[device.id, default: 0] += 1
+        // The pins' queue: a pin and a move reach the host in the order they were made.
+        Self.pinQueue.async { [weak self] in
+            let outcome = Result {
+                try Termiod.moveHostProject(route: route, project: hostID, before: before)
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let left = self.hostMovesInFlight[device.id, default: 1] - 1
+                    self.hostMovesInFlight[device.id] = left > 0 ? left : nil
+                    switch outcome {
+                    case .success(let (sessions, view)):
+                        self.applyHostView(
+                            view, from: device, route: route,
+                            live: sessions.sessions.filter(\.alive))
+                    case .failure(let error):
+                        Log.termiod.error("""
+                        moving \(project.path, privacy: .public) on \
                         \(route.description, privacy: .public) failed: \
                         \(error.localizedDescription, privacy: .public)
                         """)
