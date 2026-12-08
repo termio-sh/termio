@@ -17,14 +17,17 @@ struct SetupTabView: View {
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var settings: AppSettings
     let session: Session
+    /// Whether the card is on screen. A hidden group's cards keep their frames, and
+    /// a hidden card must not answer clicks meant for the card drawn over it.
+    let isVisible: Bool
     var fade: Double = 1
 
-    @AppStorage("setup.step") private var stepRaw = SetupStep.welcome.rawValue
+    @AppStorage(SetupStep.storageKey) private var stepRaw = SetupStep.welcome.rawValue
 
     private var step: SetupStep { SetupStep(rawValue: stepRaw) ?? .welcome }
     /// Return and Escape belong to the terminal beside this tab whenever that terminal
     /// has focus, so the walkthrough's keys exist only while its own tab is selected.
-    private var ownsKeys: Bool { store.selectedSessionID == session.id }
+    private var ownsKeys: Bool { isVisible && store.selectedSessionID == session.id }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,7 +49,7 @@ struct SetupTabView: View {
         .background(Color(nsColor: settings.terminalBackgroundColor))
         .background(ToolTabAnchor(sessionID: session.id,
                                   isSelected: store.selectedSessionID == session.id,
-                                  isVisible: true))
+                                  isVisible: isVisible))
     }
 
     private var header: some View {
@@ -88,7 +91,7 @@ struct SetupTabView: View {
                 .foregroundStyle(.secondary)
             Spacer(minLength: 12)
             if step.next != nil {
-                Button(localized("Skip Setup")) { store.finishSetup(session.id) }
+                Button(localized("Skip Setup")) { store.closeSession(session.id) }
                     .buttonStyle(.link)
                     .foregroundStyle(.secondary)
             }
@@ -96,7 +99,7 @@ struct SetupTabView: View {
                 if let next = step.next {
                     stepRaw = next.rawValue
                 } else {
-                    store.finishSetup(session.id)
+                    store.closeSession(session.id)
                 }
             }
             .buttonStyle(SetupPrimaryButtonStyle())
@@ -110,6 +113,8 @@ struct SetupTabView: View {
 /// The walkthrough's steps, in order. Raw values are stored, so they are API.
 enum SetupStep: String, CaseIterable {
     case welcome, agents, machines, phone, keys
+
+    static let storageKey = "setup.step"
 
     var number: Int { (Self.allCases.firstIndex(of: self) ?? 0) + 1 }
     var next: SetupStep? { Self.allCases.dropFirst(number).first }
@@ -272,11 +277,28 @@ private struct SetupWelcomeContent: View {
 /// button runs the whole chain (CLI on `PATH`, then hooks and skill), and the rows
 /// show which listed agents are here.
 private struct SetupAgentsContent: View {
+    @ObservedObject var settings: AppSettings
     @StateObject private var model: DevicePaneModel
     @State private var notificationsAllowed: Bool?
 
     init(settings: AppSettings) {
+        self.settings = settings
         _model = StateObject(wrappedValue: DevicePaneModel(device: .thisMac, settings: settings))
+    }
+
+    /// Whether this Mac carries what the step promises: both switches on, and a
+    /// setup that ran with them on. A ready machine with the switches off has
+    /// nothing installed.
+    private var isReporting: Bool {
+        model.readiness == .ready && settings.agentHooksEnabled && settings.sessionControlEnabled
+    }
+
+    /// The step's one action: the two Settings ▸ Agents switches it is about, then
+    /// the same chain Settings ▸ Server runs, which installs what they ask for.
+    private func setUp() {
+        settings.agentHooksEnabled = true
+        settings.sessionControlEnabled = true
+        Task { await model.setUp() }
     }
 
     /// Only the agents on this Mac: a row for an agent that is not here asks the
@@ -293,10 +315,10 @@ private struct SetupAgentsContent: View {
                         AgentIconView(agent: agent, size: 16).frame(width: 20)
                         Text(agent.displayName).font(.system(size: 13, weight: .medium))
                         Spacer(minLength: 8)
-                        Text(model.readiness == .ready ? localized("Reports its status") : localized("Not reporting yet"))
+                        Text(isReporting ? localized("Reports its status") : localized("Not reporting yet"))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
-                        SetupCheck(isDone: model.readiness == .ready)
+                        SetupCheck(isDone: isReporting)
                     }
                     .padding(.horizontal, 12)
                     .frame(height: 38)
@@ -313,10 +335,11 @@ private struct SetupAgentsContent: View {
                      detail: localized("A banner when an agent finishes or needs you.")) {
                 HugeIconView(icon: .inbox, size: 16, color: .primary)
             } trailing: {
-                if notificationsAllowed == true {
+                if notificationsAllowed == true && settings.notifyOnTaskCompletion {
                     SetupCheck(isDone: true)
                 } else {
                     Button(localized("Allow")) {
+                        settings.notifyOnTaskCompletion = true
                         Task { notificationsAllowed = await TaskNotificationCenter.requestPermission() }
                     }
                 }
@@ -334,10 +357,16 @@ private struct SetupAgentsContent: View {
     private var status: some View {
         HStack(spacing: 10) {
             switch model.readiness {
-            case .ready:
+            case .ready where isReporting:
                 Text(localized("This Mac is set up."))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
+            case .ready:
+                Text(localized("Installs the termio command, then a hook and skill in each agent."))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button(localized("Set Up This Mac")) { setUp() }
             case .checking:
                 ProgressView().controlSize(.small)
                 Text(model.step?.label ?? localized("Checking…"))
@@ -348,7 +377,7 @@ private struct SetupAgentsContent: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button(localized("Set Up This Mac")) { Task { await model.setUp() } }
+                Button(localized("Set Up This Mac")) { setUp() }
             case .unasked:
                 Text(presentAgents.isEmpty
                      ? localized("No agents found on this Mac yet.")
@@ -356,7 +385,7 @@ private struct SetupAgentsContent: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button(localized("Set Up This Mac")) { Task { await model.setUp() } }
+                Button(localized("Set Up This Mac")) { setUp() }
             }
         }
         .font(.system(size: 12))
@@ -368,6 +397,7 @@ private struct SetupAgentsContent: View {
 private struct SetupMachinesContent: View {
     @EnvironmentObject var store: TermioStore
     @State private var hosts: [SSHConfigHost] = []
+    @State private var isAddingHost = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -387,12 +417,19 @@ private struct SetupMachinesContent: View {
                     }
                 }
             }
-            Button(localized("Add Host…")) {
-                NSApp.sendAction(#selector(AppDelegate.addSSHHost(_:)), to: nil, from: nil)
-            }
-            .padding(.top, 4)
+            Button(localized("Add Host…")) { isAddingHost = true }
+                .padding(.top, 4)
         }
         .task { hosts = SSHConfigFile.hosts() }
+        // Not the app's Add Host…, which opens a plain `ssh` shell: a machine added
+        // here connects the way Connect does, with Termio installed on it.
+        .sheet(isPresented: $isAddingHost) {
+            AddSSHHostSheet(existingAliases: Set(hosts.map(\.alias)), completion: { alias in
+                isAddingHost = false
+                hosts = SSHConfigFile.hosts()
+                if let alias { store.addRemoteTerminal(host: alias) }
+            })
+        }
     }
 
     private func isKnown(_ host: SSHConfigHost) -> Bool {

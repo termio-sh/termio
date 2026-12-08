@@ -232,7 +232,7 @@ struct TerminalPane: View {
                     // No terminal behind a tool tab: no surface, no daemon session.
                     Group {
                         if tool == .setup {
-                            SetupTabView(session: item.session, fade: fade)
+                            SetupTabView(session: item.session, isVisible: isVisible, fade: fade)
                         } else {
                             ToolTabView(session: item.session, kind: tool, isVisible: isVisible, fade: fade)
                         }

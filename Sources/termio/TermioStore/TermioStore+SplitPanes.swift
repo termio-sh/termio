@@ -310,15 +310,19 @@ extension TermioStore {
             Log.app.error("setup walkthrough not opened: no tab to open it beside")
             return
         }
+        // The stored step is also the mark of an open walkthrough, which brings it
+        // back at the next launch until it is finished.
+        if UserDefaults.standard.string(forKey: SetupStep.storageKey) == nil {
+            UserDefaults.standard.set(SetupStep.welcome.rawValue, forKey: SetupStep.storageKey)
+        }
         openTool(.setup, beside: anchor)
     }
 
-    /// Done or Skip: closes the walkthrough for good. It opens again only from the
-    /// command palette, and then from its first step.
-    func finishSetup(_ id: Session.ID) {
+    /// Done, Skip, or closing the tab any other way: the walkthrough is over. It
+    /// opens again only from the command palette, and then from its first step.
+    func setupDidClose() {
         settings.setupFinished = true
-        UserDefaults.standard.removeObject(forKey: "setup.step")
-        closeSession(id)
+        UserDefaults.standard.removeObject(forKey: SetupStep.storageKey)
     }
 
     /// Closes the `kind` tab `id` is or sits beside for the same folder, or opens one.

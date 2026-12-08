@@ -1316,8 +1316,9 @@ final class TermioStore: ObservableObject {
     /// first group the seed lands, before the rest of it has.
     var seedingHosts: Set<String> = []
 
-    /// Set when this launch found no saved state, so the window opens the first-run
-    /// walkthrough beside the seeded terminal (`openSetup`).
+    /// Set when this launch should open the setup walkthrough beside a terminal
+    /// (`openSetup`): a first run, or a walkthrough the last run left open, which
+    /// `persist` never writes.
     var opensSetupOnLaunch = false
     /// The hosts this run has pushed its arrangement to at least once.
     var arrangedHosts: Set<String> = []
@@ -1611,10 +1612,11 @@ final class TermioStore: ObservableObject {
             store.opensSetupOnLaunch = !settings.setupFinished
             return store
         }
-
         if let stored = snapshot.currentWorkspaceID { settings.currentWorkspaceID = stored }
         let store = TermioStore(
             workspaces: workspaces, projects: snapshot.projects, settings: settings)
+        store.opensSetupOnLaunch = !settings.setupFinished
+            && UserDefaults.standard.string(forKey: SetupStep.storageKey) != nil
         // Seed each session's saved inspector layout (tab + open file). The file is
         // validated for existence — a file deleted, or a worktree removed, while the app
         // was closed silently falls back to no detail rather than an error overlay.
@@ -1694,12 +1696,34 @@ final class TermioStore: ObservableObject {
                 panelOpen: panelOpen ? true : nil
             )
         }
+        // The setup walkthrough is never written. A build without `.setup` cannot
+        // decode it, reads the whole file as missing, and starts over as a first
+        // run. The walkthrough reopens at launch from its step instead (`openSetup`).
+        let walkthrough = Set(allSessions.filter { $0.tool == .setup }.map(\.id))
+        var savedWorkspaces = workspaces
+        var savedProjects = projects
+        var savedGroups = splitGroups
+        var savedSelection = selectedSessionID
+        if !walkthrough.isEmpty {
+            for index in savedWorkspaces.indices {
+                savedWorkspaces[index].looseSessions.removeAll { walkthrough.contains($0.id) }
+            }
+            for index in savedProjects.indices {
+                savedProjects[index].sessions.removeAll { walkthrough.contains($0.id) }
+            }
+            savedGroups = savedGroups
+                .compactMap { group in walkthrough.reduce(Optional(group)) { $0?.removing(leaf: $1) } }
+                .filter { $0.leafIDs.count > 1 }
+            if let selection = savedSelection, walkthrough.contains(selection) {
+                savedSelection = allSessions.first { !$0.isTool }?.id
+            }
+        }
         stateFile.save(.init(
-            workspaces: workspaces,
+            workspaces: savedWorkspaces,
             currentWorkspaceID: currentWorkspaceID,
-            projects: projects,
-            selectedSessionID: selectedSessionID,
-            splitGroups: splitGroups,
+            projects: savedProjects,
+            selectedSessionID: savedSelection,
+            splitGroups: savedGroups,
             inspectorLayouts: layouts.isEmpty ? nil : layouts,
             closedDaemonSessions: closedSessionJournal.isEmpty ? nil : closedSessionJournal
         ))
@@ -1915,6 +1939,13 @@ final class TermioStore: ObservableObject {
     func openFileInEditor(_ url: URL, at line: Int? = nil) {
         // A tool tab shows its own files: Open Quickly and links land in it, not in a
         // panel it does not carry.
+        // The setup walkthrough has no file view, so the file opens over the terminal
+        // grouped with it.
+        if let id = selectedSessionID, session(id)?.tool == .setup {
+            selectedSessionID = splitGroups.first { $0.leafIDs.contains(id) }
+                .flatMap { group in group.leafIDs.first { session($0)?.isTool == false } }
+                ?? allSessions.first { !$0.isTool }?.id
+        }
         if let id = selectedSessionID, session(id)?.isTool == true {
             openFile(url, inTool: id)
             return
