@@ -242,6 +242,15 @@ struct TerminalPane: View {
                         .frame(width: rect.width, height: rect.height)
                         .clipShape(PaneCard.bodyClip(leading: true, trailing: true,
                                                      topLeading: notch != nil))
+                        // One open file's name and controls, in the card's header row above.
+                        .overlayPreferenceValue(LiftedDetailHeaderKey.self, alignment: .topLeading) { lifted in
+                            if tool == .files, store.toolDetails[id]?.showsOneFile == true {
+                                ToolCardFileHeader(sessionID: id, lifted: lifted, cardWidth: card.width,
+                                                   publishesGeometry: true)
+                                    .offset(x: card.minX - rect.minX, y: card.minY - rect.minY)
+                                    .opacity(fade)
+                            }
+                        }
                         .position(x: rect.midX, y: rect.midY)
                         .opacity(isVisible ? 1 : 0)
                         .allowsHitTesting(isVisible)
@@ -379,7 +388,8 @@ struct TerminalPane: View {
                     if let frame = layout.frames[id],
                        let handle = PaneDragRearrange.handleRect(in: frame.size,
                                                                  notchWidth: cardNotch(frame, in: bounds)?.width ?? 0,
-                                                                 controlsMinX: PaneCardGeometry.shared.controlsMinX(id)) {
+                                                                 controlsMinX: PaneCardGeometry.shared.controlsMinX(id),
+                                                                 freeRun: PaneCardGeometry.shared.liftedRun(id)) {
                         CursorArea(cursor: .openHand)
                             .frame(width: handle.width, height: handle.height)
                             .position(x: frame.minX + handle.midX, y: frame.minY + handle.midY)
@@ -393,7 +403,8 @@ struct TerminalPane: View {
                let hovered = store.paneHandleHover, let frame = layout.frames[hovered.pane] {
                 PaneGrabHandle(paneFrame: frame, isOverHandle: hovered.overHandle,
                                notchWidth: cardNotch(frame, in: bounds)?.width ?? 0,
-                               controlsMinX: PaneCardGeometry.shared.controlsMinX(hovered.pane))
+                               controlsMinX: PaneCardGeometry.shared.controlsMinX(hovered.pane),
+                               freeRun: PaneCardGeometry.shared.liftedRun(hovered.pane))
                     .allowsHitTesting(false)
             }
             // The drag's preview (issue #183): the drop-zone highlight is what
@@ -1464,10 +1475,11 @@ private struct PaneGrabHandle: View {
     let isOverHandle: Bool
     let notchWidth: CGFloat
     let controlsMinX: CGFloat?
+    let freeRun: ClosedRange<CGFloat>?
 
     var body: some View {
         if let rect = PaneDragRearrange.handleRect(in: paneFrame.size, notchWidth: notchWidth,
-                                                   controlsMinX: controlsMinX) {
+                                                   controlsMinX: controlsMinX, freeRun: freeRun) {
             Image(systemName: "ellipsis")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.primary.opacity(isOverHandle ? 0.8 : 0.3))
@@ -2017,7 +2029,16 @@ private struct PaneCardChrome: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Group {
-                        if let tool = session.tool {
+                        if liftsFile {
+                            // The file fills the card, so the tool's mark gives way to the switch
+                            // that brings its list back beside it.
+                            let hidden = store.toolListHidden.contains(session.id)
+                            DetailChromeButton(icon: hidden ? .panelLeftExpand : .panelLeftCollapse,
+                                               help: hidden ? "Show the list" : "Hide the list") {
+                                ToolTabView.setList(visible: hidden, in: session.id, store: store)
+                            }
+                            .padding(.horizontal, -5)
+                        } else if let tool = session.tool {
                             HugeIconView(icon: tool.icon, size: 13, color: .secondary)
                         } else if session.isSSH {
                             HugeIconView(icon: .serverStack, size: 13, color: .secondary)
@@ -2056,6 +2077,12 @@ private struct PaneCardChrome: View {
                     }
                 }
                 .layoutPriority(1)
+                // Beside a lifted file the title gives up room to the file's name and controls.
+                .frame(maxWidth: liftsFile ? 240 : nil, alignment: .leading)
+                // Where the title ends: a file lifted into this row starts past it.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).maxX } action: {
+                    if publishesGeometry { PaneCardGeometry.shared.setTitleMaxX($0, for: session.id) }
+                }
                 Spacer(minLength: 8)
                 // Always laid out, only hidden: showing them must not reflow the title.
                 // Only the focused card's: the buttons act on the card you are in, and a row of
@@ -2155,8 +2182,17 @@ private struct PaneCardChrome: View {
 
     /// Where the session runs: the box for a plain SSH terminal, `box:path` for a
     /// session on another machine, and the home-abbreviated folder here.
+    /// A Files tab holding one file, whose name and controls ride this row (`ToolCardFileHeader`).
+    private var liftsFile: Bool {
+        session.tool == .files && store.toolDetails[session.id]?.showsOneFile == true
+    }
+
     private var location: String {
         let folder = store.titleFolder(for: session.id)
+        // Beside a file's name the folder's own name is enough; the full path is its tooltip.
+        if liftsFile, session.termiodRemoteHost == nil, session.sshHost == nil, let folder {
+            return (folder as NSString).lastPathComponent
+        }
         if let remote = session.termiodRemoteHost ?? session.sshHost {
             guard session.termiodRemoteHost != nil, let folder else { return remote }
             return "\(remote):\(folder)"
@@ -2262,6 +2298,37 @@ final class PaneCardGeometry {
     func setControlsMinX(_ x: CGFloat, for id: Session.ID) {
         guard controlsMinXs[id] != x else { return }
         controlsMinXs[id] = x
+    }
+
+    /// Where each header's title ends, from the card's leading edge.
+    private var titleMaxXs: [Session.ID: CGFloat] = [:]
+
+    func titleMaxX(_ id: Session.ID) -> CGFloat? {
+        titleMaxXs[id]
+    }
+
+    func setTitleMaxX(_ x: CGFloat, for id: Session.ID) {
+        guard titleMaxXs[id] != x else { return }
+        titleMaxXs[id] = x
+    }
+
+    /// The empty run left in a header that a file's name and controls ride: the grab handle
+    /// keeps to it, so a press on those controls never starts a pane drag.
+    private var liftedRuns: [Session.ID: (run: ClosedRange<CGFloat>, owner: UUID)] = [:]
+
+    func liftedRun(_ id: Session.ID) -> ClosedRange<CGFloat>? {
+        liftedRuns[id]?.run
+    }
+
+    /// `nil` clears the run, but only one `owner` set: a header leaving one window must not
+    /// clear what its card's header in another already published.
+    func setLiftedRun(_ run: ClosedRange<CGFloat>?, for id: Session.ID, owner: UUID) {
+        if let run {
+            guard liftedRuns[id]?.run != run || liftedRuns[id]?.owner != owner else { return }
+            liftedRuns[id] = (run, owner)
+        } else if liftedRuns[id]?.owner == owner {
+            liftedRuns[id] = nil
+        }
     }
 }
 
