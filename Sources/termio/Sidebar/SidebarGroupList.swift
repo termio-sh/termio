@@ -94,7 +94,7 @@ struct SidebarHostSwitcher: View {
     @State private var isHovering = false
 
     var body: some View {
-        let current = store.shownHost(selection: window.selectedSessionID)
+        let current = store.shownHost(selection: window.selectedSessionID, emptyHost: window.emptyHostID)
         let chrome = settings.chromeTheme(for: colorScheme)
         let ink = chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary)
         let needsYouElsewhere = store.workspaces.contains { $0.id != current.id && store.hostNeedsYou($0.id) }
@@ -142,10 +142,10 @@ struct SidebarHostSwitcher: View {
 
     private func showMenu() {
         guard let view = anchor.view else { return }
-        let current = store.shownHost(selection: window.selectedSessionID)
+        let current = store.shownHost(selection: window.selectedSessionID, emptyHost: window.emptyHostID)
         let menu = NSMenu()
         for host in store.orderedWorkspaces {
-            let item = ClosureMenuItem(title: host.device.displayName) { store.switchHost(to: host.id) }
+            let item = ClosureMenuItem(title: host.device.displayName) { [window] in store.switchHost(to: host.id, in: window) }
             item.image = NSImage(systemSymbolName: Self.symbol(for: host), accessibilityDescription: nil)
             item.state = host.id == current.id ? .on : .off
             if host.id != current.id && store.hostNeedsYou(host.id) {
@@ -202,7 +202,7 @@ struct SidebarGroupList: View {
         let chrome = settings.chromeTheme(for: colorScheme)
         List {
             // The host switcher above picks the machine, as in the vertical layout.
-            let host = store.shownHost(selection: window.selectedSessionID).id
+            let host = store.shownHost(selection: window.selectedSessionID, emptyHost: window.emptyHostID).id
             ForEach(store.sessionGroups.filter { store.workspaceID(of: $0) == host },
                     id: \.self) { group in
                 SidebarGroupRow(group: group, isSelected: group == selected, chrome: chrome)

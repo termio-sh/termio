@@ -197,7 +197,7 @@ struct SidebarView: View {
         // Mac's section and in Pinned still mark a session that runs elsewhere.
         // One machine at a time: the host switcher above the list picks which
         // (`SidebarHostSwitcher`), and the selection moves it too.
-        let host = store.shownHost(selection: window.selectedSessionID)
+        let host = store.shownHost(selection: window.selectedSessionID, emptyHost: window.emptyHostID)
         let hosts = [host]
         let pinnedProjects = hosts.flatMap { store.projects(inWorkspace: $0.id) }.filter(\.pinned)
         // Pinned sessions, minus any already shown inside a pinned project, so the

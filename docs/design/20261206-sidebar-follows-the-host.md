@@ -117,11 +117,12 @@ host on screen and gave each remote host a header.
 - Its menu lists every host, with a checkmark on the shown one, then the shown
   host's verbs: New Terminal, Open Project… and Close Loose Tabs.
 - Picking a host selects the tab last selected there, else its first tab. A
-  host with no tabs gets a new terminal, so the sidebar never names one host
+  host with no tabs is shown with nothing selected, so its projects stay
+  reachable even while the box is offline. The sidebar never names one host
   while the window shows another host's terminal.
-- Selecting a tab on another host by any other path (the palette, a link, a
-  notification) moves the switcher too. The shown host is
-  `currentWorkspaceID`, which already follows the selection.
+- Each window shows the host of its own tab. Selecting a tab on another host
+  by any other path (the palette, a link, a notification) moves the switcher
+  too.
 - Pinned shows only the shown host's pins.
 - A hidden host with a tab that needs you puts a dot on the switcher, and its
   menu row carries a Needs You badge. This keeps the reason the workspace

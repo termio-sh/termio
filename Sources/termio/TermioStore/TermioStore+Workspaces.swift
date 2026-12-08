@@ -302,37 +302,31 @@ extension TermioStore {
 
     /// The host a window's sidebar shows: the host of the tab that window shows, so a sidebar
     /// never names one machine beside another machine's terminal — in any window, not only the
-    /// active one. With nothing selected, the machine the verbs land on.
-    func shownHost(selection: Session.ID?) -> Workspace {
-        selection.flatMap { workspace(for: $0) } ?? currentWorkspace
+    /// active one. With no tab, the host the switcher picked for that window, else This Mac.
+    func shownHost(selection: Session.ID?, emptyHost: Workspace.ID?) -> Workspace {
+        if let id = selection, let host = workspace(for: id) { return host }
+        if let id = emptyHost, let host = workspaces.first(where: { $0.id == id }) { return host }
+        return workspaceForThisMac
     }
 
-    /// The host switcher's verb: selects the tab last left on `id`, else its first. The sidebar
-    /// follows the selection, so it moves only once a tab on that host is on screen. A host
-    /// with no tabs gets a terminal, as an empty project does in `open(_:)`; the sidebar moves
-    /// when it lands, and stays put if the box never answers.
-    func switchHost(to id: Workspace.ID) {
-        guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
-        // Remember where this host was left, including the tab restored at launch, which
-        // never passed through the selection's `didSet`.
-        if let current = selectedSessionID, let host = self.workspace(for: current) {
-            lastHostSelection[host.id] = current
-        }
+    /// The host switcher's verb: selects the tab last left on `id`, else its first, and the
+    /// sidebar follows. A host with no tabs is shown with nothing selected, so its projects
+    /// stay reachable — to open a tab in, or to remove — even while the box is offline.
+    func switchHost(to id: Workspace.ID, in window: WindowContext) {
+        guard workspaces.contains(where: { $0.id == id }) else { return }
         let tabs = sessions(inWorkspace: id)
         if let last = lastHostSelection[id], tabs.contains(where: { $0.id == last }) {
+            window.emptyHostID = nil
             selectedSessionID = last
         } else if let first = tabs.first {
+            window.emptyHostID = nil
             selectedSessionID = first.id
         } else {
-            newTerminal(on: workspace)
-        }
-    }
-
-    private func newTerminal(on workspace: Workspace) {
-        if let alias = workspace.deviceAlias {
-            addRemoteTerminal(host: alias)
-        } else {
-            addScratchSession(agent: .terminal)
+            window.emptyHostID = id
+            selectedSessionID = nil
+            // After the selection's reset to This Mac: the verbs land on the host shown.
+            currentWorkspaceID = id
+            settings.currentWorkspaceID = id
         }
     }
 
