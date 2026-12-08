@@ -1952,13 +1952,11 @@ private struct PaneCardChrome: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Group {
-                        if liftsFile {
-                            // The file fills the card, so the tool's mark gives way to the switch
-                            // that brings its list back beside it.
-                            let hidden = store.toolListHidden.contains(session.id)
-                            DetailChromeButton(icon: hidden ? .panelLeftExpand : .panelLeftCollapse,
-                                               help: hidden ? "Show the list" : "Hide the list") {
-                                ToolTabView.setList(visible: hidden, in: session.id, store: store)
+                        if liftsFile, store.toolListHidden.contains(session.id) {
+                            // The list hides from its own header row. Hidden, that row is gone,
+                            // so the switch that brings it back takes the tool's mark.
+                            DetailChromeButton(icon: .panelLeftExpand, help: "Show the list") {
+                                ToolTabView.setList(visible: true, in: session.id, store: store)
                             }
                             .padding(.horizontal, -5)
                         } else {
@@ -1966,7 +1964,8 @@ private struct PaneCardChrome: View {
                         }
                     }
                     .frame(width: 14)
-                    if let tool = session.tool {
+                    // Beside a file the tab's mark already says what the tab is.
+                    if let tool = session.tool, !liftsFile {
                         Text(tool.title)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.primary)
@@ -1983,7 +1982,8 @@ private struct PaneCardChrome: View {
                             .help(location)
                             .layoutPriority(1)
                     }
-                    if let branch, session.tool != .setup {
+                    // Beside a file the row is the file's path, as an editor's breadcrumb.
+                    if let branch, session.tool != .setup, !liftsFile {
                         HStack(spacing: 3) {
                             HugeIconView(icon: .gitBranch, size: 11, color: .secondary)
                             Text(branch)
@@ -1995,13 +1995,14 @@ private struct PaneCardChrome: View {
                         .help(branch)
                     }
                 }
-                .layoutPriority(1)
-                // Beside a lifted file the title gives up room to the file's name and controls.
-                .frame(maxWidth: liftsFile ? 240 : nil, alignment: .leading)
-                // Where the title ends: a file lifted into this row starts past it.
+                // Where the title ends: a file lifted into this row starts past it. Measured
+                // before the cap below, which would place the file 240 pt out whatever the title.
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).maxX } action: {
                     if publishesGeometry { PaneCardGeometry.shared.setTitleMaxX($0, for: session.id) }
                 }
+                .layoutPriority(1)
+                // Beside a lifted file the title gives up room to the file's name and controls.
+                .frame(maxWidth: liftsFile ? 240 : nil, alignment: .leading)
                 Spacer(minLength: 8)
                 // Always laid out, only hidden: showing them must not reflow the title.
                 // Only the focused card's: the buttons act on the card you are in, and a row of
