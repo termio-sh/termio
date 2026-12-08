@@ -153,6 +153,35 @@ final class TermiodDeviceRegistryTests: XCTestCase {
         XCTAssertEqual(payload.caps, [])
     }
 
+    /// The machine kind rides the handshake, survives a restart of the app, and
+    /// is not unlearned by a handshake from a daemon too old to send it.
+    func testMachineKindIsDecodedRecordedAndKept() throws {
+        let wire = Data("""
+        {"op":"hello_ok","proto":1,"host_id":"h_aaaa","host":"termiod/0.1.0 macos-aarch64",\
+        "client_id":"c_1","machine":"macmini"}
+        """.utf8)
+        guard case .helloOk(let payload) = try Termiod.decodeControl(wire) else {
+            return XCTFail("hello_ok did not decode as a handshake reply")
+        }
+        XCTAssertEqual(payload.machine, "macmini")
+
+        let registry = makeRegistry()
+        registry.record(hostID: "h_aaaa", daemonVersion: macDaemon, machine: payload.machine,
+                        route: .ssh("mini"))
+        registry.record(hostID: "h_aaaa", daemonVersion: macDaemon, machine: nil, route: .ssh("mini"))
+        XCTAssertEqual(registry.device(for: .ssh("mini"))?.machine, "macmini")
+        XCTAssertEqual(makeRegistry().device(for: .ssh("mini"))?.machine, "macmini")
+    }
+
+    func testMachineKindPicksTheSymbol() {
+        XCTAssertEqual(WorkspaceDevice.symbolName(machine: "macbook", isThisMac: true), "macbook")
+        XCTAssertEqual(WorkspaceDevice.symbolName(machine: "macstudio", isThisMac: false), "macstudio")
+        XCTAssertEqual(WorkspaceDevice.symbolName(machine: "cloud", isThisMac: false), "cloud")
+        XCTAssertEqual(WorkspaceDevice.symbolName(machine: nil, isThisMac: true), "laptopcomputer")
+        XCTAssertEqual(WorkspaceDevice.symbolName(machine: nil, isThisMac: false), "server.rack")
+        XCTAssertEqual(WorkspaceDevice.symbolName(machine: "toaster", isThisMac: false), "server.rack")
+    }
+
     /// `devices.json` reads like configuration: routes spelled the way the
     /// protocol spells endpoints, not the way an encoder spells an enum.
     func testRoutesArePersistedAsEndpointStrings() throws {

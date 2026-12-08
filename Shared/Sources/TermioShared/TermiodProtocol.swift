@@ -1092,6 +1092,10 @@ public enum Termiod {
         /// that shipped it. `nil` on a daemon that predates the field, which
         /// every reader treats as older than anything that reports one.
         public let version: String?
+        /// What kind of machine the daemon runs on — `macbook`, `macmini`, `cloud`,
+        /// `server` and so on. `nil` on a daemon that predates the field. Kept as the
+        /// daemon's own word: a kind this build has never heard of draws as a server.
+        public let machine: String?
 
         /// `home`, or `/` when the daemon did not answer with an absolute path.
         /// Never empty, so a picker always has somewhere to start — and one rule,
@@ -1099,7 +1103,7 @@ public enum Termiod {
         public var homeDirectory: String { home.hasPrefix("/") ? home : "/" }
 
         private enum CodingKeys: String, CodingKey {
-            case hostId, host, clientId, proto, caps, home, version
+            case hostId, host, clientId, proto, caps, home, version, machine
         }
 
         public init(from decoder: Decoder) throws {
@@ -1111,6 +1115,7 @@ public enum Termiod {
             caps = try container.decodeIfPresent([String].self, forKey: .caps) ?? []
             home = try container.decodeIfPresent(String.self, forKey: .home) ?? ""
             version = try container.decodeIfPresent(String.self, forKey: .version)
+            machine = try container.decodeIfPresent(String.self, forKey: .machine)
         }
     }
 

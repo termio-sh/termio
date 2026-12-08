@@ -169,7 +169,7 @@ struct SidebarHostSwitcher: View {
     }
 
     private static func symbol(for host: Workspace) -> String {
-        host.device.isThisMac ? "laptopcomputer" : "server.rack"
+        host.device.symbolName
     }
 }
 
