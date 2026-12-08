@@ -86,6 +86,9 @@ struct ToolTabView: View {
                 .environmentObject(store.toolBrowserState(for: session.id))
         case .changes:
             changes
+        case .setup:
+            // Drawn by `SetupTabView`, which `TerminalPane` mounts in place of this view.
+            EmptyView()
         }
     }
 

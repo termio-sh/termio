@@ -296,6 +296,36 @@ extension TermioStore {
         return tool.id
     }
 
+    /// Opens the first-run walkthrough beside the selected tab, or selects it where it
+    /// is already open. With no tab at all it starts a terminal first, so the
+    /// walkthrough always has a shell beside it.
+    func openSetup() {
+        if let existing = allSessions.first(where: { $0.tool == .setup }) {
+            selectedSessionID = existing.id
+            isPaneZoomed = false
+            return
+        }
+        if selectedSessionID == nil { addTerminalHere() }
+        guard let anchor = selectedSessionID else {
+            Log.app.error("setup walkthrough not opened: no tab to open it beside")
+            return
+        }
+        // The stored step is also the mark of an open walkthrough, which brings it
+        // back at the next launch until it is finished.
+        if UserDefaults.standard.string(forKey: SetupStep.storageKey) == nil {
+            UserDefaults.standard.set(SetupStep.welcome.rawValue, forKey: SetupStep.storageKey)
+        }
+        settings.setupFinished = false
+        openTool(.setup, beside: anchor)
+    }
+
+    /// Done, Skip, or closing the tab any other way: the walkthrough is over. It
+    /// opens again only from the command palette, and then from its first step.
+    func setupDidClose() {
+        settings.setupFinished = true
+        UserDefaults.standard.removeObject(forKey: SetupStep.storageKey)
+    }
+
     /// Closes the `kind` tab `id` is or sits beside for the same folder, or opens one.
     func toggleTool(_ kind: ToolKind, from id: Session.ID) {
         if session(id)?.tool == kind { return closeSession(id) }

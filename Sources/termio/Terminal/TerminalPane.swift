@@ -230,7 +230,13 @@ struct TerminalPane: View {
                     .allowsHitTesting(isVisible)
                 if let tool = item.session.tool {
                     // No terminal behind a tool tab: no surface, no daemon session.
-                    ToolTabView(session: item.session, kind: tool, isVisible: isVisible, fade: fade)
+                    Group {
+                        if tool == .setup {
+                            SetupTabView(session: item.session, isVisible: isVisible, fade: fade)
+                        } else {
+                            ToolTabView(session: item.session, kind: tool, isVisible: isVisible, fade: fade)
+                        }
+                    }
                         .frame(width: rect.width, height: rect.height)
                         .clipShape(PaneCard.bodyClip(leading: true, trailing: true,
                                                      topLeading: notch != nil))
@@ -2024,14 +2030,17 @@ private struct PaneCardChrome: View {
                             .lineLimit(1)
                             .fixedSize()
                     }
-                    Text(location)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(location)
-                        .layoutPriority(1)
-                    if let branch {
+                    // The walkthrough reads no folder, so it names none.
+                    if session.tool != .setup {
+                        Text(location)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(location)
+                            .layoutPriority(1)
+                    }
+                    if let branch, session.tool != .setup {
                         HStack(spacing: 3) {
                             HugeIconView(icon: .gitBranch, size: 11, color: .secondary)
                             Text(branch)

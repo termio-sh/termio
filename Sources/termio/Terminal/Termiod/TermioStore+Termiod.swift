@@ -1650,6 +1650,7 @@ extension TermioStore {
         guard let index = projects.firstIndex(where: { $0.id == id }) else { return }
         let removed = projects[index].sessions
         let removedIDs = Set(removed.map(\.id))
+        if removed.contains(where: { $0.tool == .setup }) { setupDidClose() }
         for session in removed {
             surfaces[session.id] = nil
             monitors[session.id] = nil

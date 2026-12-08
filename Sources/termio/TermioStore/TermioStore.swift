@@ -1315,6 +1315,11 @@ final class TermioStore: ObservableObject {
     /// push completes. Kept across retries: the host is marked arranged by the
     /// first group the seed lands, before the rest of it has.
     var seedingHosts: Set<String> = []
+
+    /// Set when this launch should open the setup walkthrough beside a terminal
+    /// (`openSetup`): a first run, or a walkthrough the last run left open, which
+    /// `persist` never writes.
+    var opensSetupOnLaunch = false
     /// The hosts this run has pushed its arrangement to at least once.
     var arrangedHosts: Set<String> = []
     /// The hosts that answered without `arrange` this run. Not asked again until
@@ -1603,12 +1608,15 @@ final class TermioStore: ObservableObject {
         guard let snapshot = StateFile().load(),
               let workspaces = snapshot.workspaces, !workspaces.isEmpty
         else {
-            return TermioStore(workspaces: Workspace.firstRun(), settings: settings)
+            let store = TermioStore(workspaces: Workspace.firstRun(), settings: settings)
+            store.opensSetupOnLaunch = !settings.setupFinished
+            return store
         }
-
         if let stored = snapshot.currentWorkspaceID { settings.currentWorkspaceID = stored }
         let store = TermioStore(
             workspaces: workspaces, projects: snapshot.projects, settings: settings)
+        store.opensSetupOnLaunch = !settings.setupFinished
+            && UserDefaults.standard.string(forKey: SetupStep.storageKey) != nil
         // Seed each session's saved inspector layout (tab + open file). The file is
         // validated for existence — a file deleted, or a worktree removed, while the app
         // was closed silently falls back to no detail rather than an error overlay.
@@ -1688,12 +1696,36 @@ final class TermioStore: ObservableObject {
                 panelOpen: panelOpen ? true : nil
             )
         }
+        // The setup walkthrough is never written. A build without `.setup` cannot
+        // decode it, reads the whole file as missing, and starts over as a first
+        // run. The walkthrough reopens at launch from its step instead (`openSetup`).
+        let walkthrough = Set(allSessions.filter { $0.tool == .setup }.map(\.id))
+        var savedWorkspaces = workspaces
+        var savedProjects = projects
+        var savedGroups = splitGroups
+        var savedSelection = selectedSessionID
+        if !walkthrough.isEmpty {
+            for index in savedWorkspaces.indices {
+                savedWorkspaces[index].looseSessions.removeAll { walkthrough.contains($0.id) }
+            }
+            for index in savedProjects.indices {
+                savedProjects[index].sessions.removeAll { walkthrough.contains($0.id) }
+            }
+            savedGroups = savedGroups
+                .compactMap { group in walkthrough.reduce(Optional(group)) { $0?.removing(leaf: $1) } }
+                .filter { $0.leafIDs.count > 1 }
+            // The terminal grouped with it, so the next launch reopens the walkthrough
+            // on the same machine and in the same group.
+            if let selection = savedSelection, walkthrough.contains(selection) {
+                savedSelection = terminalBeside(selection)
+            }
+        }
         stateFile.save(.init(
-            workspaces: workspaces,
+            workspaces: savedWorkspaces,
             currentWorkspaceID: currentWorkspaceID,
-            projects: projects,
-            selectedSessionID: selectedSessionID,
-            splitGroups: splitGroups,
+            projects: savedProjects,
+            selectedSessionID: savedSelection,
+            splitGroups: savedGroups,
             inspectorLayouts: layouts.isEmpty ? nil : layouts,
             closedDaemonSessions: closedSessionJournal.isEmpty ? nil : closedSessionJournal
         ))
@@ -1902,11 +1934,32 @@ final class TermioStore: ObservableObject {
         return projects[index]
     }
 
+    /// A terminal grouped with `id`, else any terminal, for a tool tab that has to
+    /// hand the keyboard or a file to one.
+    func terminalBeside(_ id: Session.ID) -> Session.ID? {
+        splitGroups.first { $0.leafIDs.contains(id) }
+            .flatMap { group in group.leafIDs.first { session($0)?.isTool == false } }
+            ?? allSessions.first { !$0.isTool }?.id
+    }
+
     /// Opens a file in the editor overlay in its normal **editable** mode — the inspector's own
     /// file-tree click path. Pairs with `openTerminalLink`, which opens read-only; routing through
     /// these two methods (rather than assigning `openFileURL` directly) keeps the read-only flag and
     /// the URL in step.
     func openFileInEditor(_ url: URL, at line: Int? = nil) {
+        // The setup walkthrough has no file view: the file opens over a terminal
+        // grouped with it, or with no terminal left, in a Files tab beside it.
+        if let id = selectedSessionID, session(id)?.tool == .setup {
+            if let terminal = terminalBeside(id) {
+                selectedSessionID = terminal
+            } else if let files = openTool(.files, beside: id) {
+                openFile(url, inTool: files)
+                return
+            } else {
+                Log.app.error("file not opened: the setup tab has no terminal or folder beside it")
+                return
+            }
+        }
         // A tool tab shows its own files: Open Quickly and links land in it, not in a
         // panel it does not carry.
         if let id = selectedSessionID, session(id)?.isTool == true {

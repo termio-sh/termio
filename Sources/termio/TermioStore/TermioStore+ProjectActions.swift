@@ -755,6 +755,8 @@ extension TermioStore {
             transcriptPaths[sessionID] = nil
             clearActivityTracking(for: sessionID)
         }
+        // Not through `closeSession`, so the walkthrough's own close never runs.
+        if removedSessions.contains(where: { $0.tool == .setup }) { setupDidClose() }
         projects.remove(at: projectIndex)
         for other in others { closeSession(other.id) }
 
@@ -938,6 +940,7 @@ extension TermioStore {
         // killed in the daemon too — unlike quit/detach, which keeps it alive.
         // By name, not through the link: a link exists only while a pane has
         // rendered, and a close must land whether or not one ever did (#528).
+        if session.tool == .setup { setupDidClose() }
         if session.isTool {
             forgetTool(id)
         } else {
