@@ -119,6 +119,12 @@ struct FileSearchView: View {
     let scope: SearchScope
     /// Leaves the pane (back to the Files tab) — Esc in an empty field.
     let onDismiss: () -> Void
+    /// Whether the field may take the keyboard now. Read live on each retry: a tool tab
+    /// stays mounted while its group is hidden, so appearing is not enough.
+    var mayTakeFocus: () -> Bool = { true }
+    /// Turns true each time the tab holding the field is selected and shown, so the
+    /// field takes the keyboard again; a mounted view never appears a second time.
+    var isFrontmost = true
 
     /// Total hits kept per query — past this the footer says so and the user
     /// should sharpen the query rather than scroll.
@@ -152,6 +158,9 @@ struct FileSearchView: View {
             claimFocus(attempt: 0)
         }
         .onChange(of: query) { scheduleSearch() }
+        .onChange(of: isFrontmost) { _, frontmost in
+            if frontmost { claimFocus(attempt: 0) }
+        }
         .onDisappear {
             isVisible = false
             searchTask?.cancel()
@@ -193,7 +202,8 @@ struct FileSearchView: View {
                         } else {
                             query = ""
                         }
-                    }
+                    },
+                    mayTakeFocus: mayTakeFocus
                 )
                 if !query.isEmpty {
                     Button { query = "" } label: {
@@ -524,7 +534,8 @@ struct FileSearchView: View {
     /// ticks until the field actually has it (the palette's focus-retry gotcha).
     private func claimFocus(attempt: Int) {
         guard isVisible, attempt < 8 else { return }
-        focusRequest += 1
+        // Not yet shown is not a no: a new tab's layout can land a tick after it appears.
+        if mayTakeFocus() { focusRequest += 1 }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(attempt + 1)) {
             if !fieldFocused { claimFocus(attempt: attempt + 1) }
         }
@@ -543,6 +554,8 @@ private struct NativeSearchField: NSViewRepresentable {
     let placeholder: String
     let onSubmit: () -> Void
     let onExit: () -> Void
+    /// Asked again just before taking the keyboard, which happens a run-loop turn later.
+    var mayTakeFocus: () -> Bool = { true }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -600,8 +613,9 @@ private struct NativeSearchField: NSViewRepresentable {
         context.coordinator.lastFocusRequest = focusRequest
         // The hosting view can enter the window one run-loop turn after SwiftUI
         // asks for focus, so wait until AppKit has attached the search field.
+        let mayTakeFocus = mayTakeFocus
         DispatchQueue.main.async { [weak field] in
-            guard let field, field.window != nil, field.currentEditor() == nil else { return }
+            guard let field, field.window != nil, field.currentEditor() == nil, mayTakeFocus() else { return }
             field.window?.makeFirstResponder(field)
         }
     }

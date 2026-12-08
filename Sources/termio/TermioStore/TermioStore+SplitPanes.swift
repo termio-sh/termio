@@ -252,34 +252,46 @@ extension TermioStore {
         return newSession.id
     }
 
-    /// Opens a tool tab (Files, Changes) to the right of `anchorID`, reading the
-    /// anchor's checkout: the same project slot, the folder its shell is in, and
-    /// its machine. A group that already holds that tool for the same folder
-    /// focuses it instead of opening a second copy.
+    /// The `kind` tab that `anchorID` would open: the one in its group for the same
+    /// folder, or for the Simulator, which there is one of per Mac, the one anywhere.
+    func openToolTab(_ kind: ToolKind, for anchorID: Session.ID) -> Session.ID? {
+        if session(anchorID)?.tool == kind { return anchorID }
+        guard kind.readsFolder else {
+            return allSessions.first { $0.tool == kind }?.id
+        }
+        guard let group = groupIndex(containing: anchorID) else { return nil }
+        let place = checkout(forSession: anchorID)
+        return splitGroups[group].leafIDs.first { id in
+            session(id)?.tool == kind && checkout(forSession: id) == place
+        }
+    }
+
+    /// Opens a new tool tab to the right of `anchorID`; every call opens one more. The
+    /// Simulator is the exception: there is one device, so the tab already open comes
+    /// forward. A tool that reads a folder takes the anchor's checkout: the same project
+    /// slot, the folder its shell is in, and its machine.
     @discardableResult
     func openTool(_ kind: ToolKind, beside anchorID: Session.ID) -> Session.ID? {
         guard let anchor = session(anchorID), let home = locate(anchorID) else { return nil }
-        let place = checkout(forSession: anchorID)
-        if let group = groupIndex(containing: anchorID),
-           let existing = splitGroups[group].leafIDs.first(where: { id in
-               guard let other = session(id), other.tool == kind else { return false }
-               return checkout(forSession: id) == place
-           }) {
+        if !kind.readsFolder, let existing = openToolTab(kind, for: anchorID) {
             selectedSessionID = existing
             isPaneZoomed = false
             return existing
         }
         var tool = Session(title: kind.title)
         tool.tool = kind
-        tool.inheritDevice(from: anchor)
-        // A plain `ssh` terminal names its machine here, not in the device fields.
-        tool.sshHost = anchor.sshHost
-        if anchor.isTool {
-            tool.spawnDirectory = anchor.spawnDirectory
-        } else {
-            // The root the lookup above matched on, so the next toggle finds this tab.
-            tool.spawnDirectory = place?.localRoot ?? liveWorkingDirectory(for: anchorID)
-            if let place, place.isOnAnotherDevice, let root = place.root { tool.termiodRemoteCwd = root }
+        if kind.readsFolder {
+            let place = checkout(forSession: anchorID)
+            tool.inheritDevice(from: anchor)
+            // A plain `ssh` terminal names its machine here, not in the device fields.
+            tool.sshHost = anchor.sshHost
+            if anchor.isTool {
+                tool.spawnDirectory = anchor.spawnDirectory
+            } else {
+                // The root `openToolTab` matches on, so the next toggle finds this tab.
+                tool.spawnDirectory = place?.localRoot ?? liveWorkingDirectory(for: anchorID)
+                if let place, place.isOnAnotherDevice, let root = place.root { tool.termiodRemoteCwd = root }
+            }
         }
         insertSession(tool, at: home.atSession(home.sessionIndex + 1))
         if let group = groupIndex(containing: anchorID) {
@@ -326,16 +338,9 @@ extension TermioStore {
         UserDefaults.standard.removeObject(forKey: SetupStep.storageKey)
     }
 
-    /// Closes the `kind` tab `id` is or sits beside for the same folder, or opens one.
+    /// Closes the `kind` tab that `id` would open (`openToolTab`), or opens one.
     func toggleTool(_ kind: ToolKind, from id: Session.ID) {
-        if session(id)?.tool == kind { return closeSession(id) }
-        let place = checkout(forSession: id)
-        if let group = groupIndex(containing: id),
-           let existing = splitGroups[group].leafIDs.first(where: { other in
-               session(other)?.tool == kind && checkout(forSession: other) == place
-           }) {
-            return closeSession(existing)
-        }
+        if let existing = openToolTab(kind, for: id) { return closeSession(existing) }
         openTool(kind, beside: id)
     }
 

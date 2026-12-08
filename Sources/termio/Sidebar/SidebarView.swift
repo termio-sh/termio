@@ -732,7 +732,7 @@ func sessionMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem]
         }))
     }
     items.append(.separator)
-    items.append(contentsOf: panelMenuItems(store: store, session: session))
+    items.append(contentsOf: toolMenuItems(store: store, session: session))
     items.append(contentsOf: [
         .separator,
         .action(session.pinned ? localized("Unpin") : localized("Pin")) { store.toggleSessionPinned(session.id) },

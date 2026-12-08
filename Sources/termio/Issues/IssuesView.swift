@@ -16,14 +16,30 @@ struct IssuesView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let repoRoot: String
+    /// Where the open issue lives: an Issues tab's own detail, or nil for the panel's
+    /// `store.openIssueDetail`.
+    var openDetail: Binding<IssueSummary?>?
+    /// Hands an Issues tab its own model, kept out of the panel's registry: two tabs on
+    /// one repo each show the issue they opened.
+    var onModel: ((IssuesPanelModel) -> Void)?
 
     @StateObject private var model: IssuesPanelModel
     @State private var selection: Int?
     @State private var filterHovering = false
 
-    init(repoRoot: String) {
+    init(repoRoot: String, openDetail: Binding<IssueSummary?>? = nil,
+         onModel: ((IssuesPanelModel) -> Void)? = nil) {
         self.repoRoot = repoRoot
+        self.openDetail = openDetail
+        self.onModel = onModel
         self._model = StateObject(wrappedValue: IssuesPanelModel(repoRoot: repoRoot))
+    }
+
+    private var openItem: IssueSummary? {
+        get { openDetail?.wrappedValue ?? (openDetail == nil ? store.openIssueDetail : nil) }
+        nonmutating set {
+            if let openDetail { openDetail.wrappedValue = newValue } else { store.openIssueDetail = newValue }
+        }
     }
 
     private var chrome: ChromeTheme? { settings.chromeTheme(for: colorScheme) }
@@ -33,13 +49,18 @@ struct IssuesView: View {
         // editor and diff), driven by `store.openIssueDetail`, not pushed in here.
         listPane
             .task(id: repoRoot) {
-                store.registerIssuesModel(model)
+                if let onModel {
+                    model.attachCache(store.issueCache)
+                    onModel(model)
+                } else {
+                    store.registerIssuesModel(model)
+                }
                 // An already-open detail dictates the list it sits over: exiting a PR
                 // must reveal Pull Requests (a restored detail is the one case the
                 // registry can't cover — no predecessor model after a relaunch), with
                 // its row still selected. Pre-`start()` the kind write is inert: the
                 // query didSet's loadList bails until the phase is ready.
-                if let open = store.openIssueDetail {
+                if let open = openItem {
                     if model.query.kind != open.kind { model.query.kind = open.kind }
                     if selection != open.number { selection = open.number }
                 }
@@ -53,9 +74,9 @@ struct IssuesView: View {
                 guard let selected,
                       let item = model.items.first(where: { $0.number == selected })
                 else { return }
-                store.openIssueDetail = item
+                openItem = item
             }
-            .onChange(of: store.openIssueDetail) { was, item in
+            .onChange(of: openItem) { was, item in
                 if item == nil {
                     selection = nil
                     if was != nil { Task { await model.loadList(force: true) } }

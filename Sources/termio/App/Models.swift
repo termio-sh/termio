@@ -365,19 +365,26 @@ enum SessionStatus: Hashable {
 /// libghostty terminal surface (see `TermioStore.surface(for:in:)`).
 /// A saved list of sessions, read without the app cards termio 0.75.0 wrote into it.
 /// A card had no terminal behind it, and this build would open one as a terminal.
+/// A tool tab of a kind this build does not know, written by a newer one, is left out
+/// too, rather than failing the whole file and starting over as a first run.
 struct SavedSessions: Decodable {
     let sessions: [Session]
 
     private struct Entry: Decodable {
-        let session: Session
-        let isAppCard: Bool
+        let session: Session?
 
-        private enum CodingKeys: String, CodingKey { case app }
+        private enum CodingKeys: String, CodingKey { case app, tool }
 
         init(from decoder: Decoder) throws {
-            session = try Session(from: decoder)
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            isAppCard = try container.contains(.app) && !container.decodeNil(forKey: .app)
+            let isAppCard = try container.contains(.app) && !container.decodeNil(forKey: .app)
+            if let tool = try container.decodeIfPresent(String.self, forKey: .tool),
+               ToolKind(rawValue: tool) == nil {
+                Log.app.error("saved tab of unknown tool kind \(tool, privacy: .public) left out")
+                session = nil
+                return
+            }
+            session = isAppCard ? nil : try Session(from: decoder)
         }
     }
 
@@ -385,8 +392,7 @@ struct SavedSessions: Decodable {
         var list = try decoder.unkeyedContainer()
         var kept: [Session] = []
         while !list.isAtEnd {
-            let entry = try list.decode(Entry.self)
-            if !entry.isAppCard { kept.append(entry.session) }
+            if let session = try list.decode(Entry.self).session { kept.append(session) }
         }
         sessions = kept
     }
@@ -652,15 +658,20 @@ struct Session: Identifiable, Hashable, Codable {
 /// What a tool tab shows.
 enum ToolKind: String, Codable, CaseIterable {
     case files
+    case search
     case changes
-    /// The first-run walkthrough. It reads no checkout, so it never opens beside a
-    /// tab from the Open Beside menu.
+    case issues
+    case simulator
+    /// The first-run walkthrough. It reads no checkout, so it is not in the Open Tab menu.
     case setup
 
     var title: String {
         switch self {
         case .files: localized("Files")
+        case .search: localized("Search")
         case .changes: localized("Changes")
+        case .issues: localized("Issues")
+        case .simulator: localized("Simulator")
         case .setup: localized("Set Up Termio")
         }
     }
@@ -668,9 +679,16 @@ enum ToolKind: String, Codable, CaseIterable {
     var icon: HugeIcon {
         switch self {
         case .files: .folder
+        case .search: .search
         case .changes: .gitBranch
+        case .issues: .github
+        case .simulator: .smartPhone
         case .setup: .home
         }
     }
+
+    /// The tools that read the folder of the tab they open from. The Simulator and the
+    /// walkthrough read none: there is one of each per Mac, whatever the folder.
+    var readsFolder: Bool { self != .simulator && self != .setup }
 }
 

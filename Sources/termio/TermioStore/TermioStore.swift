@@ -608,6 +608,8 @@ final class TermioStore: ObservableObject {
             }
         }
     }
+    /// Each Issues tab's own model, which its open issue loads into.
+    @Published var toolIssuesModels: [Session.ID: IssuesPanelModel] = [:]
     /// The tool tabs whose list is hidden, so the open file takes the whole card.
     @Published var toolListHidden: Set<Session.ID> = []
     /// Each Files tab's tree selection and bridge, kept for the same reason.
@@ -630,6 +632,7 @@ final class TermioStore: ObservableObject {
 
     func forgetTool(_ id: Session.ID) {
         toolDetails[id] = nil
+        toolIssuesModels[id] = nil
         toolListHidden.remove(id)
         toolBrowserStates[id] = nil
         toolPreviews[id] = nil
@@ -735,7 +738,7 @@ final class TermioStore: ObservableObject {
     /// Opens a local file in a tool tab, ending any read still on its way.
     /// A file another tab or the panel already edits opens read-only here: two
     /// buffers of one file would each save over the other's edits.
-    func openFile(_ url: URL, inTool id: Session.ID) {
+    func openFile(_ url: URL, inTool id: Session.ID, at line: Int? = nil) {
         toolReads[id] = nil
         let path = url.resolvingSymlinksInPath().path
         let editedElsewhere = isEditedElsewhere(path, notIn: id)
@@ -744,10 +747,11 @@ final class TermioStore: ObservableObject {
         // Its read-only state is decided again: the tab that held it writable may be gone.
         if var held = toolDetails[id]?.files.first(where: { $0.url.resolvingSymlinksInPath().path == path }) {
             held.readOnly = editedElsewhere
+            held.line = line
             toolDetails[id]?.open(held)
             return
         }
-        toolDetails[id, default: ToolDetail()].open(ToolFile(url: url, readOnly: editedElsewhere))
+        toolDetails[id, default: ToolDetail()].open(ToolFile(url: url, line: line, readOnly: editedElsewhere))
     }
 
     /// The read each tool tab is waiting on: a later open or a close replaces it,
@@ -763,7 +767,8 @@ final class TermioStore: ObservableObject {
     var streamThemeCache: [Bool: (key: StreamThemeCacheKey, value: TermiodStreamTerminal.Theme?)] = [:]
 
     /// Opens a file on another machine in a Files tab, as a read-only copy.
-    func openRemoteFile(inTool id: Session.ID, path: String, name: String, provider: DeviceFileProvider) {
+    func openRemoteFile(inTool id: Session.ID, path: String, name: String, provider: DeviceFileProvider,
+                        at line: Int? = nil) {
         let read = UUID()
         toolReads[id] = read
         Task { @MainActor in
@@ -774,7 +779,7 @@ final class TermioStore: ObservableObject {
                 let lease = try RemotePreviewStorage.stage(file.data, named: name)
                 guard session(id) != nil else { return }
                 toolPreviews[id, default: [:]][lease.fileURL] = lease
-                toolDetails[id, default: ToolDetail()].open(ToolFile(url: lease.fileURL, readOnly: true,
+                toolDetails[id, default: ToolDetail()].open(ToolFile(url: lease.fileURL, line: line, readOnly: true,
                                                                      displayName: name, isRemoteCopy: true))
             } catch {
                 Log.files.error("tool tab read \(path, privacy: .public): \(String(describing: error), privacy: .public)")
@@ -782,8 +787,28 @@ final class TermioStore: ObservableObject {
         }
     }
 
+    /// The tab Add to Chat types into: the selected tab, or for a selected tool tab, the
+    /// terminal grouped with it, an agent before a shell and the nearest first. A tool
+    /// opens right after the tab it came from, so the nearest is usually that tab. A
+    /// tool tab alone has nobody to send to.
+    var chatSessionID: Session.ID? {
+        guard let id = selectedSessionID, let session = session(id) else { return nil }
+        guard session.isTool else { return id }
+        guard let leaves = splitGroups.first(where: { $0.leafIDs.contains(id) })?.leafIDs,
+              let position = leaves.firstIndex(of: id) else { return nil }
+        let terminals = leaves.enumerated().compactMap { index, leaf -> (Session, Int)? in
+            guard let terminal = self.session(leaf), !terminal.isTool else { return nil }
+            return (terminal, abs(index - position))
+        }
+        return terminals.min { first, second in
+            let firstIsAgent = !first.0.agent.isShell, secondIsAgent = !second.0.agent.isShell
+            if firstIsAgent != secondIsAgent { return firstIsAgent }
+            return first.1 < second.1
+        }?.0.id
+    }
+
     var selectedSessionRunsAgent: Bool {
-        guard let id = selectedSessionID, let session = session(id) else { return false }
+        guard let id = chatSessionID, let session = session(id) else { return false }
         return !session.agent.isShell
     }
 
@@ -792,7 +817,7 @@ final class TermioStore: ObservableObject {
     /// the row on the terminal (`TerminalPane.sendPaths`, which shares these tokens).
     @discardableResult
     func addPathToSelectedSessionPrompt(_ url: URL) -> Bool {
-        guard let id = selectedSessionID, let session = session(id) else { return false }
+        guard let id = chatSessionID, let session = session(id) else { return false }
         return typeAtPrompt(Self.promptToken(for: url) + " ", in: session)
     }
 
@@ -823,7 +848,7 @@ final class TermioStore: ObservableObject {
     /// PTY input.
     @discardableResult
     func addSnippetToSelectedSessionPrompt(_ text: String) -> Bool {
-        guard let id = selectedSessionID, let session = session(id), !session.isTool else { return false }
+        guard let id = chatSessionID, let session = session(id), !session.isTool else { return false }
         let state = surface(for: session)
         guard case let .inMemory(backend) = state.configuration.backend else { return false }
         backend.sendInput(Data(("\u{1B}[200~" + text + "\u{1B}[201~").utf8))
@@ -863,6 +888,8 @@ final class TermioStore: ObservableObject {
     struct RootFacts: Equatable {
         var isRepository: Bool
         var hasGitHubRemote: Bool
+        /// The root's page on its forge, from the origin remote.
+        var remotePage: GitService.RemotePage?
     }
 
     /// The repo's dirty-file count, surfaced from the Changes pane so callers can reflect "has
@@ -1141,7 +1168,9 @@ final class TermioStore: ObservableObject {
     private func applyInspectorState(_ state: InspectorState) {
         isRestatingDetail = true
         defer { isRestatingDetail = false }
-        inspectorTab = state.tab
+        // The Simulator now opens as a tab; a panel saved on it would show the one
+        // device in two places.
+        inspectorTab = state.tab == .simulator ? .files : state.tab
         openFileURL = nil; openDiff = nil; openIssueDetail = nil
         openIssueDetail = state.openIssueDetail
         openFileReadOnly = state.openFileReadOnly || isEditedInTool(state.openFileURL)
@@ -2089,7 +2118,7 @@ final class TermioStore: ObservableObject {
         // A tool tab shows its own files: Open Quickly and links land in it, not in a
         // panel it does not carry.
         if let id = selectedSessionID, session(id)?.isTool == true {
-            openFile(url, inTool: id)
+            openFile(url, inTool: id, at: line)
             return
         }
         filePresentationGeneration &+= 1
@@ -2211,6 +2240,10 @@ final class TermioStore: ObservableObject {
         path: String, name: String, provider: DeviceFileProvider, host: String,
         at line: Int? = nil
     ) {
+        if let id = selectedSessionID, session(id)?.isTool == true {
+            openRemoteFile(inTool: id, path: path, name: name, provider: provider, at: line)
+            return
+        }
         let key = RemoteFileContentCache.Key(
             route: provider.route, root: provider.root, path: path)
         // Explicitly, not through `openFileURL`'s `didSet`: a second click while

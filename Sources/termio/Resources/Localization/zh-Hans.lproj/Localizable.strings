@@ -500,6 +500,8 @@
 	<string>拷贝相对路径</string>
 	<key>Copy Tab Link</key>
 	<string>拷贝标签页链接</string>
+	<key>Copy Transcript Path</key>
+	<string>拷贝对话记录路径</string>
 	<key>Copy on select</key>
 	<string>选中即拷贝</string>
 	<key>Copy ssh Command</key>
@@ -1202,6 +1204,8 @@
 	<string>快速打开…</string>
 	<key>Open System Settings</key>
 	<string>打开“系统设置”</string>
+	<key>Open Tab</key>
+	<string>打开标签页</string>
 	<key>Open Tailscale</key>
 	<string>打开 Tailscale</string>
 	<key>Open Themes Folder…</key>
@@ -1214,6 +1218,8 @@
 	<string>在 %@ 上打开项目</string>
 	<key>Open a machine to put them there.</key>
 	<string>打开一台设备，把它们装到那里。</string>
+	<key>Open in</key>
+	<string>打开方式</string>
 	<key>Open in %@</key>
 	<string>在 %@ 中打开</string>
 	<key>Open in Browser</key>

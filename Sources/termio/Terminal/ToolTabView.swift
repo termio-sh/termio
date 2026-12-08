@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The body of a tool tab: a card in the split tree that shows Files or Changes
-/// instead of a terminal. Each tab owns its list and the file or diff it opened,
+/// The body of a tool tab: a card in the split tree that shows a tool instead of a
+/// terminal. Each tab owns its list and the file or diff it opened,
 /// so two tabs never share a selection, and a tab keeps both while another card
 /// has focus.
 ///
@@ -20,6 +20,7 @@ struct ToolTabView: View {
 
     private var openFile: URL? { store.toolDetails[session.id]?.file }
     private var openDiff: GitDiffRequest? { store.toolDetails[session.id]?.diff }
+    private var openIssue: IssueSummary? { store.toolDetails[session.id]?.issue }
 
     private func update(_ change: (inout ToolDetail) -> Void) {
         var detail = store.toolDetails[session.id] ?? ToolDetail()
@@ -60,7 +61,7 @@ struct ToolTabView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let detailOpen = openFile != nil || openDiff != nil
+            let detailOpen = openFile != nil || openDiff != nil || openIssue != nil
             // A hidden list gives the detail the whole card, the way a narrow card does,
             // and comes back by itself once the detail closes.
             let fits = geometry.size.width >= Self.minListWidth + Self.minDetailWidth && !listHidden
@@ -112,12 +113,80 @@ struct ToolTabView: View {
                                             },
                                             isShown: isVisible))
                 .environmentObject(store.toolBrowserState(for: session.id))
+        case .search:
+            search
         case .changes:
             changes
+        case .issues:
+            issues
+        case .simulator:
+            SimulatorPane()
         case .setup:
             // Drawn by `SetupTabView`, which `TerminalPane` mounts in place of this view.
             EmptyView()
         }
+    }
+
+    /// The same search the panel ran: the daemon that owns the checkout answers it,
+    /// this Mac's or a device's. A hit opens beside the results, as a file does in Files.
+    @ViewBuilder
+    private var search: some View {
+        if let checkout, let root = checkout.root {
+            let provider = DeviceFileProvider(route: checkout.isOnAnotherDevice ? checkout.device.route : .local,
+                                              root: root)
+            FileSearchView(scope: checkout.isOnAnotherDevice
+                               ? .device(provider, host: checkout.device.name, root: root)
+                               : .thisMac(provider, URL(fileURLWithPath: root)),
+                           onDismiss: {},
+                           mayTakeFocus: { [weak store, id = session.id] in
+                               guard let store else { return false }
+                               return Self.searchMayTakeFocus(id, store: store)
+                           },
+                           isFrontmost: isVisible && Self.searchMayTakeFocus(session.id, store: store))
+                .id(checkout.deviceIdentity + "\u{1f}" + root)
+        } else {
+            noFolder
+        }
+    }
+
+    @ViewBuilder
+    private var issues: some View {
+        if let checkout, checkout.isOnAnotherDevice {
+            PaneEmptyState(checkout.root.map { "\(checkout.device.name):\($0)" } ?? checkout.device.name,
+                           icon: .serverStack,
+                           message: localized("\(ToolKind.issues.title) isn’t available on this machine yet."))
+        } else if let root = checkout?.localRoot {
+            let id = session.id
+            IssuesView(repoRoot: root, openDetail: Binding(
+                get: { [weak store] in store?.toolDetails[id]?.issue },
+                set: { [weak store] item in store?.toolDetails[id, default: ToolDetail()].issue = item }),
+                onModel: { [weak store] model in
+                    guard let store else { return }
+                    // A remount builds a new model: it keeps the kind, filters and last
+                    // open row, as the panel's registry does.
+                    if let outgoing = store.toolIssuesModels[id], outgoing !== model {
+                        model.query = outgoing.query
+                        model.openItem = outgoing.openItem
+                    }
+                    store.toolIssuesModels[id] = model
+                })
+                .id(root)
+        } else {
+            noFolder
+        }
+    }
+
+    /// The search field takes the keyboard only while its tab is selected and on screen,
+    /// and nothing is open over the results: a file or diff someone is reading keeps it.
+    private static func searchMayTakeFocus(_ id: Session.ID, store: TermioStore) -> Bool {
+        guard store.selectedSessionID == id, store.isPaneOnScreen(id) else { return false }
+        let detail = store.toolDetails[id]
+        return detail?.files.isEmpty ?? true && detail?.diff == nil
+    }
+
+    private var noFolder: some View {
+        PaneEmptyState(localized("No Folder"), icon: .folder,
+                       message: localized("This tab has no folder to read."))
     }
 
     @ViewBuilder
@@ -129,8 +198,7 @@ struct ToolTabView: View {
                            isPaneVisible: { [weak store] in store?.isPaneOnScreen(id) ?? false })
                 .id(checkout.deviceIdentity + "\u{1f}" + root)
         } else {
-            PaneEmptyState(localized("No Folder"), icon: .folder,
-                           message: localized("This tab has no folder to read."))
+            noFolder
         }
     }
 
@@ -159,6 +227,9 @@ struct ToolTabView: View {
             GitDiffView(request: request, settings: settings, onClose: close,
                         onNavigate: { request in update { $0.diff = request } }, roomForTwoColumns: roomForTwoColumns)
                 .id(request)
+        } else if let item = openIssue, let model = store.toolIssuesModels[session.id] {
+            IssueDetailView(item: item, model: model, settings: settings, onBack: close)
+                .id(item.number)
         } else if let detail = store.toolDetails[session.id], !detail.files.isEmpty {
             let id = session.id
             stack(detail)
@@ -255,6 +326,7 @@ struct ToolTabView: View {
         } else {
             FileEditorView(url: url, settings: settings,
                            readOnly: file.readOnly,
+                           jumpLine: file.line,
                            displayName: file.displayName,
                            allowsWebPreview: allowsActive,
                            onClose: { store.closeToolTile(url, inTool: session.id) })

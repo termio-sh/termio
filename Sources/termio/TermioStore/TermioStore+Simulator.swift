@@ -296,18 +296,11 @@ extension TermioStore {
             "Which app? Pass --bundle-id, or start it with `termio sim launch` first.")
     }
 
-    /// Opens the inspector on the Simulator pane, as choosing it from the pane
-    /// menu does.
+    /// Shows the Simulator tab, as choosing Simulator from a tab's menu does: the one
+    /// already open, else a new one beside the selected tab.
     private func showSimulatorPane() {
-        // A tool tab carries no panel: the pane opens on a terminal in its group.
-        if let id = selectedSessionID, session(id)?.isTool == true {
-            let nearby = splitRoot?.leafIDs.first { session($0)?.isTool == false }
-            let anywhere = locate(id).flatMap { roster(at: $0).first { !$0.isTool }?.id }
-                ?? allSessions.first { !$0.isTool }?.id
-            if let terminal = nearby ?? anywhere { selectedSessionID = terminal }
-        }
-        inspectorTab = .simulator
-        inspectorVisible = true
+        guard let anchor = selectedSessionID ?? allSessions.first?.id else { return }
+        openTool(.simulator, beside: anchor)
     }
 
     // MARK: Formatting
