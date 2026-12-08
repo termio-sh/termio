@@ -8,7 +8,10 @@ import SwiftUI
 /// read-only until a click makes it active (see `MainWindowController.activate`).
 @MainActor
 final class WindowContext: ObservableObject {
-    @Published var selectedSessionID: Session.ID?
+    @Published var selectedSessionID: Session.ID? {
+        // A tab on screen decides the host from then on.
+        didSet { if selectedSessionID != nil { emptyHostID = nil } }
+    }
     /// Whether this is the window the store's selection belongs to.
     @Published fileprivate(set) var isActive = false
     /// Whether this window's sidebar is expanded, mirrored from its split item.
@@ -20,6 +23,9 @@ final class WindowContext: ObservableObject {
     @Published fileprivate(set) var isOpen = true
     /// The sidebar's filter text. Empty shows every row.
     @Published var sidebarFilter = ""
+    /// The host this window's sidebar shows while it has no tab selected: one picked in the
+    /// host switcher that has no tabs, so its projects stay reachable (`switchHost(to:in:)`).
+    @Published var emptyHostID: Workspace.ID?
 
     init(selectedSessionID: Session.ID?) {
         self.selectedSessionID = selectedSessionID
@@ -255,6 +261,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             store.selectedSessionID = selection
         }
         context.selectedSessionID = store.selectedSessionID
+        // A window showing a host with no tabs keeps that host for the verbs, which a nil
+        // selection would otherwise hand to This Mac.
+        if store.selectedSessionID == nil {
+            store.enterHostWithoutTab(context.emptyHostID)
+        }
         setDetailMaximized(store.inspectorMaximized && store.isDetailPresented)
         store.repaintSelectedSurface()
     }

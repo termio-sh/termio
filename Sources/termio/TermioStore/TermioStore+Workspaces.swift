@@ -300,6 +300,58 @@ extension TermioStore {
         settings.currentWorkspaceID = workspace.id
     }
 
+    /// The host a window's sidebar shows: the host of the tab that window shows, so a sidebar
+    /// never names one machine beside another machine's terminal — in any window, not only the
+    /// active one. With no tab, the host the switcher picked for that window, else This Mac.
+    func shownHost(selection: Session.ID?, emptyHost: Workspace.ID?) -> Workspace {
+        if let id = selection, let host = workspace(for: id) { return host }
+        if let id = emptyHost, let host = workspaces.first(where: { $0.id == id }) { return host }
+        return workspaceForThisMac
+    }
+
+    /// The host switcher's verb: selects the tab last left on `id`, else its first, and the
+    /// sidebar follows. A host with no tabs is shown with nothing selected, so its projects
+    /// stay reachable — to open a tab in, or to remove — even while the box is offline.
+    func switchHost(to id: Workspace.ID, in window: WindowContext) {
+        guard workspaces.contains(where: { $0.id == id }) else { return }
+        // The host already on screen: keep the tab that is there.
+        if let current = selectedSessionID, workspace(for: current)?.id == id { return }
+        let tabs = sessions(inWorkspace: id)
+        if let last = lastHostSelection[id], tabs.contains(where: { $0.id == last }) {
+            window.emptyHostID = nil
+            selectedSessionID = last
+        } else if let first = tabs.first {
+            window.emptyHostID = nil
+            selectedSessionID = first.id
+        } else {
+            window.emptyHostID = id
+            // The hidden cards stay mounted, so a file editor in one could keep taking keys.
+            NSApp.keyWindow?.makeFirstResponder(nil)
+            selectedSessionID = nil
+            enterHostWithoutTab(id)
+        }
+    }
+
+    /// With nothing selected, makes `id` (else This Mac) the machine the verbs and the device
+    /// context land on. Runs after the selection's reset, which hands both to This Mac.
+    func enterHostWithoutTab(_ id: Workspace.ID?) {
+        let host = id.flatMap { id in workspaces.first { $0.id == id } } ?? workspaceForThisMac
+        currentWorkspaceID = host.id
+        settings.currentWorkspaceID = host.id
+        enterDevice(alias: host.deviceAlias)
+    }
+
+    /// Whether a tab on host `id` is blocked on the person. The switcher marks such a host,
+    /// so a tab that needs you is never hidden behind the machine you are not looking at.
+    func hostNeedsYou(_ id: Workspace.ID) -> Bool {
+        // Unsorted on purpose: the switcher asks this for every host on every render.
+        let loose = workspaces.first { $0.id == id }?.looseSessions ?? []
+        if loose.contains(where: { status(for: $0.id) == .needsAttention }) { return true }
+        return projects.contains { project in
+            project.workspaceID == id && project.sessions.contains { status(for: $0.id) == .needsAttention }
+        }
+    }
+
     /// Every session filed under one workspace, in sidebar order.
     func sessions(inWorkspace id: Workspace.ID) -> [Session] {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return [] }

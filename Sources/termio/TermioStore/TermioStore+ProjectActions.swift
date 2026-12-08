@@ -435,7 +435,9 @@ extension TermioStore {
         // Matched among this Mac's projects only: a checkout on another machine
         // can carry the same path string and is not the same folder.
         if let existing = projects.first(where: { !isOnAnotherDevice($0) && $0.path == path }) {
-            selectedSessionID = existing.sessions.first?.id
+            // Its last tab, or a new terminal when it has none: clearing the selection
+            // would leave the sidebar on whatever host it showed.
+            open(.project(existing.id))
             return
         }
         // This Mac's host owns its projects: the row is drawn from the view the
@@ -609,7 +611,9 @@ extension TermioStore {
         name: String, at path: String, on alias: String, device deviceID: String?
     ) -> Project.ID {
         if let existing = checkout(at: path, on: alias, device: deviceID) {
-            selectedSessionID = existing.sessions.first?.id
+            // With no tab, the selection stays put: the caller opens a terminal in it, and
+            // the sidebar moves when that lands rather than falling back to This Mac.
+            if let first = existing.sessions.first { selectedSessionID = first.id }
             return existing.id
         }
         var project = Project(

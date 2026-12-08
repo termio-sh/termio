@@ -432,14 +432,20 @@ struct ChromeMenuButton: View {
 }
 
 /// The sidebar's own controls, in the titlebar strip above its list: the navigator toggle beside
-/// the traffic lights, then `+` at the trailing edge.
+/// the traffic lights, the machine switcher once there is a second machine, then `+` at the
+/// trailing edge.
 struct SidebarControlRow: View {
     @EnvironmentObject var geometry: NavigatorGeometry
     @EnvironmentObject var window: WindowContext
+    @EnvironmentObject var store: TermioStore
 
     var body: some View {
         HStack(spacing: 2) {
             NavigatorToggleButton.slot
+            if store.workspaces.count > 1 {
+                SidebarHostSwitcher()
+                    .padding(.leading, 4)
+            }
             Spacer(minLength: 4)
             // As in Rex: a new terminal in the session you are in — its project, its
             // directory, its machine — the same verb as ⌘T. The other ways in — a

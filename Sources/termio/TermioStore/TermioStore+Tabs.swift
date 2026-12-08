@@ -28,6 +28,14 @@ extension TermioStore {
         }
     }
 
+    /// The machine a group is on.
+    func workspaceID(of group: TabGroup) -> Workspace.ID? {
+        switch group {
+        case .project(let id): return projects.first { $0.id == id }?.workspaceID
+        case .loose(let id): return id
+        }
+    }
+
     func sessions(in group: TabGroup) -> [Session] {
         switch group {
         case .project(let id): return projects.first { $0.id == id }?.sessions ?? []

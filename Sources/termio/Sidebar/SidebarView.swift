@@ -103,9 +103,12 @@ private struct SidebarSectionHeader: View {
                 .tracking(0.6)
                 .textCase(.uppercase)
                 .foregroundStyle(.secondary)
-            // Disclosure arrow right after the label: a Hugeicons chevron pointing right
-            // when the section is folded, rotated a quarter-turn down when it's open.
-            HugeIconView(icon: .chevronRight, size: 7.5, color: .secondary, lineWidthOverride: 1.75)
+            // Disclosure arrow right after the label, pointing right when the section is
+            // folded and turned down when it's open. The same glyph, size and weight as a
+            // project header's fold chevron, so the column carries one chevron.
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.secondary)
                 .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                 .animation(.easeInOut(duration: 0.18), value: isCollapsed)
             Spacer(minLength: 4)
@@ -166,7 +169,6 @@ struct SidebarView: View {
     // fold and omit the collapsed project's rows.
     @State private var collapsedProjects: Set<Project.ID> = []
     @State private var pinnedCollapsed = false
-    @State private var collapsedHosts: Set<Workspace.ID> = []
     /// Where this sidebar's project headers are, for a dragged section to find its gap.
     @State private var projectGeometry = ProjectDropGeometry()
 
@@ -186,17 +188,14 @@ struct SidebarView: View {
         // macOS has no `listSectionSpacing`. So the grouping is hand-rolled — our
         // own quiet section labels — keeping folded rows tight.
         //
-        // Row order: the "Pinned" working set first (above everything — the curated,
-        // deliberately-elevated items, from every host); then one section per host,
-        // This Mac first: its loose sessions, then its projects. A project's
-        // membership in the pinned group is itself the pin cue, so pinned rows carry
-        // no per-row badge.
-        //
-        // Every window shows every host. The machine a row runs on is its section,
-        // so rows in a remote host's section carry no device mark; rows in This
-        // Mac's section and in Pinned still mark a session that runs elsewhere.
-        let hosts = store.orderedWorkspaces
-        let namesHosts = hosts.count > 1
+        // Row order: the shown host's "Pinned" working set first, then its loose
+        // sessions, then its projects. A project's membership in the pinned group is
+        // itself the pin cue, so pinned rows carry no per-row badge. A row marks its
+        // device only when it runs on a machine other than the shown host.
+        // One machine at a time: the host switcher above the list picks which
+        // (`SidebarHostSwitcher`), and the selection moves it too.
+        let host = store.shownHost(selection: window.selectedSessionID, emptyHost: window.emptyHostID)
+        let hosts = [host]
         let pinnedProjects = hosts.flatMap { store.sidebarProjects(inWorkspace: $0.id) }.filter(\.pinned)
         // Pinned sessions, minus any already shown inside a pinned project, so the
         // working set never shows the same session twice.
@@ -229,17 +228,17 @@ struct SidebarView: View {
                     }
                 )
                 if !pinnedCollapsed || isFiltering {
-                    ForEach(shownPinnedProjects) { projectBlock($0, in: nil) }
+                    // Pinned holds only the shown host's pins, so its rows mark a device the
+                    // way that host's own rows do.
+                    ForEach(shownPinnedProjects) { projectBlock($0, in: host) }
                     ForEach(shownPinnedSessions) { entry in
                         SessionRow(session: entry.session, chrome: chrome, leadingIndent: 16,
-                                   breadcrumb: entry.project?.name)
+                                   breadcrumb: entry.project?.name,
+                                   marksDevice: marksDevice(entry.session, in: host))
                     }
                 }
             }
-            ForEach(Array(hosts.enumerated()), id: \.element.id) { index, host in
-                hostSection(host, namesHost: namesHosts,
-                            isFirstSection: !hasPinned && index == 0)
-            }
+            ForEach(hosts) { hostSection($0) }
             // A session the device reports that no row accounts for gets a row
             // of its own automatically (`reconcileExternalSessions`) — there is
             // no second list to learn. The "Also Running" section that used to
@@ -278,44 +277,20 @@ struct SidebarView: View {
         .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
     }
 
-    /// One host's rows: its header when there is more than one host, then its
-    /// loose sessions, then its projects that are not pinned. A pinned project is
-    /// drawn once, in Pinned.
+    /// One host's rows: its loose sessions, then its projects that are not pinned.
+    /// A pinned project is drawn once, in Pinned. The host's name and menu live in
+    /// the switcher above the list, not in a header here.
     @ViewBuilder
-    private func hostSection(_ host: Workspace, namesHost: Bool, isFirstSection: Bool) -> some View {
-        // This Mac's rows lead without a header, as in Rex: the machine you sit at needs
-        // no name. Another machine keeps its header, which carries its menu.
-        let showsHeader = namesHost && !host.device.isThisMac
-        let isCollapsed = showsHeader && collapsedHosts.contains(host.id) && !isFiltering
-        if showsHeader {
-            SidebarSectionHeader(
-                title: host.device.displayName,
-                chrome: chrome,
-                isCollapsed: isCollapsed,
-                isFirstSection: isFirstSection,
-                toggleCollapsed: {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        if collapsedHosts.contains(host.id) {
-                            collapsedHosts.remove(host.id)
-                        } else {
-                            collapsedHosts.insert(host.id)
-                        }
-                    }
-                },
-                menuItems: hostMenuItems(store: store, workspace: host.id)
-            )
+    private func hostSection(_ host: Workspace) -> some View {
+        let loose = store.sidebarOrder(host.looseSessions).filter(matches)
+        ForEach(groupedRows(loose)) { row in
+            SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
+                       marksDevice: marksDevice(row.shown, in: host), groupMembers: row.members)
         }
-        if !isCollapsed {
-            let loose = store.sidebarOrder(host.looseSessions).filter(matches)
-            ForEach(groupedRows(loose)) { row in
-                SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
-                           marksDevice: marksDevice(row.shown, in: host), groupMembers: row.members)
-            }
-            ForEach(store.sidebarProjects(inWorkspace: host.id).filter {
-                !$0.pinned && (!sessionsShown(in: $0).isEmpty || projectMatches($0))
-            }) {
-                projectBlock($0, in: host)
-            }
+        ForEach(store.sidebarProjects(inWorkspace: host.id).filter {
+            !$0.pinned && (!sessionsShown(in: $0).isEmpty || projectMatches($0))
+        }) {
+            projectBlock($0, in: host)
         }
     }
 
@@ -594,8 +569,12 @@ private struct ProjectHeader: View {
                 ProjectAddButton(chrome: chrome) { addMenuItems }
                     .opacity(isHovering ? 1 : 0)
                     .allowsHitTesting(isHovering)
-                SymbolGlyph(name: "chevron.right", size: ChromeGlyph.sidebarSymbolSize * 0.85,
-                            color: chrome?.foreground.opacity(0.55) ?? .secondary)
+                // Set in the label's weight and a step under its size, so the title and
+                // its controls read as one line of type rather than hairlines beside a bold word.
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground.opacity(0.55)) }
+                        ?? AnyShapeStyle(.secondary))
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                     .frame(width: 22, height: 22)
                     .opacity(isCollapsed || isHovering ? 1 : 0)
@@ -927,10 +906,11 @@ private struct ProjectAddButton: View {
             sidebarMenu(items()).popUp(
                 positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
         } label: {
-            // A bare ＋ as in Rex, drawn like the fold chevron beside it and the footer's symbols.
+            // A bare ＋ as in Rex, in the header label's weight like the fold chevron beside it.
             let ink = chrome?.foreground ?? .secondary
-            SymbolGlyph(name: "plus", size: ChromeGlyph.sidebarSymbolSize,
-                        color: ink.opacity(isHovering ? 0.9 : 0.55))
+            Image(systemName: "plus")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(ink.opacity(isHovering ? 0.9 : 0.55))
             .frame(width: 22, height: 22)
             .contentShape(Rectangle())
         }

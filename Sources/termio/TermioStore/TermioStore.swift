@@ -77,8 +77,8 @@ final class TermioStore: ObservableObject {
 
     /// The machine the selection is on, as its workspace. It decides where a
     /// verb with no row of its own lands — Open Project, a new remote terminal —
-    /// and never filters the sidebar, which shows every machine. Follows the
-    /// selection (`enterWorkspace(of:)`).
+    /// and which machine the sidebar shows. Follows the selection
+    /// (`enterWorkspace(of:)`); the host switcher moves it with `switchHost(to:)`.
     @Published var currentWorkspaceID: Workspace.ID
     @Published var selectedSessionID: Session.ID? {
         // Selecting a session means the user is now looking at it, so any pending
@@ -106,11 +106,17 @@ final class TermioStore: ObservableObject {
                 }
                 applyInspectorState(selectedSessionID.flatMap { inspectorStates[$0] } ?? InspectorState())
             }
+            // The tab being left counts for its host too: the one restored at launch never
+            // passed through here on its way in.
+            if let old = oldValue, let host = workspace(for: old), lastHostSelection[host.id] == nil {
+                lastHostSelection[host.id] = old
+            }
             if let id = selectedSessionID {
                 // Looking at a session is being on its machine, so the verbs
                 // with no row of their own land there.
                 enterWorkspace(of: id)
                 if let group = group(of: id) { lastGroupSelection[group] = id }
+                if let host = workspace(for: id) { lastHostSelection[host.id] = id }
                 // Looking at a session is being on its machine. Every path that
                 // moves the selection — a deep link, the palette, a notification,
                 // a split, a freshly opened remote terminal — lands here, so this
@@ -123,8 +129,8 @@ final class TermioStore: ObservableObject {
             } else {
                 // Nothing selected is no machine in particular, so the verbs with
                 // no row of their own fall back to this Mac rather than to the
-                // machine another window left behind.
-                currentWorkspaceID = workspaceForThisMac.id
+                // machine another window left behind. The device context goes with it.
+                enterHostWithoutTab(nil)
             }
             // The title bar's branch chip follows the selection onto whatever
             // machine its checkout lives on.
@@ -1069,6 +1075,10 @@ final class TermioStore: ObservableObject {
     /// where the person was (see `open(_:)`). In memory only: a relaunch opens a group on its first
     /// session.
     var lastGroupSelection: [TabGroup: Session.ID] = [:]
+
+    /// The tab each host was last left on, so the host switcher lands where the person was
+    /// (`switchHost(to:)`). In memory only, like `lastGroupSelection`.
+    var lastHostSelection: [Workspace.ID: Session.ID] = [:]
 
     /// True only while `restored()` seeds the saved layouts and hand-applies the selected
     /// one — it suppresses the capture/restore in `selectedSessionID`'s didSet so a
