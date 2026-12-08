@@ -1700,12 +1700,6 @@ final class TermioStore: ObservableObject {
         // decode it, reads the whole file as missing, and starts over as a first
         // run. The walkthrough reopens at launch from its step instead (`openSetup`).
         let walkthrough = Set(allSessions.filter { $0.tool == .setup }.map(\.id))
-        // A walkthrough that left the tree without its own close (its project
-        // removed, a host dropping the row) is over too, or the stored step would
-        // bring it back at the next launch.
-        if walkthrough.isEmpty, UserDefaults.standard.string(forKey: SetupStep.storageKey) != nil {
-            setupDidClose()
-        }
         var savedWorkspaces = workspaces
         var savedProjects = projects
         var savedGroups = splitGroups
@@ -1953,17 +1947,21 @@ final class TermioStore: ObservableObject {
     /// these two methods (rather than assigning `openFileURL` directly) keeps the read-only flag and
     /// the URL in step.
     func openFileInEditor(_ url: URL, at line: Int? = nil) {
-        // A tool tab shows its own files: Open Quickly and links land in it, not in a
-        // panel it does not carry.
-        // The setup walkthrough has no file view, so the file opens over the terminal
-        // grouped with it.
+        // The setup walkthrough has no file view: the file opens over a terminal
+        // grouped with it, or with no terminal left, in a Files tab beside it.
         if let id = selectedSessionID, session(id)?.tool == .setup {
             if let terminal = terminalBeside(id) {
                 selectedSessionID = terminal
+            } else if let files = openTool(.files, beside: id) {
+                openFile(url, inTool: files)
+                return
             } else {
-                addTerminalHere()
+                Log.app.error("file not opened: the setup tab has no terminal or folder beside it")
+                return
             }
         }
+        // A tool tab shows its own files: Open Quickly and links land in it, not in a
+        // panel it does not carry.
         if let id = selectedSessionID, session(id)?.isTool == true {
             openFile(url, inTool: id)
             return

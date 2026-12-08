@@ -755,6 +755,8 @@ extension TermioStore {
             transcriptPaths[sessionID] = nil
             clearActivityTracking(for: sessionID)
         }
+        // Not through `closeSession`, so the walkthrough's own close never runs.
+        if removedSessions.contains(where: { $0.tool == .setup }) { setupDidClose() }
         projects.remove(at: projectIndex)
         for other in others { closeSession(other.id) }
 
