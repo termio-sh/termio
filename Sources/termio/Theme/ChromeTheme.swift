@@ -76,7 +76,9 @@ struct ChromeTheme {
         // Large surfaces also give up a quarter of the background's colour. A
         // theme's background is tuned for a pane of text; spread over a whole
         // sidebar, a warm or saturated one (Coffee Theme, Ocean) shouts.
-        let panel = Self.surface(background, lightness: dark ? 0.035 : -0.035, chroma: 0.75)
+        // A light theme's ground is its background itself, as in Rex: a white sheet on a grey
+        // ground read as paper pasted on, and the card's hairline alone carries its edge.
+        let panel = dark ? Self.surface(background, lightness: 0.035, chroma: 0.75) : background
         self.panelBackground = panel
         // Lighter than the panel in a dark theme and in a light one, so a tile
         // reads as raised on either: 0.05 above a dark panel, and up to 0.06
@@ -368,8 +370,9 @@ extension AppSettings {
     }
 
     /// The window's ground — the sidebar, the gaps between the cards, the window's edges — as a
-    /// dynamic color: the theme's `panelBackground`, a step off its terminal background, so the
-    /// cards read as surfaces on it. Without a theme, the same step off the default background.
+    /// dynamic color: the theme's `panelBackground`. Dark, a step off the terminal background so
+    /// the cards read as surfaces on it; light, the terminal background itself. Without a theme,
+    /// the same off the default background.
     var panelBackgroundColor: NSColor {
         let lightPanel = chromeTheme(for: .light)?.panelBackground
         let darkPanel = chromeTheme(for: .dark)?.panelBackground
@@ -379,8 +382,7 @@ extension AppSettings {
                 return darkPanel.map(NSColor.init)
                     ?? NSColor(srgbRed: 0x2c / 255.0, green: 0x2c / 255.0, blue: 0x2c / 255.0, alpha: 1)
             }
-            return lightPanel.map(NSColor.init)
-                ?? NSColor(srgbRed: 0xf5 / 255.0, green: 0xf5 / 255.0, blue: 0xf5 / 255.0, alpha: 1)
+            return lightPanel.map(NSColor.init) ?? NSColor.white
         }
     }
 

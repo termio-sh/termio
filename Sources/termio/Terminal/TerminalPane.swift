@@ -336,8 +336,7 @@ struct TerminalPane: View {
                 }
                 // Over the surface, not behind it: the surface is square-cornered, so
                 // a border drawn underneath would lose its rounded bottom corners.
-                PaneCardBorder(isFocused: isSelected,
-                               notch: notch)
+                PaneCardBorder(notch: notch)
                     .frame(width: card.width, height: card.height)
                     .position(x: card.midX, y: card.midY)
                     .opacity(isVisible ? 1 : 0)
@@ -1025,7 +1024,7 @@ private struct InactiveWindowPane: View {
         .clipShape(PaneCard.bodyClip(leading: true, trailing: true, topLeading: notch != nil))
         .position(x: rect.midX, y: rect.midY)
         .opacity(fade)
-        PaneCardBorder(isFocused: false, notch: notch)
+        PaneCardBorder(notch: notch)
             .frame(width: card.width, height: card.height)
             .position(x: card.midX, y: card.midY)
             .allowsHitTesting(false)
@@ -1846,7 +1845,9 @@ enum PaneCard {
         guard width > 0 else { return nil }
         return CGSize(width: width, height: headerHeight)
     }
-    static let borderWidth: CGFloat = 1
+    /// One device pixel on a Retina display: the light outline's width, and the inset that keeps
+    /// the terminal inside it.
+    static let borderWidth: CGFloat = 0.5
     /// Rex's default inactive-pane content and surface opacity.
     static let inactivePaneOpacity: Double = 0.7
 
@@ -2313,11 +2314,15 @@ struct PaneCardShape: InsettableShape {
             CGPoint(x: box.maxX, y: box.maxY),
             CGPoint(x: box.minX, y: box.maxY),
         ]
-        if let notch, notch.width + 2 * radius < box.width, notch.height + 2 * radius < box.height {
+        let notched = notch.map { $0.width + 2 * radius < box.width && $0.height + 2 * radius < box.height } ?? false
+        // Without a notch, the same continuous corner as the body clip and the window, so the
+        // outline and the surface under it curve together.
+        guard notched, let notch else {
+            return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: box)
+        }
+        do {
             let inner = CGPoint(x: rect.minX + notch.width + insetAmount, y: rect.minY + notch.height + insetAmount)
             corners += [CGPoint(x: box.minX, y: inner.y), inner, CGPoint(x: inner.x, y: box.minY)]
-        } else {
-            corners.append(CGPoint(x: box.minX, y: box.minY))
         }
         // Start midway along the closing edge, so every corner, the first included, is rounded.
         guard let last = corners.last, let first = corners.first else { return Path() }
@@ -2346,11 +2351,11 @@ struct PaneCardShape: InsettableShape {
 
 /// The card's outline, with Rex's pane stroke values (its "Use Theme" style, panes without
 /// glass). Dark: every card the same 0.8 pt white line at 15%, lightening what is under it;
-/// focus shows only through the fade. Light: the theme stroke at 75%, 0.7 pt, and 0.8 pt on
-/// the focused card.
+/// focus shows only through the fade. Light: the theme stroke at 75%, one device pixel wide.
+/// Rex draws 0.7 pt, which a Retina display smears across two pixels.
 private struct PaneCardBorder: View {
-    let isFocused: Bool
     let notch: CGSize?
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -2359,10 +2364,19 @@ private struct PaneCardBorder: View {
             shape.strokeBorder(Color.white.opacity(0.15), lineWidth: 0.8)
                 .blendMode(.plusLighter)
         } else {
-            shape.strokeBorder(Color(.sRGB, red: 0.317647, green: 0.270588, blue: 0.294118)
-                                   .opacity(0.75),
-                               lineWidth: isFocused ? 0.8 : 0.7)
+            shape.strokeBorder(lightThemeStroke.opacity(0.75), lineWidth: PaneCard.borderWidth)
         }
+    }
+
+    /// Rex's `theme:stroke`: the light theme's background a fifth of the way to its foreground,
+    /// which is what every light theme Rex bundles resolves it to. The fixed brown in Rex's style
+    /// file is only the fallback for a theme with no stroke, and drew a near-black line here.
+    private var lightThemeStroke: Color {
+        let definition = settings.lightThemeName.isEmpty
+            ? nil : ThemeLibrary.theme(named: settings.lightThemeName)
+        let background = definition.flatMap { Color(hex: $0.background) } ?? .white
+        let foreground = definition.flatMap { Color(hex: $0.foreground) } ?? .black
+        return background.blended(with: foreground, amount: 0.2)
     }
 }
 

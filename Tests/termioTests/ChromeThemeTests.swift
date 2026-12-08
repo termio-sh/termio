@@ -30,21 +30,28 @@ final class ChromeThemeTests: XCTestCase {
         }
     }
 
+    /// Dark: the same lightness step above the terminal on every theme. Light: the terminal
+    /// background itself, as in Rex, so a card is set off by its hairline alone.
     func testPanelIsTheSameLightnessStepOnEveryTheme() throws {
         for definition in ThemeLibrary.builtInThemes {
             let chrome = try XCTUnwrap(ChromeTheme(definition), definition.name)
             let step = lightness(chrome.panelBackground) - lightness(chrome.background)
-            // Giving up chroma moves lightness a little once the colour is back in sRGB.
-            XCTAssertEqual(abs(step), 0.035, accuracy: 0.012, definition.name)
-            XCTAssertEqual(step > 0, chrome.isDark, definition.name)
+            if chrome.isDark {
+                // Giving up chroma moves lightness a little once the colour is back in sRGB.
+                XCTAssertEqual(step, 0.035, accuracy: 0.012, definition.name)
+            } else {
+                XCTAssertEqual(step, 0, accuracy: 0.001, definition.name)
+            }
         }
     }
 
+    /// Above the panel on a dark theme. A light panel can already be white, so there the tile
+    /// only never sinks below it; its outline sets it off.
     func testRaisedSurfaceStandsAboveThePanel() throws {
         for definition in ThemeLibrary.builtInThemes {
             let chrome = try XCTUnwrap(ChromeTheme(definition), definition.name)
-            XCTAssertGreaterThan(
-                lightness(chrome.raisedBackground), lightness(chrome.panelBackground) + 0.02, definition.name)
+            let floor = lightness(chrome.panelBackground) + (chrome.isDark ? 0.02 : -0.001)
+            XCTAssertGreaterThan(lightness(chrome.raisedBackground), floor, definition.name)
         }
     }
 
