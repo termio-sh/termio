@@ -735,7 +735,7 @@ final class TermioStore: ObservableObject {
     /// Opens a local file in a tool tab, ending any read still on its way.
     /// A file another tab or the panel already edits opens read-only here: two
     /// buffers of one file would each save over the other's edits.
-    func openFile(_ url: URL, inTool id: Session.ID) {
+    func openFile(_ url: URL, inTool id: Session.ID, at line: Int? = nil) {
         toolReads[id] = nil
         let path = url.resolvingSymlinksInPath().path
         let editedElsewhere = isEditedElsewhere(path, notIn: id)
@@ -744,10 +744,11 @@ final class TermioStore: ObservableObject {
         // Its read-only state is decided again: the tab that held it writable may be gone.
         if var held = toolDetails[id]?.files.first(where: { $0.url.resolvingSymlinksInPath().path == path }) {
             held.readOnly = editedElsewhere
+            held.line = line
             toolDetails[id]?.open(held)
             return
         }
-        toolDetails[id, default: ToolDetail()].open(ToolFile(url: url, readOnly: editedElsewhere))
+        toolDetails[id, default: ToolDetail()].open(ToolFile(url: url, line: line, readOnly: editedElsewhere))
     }
 
     /// The read each tool tab is waiting on: a later open or a close replaces it,
@@ -763,7 +764,8 @@ final class TermioStore: ObservableObject {
     var streamThemeCache: [Bool: (key: StreamThemeCacheKey, value: TermiodStreamTerminal.Theme?)] = [:]
 
     /// Opens a file on another machine in a Files tab, as a read-only copy.
-    func openRemoteFile(inTool id: Session.ID, path: String, name: String, provider: DeviceFileProvider) {
+    func openRemoteFile(inTool id: Session.ID, path: String, name: String, provider: DeviceFileProvider,
+                        at line: Int? = nil) {
         let read = UUID()
         toolReads[id] = read
         Task { @MainActor in
@@ -774,7 +776,7 @@ final class TermioStore: ObservableObject {
                 let lease = try RemotePreviewStorage.stage(file.data, named: name)
                 guard session(id) != nil else { return }
                 toolPreviews[id, default: [:]][lease.fileURL] = lease
-                toolDetails[id, default: ToolDetail()].open(ToolFile(url: lease.fileURL, readOnly: true,
+                toolDetails[id, default: ToolDetail()].open(ToolFile(url: lease.fileURL, line: line, readOnly: true,
                                                                      displayName: name, isRemoteCopy: true))
             } catch {
                 Log.files.error("tool tab read \(path, privacy: .public): \(String(describing: error), privacy: .public)")
@@ -863,6 +865,8 @@ final class TermioStore: ObservableObject {
     struct RootFacts: Equatable {
         var isRepository: Bool
         var hasGitHubRemote: Bool
+        /// The root's page on its forge, from the origin remote.
+        var remotePage: GitService.RemotePage?
     }
 
     /// The repo's dirty-file count, surfaced from the Changes pane so callers can reflect "has
@@ -1141,7 +1145,9 @@ final class TermioStore: ObservableObject {
     private func applyInspectorState(_ state: InspectorState) {
         isRestatingDetail = true
         defer { isRestatingDetail = false }
-        inspectorTab = state.tab
+        // The Simulator now opens as a tab; a panel saved on it would show the one
+        // device in two places.
+        inspectorTab = state.tab == .simulator ? .files : state.tab
         openFileURL = nil; openDiff = nil; openIssueDetail = nil
         openIssueDetail = state.openIssueDetail
         openFileReadOnly = state.openFileReadOnly || isEditedInTool(state.openFileURL)
@@ -2089,7 +2095,7 @@ final class TermioStore: ObservableObject {
         // A tool tab shows its own files: Open Quickly and links land in it, not in a
         // panel it does not carry.
         if let id = selectedSessionID, session(id)?.isTool == true {
-            openFile(url, inTool: id)
+            openFile(url, inTool: id, at: line)
             return
         }
         filePresentationGeneration &+= 1
@@ -2211,6 +2217,10 @@ final class TermioStore: ObservableObject {
         path: String, name: String, provider: DeviceFileProvider, host: String,
         at line: Int? = nil
     ) {
+        if let id = selectedSessionID, session(id)?.isTool == true {
+            openRemoteFile(inTool: id, path: path, name: name, provider: provider, at: line)
+            return
+        }
         let key = RemoteFileContentCache.Key(
             route: provider.route, root: provider.root, path: path)
         // Explicitly, not through `openFileURL`'s `didSet`: a second click while

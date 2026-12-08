@@ -500,6 +500,8 @@
 	<string>Copy Relative Paths</string>
 	<key>Copy Tab Link</key>
 	<string>Copy Tab Link</string>
+	<key>Copy Transcript Path</key>
+	<string>Copy Transcript Path</string>
 	<key>Copy on select</key>
 	<string>Copy on select</string>
 	<key>Copy ssh Command</key>
@@ -1202,6 +1204,8 @@
 	<string>Open Quickly…</string>
 	<key>Open System Settings</key>
 	<string>Open System Settings</string>
+	<key>Open Tab</key>
+	<string>Open Tab</string>
 	<key>Open Tailscale</key>
 	<string>Open Tailscale</string>
 	<key>Open Themes Folder…</key>
@@ -1214,6 +1218,8 @@
 	<string>Open a Project on %@</string>
 	<key>Open a machine to put them there.</key>
 	<string>Open a machine to put them there.</string>
+	<key>Open in</key>
+	<string>Open in</string>
 	<key>Open in %@</key>
 	<string>Open in %@</string>
 	<key>Open in Browser</key>

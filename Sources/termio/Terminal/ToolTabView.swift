@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The body of a tool tab: a card in the split tree that shows Files or Changes
-/// instead of a terminal. Each tab owns its list and the file or diff it opened,
+/// The body of a tool tab: a card in the split tree that shows a tool instead of a
+/// terminal. Each tab owns its list and the file or diff it opened,
 /// so two tabs never share a selection, and a tab keeps both while another card
 /// has focus.
 ///
@@ -112,12 +112,54 @@ struct ToolTabView: View {
                                             },
                                             isShown: isVisible))
                 .environmentObject(store.toolBrowserState(for: session.id))
+        case .search:
+            search
         case .changes:
             changes
+        case .issues:
+            issues
+        case .simulator:
+            SimulatorPane()
         case .setup:
             // Drawn by `SetupTabView`, which `TerminalPane` mounts in place of this view.
             EmptyView()
         }
+    }
+
+    /// The same search the panel ran: the daemon that owns the checkout answers it,
+    /// this Mac's or a device's. A hit opens beside the results, as a file does in Files.
+    @ViewBuilder
+    private var search: some View {
+        if let checkout, let root = checkout.root {
+            let provider = DeviceFileProvider(route: checkout.isOnAnotherDevice ? checkout.device.route : .local,
+                                              root: root)
+            FileSearchView(scope: checkout.isOnAnotherDevice
+                               ? .device(provider, host: checkout.device.name, root: root)
+                               : .thisMac(provider, URL(fileURLWithPath: root)),
+                           onDismiss: {})
+                .id(checkout.deviceIdentity + "\u{1f}" + root)
+        } else {
+            noFolder
+        }
+    }
+
+    @ViewBuilder
+    private var issues: some View {
+        if let checkout, checkout.isOnAnotherDevice {
+            PaneEmptyState(checkout.root.map { "\(checkout.device.name):\($0)" } ?? checkout.device.name,
+                           icon: .serverStack,
+                           message: localized("\(ToolKind.issues.title) isn’t available on this machine yet."))
+        } else if let root = checkout?.localRoot {
+            IssuesView(repoRoot: root)
+                .id(root)
+        } else {
+            noFolder
+        }
+    }
+
+    private var noFolder: some View {
+        PaneEmptyState(localized("No Folder"), icon: .folder,
+                       message: localized("This tab has no folder to read."))
     }
 
     @ViewBuilder
@@ -129,8 +171,7 @@ struct ToolTabView: View {
                            isPaneVisible: { [weak store] in store?.isPaneOnScreen(id) ?? false })
                 .id(checkout.deviceIdentity + "\u{1f}" + root)
         } else {
-            PaneEmptyState(localized("No Folder"), icon: .folder,
-                           message: localized("This tab has no folder to read."))
+            noFolder
         }
     }
 
@@ -255,6 +296,7 @@ struct ToolTabView: View {
         } else {
             FileEditorView(url: url, settings: settings,
                            readOnly: file.readOnly,
+                           jumpLine: file.line,
                            displayName: file.displayName,
                            allowsWebPreview: allowsActive,
                            onClose: { store.closeToolTile(url, inTool: session.id) })

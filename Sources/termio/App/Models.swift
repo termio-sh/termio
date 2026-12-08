@@ -627,15 +627,20 @@ struct Session: Identifiable, Hashable, Codable {
 /// What a tool tab shows.
 enum ToolKind: String, Codable, CaseIterable {
     case files
+    case search
     case changes
-    /// The first-run walkthrough. It reads no checkout, so it never opens beside a
-    /// tab from the Open Beside menu.
+    case issues
+    case simulator
+    /// The first-run walkthrough. It reads no checkout, so it is not in the Open Tab menu.
     case setup
 
     var title: String {
         switch self {
         case .files: localized("Files")
+        case .search: localized("Search")
         case .changes: localized("Changes")
+        case .issues: localized("Issues")
+        case .simulator: localized("Simulator")
         case .setup: localized("Set Up Termio")
         }
     }
@@ -643,9 +648,16 @@ enum ToolKind: String, Codable, CaseIterable {
     var icon: HugeIcon {
         switch self {
         case .files: .folder
+        case .search: .search
         case .changes: .gitBranch
+        case .issues: .github
+        case .simulator: .smartPhone
         case .setup: .home
         }
     }
+
+    /// The tools that read the folder of the tab they open from. The Simulator and the
+    /// walkthrough read none: there is one of each per Mac, whatever the folder.
+    var readsFolder: Bool { self != .simulator && self != .setup }
 }
 

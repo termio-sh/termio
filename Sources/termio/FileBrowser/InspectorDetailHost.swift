@@ -463,6 +463,8 @@ struct InspectorDetailContent: View {
 /// One file a tool tab holds open.
 struct ToolFile: Equatable {
     var url: URL
+    /// The line a search result opened the file at.
+    var line: Int?
     /// A copy of a file on another machine: shown, never saved back.
     var readOnly = false
     var displayName: String?
