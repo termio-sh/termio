@@ -27,6 +27,9 @@ struct ToolTabView: View {
         store.toolDetails[session.id] = detail
     }
     @AppStorage("toolTabListWidth") private var listWidth: Double = 280
+    /// The top tile's share of the height when two files are split.
+    @AppStorage("toolTabSplitFraction") private var splitFraction: Double = 0.5
+    @State private var splitAnchor: Double?
     @State private var dragAnchor: Double?
 
     private static let minListWidth: CGFloat = 200
@@ -34,10 +37,34 @@ struct ToolTabView: View {
 
     private var checkout: Checkout? { store.checkout(forSession: session.id) }
 
+    private var listHidden: Bool { store.toolListHidden.contains(session.id) }
+
+    private var listToggle: DetailToolList {
+        let id = session.id
+        return DetailToolList(isVisible: !listHidden) { [weak store] visible in
+            guard let store else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                if visible { store.toolListHidden.remove(id) } else { store.toolListHidden.insert(id) }
+            }
+            // The list stays mounted under the file: keys sent to it would move its
+            // selection and open files nobody sees.
+            guard !visible else { return }
+            let active = store.toolDetails[id]?.active
+            DispatchQueue.main.async {
+                if let active { TileClickWatcher.moveFocus(in: id, to: active, fromList: true) }
+                // What moveFocus cannot place, such as the Changes list no tab records.
+                TileClickWatcher.releaseCoveredFocus(in: id)
+            }
+        }
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let detailOpen = openFile != nil || openDiff != nil
-            let fits = geometry.size.width >= Self.minListWidth + Self.minDetailWidth
+            // A hidden list gives the detail the whole card, the way a narrow card does,
+            // and comes back by itself once the detail closes.
+            let fits = geometry.size.width >= Self.minListWidth + Self.minDetailWidth && !listHidden
+                && store.toolDetails[session.id]?.zoomed == nil
             let width = min(max(Self.minListWidth, CGFloat(listWidth)),
                             max(Self.minListWidth, geometry.size.width - Self.minDetailWidth))
             // The list stays mounted under a detail that covers it, so a narrow card
@@ -67,6 +94,7 @@ struct ToolTabView: View {
         .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
         .environment(\.detailClose, close)
         .environment(\.detailShowsListToggle, false)
+        .environment(\.detailToolList, listToggle)
         .environment(\.detailShowsClose, false)
         .environment(\.detailOwner, session.id)
         .environment(\.detailTakesFind, store.selectedSessionID == session.id)
@@ -111,7 +139,7 @@ struct ToolTabView: View {
                   setDiff: { request in
                       update {
                           $0.diff = request
-                          if request != nil { $0.file = nil }
+                          if request != nil { $0.removeFiles() }
                       }
                   },
                   openFile: { open($0) })
@@ -131,28 +159,144 @@ struct ToolTabView: View {
             GitDiffView(request: request, settings: settings, onClose: close,
                         onNavigate: { request in update { $0.diff = request } }, roomForTwoColumns: roomForTwoColumns)
                 .id(request)
-        } else if let url = openFile {
-            // The panel's rule: a local file may preview as web content, a copy from
-            // another machine is shown as source.
-            let allowsActive = store.toolDetails[session.id]?.isRemoteCopy != true
-            if FileActivation.isPreviewable(url), !FileActivation.isWebPage(url),
-               allowsActive || !FileActivation.isActiveWebContent(url) {
-                FilePreviewView(url: url, settings: settings,
-                                displayName: store.toolDetails[session.id]?.displayName,
-                                allowsWebFallback: allowsActive, addToChat: nil, canAddToChat: nil,
-                                onClose: close)
-                    .id(url)
-            } else {
-                FileEditorView(url: url, settings: settings,
-                               readOnly: store.toolDetails[session.id]?.readOnly ?? false,
-                               displayName: store.toolDetails[session.id]?.displayName,
-                               allowsWebPreview: allowsActive,
-                               onClose: close)
-                    // A buffer that turns writable reloads from disk first: the copy it held
-                    // while read-only may be older than what another tab saved.
-                    .id("\(url.path)|\(store.toolDetails[session.id]?.readOnly ?? false)")
+        } else if let detail = store.toolDetails[session.id], !detail.files.isEmpty {
+            let id = session.id
+            stack(detail)
+                .onChange(of: [detail.active, detail.zoomed]) { _, _ in
+                    // After layout, so the tile that just took the card has its frame.
+                    DispatchQueue.main.async { [weak store] in
+                        guard let store, let detail = store.toolDetails[id], let active = detail.active else { return }
+                        // A zoom covers the list as hiding it does.
+                        let covered = detail.zoomed != nil || store.toolListHidden.contains(id)
+                        TileClickWatcher.moveFocus(in: id, to: active, fromList: covered)
+                        if covered { TileClickWatcher.releaseCoveredFocus(in: id) }
+                    }
+                }
+        }
+    }
+
+    /// The open files: folded rows on top, then one tile, or two with a sash between.
+    /// A zoomed tile is drawn alone.
+    private func stack(_ detail: ToolDetail) -> some View {
+        VStack(spacing: 0) {
+            if detail.zoomed == nil, !detail.folded.isEmpty {
+                foldedRows(detail.folded)
+            }
+            GeometryReader { geometry in
+                // One ForEach keyed by file, so splitting, folding and zooming keep the
+                // surviving editor, with its undo, selection and Source/Preview mode.
+                let split = detail.zoomed == nil && detail.shown.count > 1
+                let top = (geometry.size.height - 1) * CGFloat(splitFraction)
+                VStack(spacing: 0) {
+                    ForEach(Array(detail.shown.enumerated()), id: \.element) { index, url in
+                        let hidden = detail.zoomed.map { $0 != url } ?? false
+                        tile(url, detail: detail, isFirst: index == 0)
+                            .frame(height: hidden ? 0 : (split && index == 0 ? max(0, top) : nil))
+                            .opacity(hidden ? 0 : 1)
+                            .allowsHitTesting(!hidden)
+                            .accessibilityHidden(hidden)
+                        if split, index == 0 { tileDivider(height: geometry.size.height) }
+                    }
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func tile(_ url: URL, detail: ToolDetail, isFirst: Bool) -> some View {
+        if let file = detail.file(url) {
+            let id = session.id
+            let isActive = detail.active == url
+            let isSplit = detail.zoomed == nil && detail.shown.count > 1
+            fileView(file)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The tile Find, Zoom and Esc act on is drawn at full ink; its partner fades
+                // the way an unfocused card does.
+                .opacity(isSplit && !isActive ? 0.72 : 1)
+                .background(TileClickWatcher(owner: id, url: url, isActive: isActive,
+                                                isZoomed: detail.zoomed == url, isVisible: isVisible) { [weak store] in
+                    guard let store, store.toolDetails[id]?.active != url else { return }
+                    // A click on the tile's header takes no keyboard of its own, so the
+                    // other tile's editor would keep the typing meant for this one.
+                    TileClickWatcher.moveFocus(in: id, to: url)
+                    store.toolDetails[id]?.active = url
+                })
+                .environment(\.detailClose, { [weak store] in store?.closeToolFile(url, inTool: id) })
+                .environment(\.detailShowsClose, detail.files.count > 1)
+                .environment(\.detailTakesFind, store.selectedSessionID == id && isActive)
+                .environment(\.detailToolList, isFirst && detail.zoomed == nil ? listToggle : nil)
+                .environment(\.detailTileActions, DetailTileActions(
+                    canFold: isSplit,
+                    isZoomed: detail.zoomed == url,
+                    fold: { [weak store] in
+                        withAnimation(.easeOut(duration: 0.2)) { store?.toolDetails[id]?.fold(url) }
+                    },
+                    zoom: { [weak store] in
+                        guard let store else { return }
+                        store.setToolZoom(id, file: store.toolDetails[id]?.zoomed == url ? nil : url)
+                    }))
+        }
+    }
+
+    @ViewBuilder
+    private func fileView(_ file: ToolFile) -> some View {
+        let url = file.url
+        // The panel's rule: a local file may preview as web content, a copy from
+        // another machine is shown as source.
+        let allowsActive = !file.isRemoteCopy
+        if FileActivation.isPreviewable(url), !FileActivation.isWebPage(url),
+           allowsActive || !FileActivation.isActiveWebContent(url) {
+            FilePreviewView(url: url, settings: settings,
+                            displayName: file.displayName,
+                            allowsWebFallback: allowsActive, addToChat: nil, canAddToChat: nil,
+                            onClose: { store.closeToolTile(url, inTool: session.id) })
+                .id(url)
+        } else {
+            FileEditorView(url: url, settings: settings,
+                           readOnly: file.readOnly,
+                           displayName: file.displayName,
+                           allowsWebPreview: allowsActive,
+                           onClose: { store.closeToolTile(url, inTool: session.id) })
+                // A buffer that turns writable reloads from disk first: the copy it held
+                // while read-only may be older than what another tab saved.
+                .id("\(url.path)|\(file.readOnly)")
+        }
+    }
+
+    /// Each folded file as one row, its name and the words that bring it back. The rows
+    /// scroll past four, so a long session never squeezes the tiles.
+    private func foldedRows(_ files: [ToolFile]) -> some View {
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                ForEach(files, id: \.url) { file in
+                    FoldedFileRow(file: file,
+                                  open: { withAnimation(.easeOut(duration: 0.2)) { store.showToolFile(file, inTool: session.id) } },
+                                  split: { withAnimation(.easeOut(duration: 0.2)) { store.splitToolFile(file.url, inTool: session.id) } },
+                                  close: { store.closeToolFile(file.url, inTool: session.id) })
+                }
+            }
+        }
+        .scrollIndicators(.never)
+        .frame(height: CGFloat(min(files.count, 4)) * FoldedFileRow.height)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1) }
+    }
+
+    private func tileDivider(height: CGFloat) -> some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(height: 1)
+            .overlay {
+                SashHandle(
+                    axis: .horizontal,
+                    onBegin: { splitAnchor = splitFraction },
+                    onChange: { delta in
+                        guard let start = splitAnchor, height > 0 else { return }
+                        splitFraction = min(0.85, max(0.15, start + Double(delta / height)))
+                    },
+                    onEnd: { splitAnchor = nil },
+                    onDoubleClick: { splitFraction = 0.5 })
+                    .frame(height: 10)
+            }
     }
 
     /// The seam between the list and the detail: an invisible grab strip, as in the panel.
@@ -228,6 +372,17 @@ struct ToolTabAnchor: NSViewRepresentable {
     /// view sits on screen cannot say which tab owns it, since hidden groups overlap.
     @MainActor private static let owners = NSMapTable<NSView, NSUUID>.weakToStrongObjects()
 
+    /// Whether tool tab `id` is the selected tab and on screen.
+    @MainActor static func isFocused(_ id: Session.ID) -> Bool {
+        guard let entry = views[id] else { return false }
+        return entry.isSelected && entry.isVisible && entry.view != nil
+    }
+
+    /// The views recorded as made in tool tab `id`.
+    @MainActor static func views(ownedBy id: Session.ID) -> [NSView] {
+        (owners.keyEnumerator().allObjects as? [NSView] ?? []).filter { owners.object(forKey: $0) as UUID? == id }
+    }
+
     @MainActor static func own(_ view: NSView, by owner: Session.ID?) {
         if let owner { owners.setObject(owner as NSUUID, forKey: view) } else { owners.removeObject(forKey: view) }
     }
@@ -237,7 +392,7 @@ struct ToolTabAnchor: NSViewRepresentable {
     @MainActor static func mayTakeFocus(_ view: NSView) -> Bool {
         guard let owner = owners.object(forKey: view) as UUID? else { return true }
         guard let entry = views[owner] else { return false }
-        return entry.isSelected && entry.isVisible
+        return entry.isSelected && entry.isVisible && !TileClickWatcher.inactiveTile(of: owner, holds: view)
     }
 
     @MainActor private static func contains(_ view: NSView, anchor: NSView) -> Bool {
@@ -260,4 +415,177 @@ struct ToolTabAnchor: NSViewRepresentable {
         return contains(responder, anchor: anchor)
     }
 
+}
+
+/// A file folded to its tag: the name, then Split and Close. A click on the name
+/// opens it in the active tile's place.
+private struct FoldedFileRow: View {
+    static let height: CGFloat = 28
+    let file: ToolFile
+    let open: () -> Void
+    let split: () -> Void
+    let close: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: open) {
+                Text(file.displayName ?? file.url.lastPathComponent)
+                    .font(.system(size: 12))
+                    .foregroundStyle(hovering ? .primary : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(file.url.path)
+            DetailChromeButton(icon: .layoutRows, help: "Split", action: split)
+            DetailChromeButton(icon: .close, help: "Close", action: close)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .frame(height: Self.height)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Reports a mouse-down inside its bounds without taking it, so a click in a tile's
+/// text or PDF view, which AppKit hands to that view, still makes the tile active.
+/// It also lets a view that loads late in the inactive tile know not to take the keyboard.
+struct TileClickWatcher: NSViewRepresentable {
+    let owner: Session.ID
+    let url: URL
+    let isActive: Bool
+    let isZoomed: Bool
+    let isVisible: Bool
+    let onClick: () -> Void
+
+    @MainActor static let watchers = NSHashTable<WatcherView>.weakObjects()
+
+    /// The tile of `owner`'s stack that `view` sits in. A text view is as tall as its
+    /// document, so the part on screen places it, not its bounds.
+    @MainActor private static func center(of view: NSView) -> CGPoint {
+        let held = view.convert(view.visibleRect, to: nil)
+        return CGPoint(x: held.midX, y: held.midY)
+    }
+
+    @MainActor private static func holds(_ watcher: WatcherView, _ view: NSView) -> Bool {
+        watcher.window === view.window && watcher.convert(watcher.bounds, to: nil).contains(center(of: view))
+    }
+
+    @MainActor private static func tiles(of owner: Session.ID) -> [WatcherView] {
+        watchers.allObjects.filter { $0.owner == owner && $0.window != nil && $0.isTabVisible }
+    }
+
+    /// Whether `view` may not take the keyboard for its tile: it sits in an inactive tile,
+    /// or anywhere but the zoomed tile while one is zoomed. A tile hidden by a zoom has no
+    /// height, so no tile holds its views, and only the zoomed tile's own views pass.
+    @MainActor static func inactiveTile(of owner: Session.ID, holds view: NSView) -> Bool {
+        guard view.window != nil else { return false }
+        let tiles = tiles(of: owner)
+        if let zoomed = tiles.first(where: \.isZoomed) { return !holds(zoomed, view) }
+        return tiles.first { holds($0, view) }.map { !$0.isActive } ?? false
+    }
+
+    /// Moves the keyboard to the tile `kept` when the tab holds it anywhere else: a tile made
+    /// active by its header, by an open, or by a zoom would otherwise leave the typing and Esc
+    /// with the other editor, which a zoom hides. The keyboard lands only on a view drawn on
+    /// top in that tile, never on the list a hidden column leaves mounted beneath it.
+    /// `fromList` also takes it from the list, when hiding the list covers it.
+    @MainActor static func moveFocus(in owner: Session.ID, to kept: URL, fromList: Bool = false) {
+        // A tab in the back finishing a read never touches the keyboard of the one in front.
+        guard ToolTabAnchor.isFocused(owner), let target = tiles(of: owner).first(where: { $0.url == kept }),
+              let window = target.window,
+              let responder = window.firstResponder as? NSView,
+              // The covered list lies inside the tile it sits under, but not on top of it.
+              !holds(target, responder) || (fromList && !isOnTop(responder)) else { return }
+        // Another tile's view, its Find field included, which no tab records; or one a zoom
+        // left with no height. The list keeps the keyboard it has unless it is being hidden:
+        // a click there opens a file without leaving the list.
+        let inOtherTile = tiles(of: owner).contains { holds($0, responder) }
+        let owned = ToolTabAnchor.contains(responder, in: owner, clicked: false)
+        guard (inOtherTile && !holds(target, responder)) || (owned && (responder.visibleRect.isEmpty || fromList))
+        else { return }
+        let landing = ToolTabAnchor.views(ownedBy: owner).first { view in
+            view.window === window && view.acceptsFirstResponder && !view.isHiddenOrHasHiddenAncestor
+                && holds(target, view) && isOnTop(view)
+        }
+        window.makeFirstResponder(landing)
+    }
+
+    /// Clears the keyboard from a view of tab `owner` that something now covers: a diff
+    /// has no tile to hand it to, and the covered list must not keep it.
+    @MainActor static func releaseCoveredFocus(in owner: Session.ID) {
+        guard ToolTabAnchor.isFocused(owner) else { return }
+        for window in NSApp.windows {
+            // By position too: the Changes list is a SwiftUI list no tab records.
+            guard let responder = window.firstResponder as? NSView,
+                  ToolTabAnchor.contains(responder, in: owner, clicked: true),
+                  !isOnTop(responder) else { continue }
+            window.makeFirstResponder(nil)
+        }
+    }
+
+    @MainActor private static func isOnTop(_ view: NSView) -> Bool {
+        guard let content = view.window?.contentView, let frame = content.superview else { return false }
+        let point = frame.convert(center(of: view), from: nil)
+        guard let hit = content.hitTest(point) else { return false }
+        return hit === view || hit.isDescendant(of: view)
+    }
+
+    func makeNSView(context: Context) -> WatcherView {
+        let view = WatcherView()
+        update(view)
+        Self.watchers.add(view)
+        return view
+    }
+
+    func updateNSView(_ view: WatcherView, context: Context) {
+        update(view)
+    }
+
+    private func update(_ view: WatcherView) {
+        view.owner = owner
+        view.url = url
+        view.isActive = isActive
+        view.isZoomed = isZoomed
+        view.isTabVisible = isVisible
+        view.onClick = onClick
+    }
+
+    static func dismantleNSView(_ view: WatcherView, coordinator: ()) {
+        view.stop()
+    }
+
+    final class WatcherView: NSView {
+        var owner: Session.ID?
+        var url: URL?
+        var isActive = true
+        var isZoomed = false
+        /// A hidden group's tabs keep their frames under the cards on screen.
+        var isTabVisible = true
+        var onClick: (() -> Void)?
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                if let self, self.isTabVisible, let window = self.window, event.window === window,
+                   self.bounds.contains(self.convert(event.locationInWindow, from: nil)) {
+                    self.onClick?()
+                }
+                return event
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
 }
