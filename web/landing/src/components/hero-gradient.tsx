@@ -8,7 +8,7 @@ import { useInView } from "@/lib/use-in-view";
 // A slow, restrained aurora via Paper Shaders (WebGL): the stage behind the
 // hero window, and the App Store panel render target (app/aurora-bg). Deep
 // navy → indigo → violet over near-black, drifting almost imperceptibly. The
-// frosted texture comes from the grain layer on top (see `.grain-overlay`); the
+// frosted texture comes from the grain layer on top (see `.landing-grain`); the
 // in-shader grain just keeps the gradient from banding. Motion is paused for
 // users who prefer reduced motion.
 const PALETTE = ["#070710", "#102a5e", "#1f63b0", "#2f8aa0", "#191636"];

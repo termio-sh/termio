@@ -4,9 +4,7 @@ import {
   AccordionTrigger,
   AccordionContent,
 } from "@/components/ui/accordion";
-import { Reveal } from "@/components/reveal";
 import Link from "next/link";
-import { Section } from "@/components/section-label";
 
 // Plain strings (not JSX) so the same copy feeds both the rendered accordion
 // and the FAQPage structured data below. Only the questions a visitor asks
@@ -57,42 +55,46 @@ const faqJsonLd = {
 
 export function Faq() {
   return (
-    <Section id="faq">
+    <section
+      id="faq"
+      className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+    >
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
-        <Reveal className="flex flex-col items-start">
-          <h2 className="text-balance text-4xl font-medium leading-[1.05] tracking-tight text-foreground sm:text-5xl">
-            Questions.
+      <div className="landing-panel flex min-h-[16rem] flex-col p-6 sm:p-8 lg:p-10">
+        <div className="flex flex-1 items-center py-10">
+          <h2 className="landing-type-display max-w-[26rem] text-pretty">
+            <span className="text-[var(--landing-ink)]">Questions.</span>{" "}
+            <span className="text-[var(--landing-muted)]">
+              The docs go deeper, or reach out and a human will help.
+            </span>
           </h2>
-          <p className="mt-5 max-w-sm text-pretty text-base leading-relaxed text-muted-foreground">
-            The docs go deeper, or reach out and a human will help.
-          </p>
-          <Link
-            href="/docs"
-            className="mt-6 text-sm font-medium text-foreground underline-offset-4 hover:underline"
-          >
-            Read the docs
-          </Link>
-        </Reveal>
-
-        <Reveal delayMs={80}>
-          <Accordion className="border-t border-border">
-            {faqs.map((faq) => (
-              <AccordionItem key={faq.question} value={faq.question}>
-                <AccordionTrigger className="items-center py-5 text-base font-medium">
-                  {faq.question}
-                </AccordionTrigger>
-                <AccordionContent className="pr-8 text-muted-foreground">
-                  <p>{faq.answer}</p>
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
-        </Reveal>
+        </div>
+        <Link href="/docs" className="landing-pill">
+          Read the docs
+        </Link>
       </div>
-    </Section>
+
+      <div className="landing-panel p-6 sm:p-8 lg:p-10">
+        <Accordion>
+          {faqs.map((faq) => (
+            <AccordionItem
+              key={faq.question}
+              value={faq.question}
+              className="border-[var(--landing-rule)]"
+            >
+              <AccordionTrigger className="items-center py-5 text-[1.0625rem] font-normal tracking-[-0.01em] text-[var(--landing-ink)] hover:no-underline hover:opacity-75">
+                {faq.question}
+              </AccordionTrigger>
+              <AccordionContent className="pr-8 pb-5 text-base leading-[1.6] text-[var(--landing-muted)]">
+                <p>{faq.answer}</p>
+              </AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </div>
+    </section>
   );
 }

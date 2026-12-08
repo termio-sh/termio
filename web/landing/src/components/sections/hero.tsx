@@ -1,63 +1,65 @@
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { Reveal } from "@/components/reveal";
+import Image from "next/image";
+import Link from "next/link";
 import { HeroTabs } from "@/components/hero-tabs";
-import { AppleMark, GitHubMark } from "@/components/section-label";
 import { downloadUrl, githubUrl, heroSlides } from "@/lib/site";
 
-// A flat hero (Antimetal / Dovetail): the download sits directly under the
-// headline so it is above the fold, and one tabbed window shows the app on the
-// page's single colour moment — the aurora stage behind it.
+// First screen: the aurora stage with the app beside a plain sheet. The sheet's
+// one sentence sits in the middle of the free space, and its one pill is pinned
+// to the bottom-left corner.
 export function Hero() {
   return (
     <section
       id="top"
-      className="relative isolate overflow-hidden text-foreground"
+      className="grid gap-3 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
     >
-      <div className="mx-auto flex w-full max-w-6xl flex-col items-center px-5 pb-8 pt-36 text-center sm:px-8 sm:pt-44">
-        <Reveal>
-          <h1 className="text-balance pb-2 text-5xl font-medium leading-[1.05] tracking-tight sm:text-7xl">
-            Orchestrate your fleet of agents.
-          </h1>
-        </Reveal>
-        <Reveal delayMs={60}>
-          <p className="mx-auto mt-6 max-w-xl text-balance text-lg leading-relaxed text-muted-foreground">
-            A native Mac terminal for Claude Code, Codex and every other agent.
-          </p>
-        </Reveal>
-        <Reveal delayMs={120}>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-            <a
-              href={downloadUrl}
-              className={cn(
-                buttonVariants(),
-                "h-11 gap-2 rounded-full px-6 text-[15px]",
-              )}
-            >
-              <AppleMark />
-              Download for Mac
-            </a>
-            <a
-              href={githubUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(
-                buttonVariants({ variant: "secondary" }),
-                "h-11 gap-2 rounded-full px-6 text-[15px]",
-              )}
-            >
-              <GitHubMark />
-              View on GitHub
-            </a>
-          </div>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Requires macOS 14 or later
-          </p>
-        </Reveal>
+      <HeroTabs
+        slides={heroSlides}
+        header={
+          <Link
+            href="/"
+            aria-label="Termio home"
+            className="block w-fit rounded-[10px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          >
+            <Image
+              src="/logo.png"
+              alt=""
+              width={88}
+              height={88}
+              priority
+              className="size-11"
+            />
+          </Link>
+        }
+      />
 
-        <Reveal delayMs={180} className="mt-16 w-full max-w-5xl">
-          <HeroTabs slides={heroSlides} />
-        </Reveal>
+      <div className="landing-panel flex min-h-[22rem] flex-col p-6 sm:min-h-[26rem] sm:p-8 lg:p-10">
+        <div className="flex flex-1 items-center py-10">
+          <h1 className="landing-type-display max-w-[30rem] text-pretty">
+            <span className="text-[var(--landing-ink)]">
+              Orchestrate your fleet of agents.
+            </span>{" "}
+            <span className="text-[var(--landing-muted)]">
+              A native Mac terminal for Claude Code, Codex and every other
+              agent.
+            </span>
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <a href={downloadUrl} className="landing-pill">
+            Download for Mac
+          </a>
+          <a
+            href={githubUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="landing-link text-[var(--landing-ink)]"
+          >
+            View on GitHub
+          </a>
+          <span className="font-mono text-xs text-[var(--landing-subtle)]">
+            Requires macOS 14 or later
+          </span>
+        </div>
       </div>
     </section>
   );
