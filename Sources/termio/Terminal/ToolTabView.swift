@@ -140,7 +140,8 @@ struct ToolTabView: View {
                            onDismiss: {},
                            mayTakeFocus: { [weak store, id = session.id] in
                                store?.selectedSessionID == id && store?.isPaneOnScreen(id) == true
-                           })
+                           },
+                           isFrontmost: isVisible && store.selectedSessionID == session.id)
                 .id(checkout.deviceIdentity + "\u{1f}" + root)
         } else {
             noFolder
@@ -157,7 +158,8 @@ struct ToolTabView: View {
             let id = session.id
             IssuesView(repoRoot: root, openDetail: Binding(
                 get: { [weak store] in store?.toolDetails[id]?.issue },
-                set: { [weak store] item in store?.toolDetails[id, default: ToolDetail()].issue = item }))
+                set: { [weak store] item in store?.toolDetails[id, default: ToolDetail()].issue = item }),
+                onModel: { [weak store] model in store?.toolIssuesModels[id] = model })
                 .id(root)
         } else {
             noFolder
@@ -207,7 +209,7 @@ struct ToolTabView: View {
             GitDiffView(request: request, settings: settings, onClose: close,
                         onNavigate: { request in update { $0.diff = request } }, roomForTwoColumns: roomForTwoColumns)
                 .id(request)
-        } else if let item = openIssue, let root = checkout?.localRoot, let model = store.issuesModels[root] {
+        } else if let item = openIssue, let model = store.toolIssuesModels[session.id] {
             IssueDetailView(item: item, model: model, settings: settings, onBack: close)
                 .id(item.number)
         } else if let detail = store.toolDetails[session.id], !detail.files.isEmpty {

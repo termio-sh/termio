@@ -19,14 +19,19 @@ struct IssuesView: View {
     /// Where the open issue lives: an Issues tab's own detail, or nil for the panel's
     /// `store.openIssueDetail`.
     var openDetail: Binding<IssueSummary?>?
+    /// Hands an Issues tab its own model, kept out of the panel's registry: two tabs on
+    /// one repo each show the issue they opened.
+    var onModel: ((IssuesPanelModel) -> Void)?
 
     @StateObject private var model: IssuesPanelModel
     @State private var selection: Int?
     @State private var filterHovering = false
 
-    init(repoRoot: String, openDetail: Binding<IssueSummary?>? = nil) {
+    init(repoRoot: String, openDetail: Binding<IssueSummary?>? = nil,
+         onModel: ((IssuesPanelModel) -> Void)? = nil) {
         self.repoRoot = repoRoot
         self.openDetail = openDetail
+        self.onModel = onModel
         self._model = StateObject(wrappedValue: IssuesPanelModel(repoRoot: repoRoot))
     }
 
@@ -44,7 +49,12 @@ struct IssuesView: View {
         // editor and diff), driven by `store.openIssueDetail`, not pushed in here.
         listPane
             .task(id: repoRoot) {
-                store.registerIssuesModel(model)
+                if let onModel {
+                    model.attachCache(store.issueCache)
+                    onModel(model)
+                } else {
+                    store.registerIssuesModel(model)
+                }
                 // An already-open detail dictates the list it sits over: exiting a PR
                 // must reveal Pull Requests (a restored detail is the one case the
                 // registry can't cover — no predecessor model after a relaunch), with

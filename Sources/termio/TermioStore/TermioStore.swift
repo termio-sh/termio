@@ -608,6 +608,8 @@ final class TermioStore: ObservableObject {
             }
         }
     }
+    /// Each Issues tab's own model, which its open issue loads into.
+    @Published var toolIssuesModels: [Session.ID: IssuesPanelModel] = [:]
     /// The tool tabs whose list is hidden, so the open file takes the whole card.
     @Published var toolListHidden: Set<Session.ID> = []
     /// Each Files tab's tree selection and bridge, kept for the same reason.
@@ -630,6 +632,7 @@ final class TermioStore: ObservableObject {
 
     func forgetTool(_ id: Session.ID) {
         toolDetails[id] = nil
+        toolIssuesModels[id] = nil
         toolListHidden.remove(id)
         toolBrowserStates[id] = nil
         toolPreviews[id] = nil

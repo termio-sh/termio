@@ -505,6 +505,7 @@ struct ToolDetail: Equatable {
     /// one viewer, and a split keeps its other tile.
     mutating func open(_ file: ToolFile) {
         diff = nil
+        issue = nil
         files.removeAll { $0.url == file.url }
         files.insert(file, at: 0)
         if !shown.contains(file.url) {
