@@ -2351,6 +2351,7 @@ struct PaneCardShape: InsettableShape {
 private struct PaneCardBorder: View {
     let isFocused: Bool
     let notch: CGSize?
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -2359,10 +2360,20 @@ private struct PaneCardBorder: View {
             shape.strokeBorder(Color.white.opacity(0.15), lineWidth: 0.8)
                 .blendMode(.plusLighter)
         } else {
-            shape.strokeBorder(Color(.sRGB, red: 0.317647, green: 0.270588, blue: 0.294118)
-                                   .opacity(0.75),
+            shape.strokeBorder(lightThemeStroke.opacity(0.75),
                                lineWidth: isFocused ? 0.8 : 0.7)
         }
+    }
+
+    /// Rex's `theme:stroke`: the light theme's background a fifth of the way to its foreground,
+    /// which is what every light theme Rex bundles resolves it to. The fixed brown in Rex's style
+    /// file is only the fallback for a theme with no stroke, and drew a near-black line here.
+    private var lightThemeStroke: Color {
+        let definition = settings.lightThemeName.isEmpty
+            ? nil : ThemeLibrary.theme(named: settings.lightThemeName)
+        let background = definition.flatMap { Color(hex: $0.background) } ?? .white
+        let foreground = definition.flatMap { Color(hex: $0.foreground) } ?? .black
+        return background.blended(with: foreground, amount: 0.2)
     }
 }
 
