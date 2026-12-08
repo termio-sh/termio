@@ -129,8 +129,8 @@ final class TermioStore: ObservableObject {
             } else {
                 // Nothing selected is no machine in particular, so the verbs with
                 // no row of their own fall back to this Mac rather than to the
-                // machine another window left behind.
-                currentWorkspaceID = workspaceForThisMac.id
+                // machine another window left behind. The device context goes with it.
+                enterHostWithoutTab(nil)
             }
             // The title bar's branch chip follows the selection onto whatever
             // machine its checkout lives on.
