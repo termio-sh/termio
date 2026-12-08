@@ -106,6 +106,8 @@
 	<string>9:41</string>
 	<key>9:41, Full Signal and Battery</key>
 	<string>9:41, Full Signal and Battery</string>
+	<key>A banner when an agent finishes or needs you.</key>
+	<string>A banner when an agent finishes or needs you.</string>
 	<key>A box can only be paired with once its termiod is running and reachable from outside — a tunnel, or a proxy in front of it.</key>
 	<string>A box can only be paired with once its termiod is running and reachable from outside — a tunnel, or a proxy in front of it.</string>
 	<key>A different `%@` already exists at %@. Remove it first — Termio won’t overwrite a file it didn’t create.</key>
@@ -148,6 +150,8 @@
 	<string>Add SSH Host</string>
 	<key>Add a host you reach over SSH and Termio can run sessions on it, with agents that keep working after you disconnect.</key>
 	<string>Add a host you reach over SSH and Termio can run sessions on it, with agents that keep working after you disconnect.</string>
+	<key>Add a machine</key>
+	<string>Add a machine</string>
 	<key>Add to Chat</key>
 	<string>Add to Chat</string>
 	<key>Address</key>
@@ -474,6 +478,8 @@
 	<string>Connection refused</string>
 	<key>Contents</key>
 	<string>Contents</string>
+	<key>Continue</key>
+	<string>Continue</string>
 	<key>Conversation</key>
 	<string>Conversation</string>
 	<key>Copied</key>
@@ -746,12 +752,18 @@
 	<string>Forward</string>
 	<key>Forward (⌘])</key>
 	<string>Forward (⌘])</string>
+	<key>From your current key bindings. Change them in Settings ▸ Keyboard.</key>
+	<string>From your current key bindings. Change them in Settings ▸ Keyboard.</string>
 	<key>From your session history</key>
 	<string>From your session history</string>
 	<key>General</key>
 	<string>General</string>
 	<key>Get %@</key>
 	<string>Get %@</string>
+	<key>Get Started</key>
+	<string>Get Started</string>
+	<key>Get started with Termio</key>
+	<string>Get started with Termio</string>
 	<key>Git ignore patterns cannot represent a filename containing a line break.</key>
 	<string>Git ignore patterns cannot represent a filename containing a line break.</string>
 	<key>GitHub</key>
@@ -834,6 +846,8 @@
 	<string>Install %@</string>
 	<key>Install Page</key>
 	<string>Install Page</string>
+	<key>Install Termio from the App Store, then scan the code this Mac shows. The phone reaches this Mac on the same network, or anywhere over Tailscale.</key>
+	<string>Install Termio from the App Store, then scan the code this Mac shows. The phone reaches this Mac on the same network, or anywhere over Tailscale.</string>
 	<key>Install Xcode</key>
 	<string>Install Xcode</string>
 	<key>Install hooks to show sidebar spinners and menu-bar pulses.</key>
@@ -852,6 +866,8 @@
 	<string>Installing hooks and skill…</string>
 	<key>Installs the `%@` command-line tool, then Termio’s hooks and skill for each agent.</key>
 	<string>Installs the `%@` command-line tool, then Termio’s hooks and skill for each agent.</string>
+	<key>Installs the termio command, then a hook and skill in each agent.</key>
+	<string>Installs the termio command, then a hook and skill in each agent.</string>
 	<key>Integration</key>
 	<string>Integration</string>
 	<key>Integrations</key>
@@ -882,6 +898,8 @@
 	<string>Key file</string>
 	<key>Keyboard</key>
 	<string>Keyboard</string>
+	<key>Keys worth knowing</key>
+	<string>Keys worth knowing</string>
 	<key>Labels</key>
 	<string>Labels</string>
 	<key>Language</key>
@@ -902,6 +920,8 @@
 	<string>Let agents inspect and drive sibling tabs via the termio tab command.</string>
 	<key>Let your agents coordinate?</key>
 	<string>Let your agents coordinate?</string>
+	<key>Let your agents report to Termio</key>
+	<string>Let your agents report to Termio</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</key>
 	<string>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</key>
@@ -1068,6 +1088,8 @@
 	<string>No Tab</string>
 	<key>No agent CLIs on %@ yet. Install one there and it shows up here.</key>
 	<string>No agent CLIs on %@ yet. Install one there and it shows up here.</string>
+	<key>No agents found on this Mac yet.</key>
+	<string>No agents found on this Mac yet.</string>
 	<key>No apps are installed on this simulator.</key>
 	<string>No apps are installed on this simulator.</string>
 	<key>No bundled tool to install from.</key>
@@ -1084,6 +1106,8 @@
 	<string>No file changes</string>
 	<key>No highlights</key>
 	<string>No highlights</string>
+	<key>No hosts in ~/.ssh/config yet.</key>
+	<string>No hosts in ~/.ssh/config yet.</string>
 	<key>No hosts yet — add one, or write a Host block in ~/.ssh/config.</key>
 	<string>No hosts yet — add one, or write a Host block in ~/.ssh/config.</string>
 	<key>No iOS runtimes are installed in Xcode.</key>
@@ -1142,6 +1166,8 @@
 	<string>Not installed on %@.</string>
 	<key>Not pushed to upstream</key>
 	<string>Not pushed to upstream</string>
+	<key>Not reporting yet</key>
+	<string>Not reporting yet</string>
 	<key>Not running yet. Sessions start it, and keep running after you quit Termio.</key>
 	<string>Not running yet. Sessions start it, and keep running after you quit Termio.</string>
 	<key>Not set up yet</key>
@@ -1236,6 +1262,8 @@
 	<string>Open the App Store</string>
 	<key>Open the invite on your iPhone to install it with TestFlight.</key>
 	<string>Open the invite on your iPhone to install it with TestFlight.</string>
+	<key>Open this walkthrough again from the command palette: Set Up Termio.</key>
+	<string>Open this walkthrough again from the command palette: Set Up Termio.</string>
 	<key>Opened outside Termio on this device</key>
 	<string>Opened outside Termio on this device</string>
 	<key>Opening the listener needs the daemon restarted, which ends what it is hosting:
@@ -1442,6 +1470,8 @@
 	<string>Replace All</string>
 	<key>Report each agent’s status back to Termio.</key>
 	<string>Report each agent’s status back to Termio.</string>
+	<key>Reports its status</key>
+	<string>Reports its status</string>
 	<key>Repository</key>
 	<string>Repository</string>
 	<key>Request Permission</key>
@@ -1476,6 +1506,8 @@
 	<string>Run Termio from the built app to install its command-line tool.</string>
 	<key>Run a command…</key>
 	<string>Run a command…</string>
+	<key>Run agents on a server or devbox from your SSH config. Termio installs itself there the first time you connect.</key>
+	<string>Run agents on a server or devbox from your SSH config. Termio installs itself there the first time you connect.</string>
 	<key>Running</key>
 	<string>Running</string>
 	<key>Running terminal sessions will end. You can relaunch later instead.</key>
@@ -1530,6 +1562,8 @@
 	<string>Search themes…</string>
 	<key>Searching…</key>
 	<string>Searching…</string>
+	<key>See which agents need you, and answer them, from your phone.</key>
+	<string>See which agents need you, and answer them, from your phone.</string>
 	<key>Select All</key>
 	<string>Select All</string>
 	<key>Select Element</key>
@@ -1558,6 +1592,10 @@
 	<string>Set Up Key</string>
 	<key>Set Up Key…</key>
 	<string>Set Up Key…</string>
+	<key>Set Up Termio</key>
+	<string>Set Up Termio</string>
+	<key>Set Up This Mac</key>
+	<string>Set Up This Mac</string>
 	<key>Set up this Mac</key>
 	<string>Set up this Mac</string>
 	<key>Set up this device</key>
@@ -1652,6 +1690,8 @@
 	<string>Skill installed</string>
 	<key>Skill reinstalled</key>
 	<string>Skill reinstalled</string>
+	<key>Skip Setup</key>
+	<string>Skip Setup</string>
 	<key>Skip permission prompts</key>
 	<string>Skip permission prompts</string>
 	<key>Slow</key>
@@ -1704,6 +1744,8 @@
 	<string>Stopped</string>
 	<key>Style</key>
 	<string>Style</string>
+	<key>Supervise from your iPhone</key>
+	<string>Supervise from your iPhone</string>
 	<key>Switch between project files, search, changes, and info</key>
 	<string>Switch between project files, search, changes, and info</string>
 	<key>Switch between vertical sidebar list and horizontal tabs.</key>
@@ -1750,6 +1792,8 @@
 	<string>Termio couldn’t open a channel for the simulator’s screen.</string>
 	<key>Termio for iPhone is in beta</key>
 	<string>Termio for iPhone is in beta</string>
+	<key>Termio installs a hook in each agent, so every tab shows whether it is working, waiting for you, or done.</key>
+	<string>Termio installs a hook in each agent, so every tab shows whether it is working, waiting for you, or done.</string>
 	<key>Termio is open source — star the repo, report bugs, and request features.</key>
 	<string>Termio is open source — star the repo, report bugs, and request features.</string>
 	<key>Termio notifies you about the agents above, wherever they run.</key>
@@ -1840,6 +1884,8 @@
 	<string>This Mac</string>
 	<key>This Mac and the machines you reach from it</key>
 	<string>This Mac and the machines you reach from it</string>
+	<key>This Mac is set up.</key>
+	<string>This Mac is set up.</string>
 	<key>This Mac joins your tailnet as a device of its own. It doesn’t need the Tailscale app.</key>
 	<string>This Mac joins your tailnet as a device of its own. It doesn’t need the Tailscale app.</string>
 	<key>This Mac uses the Command Line Tools, which have no simulator. Switch to Xcode in Terminal.</key>
@@ -2062,6 +2108,8 @@
 	<string>Your Host entries from ~/.ssh/config — the same aliases `ssh` resolves. Right-click a host to connect.</string>
 	<key>Your iPhone must be on the same network as this Mac.</key>
 	<string>Your iPhone must be on the same network as this Mac.</string>
+	<key>Your tabs run on your own machines. Close the window or shut the laptop, and agents keep working. This takes a minute.</key>
+	<string>Your tabs run on your own machines. Close the window or shut the laptop, and agents keep working. This takes a minute.</string>
 	<key>Zoom</key>
 	<string>Zoom</string>
 	<key>Zoom In</key>
