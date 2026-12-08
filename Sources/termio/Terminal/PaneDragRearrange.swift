@@ -70,9 +70,11 @@ final class PaneDragRearrange {
     /// free run between the leading icon and the trailing buttons: on a narrow card, or one
     /// notched for the window's controls, a full-width handle would sit under a control and
     /// take its press. It narrows to fit, and a run too short for a grip has none.
-    static func handleRect(in size: CGSize, notchWidth: CGFloat, controlsMinX: CGFloat?) -> CGRect? {
-        let start = PaneCard.iconSlotEnd(notchWidth: notchWidth)
-        let end = controlsMinX ?? size.width
+    /// `freeRun` narrows it further, to the run a header's lifted file controls leave empty.
+    static func handleRect(in size: CGSize, notchWidth: CGFloat, controlsMinX: CGFloat?,
+                           freeRun: ClosedRange<CGFloat>? = nil) -> CGRect? {
+        let start = max(PaneCard.iconSlotEnd(notchWidth: notchWidth), freeRun?.lowerBound ?? 0)
+        let end = min(controlsMinX ?? size.width, freeRun?.upperBound ?? size.width)
         let width = min(handleSize.width, end - start)
         guard width >= minimumHandleWidth else { return nil }
         let x = min(max((size.width - width) / 2, start), end - width)
@@ -85,7 +87,8 @@ final class PaneDragRearrange {
     private func isOnHandle(_ hit: PaneHit) -> Bool {
         let geometry = PaneCardGeometry.shared
         return Self.handleRect(in: hit.size, notchWidth: geometry.notchWidth(hit.id),
-                               controlsMinX: geometry.controlsMinX(hit.id))?.contains(hit.point) ?? false
+                               controlsMinX: geometry.controlsMinX(hit.id),
+                               freeRun: geometry.liftedRun(hit.id))?.contains(hit.point) ?? false
     }
 
     /// The header reveals the handle.

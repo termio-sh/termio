@@ -640,20 +640,18 @@ final class TermioStore: ObservableObject {
     }
 
     /// Closes the top of a tool tab's detail, and drops a read still on its way.
-    /// Esc in a tool tab: a zoomed tile unzooms before anything closes.
     func closeToolDetail(_ id: Session.ID) {
         toolReads[id] = nil
-        if let detail = toolDetails[id], detail.diff == nil, detail.zoomed != nil {
-            setToolZoom(id, file: nil)
-            return
-        }
         toolDetails[id]?.close()
         refreshShown(inTool: id)
     }
 
     /// A close brings a folded file up as a tile; it decides again whether it may be edited.
+    /// The last close shows the list again, even one hidden by hand: an empty card would be
+    /// all that was left.
     private func refreshShown(inTool id: Session.ID) {
         guard let detail = toolDetails[id] else { return }
+        if detail.files.isEmpty, detail.diff == nil { toolListHidden.remove(id) }
         for url in detail.shown {
             if let file = detail.file(url) {
                 let fresh = refreshed(file, inTool: id)
@@ -662,15 +660,9 @@ final class TermioStore: ObservableObject {
         }
     }
 
-    /// A tile's own Esc: unzoom first, as the tab's Esc does.
+    /// A tile's own Esc.
     func closeToolTile(_ url: URL, inTool id: Session.ID) {
-        toolReads[id] = nil
-        if toolDetails[id]?.zoomed == url {
-            setToolZoom(id, file: nil)
-        } else {
-            toolDetails[id]?.remove(url)
-            refreshShown(inTool: id)
-        }
+        closeToolFile(url, inTool: id)
     }
 
     /// Brings a folded file back in the active tile's place. A read still on its way
@@ -704,35 +696,8 @@ final class TermioStore: ObservableObject {
 
     func closeToolFile(_ url: URL, inTool id: Session.ID) {
         toolReads[id] = nil
-        if toolDetails[id]?.zoomed == url { setToolZoom(id, file: nil) }
         toolDetails[id]?.remove(url)
         refreshShown(inTool: id)
-    }
-
-    /// Zooms one tile to fill its card, and the card to fill its group when the tab
-    /// is the focused split, so one file takes the window. `nil` unzooms.
-    func setToolZoom(_ id: Session.ID, file: URL?) {
-        guard var detail = toolDetails[id] else { return }
-        if let file {
-            detail.zoomed = file
-            detail.active = file
-            if !isPaneZoomed, selectedSessionID == id, splitRoot != nil {
-                toggleSelectedPaneZoom()
-                detail.zoomedPane = isPaneZoomed
-            }
-        } else {
-            if detail.zoomedPane, isPaneZoomed { toggleSelectedPaneZoom() }
-            detail.zoomed = nil
-            detail.zoomedPane = false
-        }
-        toolDetails[id] = detail
-    }
-
-    /// ⇧⌘↩ in a Files tab with a file open zooms its active tile; false leaves it to Zoom Split.
-    func toggleToolZoom(_ id: Session.ID) -> Bool {
-        guard let detail = toolDetails[id], detail.diff == nil, let active = detail.active else { return false }
-        setToolZoom(id, file: detail.zoomed == nil ? active : nil)
-        return true
     }
 
     /// Opens a local file in a tool tab, ending any read still on its way.

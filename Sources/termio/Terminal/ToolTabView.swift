@@ -32,9 +32,17 @@ struct ToolTabView: View {
     @AppStorage("toolTabSplitFraction") private var splitFraction: Double = 0.5
     @State private var splitAnchor: Double?
     @State private var dragAnchor: Double?
+    /// A drag of the list's edge past `collapseWidth`: the list hides when it ends.
+    @State private var listCollapsing = false
+    /// A drag from a hidden list's edge past `collapseWidth`: the list shows when it ends.
+    @State private var listRevealing = false
+    /// The tile under the pointer, which shows its ×.
+    @State private var hoveredTile: URL?
 
     private static let minListWidth: CGFloat = 200
     private static let minDetailWidth: CGFloat = 280
+    /// How narrow a drag must make the list before it snaps shut, as a sidebar does.
+    private static let collapseWidth: CGFloat = 120
 
     private var checkout: Checkout? { store.checkout(forSession: session.id) }
 
@@ -44,18 +52,24 @@ struct ToolTabView: View {
         let id = session.id
         return DetailToolList(isVisible: !listHidden) { [weak store] visible in
             guard let store else { return }
-            withAnimation(.easeOut(duration: 0.2)) {
-                if visible { store.toolListHidden.remove(id) } else { store.toolListHidden.insert(id) }
-            }
-            // The list stays mounted under the file: keys sent to it would move its
-            // selection and open files nobody sees.
-            guard !visible else { return }
-            let active = store.toolDetails[id]?.active
-            DispatchQueue.main.async {
-                if let active { TileClickWatcher.moveFocus(in: id, to: active, fromList: true) }
-                // What moveFocus cannot place, such as the Changes list no tab records.
-                TileClickWatcher.releaseCoveredFocus(in: id)
-            }
+            Self.setList(visible: visible, in: id, store: store)
+        }
+    }
+
+    /// Hides or shows tab `id`'s list. Shared by the glyph in a tile's header and the one in
+    /// the card's header, which a single file lifts its header into.
+    static func setList(visible: Bool, in id: Session.ID, store: TermioStore) {
+        withAnimation(.easeOut(duration: 0.2)) {
+            if visible { store.toolListHidden.remove(id) } else { store.toolListHidden.insert(id) }
+        }
+        // The list stays mounted under the file: keys sent to it would move its
+        // selection and open files nobody sees.
+        guard !visible else { return }
+        let active = store.toolDetails[id]?.active
+        DispatchQueue.main.async {
+            if let active { TileClickWatcher.moveFocus(in: id, to: active, fromList: true) }
+            // What moveFocus cannot place, such as the Changes list no tab records.
+            TileClickWatcher.releaseCoveredFocus(in: id)
         }
     }
 
@@ -64,8 +78,8 @@ struct ToolTabView: View {
             let detailOpen = openFile != nil || openDiff != nil || openIssue != nil
             // A hidden list gives the detail the whole card, the way a narrow card does,
             // and comes back by itself once the detail closes.
-            let fits = geometry.size.width >= Self.minListWidth + Self.minDetailWidth && !listHidden
-                && store.toolDetails[session.id]?.zoomed == nil
+            let room = geometry.size.width >= Self.minListWidth + Self.minDetailWidth
+            let fits = room && !listHidden
             let width = min(max(Self.minListWidth, CGFloat(listWidth)),
                             max(Self.minListWidth, geometry.size.width - Self.minDetailWidth))
             // The list stays mounted under a detail that covers it, so a narrow card
@@ -74,14 +88,21 @@ struct ToolTabView: View {
                 list
                     .frame(width: detailOpen && fits ? width : geometry.size.width)
                     .frame(maxHeight: .infinity)
+                    .opacity(listCollapsing ? 0.4 : 1)
                     .allowsHitTesting(!detailOpen || fits)
                     .accessibilityHidden(detailOpen && !fits)
                 if detailOpen {
                     HStack(spacing: 0) {
-                        if fits { divider(maxWidth: geometry.size.width - Self.minDetailWidth) }
+                        if fits { divider(shown: width, maxWidth: geometry.size.width - Self.minDetailWidth) }
                         detail(roomForTwoColumns: geometry.size.width - width >= 900)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color(nsColor: settings.terminalBackgroundColor))
+                            .overlay(alignment: .leading) {
+                                // A hidden list comes back the way it left: by its edge.
+                                if room, listHidden {
+                                    edgeHandle(maxWidth: geometry.size.width - Self.minDetailWidth)
+                                }
+                            }
                     }
                     .padding(.leading, fits ? width : 0)
                 }
@@ -233,12 +254,11 @@ struct ToolTabView: View {
         } else if let detail = store.toolDetails[session.id], !detail.files.isEmpty {
             let id = session.id
             stack(detail)
-                .onChange(of: [detail.active, detail.zoomed]) { _, _ in
+                .onChange(of: detail.active) { _, _ in
                     // After layout, so the tile that just took the card has its frame.
                     DispatchQueue.main.async { [weak store] in
                         guard let store, let detail = store.toolDetails[id], let active = detail.active else { return }
-                        // A zoom covers the list as hiding it does.
-                        let covered = detail.zoomed != nil || store.toolListHidden.contains(id)
+                        let covered = store.toolListHidden.contains(id)
                         TileClickWatcher.moveFocus(in: id, to: active, fromList: covered)
                         if covered { TileClickWatcher.releaseCoveredFocus(in: id) }
                     }
@@ -247,25 +267,20 @@ struct ToolTabView: View {
     }
 
     /// The open files: folded rows on top, then one tile, or two with a sash between.
-    /// A zoomed tile is drawn alone.
     private func stack(_ detail: ToolDetail) -> some View {
         VStack(spacing: 0) {
-            if detail.zoomed == nil, !detail.folded.isEmpty {
+            if !detail.folded.isEmpty {
                 foldedRows(detail.folded)
             }
             GeometryReader { geometry in
-                // One ForEach keyed by file, so splitting, folding and zooming keep the
-                // surviving editor, with its undo, selection and Source/Preview mode.
-                let split = detail.zoomed == nil && detail.shown.count > 1
+                // One ForEach keyed by file, so splitting and folding keep the surviving
+                // editor, with its undo, selection and Source/Preview mode.
+                let split = detail.shown.count > 1
                 let top = (geometry.size.height - 1) * CGFloat(splitFraction)
                 VStack(spacing: 0) {
                     ForEach(Array(detail.shown.enumerated()), id: \.element) { index, url in
-                        let hidden = detail.zoomed.map { $0 != url } ?? false
                         tile(url, detail: detail, isFirst: index == 0)
-                            .frame(height: hidden ? 0 : (split && index == 0 ? max(0, top) : nil))
-                            .opacity(hidden ? 0 : 1)
-                            .allowsHitTesting(!hidden)
-                            .accessibilityHidden(hidden)
+                            .frame(height: split && index == 0 ? max(0, top) : nil)
                         if split, index == 0 { tileDivider(height: geometry.size.height) }
                     }
                 }
@@ -278,14 +293,17 @@ struct ToolTabView: View {
         if let file = detail.file(url) {
             let id = session.id
             let isActive = detail.active == url
-            let isSplit = detail.zoomed == nil && detail.shown.count > 1
+            let isSplit = detail.shown.count > 1
             fileView(file)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // The tile Find, Zoom and Esc act on is drawn at full ink; its partner fades
+                // The tile Find and Esc act on is drawn at full ink; its partner fades
                 // the way an unfocused card does.
                 .opacity(isSplit && !isActive ? 0.72 : 1)
+                .onHover { inside in
+                    if inside { hoveredTile = url } else if hoveredTile == url { hoveredTile = nil }
+                }
                 .background(TileClickWatcher(owner: id, url: url, isActive: isActive,
-                                                isZoomed: detail.zoomed == url, isVisible: isVisible) { [weak store] in
+                                                isVisible: isVisible) { [weak store] in
                     guard let store, store.toolDetails[id]?.active != url else { return }
                     // A click on the tile's header takes no keyboard of its own, so the
                     // other tile's editor would keep the typing meant for this one.
@@ -293,19 +311,16 @@ struct ToolTabView: View {
                     store.toolDetails[id]?.active = url
                 })
                 .environment(\.detailClose, { [weak store] in store?.closeToolFile(url, inTool: id) })
-                .environment(\.detailShowsClose, detail.files.count > 1)
+                .environment(\.detailShowsClose, isSplit || (kind != .files && detail.files.count > 1))
                 .environment(\.detailTakesFind, store.selectedSessionID == id && isActive)
-                .environment(\.detailToolList, isFirst && detail.zoomed == nil ? listToggle : nil)
+                .environment(\.detailToolList, isFirst ? listToggle : nil)
+                // One file draws its header in the card's row (`ToolCardFileHeader`).
+                .environment(\.detailLiftsHeader, detail.showsOneFile && kind == .files)
                 .environment(\.detailTileActions, DetailTileActions(
                     canFold: isSplit,
-                    canZoom: detail.shown.count > 1 || detail.zoomed == url,
-                    isZoomed: detail.zoomed == url,
+                    revealsClose: hoveredTile == url,
                     fold: { [weak store] in
                         withAnimation(.easeOut(duration: 0.2)) { store?.toolDetails[id]?.fold(url) }
-                    },
-                    zoom: { [weak store] in
-                        guard let store else { return }
-                        store.setToolZoom(id, file: store.toolDetails[id]?.zoomed == url ? nil : url)
                     }))
         }
     }
@@ -373,21 +388,56 @@ struct ToolTabView: View {
     }
 
     /// The seam between the list and the detail: an invisible grab strip, as in the panel.
-    private func divider(maxWidth: CGFloat) -> some View {
+    /// `shown` is the width the list is drawn at, which a narrow card clamps below the stored one.
+    private func divider(shown: CGFloat, maxWidth: CGFloat) -> some View {
         Rectangle()
             .fill(Color.primary.opacity(0.08))
             .frame(width: 1)
             .overlay {
                 SashHandle(
                     axis: .vertical,
-                    onBegin: { dragAnchor = listWidth },
+                    onBegin: { dragAnchor = Double(shown) },
                     onChange: { delta in
                         guard let start = dragAnchor else { return }
-                        listWidth = Double(max(Self.minListWidth, min(CGFloat(start) + delta, maxWidth)))
+                        let wanted = CGFloat(start) + delta
+                        listCollapsing = wanted < Self.collapseWidth
+                        listWidth = Double(max(Self.minListWidth, min(wanted, maxWidth)))
                     },
-                    onEnd: { dragAnchor = nil },
+                    onEnd: {
+                        dragAnchor = nil
+                        if listCollapsing {
+                            listCollapsing = false
+                            Self.setList(visible: false, in: session.id, store: store)
+                        }
+                    },
                     onDoubleClick: { listWidth = 280 })
                     .frame(width: 10)
+            }
+    }
+
+    /// The grab strip a hidden list leaves at the detail's leading edge. Dragged past
+    /// `collapseWidth`, the list comes back at that width.
+    private func edgeHandle(maxWidth: CGFloat) -> some View {
+        Rectangle()
+            .fill(Color.primary.opacity(listRevealing ? 0.25 : 0))
+            .frame(width: 1)
+            .frame(maxHeight: .infinity)
+            .overlay {
+                SashHandle(
+                    axis: .vertical,
+                    onBegin: { listRevealing = false },
+                    onChange: { delta in
+                        listRevealing = delta >= Self.collapseWidth
+                        if listRevealing { listWidth = Double(max(Self.minListWidth, min(delta, maxWidth))) }
+                    },
+                    onEnd: {
+                        guard listRevealing else { return }
+                        listRevealing = false
+                        Self.setList(visible: true, in: session.id, store: store)
+                    },
+                    onDoubleClick: { Self.setList(visible: true, in: session.id, store: store) })
+                    .frame(width: 8)
+                    .offset(x: 3)
             }
     }
 }
@@ -437,7 +487,7 @@ struct ToolTabAnchor: NSViewRepresentable {
     @MainActor static func visibleTab(at point: NSPoint, in window: NSWindow) -> Session.ID? {
         views.first { _, entry in
             guard entry.isVisible, let anchor = entry.view, anchor.window === window else { return false }
-            return anchor.convert(anchor.bounds, to: nil).contains(point)
+            return reach(of: anchor).contains(point)
         }?.key
     }
 
@@ -468,8 +518,17 @@ struct ToolTabAnchor: NSViewRepresentable {
         return entry.isSelected && entry.isVisible && !TileClickWatcher.inactiveTile(of: owner, holds: view)
     }
 
+    /// The tab's body and the card header above it, in window coordinates: one open file's
+    /// controls ride that header (`ToolCardFileHeader`), and a click there is the tab's.
+    @MainActor private static func reach(of anchor: NSView) -> CGRect {
+        var frame = anchor.convert(anchor.bounds, to: nil)
+        // Window coordinates grow upward, so the header band is above maxY.
+        frame.size.height += PaneCard.headerHeight
+        return frame
+    }
+
     @MainActor private static func contains(_ view: NSView, anchor: NSView) -> Bool {
-        let frame = anchor.convert(anchor.bounds, to: nil)
+        let frame = reach(of: anchor)
         let held = view.convert(view.bounds, to: nil)
         return frame.contains(CGPoint(x: held.midX, y: held.midY))
     }
@@ -514,7 +573,9 @@ private struct FoldedFileRow: View {
             .buttonStyle(.plain)
             .help(file.url.path)
             DetailChromeButton(icon: .layoutRows, help: "Split", action: split)
+            // Shown on hover, as a tab's × is: at rest the rows read as names.
             DetailChromeButton(icon: .close, help: "Close", action: close)
+                .opacity(hovering ? 1 : 0)
         }
         .padding(.leading, 12)
         .padding(.trailing, 8)
@@ -530,7 +591,6 @@ struct TileClickWatcher: NSViewRepresentable {
     let owner: Session.ID
     let url: URL
     let isActive: Bool
-    let isZoomed: Bool
     let isVisible: Bool
     let onClick: () -> Void
 
@@ -551,19 +611,15 @@ struct TileClickWatcher: NSViewRepresentable {
         watchers.allObjects.filter { $0.owner == owner && $0.window != nil && $0.isTabVisible }
     }
 
-    /// Whether `view` may not take the keyboard for its tile: it sits in an inactive tile,
-    /// or anywhere but the zoomed tile while one is zoomed. A tile hidden by a zoom has no
-    /// height, so no tile holds its views, and only the zoomed tile's own views pass.
+    /// Whether `view` may not take the keyboard for its tile: it sits in an inactive tile.
     @MainActor static func inactiveTile(of owner: Session.ID, holds view: NSView) -> Bool {
         guard view.window != nil else { return false }
-        let tiles = tiles(of: owner)
-        if let zoomed = tiles.first(where: \.isZoomed) { return !holds(zoomed, view) }
-        return tiles.first { holds($0, view) }.map { !$0.isActive } ?? false
+        return tiles(of: owner).first { holds($0, view) }.map { !$0.isActive } ?? false
     }
 
     /// Moves the keyboard to the tile `kept` when the tab holds it anywhere else: a tile made
-    /// active by its header, by an open, or by a zoom would otherwise leave the typing and Esc
-    /// with the other editor, which a zoom hides. The keyboard lands only on a view drawn on
+    /// active by its header or by an open would otherwise leave the typing and Esc with the
+    /// other editor. The keyboard lands only on a view drawn on
     /// top in that tile, never on the list a hidden column leaves mounted beneath it.
     /// `fromList` also takes it from the list, when hiding the list covers it.
     @MainActor static func moveFocus(in owner: Session.ID, to kept: URL, fromList: Bool = false) {
@@ -573,8 +629,8 @@ struct TileClickWatcher: NSViewRepresentable {
               let responder = window.firstResponder as? NSView,
               // The covered list lies inside the tile it sits under, but not on top of it.
               !holds(target, responder) || (fromList && !isOnTop(responder)) else { return }
-        // Another tile's view, its Find field included, which no tab records; or one a zoom
-        // left with no height. The list keeps the keyboard it has unless it is being hidden:
+        // Another tile's view, its Find field included, which no tab records; or one with no
+        // height. The list keeps the keyboard it has unless it is being hidden:
         // a click there opens a file without leaving the list.
         let inOtherTile = tiles(of: owner).contains { holds($0, responder) }
         let owned = ToolTabAnchor.contains(responder, in: owner, clicked: false)
@@ -622,7 +678,6 @@ struct TileClickWatcher: NSViewRepresentable {
         view.owner = owner
         view.url = url
         view.isActive = isActive
-        view.isZoomed = isZoomed
         view.isTabVisible = isVisible
         view.onClick = onClick
     }
@@ -635,7 +690,6 @@ struct TileClickWatcher: NSViewRepresentable {
         var owner: Session.ID?
         var url: URL?
         var isActive = true
-        var isZoomed = false
         /// A hidden group's tabs keep their frames under the cards on screen.
         var isTabVisible = true
         var onClick: (() -> Void)?
@@ -660,5 +714,113 @@ struct TileClickWatcher: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
         }
+    }
+}
+
+/// The rest of a Files card's header row while the tab holds one file: past the card's
+/// title, the file's name in a chip with its ×, the file's save state, and its own controls
+/// before the card's buttons. The file then draws no header of its own, so the card has one
+/// row and the file runs to the top. Its empty run stays the card's, for the window drag,
+/// the menu and the grab handle.
+struct ToolCardFileHeader: View {
+    @EnvironmentObject var store: TermioStore
+    let sessionID: Session.ID
+    let lifted: LiftedDetailHeader?
+    let cardWidth: CGFloat
+    let publishesGeometry: Bool
+    @State private var hoveringChip = false
+    /// Who published the run, so a header leaving clears only its own.
+    @State private var token = UUID()
+
+    private static let space = "toolCardFileHeader"
+
+    var body: some View {
+        let geometry = PaneCardGeometry.shared
+        let titleEnd = geometry.titleMaxX(sessionID) ?? PaneCard.iconSlotEnd(notchWidth: 0)
+        let controlsStart = geometry.controlsMinX(sessionID) ?? cardWidth
+        if let file = store.toolDetails[sessionID]?.activeFile {
+            let leading = titleEnd + 6
+            let trailing = max(0, cardWidth - controlsStart) + 6
+            // The name truncates first. Past that the file's controls leave the row, which
+            // never runs under the card's buttons, where a cut-off control would still take clicks.
+            ViewThatFits(in: .horizontal) {
+                row(file, controls: true)
+                row(file, controls: false)
+                // Too narrow for even the name: nothing, rather than a cut-off × that would
+                // still take the clicks of the card's buttons beside it.
+                Color.clear.frame(width: 0)
+                    .onAppear {
+                        // No controls in the row: the grab handle may use all of it.
+                        if publishesGeometry { PaneCardGeometry.shared.setLiftedRun(nil, for: sessionID, owner: token) }
+                    }
+            }
+                .frame(width: max(0, cardWidth - leading - trailing), alignment: .leading)
+                .clipped()
+                .padding(.leading, leading)
+                .frame(width: cardWidth, height: PaneCard.headerHeight, alignment: .leading)
+            .coordinateSpace(.named(Self.space))
+            .onDisappear {
+                // A card that moved to another window may have published there already.
+                if publishesGeometry { geometry.setLiftedRun(nil, for: sessionID, owner: token) }
+            }
+        }
+    }
+
+    private func row(_ file: ToolFile, controls: Bool) -> some View {
+        HStack(spacing: 6) {
+            // The card title's own glyph size and ink, so the path reads as one line with it.
+            HugeIconView(icon: .chevronRight, size: 11, color: .secondary)
+            // Measured small, so the controls fit beside any name; laid out, it truncates.
+            chip(file)
+                .frame(idealWidth: 72)
+                .layoutPriority(-1)
+            lifted?.status
+            Spacer(minLength: 8)
+                .onGeometryChange(for: ClosedRange<CGFloat>.self) { proxy in
+                    let frame = proxy.frame(in: .named(Self.space))
+                    return frame.minX...max(frame.minX, frame.maxX)
+                } action: { run in
+                    guard publishesGeometry else { return }
+                    PaneCardGeometry.shared.setLiftedRun(run, for: sessionID, owner: token)
+                }
+            if controls { lifted?.trailing.fixedSize() }
+        }
+    }
+
+    /// The name, its folder ahead of it, and the × that closes it, in the card title's type:
+    /// the folder in the branch's quiet ink, the name in the folder name's weight. No fill and
+    /// no coloured file mark, which nothing else in the row has. The × shows on hover, as a
+    /// tab's does, and keeps its room so the name never moves.
+    private func chip(_ file: ToolFile) -> some View {
+        HStack(spacing: 2) {
+            if let folder = folder(of: file) {
+                Text(folder)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+            Text(file.displayName ?? file.url.lastPathComponent)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            DetailChromeButton(icon: .close, help: "Close File (Esc)") {
+                store.closeToolFile(file.url, inTool: sessionID)
+            }
+            .opacity(hoveringChip ? 1 : 0)
+        }
+        .contentShape(Rectangle())
+        .help(file.url.path)
+        .onHover { hoveringChip = $0 }
+    }
+
+    /// The file's folder inside the tab's checkout, with a trailing slash, or nil at its root
+    /// and for a copy from another machine, which names itself.
+    private func folder(of file: ToolFile) -> String? {
+        guard file.displayName == nil, let root = store.checkout(forSession: sessionID)?.root else { return nil }
+        let directory = file.url.deletingLastPathComponent().path
+        guard directory.hasPrefix(root + "/") else { return nil }
+        return String(directory.dropFirst(root.count + 1)) + "/"
     }
 }

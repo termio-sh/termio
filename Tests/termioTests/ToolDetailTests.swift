@@ -60,11 +60,14 @@ final class ToolDetailTests: XCTestCase {
         XCTAssertNil(detail.active)
     }
 
-    func testClosingAZoomedTileEndsTheZoom() {
+    func testOneFileFillsTheCardUntilASplit() {
         var detail = opened(a, b)
-        detail.zoomed = b
-        detail.remove(b)
-        XCTAssertNil(detail.zoomed)
-        XCTAssertEqual(detail.shown, [a])
+        XCTAssertTrue(detail.showsOneFile)
+        detail.split(a)
+        XCTAssertFalse(detail.showsOneFile)
+        detail.fold(a)
+        XCTAssertTrue(detail.showsOneFile)
+        detail.removeFiles()
+        XCTAssertFalse(detail.showsOneFile)
     }
 }
