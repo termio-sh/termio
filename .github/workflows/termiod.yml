@@ -59,7 +59,9 @@ jobs:
   # ships to a Linux VPS. macOS is also the only host where the Zig SDK problem
   # below exists, which is reason enough to keep it covered.
   macos:
-    runs-on: macos-26
+    # Public repo: fork PRs must not run code on the persistent self-hosted Mac.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 60
     defaults:
       run:
@@ -165,7 +167,7 @@ jobs:
       - name: Swift client against this daemon
         working-directory: ${{ github.workspace }}
         env:
-          DEVELOPER_DIR: /Applications/Xcode_26.4.app/Contents/Developer
+          DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
           TERMIO_TERMIOD_TEST_BIN: ${{ github.workspace }}/termiod/target/debug/termio
         run: |
           pkill -9 -f "target/debug/[t]ermiod|target/debug/[t]ermio (serve|server run)|deps/[t]ermiod-" || true
