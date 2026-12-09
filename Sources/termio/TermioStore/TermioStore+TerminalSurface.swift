@@ -870,7 +870,7 @@ extension TermioStore {
         .background("FFFFFF")
         .palette(7, color: "#4D4D4D")
         .palette(15, color: "#262626")
-        .minimumContrast(lightContrastFloor)
+        .custom("minimum-contrast", contrastFloorValue)
 
     /// The WCAG floor libghostty enforces per glyph, against that glyph's own
     /// background, for light themes only.
@@ -886,6 +886,12 @@ extension TermioStore {
     /// dark canvas, which every dark theme does on purpose.
     static let lightContrastFloor = 1.5
 
+    /// `lightContrastFloor` as Ghostty's config syntax expects it. Not through
+    /// `TerminalConfiguration.minimumContrast`: that formats with the user's
+    /// locale, so a French or German Mac writes `1,5`, Ghostty rejects the line,
+    /// and the whole light theme is left unapplied. `String(Double)` is always `1.5`.
+    static let contrastFloorValue = String(lightContrastFloor)
+
     /// Resolves a chosen theme name to its terminal configuration, or `nil` when the
     /// slot is left on the default or the name no longer resolves. The contrast floor
     /// follows the theme's own brightness rather than the slot it was chosen into, so
@@ -895,7 +901,7 @@ extension TermioStore {
         guard !name.isEmpty, let definition = ThemeLibrary.theme(named: name) else { return nil }
         let configuration = definition.toTerminalConfiguration()
         guard !definition.isDark else { return configuration }
-        return configuration.minimumContrast(Self.lightContrastFloor)
+        return configuration.custom("minimum-contrast", contrastFloorValue)
     }
 
     /// Drives `ghostty_app_tick` at display rate for a short window so a config
