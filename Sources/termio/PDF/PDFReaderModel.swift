@@ -121,6 +121,14 @@ final class PDFReaderModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + PaneMotion.duration + 0.25, execute: expiry)
     }
 
+    /// A resize re-fits the page only while the scale is still the reader's own: one the
+    /// user pinched to stays.
+    private func followResize() {
+        guard pdfView.autoScales || abs(pdfView.scaleFactor - Self.readingScaleCap) < 0.001
+                || zoomAnchor != nil else { return }
+        applyReadingScaleCap()
+    }
+
     private func applyReadingScaleCap() {
         guard pdfView.document != nil, pdfView.bounds.width > 0 else { return }
         if capsReadingScale {
@@ -131,7 +139,11 @@ final class PDFReaderModel: ObservableObject {
                 pdfView.autoScales = true
             }
         }
-        if let zoomAnchor { pdfView.go(to: zoomAnchor) }
+        // Quietly: a resize is not a jump, and Back must not walk through it.
+        if let zoomAnchor, let page = zoomAnchor.page,
+           zoomAnchor.point.y != kPDFDestinationUnspecifiedValue {
+            scrollQuietly(to: CGRect(origin: zoomAnchor.point, size: .zero), on: page, centered: false)
+        }
     }
 
     /// Whether there is somewhere to go back or forward to. Following a link, picking a
@@ -227,7 +239,7 @@ final class PDFReaderModel: ObservableObject {
         observers.tokens.append(NotificationCenter.default.addObserver(
             forName: NSView.frameDidChangeNotification, object: pdfView, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyReadingScaleCap() }
+            MainActor.assumeIsolated { self?.followResize() }
         })
     }
 

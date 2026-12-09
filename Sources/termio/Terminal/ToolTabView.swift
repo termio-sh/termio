@@ -119,7 +119,8 @@ struct ToolTabView: View {
         .environment(\.gitDetail, kind == .changes ? gitDetail : nil)
         .environment(\.detailClose, close)
         .environment(\.detailShowsListToggle, false)
-        .environment(\.detailToolList, listToggle)
+        // A zoomed reader keeps the list away; a switch that cannot bring it back is not shown.
+        .environment(\.detailToolList, zen ? nil : listToggle)
         .environment(\.detailShowsClose, false)
         .environment(\.detailOwner, session.id)
         .environment(\.detailTakesFind, store.selectedSessionID == session.id)
@@ -322,7 +323,7 @@ struct ToolTabView: View {
                 .environment(\.detailShowsClose, isSplit || (kind != .files && detail.files.count > 1))
                 .environment(\.detailTakesFind, store.selectedSessionID == id && isActive)
                 // Shown, the list hides from its own header row; hidden, it comes back from here.
-                .environment(\.detailToolList, isFirst && (kind != .files || listHidden) ? listToggle : nil)
+                .environment(\.detailToolList, !zen && isFirst && (kind != .files || listHidden) ? listToggle : nil)
                 // One file draws its header in the card's row (`ToolCardFileHeader`).
                 .environment(\.detailLiftsHeader, detail.showsOneFile && kind == .files)
                 .environment(\.detailTileActions, DetailTileActions(

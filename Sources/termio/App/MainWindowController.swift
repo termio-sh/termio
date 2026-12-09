@@ -667,6 +667,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// toggle itself never moves: it floats over both rows (`NavigatorToggleOverlay`).
     @objc func toggleNavigator(_ sender: Any?) {
         guard let item = sidebarSplitItem, !navigatorAnimating else { return }
+        // Toggled by hand during zen, the sidebar is the user's again: leaving zen keeps it.
+        sidebarCollapsedForZen = false
         let collapsing = !item.isCollapsed
         let duration = Self.navigatorDuration
         navigatorAnimating = true
@@ -707,7 +709,21 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// Puts the window's chrome away while a tab reads one file zoomed, and brings it back when
     /// the zoom ends. `revealed`: the card's header has slid back in, so the window's controls
     /// return with it. Idempotent; the sidebar snaps, as it does for a maximized detail.
-    func setZen(_ on: Bool, revealed: Bool) {
+    static func setZen(_ on: Bool, revealed: Bool) {
+        // The selection moves with the active window, so a zen left on in another window is
+        // ended there, not in the one that takes over.
+        if let holder = zenHolder, holder !== active || !on {
+            holder.setZen(false, revealed: false)
+            zenHolder = nil
+        }
+        guard on, let active else { return }
+        active.setZen(true, revealed: revealed)
+        zenHolder = active
+    }
+
+    private static weak var zenHolder: MainWindowController?
+
+    private func setZen(_ on: Bool, revealed: Bool) {
         if on != inZen {
             inZen = on
             if on {

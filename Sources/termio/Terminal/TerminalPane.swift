@@ -122,7 +122,7 @@ struct TerminalPane: View {
                 // file, a zoom left on would come back with the next file opened.
                 if store.isPaneZoomed, store.splitRoot == nil { store.isPaneZoomed = false }
             }
-            MainWindowController.active?.setZen(chrome.on, revealed: chrome.revealed)
+            MainWindowController.setZen(chrome.on, revealed: chrome.revealed)
         }
         // Every visible pane must be mounted — with splits that is all the
         // tree's leaves, not just the selection.
@@ -2099,7 +2099,7 @@ private struct PaneCardChrome: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Group {
-                        if liftsFile, store.toolListHidden.contains(session.id) {
+                        if liftsFile, store.toolListHidden.contains(session.id), store.zenSessionID != session.id {
                             // The list hides from its own header row. Hidden, that row is gone,
                             // so the switch that brings it back takes the tool's mark.
                             DetailChromeButton(icon: .panelLeftExpand, help: "Show the list") {
