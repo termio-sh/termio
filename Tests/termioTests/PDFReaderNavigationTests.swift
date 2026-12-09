@@ -139,20 +139,19 @@ final class PDFReaderNavigationTests: XCTestCase {
                           withAttributes: [.font: NSFont.systemFont(ofSize: 14)])
             }
             NSGraphicsContext.restoreGraphicsState()
+            // The links are written by CoreGraphics as the pages are drawn, not added
+            // through PDFKit afterwards: on macOS 27 `PDFDocument.write` drops the page
+            // a GoTo action points at, which leaves the fixture with no internal link.
+            if page - 1 == 1 {
+                context.setDestination("target" as CFString, for: Self.linkBounds)
+                context.setURL(try XCTUnwrap(URL(string: "https://example.com")) as CFURL,
+                               for: CGRect(x: 72, y: 292, width: 300, height: 20))
+            }
+            if page - 1 == Self.linkTarget.page {
+                context.addDestination("target" as CFString, at: CGPoint(x: 0, y: Self.linkTarget.y))
+            }
             context.endPDFPage()
         }
         context.closePDF()
-
-        let pdf = try XCTUnwrap(PDFDocument(url: url))
-        let page = try XCTUnwrap(pdf.page(at: 1))
-        let inside = PDFAnnotation(bounds: Self.linkBounds, forType: .link, withProperties: nil)
-        inside.action = PDFActionGoTo(destination: PDFDestination(
-            page: try XCTUnwrap(pdf.page(at: Self.linkTarget.page)), at: CGPoint(x: 0, y: Self.linkTarget.y)))
-        page.addAnnotation(inside)
-        let web = PDFAnnotation(bounds: CGRect(x: 72, y: 292, width: 300, height: 20),
-                                forType: .link, withProperties: nil)
-        web.action = PDFActionURL(url: try XCTUnwrap(URL(string: "https://example.com")))
-        page.addAnnotation(web)
-        XCTAssertTrue(pdf.write(to: url))
     }
 }
