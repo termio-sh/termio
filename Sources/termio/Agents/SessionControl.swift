@@ -37,6 +37,7 @@ enum LocalSocket {
         else { return false }
         let probe = socket(AF_UNIX, SOCK_STREAM, 0)
         guard probe >= 0 else { return false }
+        _ = fcntl(probe, F_SETFD, FD_CLOEXEC)
         defer { close(probe) }
         let size = socklen_t(MemoryLayout<sockaddr_un>.size)
         return withUnsafePointer(to: &address) {

@@ -268,9 +268,13 @@ impl Pty {
             bail!("openpty failed: {}", std::io::Error::last_os_error());
         }
 
-        // The master is ours; keep it off the child and make it async-pollable.
+        // The master is ours; keep both ends close-on-exec so neither leaks
+        // into unrelated concurrent spawns. `pre_exec` dups the slave onto
+        // 0/1/2 (clearing `FD_CLOEXEC` on those targets) for this child alone.
         let master = unsafe { OwnedFd::from_raw_fd(master_raw) };
+        let slave = unsafe { OwnedFd::from_raw_fd(slave_raw) };
         set_cloexec(master.as_raw_fd())?;
+        set_cloexec(slave.as_raw_fd())?;
         set_nonblocking(master.as_raw_fd())?;
 
         let (program, args, login_shell) = resolve_program(argv);
@@ -349,7 +353,14 @@ impl Pty {
                     return Err(std::io::Error::last_os_error());
                 }
                 for target in 0..3 {
-                    if libc::dup2(slave_raw, target) < 0 {
+                    if slave_raw == target {
+                        let flags = libc::fcntl(target, libc::F_GETFD);
+                        if flags < 0
+                            || libc::fcntl(target, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0
+                        {
+                            return Err(std::io::Error::last_os_error());
+                        }
+                    } else if libc::dup2(slave_raw, target) < 0 {
                         return Err(std::io::Error::last_os_error());
                     }
                 }
@@ -412,9 +423,7 @@ impl Pty {
         // succeeding one: a session whose directory is gone gets retried every
         // time the user clicks it, and a leaked slave per attempt runs the
         // daemon out of descriptors.
-        unsafe {
-            libc::close(slave_raw);
-        }
+        drop(slave);
 
         let child = match spawned {
             Ok(child) => child,

@@ -773,3 +773,328 @@ fn server_run_starts_and_hands_off_preserving_ptys() {
 
     drop(daemon);
 }
+
+fn write_executable(path: &Path, script: &str) {
+    std::fs::write(path, script).expect("write candidate script");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod candidate script");
+    }
+}
+
+/// A candidate that passes `handoff --probe` (same FORMAT_VERSION) but cannot
+/// decode this daemon's handoff blob — either because it is an older build
+/// without `handoff --check` or because its decoder rejects a newer variant
+/// like `chat` — is refused before `execve`, leaving the daemon and every
+/// session untouched.
+#[test]
+fn a_candidate_that_passes_probe_but_cannot_decode_the_blob_is_refused() {
+    let dir = TestDir::new();
+    let socket = dir.0.join("s");
+    let tally = dir.0.join("tally");
+    let daemon = Daemon::start(&socket);
+
+    let created = termio(&socket, &["server", "create", "--name", "kept", "--", "sh"]);
+    assert!(created.status.success(), "create failed: {created:?}");
+    let before = status(&socket);
+    let daemon_pid = before["daemon"]["pid"].as_i64().expect("daemon pid");
+    let session_id = before["sessions"].as_array().expect("sessions")[0]["id"]
+        .as_str()
+        .expect("session id")
+        .to_string();
+    let ticker = format!(
+        "(n=0; while :; do n=$((n+1)); echo $n > {}; sleep 0.1; done) &",
+        tally.display()
+    );
+    let sent = termio(&socket, &["server", "send", &session_id, &ticker]);
+    assert!(sent.status.success(), "send failed: {sent:?}");
+    let ticks = wait_for_counter(&tally, 3);
+
+    // 1. An older build that answers `--probe` with FORMAT_VERSION 1 and has
+    //    never heard of `--check`.
+    let older = dir.0.join("older-termiod");
+    write_executable(
+        &older,
+        "#!/bin/sh\nif [ \"$1\" = handoff ] && [ \"$2\" = --probe ]; then\n  echo 'termiod-handoff 1'\n  exit 0\nfi\necho \"error: unexpected argument '$2' found\" >&2\nexit 2\n",
+    );
+    let refused_older = termio(
+        &socket,
+        &["server", "handoff", "--binary", older.to_str().expect("path")],
+    );
+    assert!(
+        !refused_older.status.success(),
+        "an older build without --check was accepted: {refused_older:?}"
+    );
+    let older_err = String::from_utf8_lossy(&refused_older.stderr);
+    assert!(
+        older_err.contains("cannot decode this daemon's handoff blob"),
+        "expected decode refusal, got: {older_err}"
+    );
+
+    // 2. A build that answers `--probe` and implements `--check`, but rejects
+    //    this blob's shape (the exact failure mode from #921).
+    let incompatible = dir.0.join("incompatible-termiod");
+    write_executable(
+        &incompatible,
+        "#!/bin/sh\nif [ \"$1\" = handoff ] && [ \"$2\" = --probe ]; then\n  echo 'termiod-handoff 1'\n  exit 0\nfi\nif [ \"$1\" = handoff ] && [ \"$2\" = --check ]; then\n  echo \"Error: decoding the handoff header: unknown variant 'chat', expected 'terminal'\" >&2\n  exit 1\nfi\nexit 1\n",
+    );
+    let refused_shape = termio(
+        &socket,
+        &[
+            "server",
+            "handoff",
+            "--binary",
+            incompatible.to_str().expect("path"),
+        ],
+    );
+    assert!(
+        !refused_shape.status.success(),
+        "an incompatible decoder was accepted: {refused_shape:?}"
+    );
+    let shape_err = String::from_utf8_lossy(&refused_shape.stderr);
+    assert!(
+        shape_err.contains("unknown variant 'chat'"),
+        "expected candidate decode error in refusal, got: {shape_err}"
+    );
+
+    // Same daemon, same session, shell never hung up, still driveable.
+    let after = status(&socket);
+    assert_eq!(after["daemon"]["pid"].as_i64(), Some(daemon_pid), "{after}");
+    assert_eq!(after["sessions"].as_array().map(Vec::len), Some(1), "{after}");
+    wait_for_counter(&tally, ticks + 4);
+
+    let marker = dir.0.join("still-alive");
+    let sent = termio(
+        &socket,
+        &["server", "send", &session_id, &format!("touch {}", marker.display())],
+    );
+    assert!(sent.status.success(), "send failed: {sent:?}");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !marker.exists() {
+        assert!(Instant::now() < deadline, "session stopped responding");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    drop(daemon);
+}
+
+/// Even if a candidate passes the preview check in `vet`, failing the exact
+/// packed-blob check right before `execve` (for example because a new tab kind
+/// appeared between `vet` and `carry_all`) restores every session untouched.
+#[test]
+fn a_candidate_that_rejects_the_packed_blob_after_carry_restores_every_session() {
+    let dir = TestDir::new();
+    let socket = dir.0.join("s");
+    let tally = dir.0.join("tally");
+    let log = dir.0.join("daemon.log");
+    let seen = dir.0.join("check-seen");
+    let daemon = Daemon::start_logging(&socket, &[], Some(&log));
+
+    let created = termio(&socket, &["server", "create", "--name", "kept", "--", "sh"]);
+    assert!(created.status.success(), "create failed: {created:?}");
+    let before = status(&socket);
+    let daemon_pid = before["daemon"]["pid"].as_i64().expect("daemon pid");
+    let session_id = before["sessions"].as_array().expect("sessions")[0]["id"]
+        .as_str()
+        .expect("session id")
+        .to_string();
+    let ticker = format!(
+        "(n=0; while :; do n=$((n+1)); echo $n > {}; sleep 0.1; done) &",
+        tally.display()
+    );
+    let sent = termio(&socket, &["server", "send", &session_id, &ticker]);
+    assert!(sent.status.success(), "send failed: {sent:?}");
+    let ticks = wait_for_counter(&tally, 3);
+
+    // Passes `--probe` and the first `--check` (preview in `vet`), then fails
+    // the second `--check` (exact packed blob in `hand_over`).
+    let flaky = dir.0.join("reject-second-check");
+    write_executable(
+        &flaky,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = handoff ] && [ \"$2\" = --probe ]; then\n  echo 'termiod-handoff 1'\n  exit 0\nfi\nif [ \"$1\" = handoff ] && [ \"$2\" = --check ]; then\n  if [ ! -f \"{seen}\" ]; then\n    touch \"{seen}\"\n    echo 'termiod-handoff-ok 1'\n    exit 0\n  fi\n  echo \"unknown variant 'chat', expected 'terminal'\" >&2\n  exit 1\nfi\nexit 1\n",
+            seen = seen.display()
+        ),
+    );
+
+    let refused = termio(
+        &socket,
+        &["server", "handoff", "--binary", flaky.to_str().expect("path")],
+    );
+    assert!(
+        !refused.status.success(),
+        "handoff succeeded despite second check failing: {refused:?}"
+    );
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        stderr.contains("unknown variant 'chat'"),
+        "expected decode error in refusal, got: {stderr}"
+    );
+
+    let said = std::fs::read_to_string(&log).unwrap_or_default();
+    assert!(
+        said.contains("aborted") && said.contains("every session is still here"),
+        "expected clean abort + restore in daemon log:\n{said}"
+    );
+
+    let after = status(&socket);
+    assert_eq!(after["daemon"]["pid"].as_i64(), Some(daemon_pid), "{after}");
+    assert_eq!(after["sessions"].as_array().map(Vec::len), Some(1), "{after}");
+    wait_for_counter(&tally, ticks + 4);
+
+    let marker = dir.0.join("typed-after-check-abort");
+    let sent = termio(
+        &socket,
+        &["server", "send", &session_id, &format!("touch {}", marker.display())],
+    );
+    assert!(sent.status.success(), "send failed: {sent:?}");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !marker.exists() {
+        assert!(Instant::now() < deadline, "restored session stopped responding");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    drop(daemon);
+}
+
+/// A candidate that answers `--probe` cleanly but hangs or floods on `--check`
+/// is still bounded by the probe deadline and leaves the daemon working.
+#[test]
+fn a_check_that_hangs_or_floods_is_refused_and_leaves_the_daemon_working() {
+    let dir = TestDir::new();
+    let socket = dir.0.join("s");
+    let daemon = Daemon::start(&socket);
+
+    let created = termio(&socket, &["server", "create", "--name", "kept", "--", "sh"]);
+    assert!(created.status.success(), "create failed: {created:?}");
+    let daemon_pid = status(&socket)["daemon"]["pid"]
+        .as_i64()
+        .expect("daemon pid");
+
+    for (name, body) in [
+        ("hang-check", "sleep 600"),
+        ("flood-check", "yes termiod-handoff-ok"),
+    ] {
+        let path = dir.0.join(name);
+        write_executable(
+            &path,
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = handoff ] && [ \"$2\" = --probe ]; then\n  echo 'termiod-handoff 1'\n  exit 0\nfi\nif [ \"$1\" = handoff ] && [ \"$2\" = --check ]; then\n  {body}\nfi\nexit 1\n"
+            ),
+        );
+        let started = Instant::now();
+        let refused = termio(
+            &socket,
+            &["server", "handoff", "--binary", path.to_str().expect("path")],
+        );
+        assert!(!refused.status.success(), "{name} was accepted: {refused:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "{name} was refused only after {:?}",
+            started.elapsed()
+        );
+    }
+
+    assert_eq!(status(&socket)["daemon"]["pid"].as_i64(), Some(daemon_pid));
+    assert_eq!(listed(&socket).len(), 1);
+    let handed = termio(&socket, &["server", "handoff", "--json"]);
+    assert!(
+        handed.status.success(),
+        "real handoff failed after check timeouts: {handed:?}"
+    );
+
+    drop(daemon);
+}
+
+/// After a handoff, the adopted listening socket must be close-on-exec so
+/// programs started in tabs never inherit it. If the daemon later dies while a
+/// detached child keeps running, connecting to the socket must fail immediately
+/// with `ECONNREFUSED` rather than hanging forever in a dead listen queue.
+#[test]
+fn adopted_listener_is_close_on_exec_so_a_dead_daemon_refuses_connections() {
+    struct KillPid(Option<i32>);
+    impl Drop for KillPid {
+        fn drop(&mut self) {
+            if let Some(pid) = self.0 {
+                unsafe {
+                    libc::kill(pid, libc::SIGKILL);
+                }
+            }
+        }
+    }
+
+    let dir = TestDir::new();
+    let socket = dir.0.join("s");
+    let pid_file = dir.0.join("detached.pid");
+    let mut daemon = Daemon::start(&socket);
+
+    // Cross one handoff first so the listener passes through `adopt_listener`.
+    let handed = termio(&socket, &["server", "handoff", "--json"]);
+    assert!(
+        handed.status.success(),
+        "initial handoff failed: {}",
+        String::from_utf8_lossy(&handed.stderr)
+    );
+
+    // Spawn a session after the handoff and start a SIGHUP-immune background
+    // process inside it (the same survival shape as a Codex app server or
+    // `claude-agent-acp` left behind when the daemon dies).
+    let created = termio(&socket, &["server", "create", "--name", "post-handoff", "--", "sh"]);
+    assert!(created.status.success(), "create failed: {created:?}");
+    let session_id = listed(&socket)[0]["id"]
+        .as_str()
+        .expect("session id")
+        .to_string();
+
+    let launch = format!(
+        "nohup sleep 60 </dev/null >/dev/null 2>&1 & echo $! > {}",
+        pid_file.display()
+    );
+    let sent = termio(&socket, &["server", "send", &session_id, &launch]);
+    assert!(sent.status.success(), "send failed: {sent:?}");
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let detached_pid: i32 = loop {
+        if let Ok(text) = std::fs::read_to_string(&pid_file) {
+            if let Ok(pid) = text.trim().parse::<i32>() {
+                break pid;
+            }
+        }
+        assert!(Instant::now() < deadline, "detached child never recorded its pid");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let _cleanup = KillPid(Some(detached_pid));
+    assert_eq!(
+        unsafe { libc::kill(detached_pid, 0) },
+        0,
+        "detached child {detached_pid} should be running"
+    );
+
+    // Kill the daemon abruptly without unlinking the socket (same as a crash or
+    // failed post-exec startup).
+    daemon.child.kill().expect("kill daemon");
+    daemon.child.wait().expect("reap daemon");
+
+    // The detached child is still alive, so if it had inherited the listening
+    // socket, `connect` below would succeed and a client would hang forever.
+    assert_eq!(
+        unsafe { libc::kill(detached_pid, 0) },
+        0,
+        "detached child {detached_pid} should outlive the dead daemon"
+    );
+    let probe = std::os::unix::net::UnixStream::connect(&socket);
+    match probe {
+        Ok(_) => panic!(
+            "connect to dead daemon socket succeeded — the detached child (pid {detached_pid}) inherited the listening socket!"
+        ),
+        Err(error) => {
+            assert_eq!(
+                error.raw_os_error(),
+                Some(libc::ECONNREFUSED),
+                "expected ECONNREFUSED on dead daemon socket, got: {error}"
+            );
+        }
+    }
+}
