@@ -41,10 +41,12 @@ const UNIX_SOCK_BUF_SIZE: libc::c_int = 256 * 1024;
 const RESPONSE_CACHE_CAP: usize = 256;
 
 /// Raise `SO_SNDBUF`/`SO_RCVBUF` above macOS's 8 KiB `AF_UNIX` default so
-/// high-throughput terminal bursts do not stall on small kernel socket buffers.
+/// high-throughput terminal bursts do not stall on small kernel socket buffers,
+/// and ensure the accepted client socket is close-on-exec.
 pub(crate) fn tune_unix_stream(stream: &UnixStream) {
     use std::os::fd::AsRawFd;
     let fd = stream.as_raw_fd();
+    let _ = crate::handoff::set_cloexec(fd);
     let size = UNIX_SOCK_BUF_SIZE;
     let len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
     unsafe {
@@ -79,6 +81,16 @@ struct ManagerInner {
     handing_off: bool,
 }
 
+/// A vetted handoff request sent from a connection task to the accept loop.
+struct HandoffRequest {
+    binary: std::path::PathBuf,
+    /// Answered once `hand_over` has either packed and dry-run verified the
+    /// exact blob (`Ok(flushed_tx)` — send `Control::Ok`, flush it, then
+    /// signal `flushed_tx` so `execve` can proceed) or aborted and restored
+    /// every session (`Err(message)`).
+    outcome: oneshot::Sender<std::result::Result<oneshot::Sender<()>, String>>,
+}
+
 #[derive(Clone)]
 pub struct Manager {
     inner: Arc<Mutex<ManagerInner>>,
@@ -102,7 +114,7 @@ pub struct Manager {
     /// Where a `handoff` request goes. The accept loop owns the listener and
     /// the runtime, so replacing the image is its move to make; a connection
     /// task only vets the request and passes it along.
-    handoff: mpsc::UnboundedSender<std::path::PathBuf>,
+    handoff: mpsc::UnboundedSender<HandoffRequest>,
     /// Slots for `fs.search` walks (§C.12). Daemon-wide: the thing being
     /// rationed is the blocking pool, and every connection draws on the same
     /// one.
@@ -135,7 +147,7 @@ impl Manager {
         on_exit: mpsc::UnboundedSender<SessionEnded>,
         host_id: String,
         graveyard: Arc<Graveyard>,
-        handoff: mpsc::UnboundedSender<std::path::PathBuf>,
+        handoff: mpsc::UnboundedSender<HandoffRequest>,
         view_dir: Option<std::path::PathBuf>,
         carried_view: Option<crate::view::View>,
     ) -> Manager {
@@ -183,6 +195,49 @@ impl Manager {
         drop(lock);
         if locks.get(name).is_some_and(|entry| Arc::strong_count(entry) == 1) {
             locks.remove(name);
+        }
+    }
+
+    /// Build a header-only preview of what this daemon would pack for a
+    /// handoff, used by `vet` to dry-run decode against a candidate binary
+    /// before taking a single session actor apart.
+    async fn preview_handoff_blob(&self) -> crate::handoff::Blob {
+        let sessions = self
+            .list()
+            .await
+            .into_iter()
+            .map(|info| crate::handoff::CarriedSession {
+                id: info.id,
+                name: info.name,
+                cwd: info.cwd,
+                command: info.command,
+                pid: info.pid,
+                rows: info.rows,
+                cols: info.cols,
+                created_unix: info.created_unix,
+                status: info.status,
+                title: info.title,
+                workstream: None,
+                master_fd: -1,
+                ring_len: 0,
+                native_len: 0,
+                answers: None,
+                input_modes_unknown: false,
+                paste_open: false,
+                pending_len: 0,
+                pending_input: Vec::new(),
+                native: Bytes::new(),
+                ring_reconstructs_screen: false,
+                status_clocks: None,
+            })
+            .collect();
+        crate::handoff::Blob {
+            format: crate::handoff::FORMAT_VERSION,
+            from_build: crate::lifecycle::BUILD_VERSION.to_string(),
+            host_id: self.host_id.to_string(),
+            listener_fd: -1,
+            sessions,
+            view: Some(self.view.snapshot()),
         }
     }
 
@@ -876,6 +931,9 @@ pub async fn serve(
             }
             let listener = UnixListener::bind(&sock_path)
                 .with_context(|| format!("binding {}", sock_path.display()))?;
+            use std::os::fd::AsRawFd;
+            crate::handoff::set_cloexec(listener.as_raw_fd())
+                .context("marking the listener close-on-exec")?;
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&sock_path, std::fs::Permissions::from_mode(0o600))?;
             listener
@@ -934,7 +992,7 @@ pub async fn serve(
         },
     );
     let (on_exit_tx, mut on_exit_rx) = mpsc::unbounded_channel::<SessionEnded>();
-    let (handoff_tx, mut handoff_rx) = mpsc::unbounded_channel::<std::path::PathBuf>();
+    let (handoff_tx, mut handoff_rx) = mpsc::unbounded_channel::<HandoffRequest>();
     let view_dir = match paths::durable_state_dir() {
         Ok(dir) => Some(dir),
         Err(error) => {
@@ -1092,7 +1150,7 @@ pub async fn serve(
     // carry on serving them. Only a shutdown, or a handoff that lost sessions,
     // leaves.
     'serving: loop {
-        let mut becoming: Option<std::path::PathBuf> = None;
+        let mut becoming: Option<HandoffRequest> = None;
         loop {
             tokio::select! {
                 biased;
@@ -1101,8 +1159,8 @@ pub async fn serve(
                     break;
                 }
                 requested = handoff_rx.recv() => {
-                    let Some(binary) = requested else { continue };
-                    becoming = Some(binary);
+                    let Some(request) = requested else { continue };
+                    becoming = Some(request);
                     break;
                 }
                 accepted = listener.accept() => {
@@ -1126,6 +1184,8 @@ pub async fn serve(
                         // listener's descriptors and never notice.
                         match UnixListener::bind(&sock_path) {
                             Ok(rebound) => {
+                                use std::os::fd::AsRawFd;
+                                let _ = crate::handoff::set_cloexec(rebound.as_raw_fd());
                                 use std::os::unix::fs::PermissionsExt;
                                 let _ = std::fs::set_permissions(
                                     &sock_path, std::fs::Permissions::from_mode(0o600));
@@ -1161,8 +1221,10 @@ pub async fn serve(
             }
         }
 
-        let Some(binary) = becoming else { break 'serving };
-        match hand_over(&manager, &listener, &binary).await {
+        let Some(request) = becoming else { break 'serving };
+        let binary = request.binary;
+        let mut outcome = Some(request.outcome);
+        match hand_over(&manager, &listener, &binary, &mut outcome).await {
             // Every session that was carried is back in the roster and running.
             // Nothing was lost, so there is nothing to exit for — go back to
             // accepting. Whoever asked for the upgrade can ask again.
@@ -1173,6 +1235,12 @@ pub async fn serve(
                 );
                 eprintln!("termiod: every session is still here; carrying on");
                 manager.end_handoff();
+                if let Some(reply) = outcome.take() {
+                    let _ = reply.send(Err(format!(
+                        "{} cannot be handed off to: {error:#}",
+                        binary.display()
+                    )));
+                }
                 continue 'serving;
             }
             Handoff::Lost(error) => {
@@ -1180,6 +1248,12 @@ pub async fn serve(
                 eprintln!(
                     "termiod: the sessions this daemon held are lost; the next start will bury them"
                 );
+                if let Some(reply) = outcome.take() {
+                    let _ = reply.send(Err(format!(
+                        "handoff to {} failed: {error:#}",
+                        binary.display()
+                    )));
+                }
                 std::process::exit(1);
             }
         }
@@ -1232,8 +1306,14 @@ fn socket_identity(path: &std::path::Path) -> Option<u64> {
 /// during the crossing is sitting in the kernel's accept backlog and is served
 /// the moment this listener starts accepting.
 fn adopt_listener(fd: std::os::fd::RawFd) -> Result<UnixListener> {
-    use std::os::fd::FromRawFd;
+    use std::os::fd::{AsRawFd, FromRawFd};
     let listener = unsafe { std::os::unix::net::UnixListener::from_raw_fd(fd) };
+    // The handoff cleared `FD_CLOEXEC` so this descriptor survived `execve`.
+    // Re-establish it immediately so programs started in tabs never inherit
+    // the daemon's listening socket (a surviving child holding it keeps the
+    // dead daemon's socket accepting connections that hang forever).
+    crate::handoff::set_cloexec(listener.as_raw_fd())
+        .context("marking the carried listener close-on-exec")?;
     // Tokio polls the descriptor and will not block for it; the previous image
     // set this on the same open file description, but a carried descriptor is
     // exactly the kind of assumption worth not making twice.
@@ -1271,8 +1351,9 @@ async fn hand_over(
     manager: &Manager,
     listener: &UnixListener,
     binary: &std::path::Path,
+    outcome: &mut Option<oneshot::Sender<std::result::Result<oneshot::Sender<()>, String>>>,
 ) -> Handoff {
-    use std::os::fd::{AsRawFd, IntoRawFd};
+    use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 
     let state_dir = match paths::state_dir() {
         Ok(dir) => dir,
@@ -1283,9 +1364,9 @@ async fn hand_over(
         Err(error) => return Handoff::Aborted(error.context("staging the handoff blob")),
     };
     let host_id = manager.host_id.to_string();
-    // Held, not released: like the session masters, this is committed by `pack`
-    // once the blob is written, so a failure before then closes it instead of
-    // leaving a listener nothing owns.
+    // Held close-on-exec until `commit`: like the session masters, a failure
+    // anywhere before `execve` drops this cleanly without leaking it to child
+    // processes or leaving an unowned listener open.
     let listener_fd = match crate::handoff::duplicate_for_exec(listener.as_raw_fd()) {
         Ok(fd) => fd,
         Err(error) => return Handoff::Aborted(error.context("carrying the listener")),
@@ -1316,29 +1397,71 @@ async fn hand_over(
             Handoff::Lost(error.context(format!("and {} could not be put back", lost.join(", "))))
         };
     }
-    eprintln!(
-        "termiod: handing off to {} with {} session(s)",
-        binary.display(),
-        sessions.len()
-    );
+    let session_count = sessions.len();
 
     let blob = crate::handoff::Blob {
         format: crate::handoff::FORMAT_VERSION,
         from_build: crate::lifecycle::BUILD_VERSION.to_string(),
         host_id,
-        // Assigned by `pack`, with the session masters.
+        // Assigned by `pack_and_check`, with the session masters.
         listener_fd: -1,
         sessions: Vec::new(),
         view: Some(manager.view.freeze()),
     };
-    let blob_fd = match crate::handoff::pack(blob, listener_fd, sessions, staged) {
-        Ok(fd) => fd.into_raw_fd(),
-        // The write ran out of space, or the sync failed. Every descriptor came
-        // back, so every session goes back into the roster and the daemon keeps
-        // running — this used to close the lot and take every shell with it.
-        Err(failed) => {
+    // Write the exact blob and ask the candidate to dry-run decode it before
+    // any descriptor loses `FD_CLOEXEC`. If the candidate cannot decode this
+    // exact blob, every descriptor comes back still owned and every session is
+    // restored untouched.
+    let candidate = binary.to_path_buf();
+    let prepared = match tokio::task::spawn_blocking(move || {
+        crate::handoff::pack_and_check(&candidate, blob, listener_fd, sessions, staged)
+    })
+    .await
+    {
+        Ok(Ok(prepared)) => prepared,
+        Ok(Err(failed)) => {
             let lost = manager.restore(failed.sessions);
             let error = failed.error.context("packing the handoff blob");
+            return if lost.is_empty() {
+                Handoff::Aborted(error)
+            } else {
+                Handoff::Lost(
+                    error.context(format!("and {} could not be put back", lost.join(", "))),
+                )
+            };
+        }
+        Err(join_error) => {
+            return Handoff::Lost(anyhow::anyhow!("handoff packer task failed: {join_error}"));
+        }
+    };
+
+    // The candidate has proved it can decode this exact blob. Let the
+    // requesting connection send and flush `Control::Ok` before `execve` takes
+    // every client socket down with this image.
+    if let Some(reply) = outcome.take() {
+        let (flushed_tx, flushed_rx) = oneshot::channel();
+        if reply.send(Ok(flushed_tx)).is_ok()
+            && tokio::time::timeout(HANDOFF_FLUSH_TIMEOUT, flushed_rx)
+                .await
+                .is_err()
+        {
+            eprintln!(
+                "termiod: the handoff reply could not be flushed in {}s; going ahead without it",
+                HANDOFF_FLUSH_TIMEOUT.as_secs()
+            );
+        }
+    }
+
+    eprintln!(
+        "termiod: handing off to {} with {session_count} session(s)",
+        binary.display()
+    );
+
+    let blob_fd = match prepared.commit() {
+        Ok(fd) => fd.into_raw_fd(),
+        Err(failed) => {
+            let lost = manager.restore(failed.sessions);
+            let error = failed.error.context("preparing descriptors for exec");
             return if lost.is_empty() {
                 Handoff::Aborted(error)
             } else {
@@ -1351,14 +1474,17 @@ async fn hand_over(
     let error = crate::handoff::exec(binary, blob_fd);
 
     // `exec` returns only if it failed — the binary was replaced or removed
-    // between the probe and here, or is busy. "Nothing owns the descriptors any
-    // more" was the reason this used to give up, and it was wrong: unowned is
-    // not closed. Every master is still open in this process, and the blob that
-    // was just written names all of them along with the rings. Reading it back
-    // is exactly what the new image would have done, so the recovery is the same
-    // adoption, run here instead of there.
+    // between the check and here, or is busy. Every master is still open in
+    // this process, and the blob that was just written names all of them along
+    // with the rings. Reading it back is exactly what the new image would have
+    // done, so the recovery is the same adoption, run here instead of there.
     let recovered = match crate::handoff::unpack(blob_fd) {
         Ok((blob, rings)) => {
+            // Reclaim and close the duplicated listener descriptor so it does
+            // not stay open without `FD_CLOEXEC` after a failed `exec`.
+            if blob.listener_fd >= 0 {
+                drop(unsafe { OwnedFd::from_raw_fd(blob.listener_fd) });
+            }
             let sessions: Vec<_> = blob
                 .sessions
                 .into_iter()
@@ -1367,11 +1493,7 @@ async fn hand_over(
                     // Taking back ownership of a number this process released to
                     // an image that never ran. Safe for the same reason the far
                     // side's adoption is: nothing else holds it.
-                    let master = unsafe {
-                        <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(
-                            info.master_fd,
-                        )
-                    };
+                    let master = unsafe { OwnedFd::from_raw_fd(info.master_fd) };
                     (info, master, vec![Bytes::from(ring)])
                 })
                 .collect();
@@ -2369,14 +2491,21 @@ async fn process_control(
                 )
             } else {
                 // Vetting runs on a blocking thread because it *runs* the
-                // candidate binary, and the answer decides whether the daemon
-                // is still whole a moment from now. Everything that can refuse
-                // refuses here, while there is still a connection to refuse on.
+                // candidate binary — probing its format version and dry-run
+                // decoding a preview of this daemon's live blob before a single
+                // session actor is touched.
                 let path = std::path::PathBuf::from(&binary);
-                let vetted = tokio::task::spawn_blocking(move || crate::handoff::vet(&path))
+                let preview = manager.preview_handoff_blob().await;
+                let state_dir = paths::state_dir();
+                let vetted = match state_dir {
+                    Ok(dir) => tokio::task::spawn_blocking(move || {
+                        crate::handoff::vet(&path, &preview, &dir)
+                    })
                     .await
                     .map_err(|error| anyhow::anyhow!("{error}"))
-                    .and_then(|result| result);
+                    .and_then(|result| result),
+                    Err(error) => Err(error.context("locating the state directory")),
+                };
                 match vetted {
                     // A second request while one is already under way would
                     // carry a roster the first has emptied and pack a blob of
@@ -2389,34 +2518,51 @@ async fn process_control(
                         true,
                     ),
                     Ok(path) => {
-                        // The reply goes out *before* the accept loop is told,
-                        // and this waits for it to reach the socket: the exec
-                        // that follows takes the connection with it, so an `ok`
-                        // still sitting in a channel is an `ok` the client
-                        // never sees — and a successful handoff that reads, at
-                        // the other end, as a daemon that died mid-request.
-                        send_response(out, response_cache, seq, Control::Ok { re: seq });
-                        let (flushed, on_wire) = oneshot::channel();
-                        if out.send(Outbound::Flushed(flushed)).is_ok() {
-                            // Bounded, because the queue ahead of the marker is
-                            // not this connection's to drain: a client that has
-                            // stopped reading its own terminal output blocks the
-                            // writer on a payload that came before the request,
-                            // and waiting on that forever would let any attached
-                            // client veto an upgrade by going quiet. The `ok` is
-                            // a courtesy; the handoff is not.
-                            if tokio::time::timeout(HANDOFF_FLUSH_TIMEOUT, on_wire)
-                                .await
-                                .is_err()
-                            {
-                                eprintln!(
-                                    "termiod: the handoff reply could not be flushed in {}s; going ahead without it",
-                                    HANDOFF_FLUSH_TIMEOUT.as_secs()
-                                );
+                        let (outcome_tx, outcome_rx) = oneshot::channel();
+                        if manager
+                            .handoff
+                            .send(HandoffRequest {
+                                binary: path,
+                                outcome: outcome_tx,
+                            })
+                            .is_err()
+                        {
+                            manager.end_handoff();
+                            error(seq, ErrorCode::Internal, "daemon is shutting down", false)
+                        } else {
+                            match outcome_rx.await {
+                                Ok(Ok(flushed_tx)) => {
+                                    // The exact blob passed `handoff --check`.
+                                    // Send and flush `ok` now before `hand_over`
+                                    // calls `execve` and closes this socket.
+                                    send_response(
+                                        out,
+                                        response_cache,
+                                        seq,
+                                        Control::Ok { re: seq },
+                                    );
+                                    let (flushed, on_wire) = oneshot::channel();
+                                    if out.send(Outbound::Flushed(flushed)).is_ok() {
+                                        let _ = tokio::time::timeout(
+                                            HANDOFF_FLUSH_TIMEOUT,
+                                            on_wire,
+                                        )
+                                        .await;
+                                    }
+                                    let _ = flushed_tx.send(());
+                                    return Ok(ControlFlow::Continue);
+                                }
+                                Ok(Err(message)) => {
+                                    error(seq, ErrorCode::Denied, message, false)
+                                }
+                                Err(_) => error(
+                                    seq,
+                                    ErrorCode::Internal,
+                                    "handoff did not report an outcome",
+                                    false,
+                                ),
                             }
                         }
-                        let _ = manager.handoff.send(path);
-                        return Ok(ControlFlow::Continue);
                     }
                     Err(reason) => error(
                         seq,
@@ -4372,6 +4518,34 @@ mod spawn_argv_tests {
                 .expect("decode legacy spec");
         assert!(spec.command.is_none());
         assert!(resolve_spawn_argv(&spec).is_empty());
+    }
+
+    #[tokio::test]
+    async fn adopt_listener_reestablishes_close_on_exec() {
+        use std::os::fd::AsRawFd;
+
+        let path = std::path::PathBuf::from(format!(
+            "/tmp/termiod-adopt-cloexec-{}.sock",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let original = std::os::unix::net::UnixListener::bind(&path).expect("bind");
+        // Simulate how `execve` delivers a carried listener: `FD_CLOEXEC` clear.
+        let raw = unsafe { libc::dup(original.as_raw_fd()) };
+        assert!(raw >= 0);
+        let flags_before = unsafe { libc::fcntl(raw, libc::F_GETFD) };
+        assert_eq!(flags_before & libc::FD_CLOEXEC, 0);
+
+        let adopted = super::adopt_listener(raw).expect("adopt listener");
+        let flags_after = unsafe { libc::fcntl(adopted.as_raw_fd(), libc::F_GETFD) };
+        assert_ne!(
+            flags_after & libc::FD_CLOEXEC,
+            0,
+            "adopted listener must be close-on-exec"
+        );
+        drop(adopted);
+        drop(original);
+        let _ = std::fs::remove_file(&path);
     }
 }
 

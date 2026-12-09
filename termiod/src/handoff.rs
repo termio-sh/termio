@@ -73,6 +73,7 @@ use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The flag that tells a starting daemon it is the far side of a handoff. Its
 /// value is the descriptor number the blob can be read from.
@@ -100,6 +101,13 @@ pub const FORMAT_VERSION: u32 = 1;
 /// exact contract" — and the candidate answers by naming the format it speaks.
 pub fn probe_token() -> String {
     format!("termiod-handoff {FORMAT_VERSION}")
+}
+
+/// What `termiod handoff --check` prints after decoding a handoff blob from
+/// stdin. Distinct from [`probe_token`] so a wrapper that echoes the probe
+/// string for any `handoff` invocation cannot masquerade as a dry-run decode.
+pub fn check_token() -> String {
+    format!("termiod-handoff-ok {FORMAT_VERSION}")
 }
 
 /// How long the daemon waits for a session actor to hand its PTY over. A
@@ -239,13 +247,15 @@ pub struct Blob {
 /// it here, while the daemon is still whole and the client is still holding a
 /// socket that can carry the refusal.
 ///
-/// The last check is the strong one: the candidate is *run*, and it has to
-/// answer [`probe_token`]. That catches all of the same things `stat` cannot —
-/// a binary for the wrong architecture, one missing an interpreter, one
-/// truncated by an upload that lost its connection — and, unlike `--version`,
-/// also catches the case that actually happens: a termiod old enough to answer
-/// but too old to know what `serve --handoff` means.
-pub fn vet(binary: &Path) -> Result<PathBuf> {
+/// The candidate is run twice: first with `handoff --probe` to confirm it
+/// speaks this [`FORMAT_VERSION`], and then with `handoff --check` against a
+/// preview blob built from this daemon's current sessions and view. The probe
+/// alone only checks a version integer — a shape change inside `Blob` or `View`
+/// (such as a new pane kind) passes the probe and crashes after `execve`. The
+/// dry-run decode proves the candidate parses this daemon's actual header
+/// before anything irreversible happens; [`pack_and_check`] repeats it on the
+/// exact packed blob right before `execve`.
+pub fn vet(binary: &Path, preview: &Blob, state_dir: &Path) -> Result<PathBuf> {
     if !binary.is_absolute() {
         bail!("{} is not an absolute path", binary.display());
     }
@@ -267,6 +277,9 @@ pub fn vet(binary: &Path) -> Result<PathBuf> {
             spoken
         );
     }
+    let mut staged = stage_blob(state_dir).context("staging the handoff preview")?;
+    write_header_only(preview, &mut staged)?;
+    run_check(&binary, &mut staged)?;
     Ok(binary)
 }
 
@@ -284,8 +297,11 @@ pub fn vet(binary: &Path) -> Result<PathBuf> {
 /// terminal output — an agent's transcript, whatever `env` printed, a token
 /// someone echoed. A handoff must not become a way of writing that to disk
 /// behind the user's back.
+static STAGE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
 pub fn stage_blob(state_dir: &Path) -> Result<std::fs::File> {
-    let path = state_dir.join(format!("handoff.{}", std::process::id()));
+    let sequence = STAGE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let path = state_dir.join(format!("handoff.{}.{sequence}", std::process::id()));
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(true)
@@ -304,8 +320,8 @@ pub fn stage_blob(state_dir: &Path) -> Result<std::fs::File> {
 const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 const PROBE_MAX_OUTPUT: u64 = 4 * 1024;
 
-/// Ask a candidate what handoff contract it speaks, without letting it decide
-/// how long that takes or how much it costs.
+/// Wait for a short-lived candidate child within [`PROBE_TIMEOUT`], killing it
+/// on the deadline before the caller reads any pipes.
 ///
 /// The process is waited on *before* its output is read, which is the only
 /// order that bounds anything. Reading first looks natural and is a trap: a
@@ -314,9 +330,45 @@ const PROBE_MAX_OUTPUT: u64 = 4 * 1024;
 /// evaluated — the daemon's control task waits forever on a program whose whole
 /// contribution was to sleep. Killing the child on the deadline closes that
 /// pipe, which is what makes the read below terminate.
-fn run_probe(binary: &Path) -> Result<String> {
-    use std::io::Read as _;
+fn wait_bounded(
+    child: &mut std::process::Child,
+    binary: &Path,
+    verb: &str,
+) -> Result<std::process::ExitStatus> {
+    let deadline = std::time::Instant::now() + PROBE_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) if std::time::Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                bail!(
+                    "{} did not answer {verb} within {}s",
+                    binary.display(),
+                    PROBE_TIMEOUT.as_secs()
+                );
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Err(error) => bail!("waiting for {} {verb}: {error}", binary.display()),
+        }
+    }
+}
 
+fn read_capped(pipe: Option<impl Read>) -> String {
+    let mut text = String::new();
+    if let Some(stream) = pipe {
+        // Capped: an answer longer than this is not an answer, and a candidate
+        // does not get to spend the daemon's memory saying it. A child that
+        // wrote more than a pipe holds never exited, so it was killed above and
+        // never reaches here.
+        let _ = stream.take(PROBE_MAX_OUTPUT).read_to_string(&mut text);
+    }
+    text
+}
+
+/// Ask a candidate what handoff contract it speaks, without letting it decide
+/// how long that takes or how much it costs.
+fn run_probe(binary: &Path) -> Result<String> {
     let mut child = std::process::Command::new(binary)
         .arg("handoff")
         .arg("--probe")
@@ -326,32 +378,8 @@ fn run_probe(binary: &Path) -> Result<String> {
         .spawn()
         .with_context(|| format!("running {} handoff --probe", binary.display()))?;
 
-    let deadline = std::time::Instant::now() + PROBE_TIMEOUT;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if std::time::Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                bail!(
-                    "{} did not answer handoff --probe within {}s",
-                    binary.display(),
-                    PROBE_TIMEOUT.as_secs()
-                );
-            }
-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
-            Err(error) => bail!("waiting for {} handoff --probe: {error}", binary.display()),
-        }
-    };
-
-    let mut spoken = String::new();
-    if let Some(stdout) = child.stdout.take() {
-        // Capped: an answer longer than this is not an answer, and a candidate
-        // does not get to spend the daemon's memory saying it. A child that
-        // wrote more than a pipe holds never exited, so it was killed above and
-        // never reaches here.
-        let _ = stdout.take(PROBE_MAX_OUTPUT).read_to_string(&mut spoken);
-    }
+    let status = wait_bounded(&mut child, binary, "handoff --probe")?;
+    let spoken = read_capped(child.stdout.take());
     if !status.success() {
         bail!(
             "{} does not implement the handoff contract (handoff --probe exited {status})",
@@ -361,20 +389,84 @@ fn run_probe(binary: &Path) -> Result<String> {
     Ok(spoken)
 }
 
-/// Write the blob into the staged file and return its descriptor, rewound and
-/// exec-safe.
-///
-/// Consumes the owning master descriptors: a session's number is written into
-/// the header at the moment it is committed to the blob, and not before.
-/// What a failed [`pack`] gives back: the error, and every descriptor it was
-/// handed, still owned and still open.
+/// Ask `binary` to dry-run decode `file` (rewound to offset 0) without taking
+/// ownership of any descriptors, then rewind `file` for the caller.
+fn run_check(binary: &Path, file: &mut std::fs::File) -> Result<()> {
+    file.seek(SeekFrom::Start(0))
+        .context("rewinding the handoff blob for verification")?;
+    let input = file
+        .try_clone()
+        .context("duplicating the handoff blob for verification")?;
+    let mut child = std::process::Command::new(binary)
+        .arg("handoff")
+        .arg("--check")
+        .stdin(std::process::Stdio::from(input))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .with_context(|| format!("running {} handoff --check", binary.display()))?;
+
+    let status = wait_bounded(&mut child, binary, "handoff --check")?;
+    file.seek(SeekFrom::Start(0))
+        .context("rewinding the handoff blob after verification")?;
+
+    let spoken = read_capped(child.stdout.take());
+    let detail = read_capped(child.stderr.take());
+    if !status.success() {
+        let trimmed = detail.trim();
+        if trimmed.is_empty() {
+            bail!(
+                "{} cannot decode this daemon's handoff blob (handoff --check exited {status})",
+                binary.display()
+            );
+        }
+        bail!(
+            "{} cannot decode this daemon's handoff blob (handoff --check exited {status}): {trimmed}",
+            binary.display()
+        );
+    }
+    let wanted = check_token();
+    if spoken.trim() != wanted {
+        bail!(
+            "{} did not confirm decoding the handoff blob (spoke {:?}, expected {wanted:?})",
+            binary.display(),
+            spoken.trim()
+        );
+    }
+    Ok(())
+}
+
+/// Entry point for `termiod handoff --check`: decode a packed handoff blob from
+/// stdin using the exact same parser `serve --handoff` uses, then confirm on
+/// stdout.
+pub fn check_stdin() -> Result<()> {
+    let stdin = std::io::stdin();
+    let _ = unpack_from(std::io::BufReader::new(stdin.lock()), "stdin")
+        .context("reading the handoff blob")?;
+    println!("{}", check_token());
+    Ok(())
+}
+
+fn write_header_only(blob: &Blob, file: &mut std::fs::File) -> Result<()> {
+    let header = serde_json::to_vec(blob).context("encoding the handoff header")?;
+    file.write_all(MAGIC)?;
+    file.write_all(&(header.len() as u32).to_le_bytes())?;
+    file.write_all(&header)?;
+    file.flush()?;
+    file.seek(SeekFrom::Start(0))?;
+    Ok(())
+}
+
+/// What a failed [`pack`] or [`pack_and_check`] gives back: the error, and
+/// every descriptor it was handed, still owned, still open, and still
+/// close-on-exec.
 ///
 /// Returning them is the whole difference between an upgrade that fails and an
-/// upgrade that destroys. By the time `pack` runs, `carry_all` has already made
-/// every actor exit — the sessions exist only as these descriptors. Dropping
-/// them here, which is what this used to do, closes every PTY master at once
-/// and every shell and agent behind them takes SIGHUP. Handed back, they can be
-/// adopted again and the daemon goes on as though nothing happened.
+/// upgrade that destroys. By the time packing runs, `carry_all` has already
+/// made every actor exit — the sessions exist only as these descriptors.
+/// Dropping them here, which is what this used to do, closes every PTY master
+/// at once and every shell and agent behind them takes SIGHUP. Handed back,
+/// they can be adopted again and the daemon goes on as though nothing happened.
 impl std::fmt::Debug for PackFailed {
     /// Only the error: the descriptors are numbers whose meaning died with the
     /// process that held them, and printing them invites reading them.
@@ -392,26 +484,75 @@ pub struct PackFailed {
     pub sessions: Vec<(CarriedSession, OwnedFd, Vec<Bytes>)>,
 }
 
-pub fn pack(
-    blob: Blob,
+/// A handoff blob written to disk and dry-run verified by the candidate binary,
+/// holding every carried descriptor close-on-exec until [`PreparedHandoff::commit`]
+/// runs right before `execve`.
+pub struct PreparedHandoff {
     listener: OwnedFd,
     sessions: Vec<(CarriedSession, OwnedFd, Vec<Bytes>)>,
     file: std::fs::File,
-) -> std::result::Result<OwnedFd, PackFailed> {
-    // Everything fallible happens against borrows, so a failure anywhere leaves
-    // the caller holding exactly what it passed in. Ownership moves only after
-    // the last of it has succeeded, which is the instant the crossing becomes
-    // certain.
-    match write_blob(blob, &listener, &sessions, file) {
-        Ok(fd) => {
-            // Committed. From here the descriptors belong to the next image, so
-            // they must not be closed by this one.
-            let _ = listener.into_raw_fd();
-            for (_, master, _) in sessions {
-                let _ = master.into_raw_fd();
+}
+
+impl PreparedHandoff {
+    /// Clear `FD_CLOEXEC` on every carried descriptor and the blob itself, and
+    /// release this image's ownership so they cross `execve`.
+    pub fn commit(mut self) -> std::result::Result<OwnedFd, PackFailed> {
+        let mut cleared: Vec<RawFd> = Vec::with_capacity(self.sessions.len() + 2);
+        let result = (|| -> Result<()> {
+            self.file
+                .seek(SeekFrom::Start(0))
+                .context("rewinding the handoff blob")?;
+            set_inheritable(self.listener.as_raw_fd())?;
+            cleared.push(self.listener.as_raw_fd());
+            for (_, master, _) in &self.sessions {
+                set_inheritable(master.as_raw_fd())?;
+                cleared.push(master.as_raw_fd());
             }
-            Ok(fd)
+            set_inheritable(self.file.as_raw_fd())?;
+            cleared.push(self.file.as_raw_fd());
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                // Committed. From here the descriptors belong to the next
+                // image, so they must not be closed by this one.
+                let _ = self.listener.into_raw_fd();
+                for (_, master, _) in self.sessions {
+                    let _ = master.into_raw_fd();
+                }
+                Ok(unsafe { OwnedFd::from_raw_fd(self.file.into_raw_fd()) })
+            }
+            Err(error) => {
+                for fd in cleared {
+                    let _ = set_cloexec(fd);
+                }
+                Err(PackFailed {
+                    error,
+                    listener: self.listener,
+                    sessions: self.sessions,
+                })
+            }
         }
+    }
+}
+
+/// Write the exact handoff blob and verify that `binary` can decode it before
+/// clearing `FD_CLOEXEC` on any descriptor.
+pub fn pack_and_check(
+    binary: &Path,
+    blob: Blob,
+    listener: OwnedFd,
+    sessions: Vec<(CarriedSession, OwnedFd, Vec<Bytes>)>,
+    mut file: std::fs::File,
+) -> std::result::Result<PreparedHandoff, PackFailed> {
+    let result = write_staged_blob(blob, &listener, &sessions, &mut file)
+        .and_then(|()| run_check(binary, &mut file));
+    match result {
+        Ok(()) => Ok(PreparedHandoff {
+            listener,
+            sessions,
+            file,
+        }),
         Err(error) => Err(PackFailed {
             error,
             listener,
@@ -420,8 +561,28 @@ pub fn pack(
     }
 }
 
-/// Writes the header and every replay ring into `file`, and hands back its
-/// descriptor rewound and exec-safe. Borrows throughout: see [`pack`].
+/// Write the blob into the staged file and commit its descriptors for `execve`.
+pub fn pack(
+    blob: Blob,
+    listener: OwnedFd,
+    sessions: Vec<(CarriedSession, OwnedFd, Vec<Bytes>)>,
+    mut file: std::fs::File,
+) -> std::result::Result<OwnedFd, PackFailed> {
+    match write_staged_blob(blob, &listener, &sessions, &mut file) {
+        Ok(()) => PreparedHandoff {
+            listener,
+            sessions,
+            file,
+        }
+        .commit(),
+        Err(error) => Err(PackFailed {
+            error,
+            listener,
+            sessions,
+        }),
+    }
+}
+
 /// Fault injection for the one path that cannot be reached any other way.
 ///
 /// The claim this whole rollback exists to make — that a blob write failing
@@ -432,12 +593,12 @@ pub fn pack(
 /// environment of the daemon under test.
 const FAIL_AFTER_CARRY: &str = "TERMIOD_HANDOFF_FAIL_AFTER_CARRY";
 
-fn write_blob(
+fn write_staged_blob(
     mut blob: Blob,
     listener: &OwnedFd,
     sessions: &[(CarriedSession, OwnedFd, Vec<Bytes>)],
-    mut file: std::fs::File,
-) -> Result<OwnedFd> {
+    file: &mut std::fs::File,
+) -> Result<()> {
     if let Some(setting) = std::env::var_os(FAIL_AFTER_CARRY) {
         // A number holds the failure open that many milliseconds first. The
         // instant failure is enough to prove the rollback, but not to prove
@@ -449,10 +610,8 @@ fn write_blob(
         }
         bail!("{FAIL_AFTER_CARRY} is set");
     }
-    set_inheritable(listener.as_raw_fd())?;
     blob.listener_fd = listener.as_raw_fd();
     for (info, master, _) in sessions {
-        set_inheritable(master.as_raw_fd())?;
         let mut info = info.clone();
         // A descriptor number is stable while something owns it, and these are
         // owned by the caller for the whole of this function — so the header
@@ -485,26 +644,29 @@ fn write_blob(
     file.sync_data()
         .context("flushing the handoff blob to disk")?;
     file.seek(SeekFrom::Start(0))?;
-    let fd = unsafe { OwnedFd::from_raw_fd(file.into_raw_fd()) };
-    set_inheritable(fd.as_raw_fd())?;
-    Ok(fd)
+    Ok(())
 }
 
 /// Read back what [`pack`] wrote. Consumes the descriptor: the blob has served
 /// its purpose the moment it is in memory, and leaving it open would keep every
 /// session's terminal output alive in a file for the daemon's whole life.
 pub fn unpack(fd: RawFd) -> Result<(Blob, Vec<Vec<u8>>)> {
-    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    let file = unsafe { std::fs::File::from_raw_fd(fd) };
+    unpack_from(file, &format!("descriptor {fd}"))
+}
+
+fn unpack_from<R: Read>(mut reader: R, source: &str) -> Result<(Blob, Vec<Vec<u8>>)> {
     let mut magic = [0u8; 8];
-    file.read_exact(&mut magic)
+    reader
+        .read_exact(&mut magic)
         .context("reading the handoff blob")?;
     if &magic != MAGIC {
-        bail!("descriptor {fd} does not hold a handoff blob");
+        bail!("{source} does not hold a handoff blob");
     }
     let mut length = [0u8; 4];
-    file.read_exact(&mut length)?;
+    reader.read_exact(&mut length)?;
     let mut header = vec![0u8; u32::from_le_bytes(length) as usize];
-    file.read_exact(&mut header)?;
+    reader.read_exact(&mut header)?;
     let blob: Blob = serde_json::from_slice(&header).context("decoding the handoff header")?;
     if blob.format != FORMAT_VERSION {
         bail!(
@@ -516,45 +678,61 @@ pub fn unpack(fd: RawFd) -> Result<(Blob, Vec<Vec<u8>>)> {
     let mut rings = Vec::with_capacity(blob.sessions.len());
     for session in &blob.sessions {
         let mut ring = vec![0u8; session.ring_len as usize];
-        file.read_exact(&mut ring)
+        reader
+            .read_exact(&mut ring)
             .with_context(|| format!("reading the replay ring for session {}", session.id))?;
         rings.push(ring);
     }
     let mut blob = blob;
     for session in &mut blob.sessions {
         let mut native = vec![0u8; session.native_len as usize];
-        file.read_exact(&mut native)
+        reader
+            .read_exact(&mut native)
             .with_context(|| format!("reading the VT snapshot for session {}", session.id))?;
         session.native = Bytes::from(native);
     }
     for session in &mut blob.sessions {
         let mut pending = vec![0u8; session.pending_len as usize];
-        file.read_exact(&mut pending)
+        reader
+            .read_exact(&mut pending)
             .with_context(|| format!("reading the unwritten input for session {}", session.id))?;
         session.pending_input = vec![Bytes::from(pending)];
     }
     Ok((blob, rings))
 }
 
-/// A descriptor the new image will need, duplicated so it outlives whatever
-/// owns the original and cleared for exec.
+/// A descriptor the new image will need, duplicated close-on-exec so it
+/// outlives whatever owns the original without leaking into child processes
+/// (including `handoff --check`) before [`PreparedHandoff::commit`] clears
+/// `FD_CLOEXEC` right before `execve`.
 ///
 /// Duplicating rather than leaking the original is what lets the session actor
 /// be dropped normally on its way out: its `OwnedFd` closes, this copy stays,
 /// and both named the same open file description all along — the same PTY
 /// master, at the same offset, with the same termios.
 pub fn duplicate_for_exec(fd: RawFd) -> Result<OwnedFd> {
-    let copy = unsafe { libc::dup(fd) };
+    let copy = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
     if copy < 0 {
         bail!(
             "duplicating descriptor {fd}: {}",
             std::io::Error::last_os_error()
         );
     }
-    // `dup` already clears `FD_CLOEXEC` on the copy. Set it anyway: the one
-    // invariant this whole module rests on should not be an inherited default.
-    set_inheritable(copy)?;
     Ok(unsafe { OwnedFd::from_raw_fd(copy) })
+}
+
+pub(crate) fn set_cloexec(fd: RawFd) -> Result<()> {
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+    if flags < 0 {
+        bail!("F_GETFD on {fd}: {}", std::io::Error::last_os_error());
+    }
+    if unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } < 0 {
+        bail!(
+            "setting FD_CLOEXEC on {fd}: {}",
+            std::io::Error::last_os_error()
+        );
+    }
+    Ok(())
 }
 
 fn set_inheritable(fd: RawFd) -> Result<()> {
@@ -739,7 +917,13 @@ mod tests {
         let original = devnull();
         let copy = duplicate_for_exec(original.as_raw_fd()).unwrap();
         let number = copy.as_raw_fd();
-        assert!(unsafe { libc::fcntl(number, libc::F_GETFD) } >= 0);
+        let flags = unsafe { libc::fcntl(number, libc::F_GETFD) };
+        assert!(flags >= 0);
+        assert_ne!(
+            flags & libc::FD_CLOEXEC,
+            0,
+            "duplicated descriptor {number} must stay close-on-exec until commit"
+        );
         drop(copy);
         assert!(
             unsafe { libc::fcntl(number, libc::F_GETFD) } < 0,
@@ -818,5 +1002,41 @@ mod tests {
         let again: CarriedSession =
             serde_json::from_value(serde_json::to_value(&decoded).expect("encodes")).expect("decodes");
         assert_eq!(again.answers, decoded.answers);
+    }
+
+    #[test]
+    fn unpack_from_rejects_an_unknown_pane_kind() {
+        let header = serde_json::json!({
+            "format": FORMAT_VERSION,
+            "from_build": "0.99.0+1",
+            "host_id": "h_1",
+            "listener_fd": -1,
+            "sessions": [],
+            "view": {
+                "revision": 1,
+                "projects": [],
+                "loose": [{
+                    "id": "g_1",
+                    "root": {
+                        "pane": {
+                            "id": "p_1",
+                            "kind": "chat",
+                            "session": "s_1"
+                        }
+                    }
+                }]
+            }
+        });
+        let bytes = serde_json::to_vec(&header).expect("encode header");
+        let mut framed = Vec::new();
+        framed.extend_from_slice(MAGIC);
+        framed.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        framed.extend_from_slice(&bytes);
+
+        let error = unpack_from(std::io::Cursor::new(framed), "stdin")
+            .expect_err("unknown pane kind must fail decode");
+        let text = format!("{error:#}");
+        assert!(text.contains("decoding the handoff header"), "{text}");
+        assert!(text.contains("unknown variant `chat`"), "{text}");
     }
 }

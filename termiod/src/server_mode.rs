@@ -196,17 +196,24 @@ pub fn legacy_main(arguments: Vec<OsString>) -> Result<()> {
         Handoff {
             #[arg(long)]
             probe: bool,
+            /// Dry-run decode a packed handoff blob from stdin without taking
+            /// ownership of any descriptors. Run by the outgoing daemon before
+            /// `execve` so an unreadable blob aborts safely instead of killing
+            /// every session.
+            #[arg(long, conflicts_with = "probe")]
+            check: bool,
         },
     }
 
     let program = arguments.first().cloned();
     let cli = Cli::parse_from(arguments);
     match cli.cmd {
-        Cmd::Handoff { probe: true } => {
+        Cmd::Handoff { probe: true, .. } => {
             println!("{}", handoff::probe_token());
             Ok(())
         }
-        Cmd::Handoff { probe: false } => bail!("handing off is `termio server handoff` now"),
+        Cmd::Handoff { check: true, .. } => handoff::check_stdin(),
+        Cmd::Handoff { .. } => bail!("handing off is `termio server handoff` now"),
         Cmd::Serve(args) => {
             default_channel_from_program(program.as_deref());
             runtime()?.block_on(serve(args))
@@ -248,6 +255,7 @@ mod tests {
     fn the_old_spellings_reach_the_server_under_any_name() {
         // A running daemon resolves the link before it asks and execs.
         assert_eq!(route(&words("/opt/termio handoff --probe")), Route::Legacy);
+        assert_eq!(route(&words("/opt/termio handoff --check")), Route::Legacy);
         assert_eq!(route(&words("/opt/termio serve --wss 127.0.0.1:8790 --handoff 9")), Route::Legacy);
     }
 
