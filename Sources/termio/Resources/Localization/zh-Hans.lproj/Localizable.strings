@@ -332,6 +332,8 @@
 	<string>无法连接 %@。</string>
 	<key>Can’t reach %@: %@</key>
 	<string>连不上 %@：%@</string>
+	<key>Change Theme</key>
+	<string>更改主题</string>
 	<key>Change Theme…</key>
 	<string>更改主题…</string>
 	<key>Changes</key>
@@ -734,6 +736,8 @@
 	<string>聚焦右侧窗格</string>
 	<key>Focus Pane Up</key>
 	<string>聚焦上方窗格</string>
+	<key>Folders</key>
+	<string>文件夹</string>
 	<key>Follow System, or pin Termio to Light or Dark mode.</key>
 	<string>跟随系统，或把 Termio 固定为浅色或深色。</string>
 	<key>Font</key>
@@ -772,6 +776,10 @@
 	<string>GitHub Issues</string>
 	<key>GitHub integration</key>
 	<string>GitHub 集成</string>
+	<key>Go Into</key>
+	<string>进入</string>
+	<key>Go to Folder</key>
+	<string>前往文件夹</string>
 	<key>Grant Org Access…</key>
 	<string>授予组织访问权限…</string>
 	<key>Green</key>
@@ -1068,6 +1076,8 @@
 	<string>没有文件</string>
 	<key>No Folder</key>
 	<string>无文件夹</string>
+	<key>No Folders</key>
+	<string>没有文件夹</string>
 	<key>No GitHub Repository</key>
 	<string>没有 GitHub 仓库</string>
 	<key>No History</key>
@@ -1558,6 +1568,8 @@
 	<string>搜索设置</string>
 	<key>Search commands</key>
 	<string>搜索命令</string>
+	<key>Search hosts…</key>
+	<string>搜索主机…</string>
 	<key>Search themes…</key>
 	<string>搜索主题…</string>
 	<key>Searching…</key>
@@ -1746,6 +1758,10 @@
 	<string>样式</string>
 	<key>Supervise from your iPhone</key>
 	<string>在 iPhone 上照看</string>
+	<key>Switch</key>
+	<string>切换</string>
+	<key>Switch Host</key>
+	<string>切换主机</string>
 	<key>Switch between project files, search, changes, and info</key>
 	<string>在项目文件、搜索、更改和信息之间切换</string>
 	<key>Switch between vertical sidebar list and horizontal tabs.</key>
@@ -1764,6 +1780,8 @@
 	<string>标签页控制</string>
 	<key>Tab layout</key>
 	<string>标签页布局</string>
+	<key>Tab name</key>
+	<string>标签页名称</string>
 	<key>Tabs</key>
 	<string>标签页</string>
 	<key>Tailscale Account</key>
@@ -1880,6 +1898,8 @@
 	<string>主题</string>
 	<key>Thicken glyphs</key>
 	<string>加粗字形</string>
+	<key>This Folder</key>
+	<string>此文件夹</string>
 	<key>This Mac</key>
 	<string>本机</string>
 	<key>This Mac and the machines you reach from it</key>
@@ -1994,6 +2014,10 @@
 	<string>已在“设置 ▸ Agents”中关闭，因此 Termio 会把它从 %@ 上移除。</string>
 	<key>Turned off in Settings ▸ Agents, so Termio removes them from %@.</key>
 	<string>已在“设置 ▸ Agents”中关闭，因此 Termio 会把它们从 %@ 上移除。</string>
+	<key>Type a Name</key>
+	<string>输入名称</string>
+	<key>Type a path…</key>
+	<string>输入路径…</string>
 	<key>Type this code at github.com/login/device to approve Termio. Waiting for approval…</key>
 	<string>在 github.com/login/device 输入此代码以授权 Termio。正在等待批准…</string>
 	<key>Types special characters</key>

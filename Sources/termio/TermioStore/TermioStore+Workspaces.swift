@@ -326,7 +326,9 @@ extension TermioStore {
         } else {
             window.emptyHostID = id
             // The hidden cards stay mounted, so a file editor in one could keep taking keys.
-            NSApp.keyWindow?.makeFirstResponder(nil)
+            // The window that shows this host, not the key one: from the palette that is
+            // the palette's panel, or no window at all while the panel closes.
+            MainWindowController.all.first { $0.context === window }?.window.makeFirstResponder(nil)
             selectedSessionID = nil
             enterHostWithoutTab(id)
         }
