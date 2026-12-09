@@ -124,6 +124,10 @@ jobs:
       # Unit tests plus the integration suites: join_invariant (byte delivery
       # never blocks on the VT parse), snapshot_prologue, stdio_bridge.
       - name: Test
+        # The self-hosted runner shares its user's ~/.gitconfig, whose excludesfile
+        # would leak into the tests that resolve git's default ignore path.
+        env:
+          GIT_CONFIG_GLOBAL: /dev/null
         run: cargo test
 
       # A daemon auto-starts on the first client op and keeps running the binary
