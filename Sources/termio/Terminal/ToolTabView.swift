@@ -68,6 +68,11 @@ struct ToolTabView: View {
         // The list stays mounted under the file: keys sent to it would move its
         // selection and open files nobody sees.
         guard !visible else { return }
+        releaseListFocus(in: id, store: store)
+    }
+
+    /// Hands the keyboard from a list that just went out of sight to the file on screen.
+    static func releaseListFocus(in id: Session.ID, store: TermioStore) {
         let active = store.toolDetails[id]?.active
         DispatchQueue.main.async {
             if let active { TileClickWatcher.moveFocus(in: id, to: active, fromList: true) }
@@ -123,6 +128,10 @@ struct ToolTabView: View {
         .environment(\.detailToolList, zen ? nil : listToggle)
         .environment(\.detailShowsClose, false)
         .environment(\.detailOwner, session.id)
+        // Zen covers the list the way hiding it does, so the keyboard leaves it the same way.
+        .onChange(of: zen) { _, zen in
+            if zen { Self.releaseListFocus(in: session.id, store: store) }
+        }
         .environment(\.detailTakesFind, store.selectedSessionID == session.id)
     }
 
