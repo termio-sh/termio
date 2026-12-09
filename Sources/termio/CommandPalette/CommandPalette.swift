@@ -6,13 +6,44 @@ import SwiftUI
 /// (⌘⇧P) runs *verbs* — app actions. One panel, two modes; mixing both in a
 /// single list buries the actions under a wall of same-named sessions and
 /// muddles the mental model.
-enum PaletteMode {
+enum PaletteMode: Equatable {
     case openQuickly
     case commands
-    /// Live theme browsing (opened from the "Change Theme…" command). Edits only
+    /// Live theme browsing (opened from the "Change Theme" command). Edits only
     /// the slot matching the current appearance, previews on highlight, commits on
     /// Return, and reverts on Esc — the terminal is the preview surface.
     case themes
+    /// The machines in the sidebar; Return shows one, as the host switcher does.
+    case hosts
+    /// The `~/.ssh/config` hosts; Return opens a terminal on one.
+    case newTerminalOnHost
+    /// A path typed with completion on this Mac; Return opens it as a project.
+    case folders
+    /// The search field edits this tab's name; Return keeps it.
+    case renameTab(Session.ID)
+
+    /// A page opened from Commands: a back chevron and Esc return there. The
+    /// macOS submenu rule applies, so the command that opens one carries a
+    /// chevron and no ellipsis.
+    var isDrillIn: Bool {
+        switch self {
+        case .openQuickly, .commands: return false
+        case .themes, .hosts, .newTerminalOnHost, .folders, .renameTab: return true
+        }
+    }
+
+    /// The command that opened the page, shown beside the back chevron so a
+    /// typed query never hides which page it filters.
+    var scopeTitle: String? {
+        switch self {
+        case .openQuickly, .commands: return nil
+        case .themes: return localized("Change Theme")
+        case .hosts: return localized("Switch Host")
+        case .newTerminalOnHost: return localized("New Terminal on Host")
+        case .folders: return localized("Go to Folder")
+        case .renameTab: return localized("Rename Tab")
+        }
+    }
 }
 
 /// The shared palette panel behind ⌘⇧O (Open Quickly) and ⌘⇧P (Command
@@ -41,12 +72,17 @@ struct CommandPaletteView: View {
     /// The panel's fixed size — stable like VS Code's palette, whatever the
     /// result count; the list scrolls inside.
     static let panelSize = CGSize(width: 440, height: 430)
+    /// Marks the panel, so the key monitor acts only on keys typed into it, never on a
+    /// sheet or alert a command opens while the monitor is still installed.
+    static let panelIdentifier = NSUserInterfaceItemIdentifier("termio.palette")
 
     /// File-listing cap: enough for any sane repo, a guardrail for monorepos.
     private static let fileLimit = 5000
     /// How many file matches show per query — files are the long tail, and
     /// past this the user should just keep typing.
     private static let fileMatchLimit = 20
+    /// Go to Folder's cap: a folder with more matches than this needs more letters.
+    private static let folderMatchLimit = 200
 
     @State private var query = ""
     /// The row the keyboard picked, by id. `nil` means the default row (see
@@ -71,6 +107,9 @@ struct CommandPaletteView: View {
     /// Set once the user commits a theme with Return or a click, so leaving the
     /// mode keeps it instead of reverting to the snapshot.
     @State private var themeCommitted = false
+    /// Go to Folder's rows for the typed path, listed when the path changes
+    /// rather than on every render.
+    @State private var folderItems: [PaletteItem] = []
     @FocusState private var searchFocused: Bool
     /// Which list edges have rows scrolled under them; each edge's hairline
     /// shows only then. macOS 14 cannot observe scrolling, so both stay drawn.
@@ -111,10 +150,12 @@ struct CommandPaletteView: View {
         .onChange(of: store.paletteMode) { old, new in
             // Leaving themes without committing restores the snapshot.
             if old == .themes, new != .themes { endThemeBrowsing(commit: themeCommitted) }
-            query = ""
-            selectedID = nil
             if new == .themes { beginThemeBrowsing() }
+            resetField(for: new)
             loadProjectFiles()
+        }
+        .onChange(of: query) { _, _ in
+            if mode == .folders { refreshFolders() }
         }
         .onChange(of: store.selectedSessionID) { _, _ in loadProjectFiles() }
         // Live-preview the selected theme on the open terminals (same recolor
@@ -170,6 +211,18 @@ struct CommandPaletteView: View {
         case .openQuickly: return localized("Jump to tab, project, or file…")
         case .commands: return localized("Run a command…")
         case .themes: return localized("Search themes…")
+        case .hosts, .newTerminalOnHost: return localized("Search hosts…")
+        case .folders: return localized("Type a path…")
+        case .renameTab: return localized("Tab name")
+        }
+    }
+
+    /// What an empty list says, in the words of the page it is on.
+    private var emptyText: String {
+        switch mode {
+        case .folders: return localized("No Folders")
+        case .renameTab: return localized("Type a Name")
+        default: return localized("No Results")
         }
     }
 
@@ -177,9 +230,10 @@ struct CommandPaletteView: View {
 
     private var searchField: some View {
         HStack(spacing: 10) {
-            if mode == .themes {
-                // Themes is a page opened from Commands; the chevron goes back.
+            if let scope = mode.scopeTitle {
+                // A page opened from Commands; the chevron goes back.
                 BackButton { store.paletteMode = .commands }
+                ScopeChip(title: scope)
             } else {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 13))
@@ -243,7 +297,7 @@ struct CommandPaletteView: View {
             .trackingScrolledEdges($scrolledEdges)
             .overlay {
                 if items.isEmpty {
-                    Text(localized("No Results"))
+                    Text(emptyText)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
@@ -270,8 +324,15 @@ struct CommandPaletteView: View {
         switch item.kind {
         case .session(let session): return store.selectedSessionID == session.id
         case .theme(let name): return themeSnapshot == name
+        case .host(let host): return host.id == shownHost.id
         default: return false
         }
+    }
+
+    /// The machine the window under the palette shows, the one Switch Host starts from.
+    private var shownHost: Workspace {
+        guard let context = MainWindowController.active?.context else { return store.currentWorkspace }
+        return store.shownHost(selection: context.selectedSessionID, emptyHost: context.emptyHostID)
     }
 
     /// Every key the palette takes, named for the row it would act on. A hint
@@ -281,19 +342,32 @@ struct CommandPaletteView: View {
             if case .action(let action)? = item?.kind { return Self.windowActionIDs.contains(action.id) }
             return false
         }()
+        let drillsIn = item?.drillsIn ?? false
         let returnLabel: String
         switch mode {
-        case .openQuickly: returnLabel = localized("Open")
+        case _ where drillsIn: returnLabel = localized("Open")
+        case .openQuickly, .folders: returnLabel = localized("Open")
         case .commands: returnLabel = localized("Run")
         case .themes: returnLabel = localized("Apply")
+        case .hosts: returnLabel = localized("Switch")
+        case .newTerminalOnHost: returnLabel = localized("Connect")
+        case .renameTab: returnLabel = localized("Rename")
         }
         return HStack(spacing: 14) {
-            if mode == .themes {
+            if mode.isDrillIn {
                 FooterHint(label: localized("Back"), keys: ["⎋"], isEnabled: true)
             }
             Spacer(minLength: 0)
-            FooterHint(label: localized("Keep Open"), keys: ["⌘", "↩"],
-                       isEnabled: item != nil && !opensWindow)
+            switch mode {
+            case .folders:
+                // Tab steps into the highlighted folder, as a shell completes one.
+                FooterHint(label: localized("Go Into"), keys: ["⇥"], isEnabled: item?.isSubfolder ?? false)
+            case .openQuickly, .commands, .themes:
+                FooterHint(label: localized("Keep Open"), keys: ["⌘", "↩"],
+                           isEnabled: item != nil && !opensWindow && !drillsIn)
+            case .hosts, .newTerminalOnHost, .renameTab:
+                EmptyView()
+            }
             FooterHint(label: returnLabel, keys: ["↩"], isEnabled: item != nil)
         }
         .padding(.horizontal, 18)
@@ -307,7 +381,91 @@ struct CommandPaletteView: View {
         case .openQuickly: return openQuicklyItems
         case .commands: return commandItems
         case .themes: return themeItems
+        case .hosts: return hostItems
+        case .newTerminalOnHost: return remoteHostItems
+        case .folders: return folderItems
+        case .renameTab(let id): return renameItems(id)
         }
+    }
+
+    /// Every machine in the sidebar, in its order. A host blocked on the person says so,
+    /// as the sidebar's switcher does.
+    private var hostItems: [PaletteItem] {
+        let current = shownHost.id
+        return store.orderedWorkspaces.map { host in
+            .init(id: "host-\(host.id.uuidString)", kind: .host(host), section: .hosts,
+                  title: host.device.displayName,
+                  subtitle: host.id != current && store.hostNeedsYou(host.id) ? localized("Needs You") : nil)
+        }
+    }
+
+    /// The globe ＋'s list: machines Termio has used, then the rest of `~/.ssh/config`,
+    /// then Add Host… for one that is in neither.
+    private var remoteHostItems: [PaletteItem] {
+        let known = DeviceRoster.known(in: store)
+        let aliases = known.compactMap(\.alias) + DeviceRoster.unusedAliases(known: known)
+        var items: [PaletteItem] = aliases.map { alias in
+            .init(id: "ssh-\(alias)", kind: .remoteHost(alias: alias), section: .hosts,
+                  title: alias, subtitle: nil)
+        }
+        if let add = availableActions.first(where: { $0.id == "add-host" }) {
+            items.append(.init(id: "action-add-host", kind: .action(add), section: .hosts,
+                               title: add.title, subtitle: nil))
+        }
+        return items
+    }
+
+    /// One row that shows the name as typed, on the tab it will rename.
+    private func renameItems(_ id: Session.ID) -> [PaletteItem] {
+        guard let session = store.session(id), !trimmedQuery.isEmpty else { return [] }
+        let place = store.project(for: id)?.name ?? store.workspace(for: id)?.device.displayName
+        return [.init(id: "rename", kind: .rename(session), section: .sessions,
+                      title: trimmedQuery, subtitle: place)]
+    }
+
+    /// Lists the folders under the path typed so far: its own folder when the path
+    /// ends in a slash, then every subfolder whose name starts with the last part.
+    /// Hidden folders show once that part starts with a dot.
+    private func refreshFolders() {
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        let expanded = (typed as NSString).expandingTildeInPath
+        let isDirectoryPath = typed.isEmpty || typed.hasSuffix("/")
+        let parent = isDirectoryPath ? (expanded.isEmpty ? "/" : expanded)
+                                     : (expanded as NSString).deletingLastPathComponent
+        let prefix = isDirectoryPath ? "" : (expanded as NSString).lastPathComponent
+        var items: [PaletteItem] = []
+        if isDirectoryPath {
+            items.append(folderItem(path: parent, isSubfolder: false))
+        }
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: parent)
+        } catch {
+            // A path that does not exist yet is the common case while typing.
+            Log.app.debug("go to folder: cannot list \(parent, privacy: .private): \(error.localizedDescription)")
+            folderItems = items
+            return
+        }
+        let matches = names
+            .filter { prefix.hasPrefix(".") || !$0.hasPrefix(".") }
+            .filter { prefix.isEmpty || $0.lowercased().hasPrefix(prefix.lowercased()) }
+            .map { (parent as NSString).appendingPathComponent($0) }
+            .filter { path in
+                var isDirectory: ObjCBool = false
+                return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+            }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .prefix(Self.folderMatchLimit)
+        items += matches.map { folderItem(path: $0, isSubfolder: true) }
+        folderItems = items
+    }
+
+    private func folderItem(path: String, isSubfolder: Bool) -> PaletteItem {
+        let shown = (path as NSString).abbreviatingWithTildeInPath
+        return .init(id: "folder-\(path)", kind: .folder(path: path, isSubfolder: isSubfolder),
+                     section: .folders,
+                     title: isSubfolder ? (path as NSString).lastPathComponent : shown,
+                     subtitle: isSubfolder ? nil : localized("This Folder"))
     }
 
     private var openQuicklyItems: [PaletteItem] {
@@ -431,6 +589,9 @@ struct CommandPaletteView: View {
                                  icon: .close, shortcut: keys.display(for: .closeSession)) {
                 $0.requestCloseSession(sid)
             })
+            actions.append(.init(id: "rename-tab", title: localized("Rename Tab"),
+                                 icon: nil, symbol: "pencil", shortcut: nil,
+                                 switchesMode: .renameTab(sid)) { _ in })
         }
         // The branch verb (File menu), listed only when the selected session
         // lives in a real git project — the menu bar's own enablement rule.
@@ -462,6 +623,17 @@ struct CommandPaletteView: View {
                              icon: .network, shortcut: nil) {
             $0.presentSSHConnectPanel()
         })
+        actions.append(.init(id: "new-terminal-on-host", title: localized("New Terminal on Host"),
+                             icon: nil, symbol: SymbolGlyph.globeBadgePlus, shortcut: nil,
+                             switchesMode: .newTerminalOnHost) { _ in })
+        if store.hasMultipleWorkspaces {
+            actions.append(.init(id: "switch-host", title: localized("Switch Host"),
+                                 icon: .network, shortcut: nil, switchesMode: .hosts) { _ in })
+        }
+        actions.append(.init(id: "add-host", title: localized("Add Host…"),
+                             icon: .plusSquare, shortcut: nil) { _ in
+            NSApp.sendAction(#selector(AppDelegate.addSSHHost(_:)), to: nil, from: nil)
+        })
         actions.append(.init(id: "set-up-termio", title: localized("Set Up Termio"),
                              icon: .home, shortcut: nil) {
             $0.openSetup()
@@ -470,6 +642,8 @@ struct CommandPaletteView: View {
                              icon: .folder, shortcut: keys.display(for: .openProject)) {
             $0.presentOpenProjectPanel()
         })
+        actions.append(.init(id: "go-to-folder", title: localized("Go to Folder"),
+                             icon: .folder, shortcut: nil, switchesMode: .folders) { _ in })
         // One shared "Aa" glyph for the font-size trio: Hugeicons has no
         // larger/smaller/reset variants, so the titles carry the distinction.
         for (id, title, command, selector) in [
@@ -496,7 +670,7 @@ struct CommandPaletteView: View {
                 NSApp.sendAction(#selector(AppDelegate.toggleFilesInspector(_:)), to: nil, from: nil)
             })
         }
-        actions.append(.init(id: "change-theme", title: localized("Change Theme…"),
+        actions.append(.init(id: "change-theme", title: localized("Change Theme"),
                              icon: nil, symbol: "paintpalette", shortcut: nil,
                              switchesMode: .themes) { _ in })
         actions.append(.init(id: "settings", title: localized("Settings…"),
@@ -571,7 +745,7 @@ struct CommandPaletteView: View {
     /// Commands that open a window or sheet. Key moves there, which closes the
     /// palette, so ⌘↩ cannot keep it open.
     private static let windowActionIDs: Set<String> = [
-        "new-ssh", "open-project", "settings", "pair-phone", "check-updates",
+        "new-ssh", "add-host", "open-project", "settings", "pair-phone", "check-updates",
     ]
 
     private static func themeID(_ name: String) -> String {
@@ -632,6 +806,11 @@ struct CommandPaletteView: View {
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
 
     private var filtered: [PaletteItem] {
+        // The query is a path or a name there, not a search; the rows already answer it.
+        switch mode {
+        case .folders, .renameTab: return allItems
+        default: break
+        }
         let trimmed = trimmedQuery
         guard !trimmed.isEmpty else {
             return allItems
@@ -662,11 +841,54 @@ struct CommandPaletteView: View {
             .map(\.item)
     }
 
+    /// Moves the open panel to another page. The field is reset here, in the same turn
+    /// as the key that asked for it: the `onChange` that also resets it runs a pass
+    /// later, and a second key in between would act on the old page's text and rows.
+    private func switchMode(to target: PaletteMode) {
+        resetField(for: target)
+        store.paletteMode = target
+    }
+
+    /// The text and rows a page opens with. Safe to run twice for one change.
+    private func resetField(for mode: PaletteMode?) {
+        query = ""
+        selectedID = nil
+        folderItems = []
+        switch mode {
+        case .folders:
+            query = "~/"
+            refreshFolders()
+        case .renameTab(let id):
+            // The current name, selected, so typing replaces it and an
+            // arrow key keeps it to edit.
+            guard let session = store.session(id) else { return }
+            query = store.displayTitle(for: session)
+            selectPrefilledName(query, attempt: 0)
+        default:
+            break
+        }
+    }
+
+    /// Selects the whole name once the field editor holds it. SwiftUI writes the text
+    /// to the field a pass after `query` changes, so selecting at once would select
+    /// the old text and leave the caret after the new name.
+    private func selectPrefilledName(_ name: String, attempt: Int) {
+        guard attempt < 8, case .renameTab = mode, query == name else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02 * Double(attempt)) {
+            let panel = NSApp.windows.first { $0.identifier == Self.panelIdentifier }
+            if let editor = panel?.firstResponder as? NSTextView, editor.string == name {
+                editor.selectAll(nil)
+            } else {
+                selectPrefilledName(name, attempt: attempt + 1)
+            }
+        }
+    }
+
     private func run(_ item: PaletteItem, keepOpen: Bool = false) {
-        // Mode-switch commands (Change Theme…) re-drive the open panel into a new
+        // Mode-switch commands (Change Theme) re-drive the open panel into a new
         // mode rather than closing it.
         if case .action(let action) = item.kind, let target = action.switchesMode {
-            store.paletteMode = target
+            switchMode(to: target)
             return
         }
         // Commit a theme before dismissing, so leaving the mode keeps it instead
@@ -691,6 +913,34 @@ struct CommandPaletteView: View {
             action.perform(store)
         case .theme:
             break // already applied above
+        case .host(let host):
+            // The same window the palette opened over, `AppDelegate.mainWindow`'s choice.
+            if let context = (MainWindowController.active ?? MainWindowController.all.first)?.context {
+                store.switchHost(to: host.id, in: context)
+            }
+        case .remoteHost(let alias):
+            store.addRemoteTerminal(host: alias)
+        case .folder(let path, _):
+            store.addProject(at: URL(fileURLWithPath: path))
+        case .rename(let session):
+            // An untouched name stays automatic: writing it would freeze a title that
+            // follows the folder or the agent's own title.
+            if trimmedQuery != store.displayTitle(for: session) {
+                store.setTabName(query, for: session.id)
+            }
+        }
+    }
+
+    /// Tab enters the highlighted row: a drill-in command opens its page, and in
+    /// Go to Folder a subfolder becomes the typed path.
+    private func enter(_ item: PaletteItem) {
+        if case .folder(let path, true) = item.kind {
+            query = (path as NSString).abbreviatingWithTildeInPath + "/"
+            selectedID = nil
+            // Now, not in `onChange(of: query)`: a fast Return would open the old folder.
+            refreshFolders()
+        } else if item.drillsIn {
+            run(item)
         }
     }
 
@@ -737,6 +987,9 @@ struct CommandPaletteView: View {
 
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard store.paletteMode != nil, event.window?.identifier == Self.panelIdentifier else {
+                return event
+            }
             // While an input method composes text, these keys are its own:
             // Return commits the candidate, arrows pick one, Esc cancels it.
             if let editor = event.window?.firstResponder as? NSTextView, editor.hasMarkedText() {
@@ -745,7 +998,20 @@ struct CommandPaletteView: View {
             let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
             switch event.keyCode {
             case 53 where modifiers.isEmpty: // Esc
-                if mode == .themes { store.paletteMode = .commands } else { onClose() }
+                if mode.isDrillIn { switchMode(to: .commands) } else { onClose() }
+                return nil
+            case 48 where modifiers.isEmpty: // Tab never moves focus out of the field.
+                let items = filtered
+                if let id = selection(in: items), let item = items.first(where: { $0.id == id }) {
+                    enter(item)
+                }
+                return nil
+            case 51 where modifiers.isEmpty && !event.isARepeat && query.isEmpty && mode.isDrillIn:
+                // ⌫ past the start of the field goes back. Rename is exempt: clearing a
+                // name to retype it must not leave the page. A held ⌫ clears the field
+                // and stops there.
+                if case .renameTab = mode { return event }
+                switchMode(to: .commands)
                 return nil
             case 125 where modifiers.isEmpty: // ↓
                 moveSelection(by: 1)
@@ -791,14 +1057,17 @@ private enum PaletteSection: Int, Hashable {
     /// The Command Palette's groups, named after the menus they mirror.
     case panes, tabs, project, view, app
     case themes
+    /// The drill-in pages' one group each, so their header never draws.
+    case hosts, folders
 
     /// Where a command is filed. Unknown ids land in App, so a new command is
     /// always listed even before it is filed.
     static func forAction(_ id: String) -> PaletteSection {
         switch id {
         case "zoom-split", "ungroup": return .panes
-        case "next-session", "previous-session", "close-session", "new-terminal", "new-ssh": return .tabs
-        case "open-project", "new-pull-request": return .project
+        case "next-session", "previous-session", "close-session", "rename-tab",
+             "new-terminal", "new-ssh", "new-terminal-on-host": return .tabs
+        case "open-project", "go-to-folder", "new-pull-request": return .project
         case "toggle-sidebar", "toggle-files", "change-theme": return .view
         default:
             if id.hasPrefix("split-") || id.hasPrefix("focus-") { return .panes }
@@ -828,6 +1097,8 @@ private enum PaletteSection: Int, Hashable {
         // Themes are the only group in their mode, so the header never draws
         // (see `sectioned`).
         case .themes: return localized("Themes")
+        case .hosts: return localized("Hosts")
+        case .folders: return localized("Folders")
         }
     }
 }
@@ -840,6 +1111,24 @@ private struct PaletteItem: Identifiable {
         case action(PaletteAction)
         /// A terminal theme name (empty = "Terminal default").
         case theme(name: String)
+        case host(Workspace)
+        /// A `~/.ssh/config` alias.
+        case remoteHost(alias: String)
+        /// A folder on this Mac: the typed one itself, or one under it.
+        case folder(path: String, isSubfolder: Bool)
+        /// The tab Rename Tab names; the row's title is the name as typed.
+        case rename(Session)
+    }
+
+    /// Whether Return opens another page of the palette instead of acting.
+    var drillsIn: Bool {
+        if case .action(let action) = kind { return action.switchesMode != nil }
+        return false
+    }
+
+    var isSubfolder: Bool {
+        if case .folder(_, true) = kind { return true }
+        return false
     }
 
     let id: String
@@ -875,13 +1164,13 @@ private struct PaletteAction: Identifiable {
     /// Hugeicons glyph, or nil when `agent` supplies a brand icon instead.
     let icon: HugeIcon?
     /// An SF Symbol name, used in place of `icon` when a system glyph reads better
-    /// than any Hugeicon (e.g. `paintpalette` for Change Theme…, matching the
+    /// than any Hugeicon (e.g. `paintpalette` for Change Theme, matching the
     /// Appearance settings). Takes precedence over `icon` when set.
     var symbol: String?
     var agent: AgentPreset?
     let shortcut: String?
     /// Set when the command switches the palette into another mode in place (e.g.
-    /// Change Theme…) rather than running and dismissing; `perform` is then unused.
+    /// Change Theme) rather than running and dismissing; `perform` is then unused.
     var switchesMode: PaletteMode?
     let perform: @MainActor (TermioStore) -> Void
 
@@ -939,6 +1228,11 @@ private struct PaletteRow: View {
                 .foregroundStyle(isHighlighted ? .primary : .secondary)
         } else if let shortcut = item.shortcut {
             Keycaps(keys: Keycaps.split(shortcut), isHighlighted: isHighlighted)
+        } else if item.drillsIn {
+            // The submenu mark, in place of a shortcut: drill-in rows have none.
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isHighlighted ? .primary : .secondary)
         }
     }
 
@@ -967,13 +1261,20 @@ private struct PaletteRow: View {
             } else {
                 symbolIcon("paintpalette")
             }
+        case .host(let host):
+            symbolIcon(host.device.symbolName)
+        case .remoteHost:
+            hugeIcon(.network)
+        case .folder:
+            hugeIcon(.folder)
+        case .rename(let session):
+            AgentIconView(agent: session.agent, size: 14)
         }
     }
 
+    /// Through `SymbolGlyph`, which also draws the symbols macOS does not ship.
     private func symbolIcon(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(size: 13))
-            .foregroundStyle(isHighlighted ? Color.primary : Color.secondary)
+        SymbolGlyph(name: name, size: 13, color: isHighlighted ? Color.primary : Color.secondary)
     }
 
     private func hugeIcon(_ icon: HugeIcon) -> some View {
@@ -1037,6 +1338,27 @@ private struct FooterHint: View {
         }
         // Label, glyphs and borders dim together.
         .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+/// The page a drill-in filters, named beside the back chevron. Ink outline, no fill:
+/// it labels the field and is not a control.
+private struct ScopeChip: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7)
+            .frame(height: 22)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(InkStyle.stroke, lineWidth: 1)
+            )
+            .padding(.leading, -4)
     }
 }
 

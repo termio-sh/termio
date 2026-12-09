@@ -740,6 +740,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.isMovable = false
+        panel.identifier = CommandPaletteView.panelIdentifier
         let hosting = NSHostingView(rootView: CommandPaletteView(onClose: { [weak self] in
             self?.store.paletteMode = nil
         }).environmentObject(store).chromeInk(store.settings))

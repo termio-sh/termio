@@ -860,7 +860,14 @@ extension TermioStore {
         alert.window.initialFirstResponder = field
         field.selectText(nil)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        setTabName(field.stringValue, for: id)
+    }
+
+    /// Names a tab, the one rule behind the rename prompt and the palette's Rename Tab.
+    /// An empty name changes nothing.
+    func setTabName(_ entry: String, for id: Session.ID) {
+        guard let session = session(id) else { return }
+        let name = entry.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         // Typing one of Termio's own conventions back into the field is how a row is
         // handed to automatic naming again: the agent's plain name returns an agent

@@ -332,6 +332,8 @@
 	<string>Can’t reach %@.</string>
 	<key>Can’t reach %@: %@</key>
 	<string>Can’t reach %@: %@</string>
+	<key>Change Theme</key>
+	<string>Change Theme</string>
 	<key>Change Theme…</key>
 	<string>Change Theme…</string>
 	<key>Changes</key>
@@ -734,6 +736,8 @@
 	<string>Focus Pane Right</string>
 	<key>Focus Pane Up</key>
 	<string>Focus Pane Up</string>
+	<key>Folders</key>
+	<string>Folders</string>
 	<key>Follow System, or pin Termio to Light or Dark mode.</key>
 	<string>Follow System, or pin Termio to Light or Dark mode.</string>
 	<key>Font</key>
@@ -772,6 +776,10 @@
 	<string>GitHub Issues</string>
 	<key>GitHub integration</key>
 	<string>GitHub integration</string>
+	<key>Go Into</key>
+	<string>Go Into</string>
+	<key>Go to Folder</key>
+	<string>Go to Folder</string>
 	<key>Grant Org Access…</key>
 	<string>Grant Org Access…</string>
 	<key>Green</key>
@@ -1068,6 +1076,8 @@
 	<string>No Files</string>
 	<key>No Folder</key>
 	<string>No Folder</string>
+	<key>No Folders</key>
+	<string>No Folders</string>
 	<key>No GitHub Repository</key>
 	<string>No GitHub Repository</string>
 	<key>No History</key>
@@ -1558,6 +1568,8 @@
 	<string>Search Settings</string>
 	<key>Search commands</key>
 	<string>Search commands</string>
+	<key>Search hosts…</key>
+	<string>Search hosts…</string>
 	<key>Search themes…</key>
 	<string>Search themes…</string>
 	<key>Searching…</key>
@@ -1746,6 +1758,10 @@
 	<string>Style</string>
 	<key>Supervise from your iPhone</key>
 	<string>Supervise from your iPhone</string>
+	<key>Switch</key>
+	<string>Switch</string>
+	<key>Switch Host</key>
+	<string>Switch Host</string>
 	<key>Switch between project files, search, changes, and info</key>
 	<string>Switch between project files, search, changes, and info</string>
 	<key>Switch between vertical sidebar list and horizontal tabs.</key>
@@ -1764,6 +1780,8 @@
 	<string>Tab control</string>
 	<key>Tab layout</key>
 	<string>Tab layout</string>
+	<key>Tab name</key>
+	<string>Tab name</string>
 	<key>Tabs</key>
 	<string>Tabs</string>
 	<key>Tailscale Account</key>
@@ -1880,6 +1898,8 @@
 	<string>Themes</string>
 	<key>Thicken glyphs</key>
 	<string>Thicken glyphs</string>
+	<key>This Folder</key>
+	<string>This Folder</string>
 	<key>This Mac</key>
 	<string>This Mac</string>
 	<key>This Mac and the machines you reach from it</key>
@@ -1994,6 +2014,10 @@
 	<string>Turned off in Settings ▸ Agents, so Termio removes it from %@.</string>
 	<key>Turned off in Settings ▸ Agents, so Termio removes them from %@.</key>
 	<string>Turned off in Settings ▸ Agents, so Termio removes them from %@.</string>
+	<key>Type a Name</key>
+	<string>Type a Name</string>
+	<key>Type a path…</key>
+	<string>Type a path…</string>
 	<key>Type this code at github.com/login/device to approve Termio. Waiting for approval…</key>
 	<string>Type this code at github.com/login/device to approve Termio. Waiting for approval…</string>
 	<key>Types special characters</key>
