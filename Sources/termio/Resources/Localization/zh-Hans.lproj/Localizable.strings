@@ -792,6 +792,8 @@
 	<string>隐藏或显示检查器</string>
 	<key>Hide or show the navigator</key>
 	<string>隐藏或显示导航器</string>
+	<key>Hide the list</key>
+	<string>隐藏列表</string>
 	<key>Highlights</key>
 	<string>标注</string>
 	<key>History</key>
@@ -1746,6 +1748,8 @@
 	<string>样式</string>
 	<key>Supervise from your iPhone</key>
 	<string>在 iPhone 上照看</string>
+	<key>Swap</key>
+	<string>交换</string>
 	<key>Switch between project files, search, changes, and info</key>
 	<string>在项目文件、搜索、更改和信息之间切换</string>
 	<key>Switch between vertical sidebar list and horizontal tabs.</key>
