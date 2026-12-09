@@ -17,6 +17,30 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.81.0",
+    date: "2026-12-09",
+    title: "One host at a time, and a first-run setup tab",
+    changes: {
+      new: [
+        "Sidebar: a host switcher shows one machine at a time, and each host is drawn as the kind of machine it is.",
+        "Sidebar: drag a section to move it. Sections are ordered by time.",
+        "Welcome: a setup tab opens beside your first terminal and installs what it promises.",
+        "Panes: drag a pane by its header to rearrange it.",
+        "Files: open files stack as tiles, and an open file shows its path as a breadcrumb.",
+        "Open Tab: Search, Issues and Simulator open as tabs.",
+      ],
+      improved: [
+        "Sidebar: a long tab title fades out instead of ending in an ellipsis.",
+        "Light mode: cards sit on one ground with a stroke from the theme.",
+      ],
+      fixed: [
+        "Switching tabs no longer flickers, and typing no longer lags when you come back to Termio.",
+        "Each Issues tab keeps its own issue and filters.",
+        "The Termio server checks itself before it updates in place.",
+      ],
+    },
+  },
+  {
     version: "0.80.0",
     date: "2026-12-08",
     title: "Panes that move, and a sidebar drawn like Rex",
