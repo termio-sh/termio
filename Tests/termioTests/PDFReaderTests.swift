@@ -651,18 +651,13 @@ final class PDFReaderTests: XCTestCase {
             NSGraphicsContext.restoreGraphicsState()
             context.endPDFPage()
         }
-        context.closePDF()
-
-        let pdf = try XCTUnwrap(PDFDocument(url: url))
-        let root = PDFOutline()
-        for (index, section) in Self.sections.enumerated() {
-            let entry = PDFOutline()
-            entry.label = section
-            let page = try XCTUnwrap(pdf.page(at: index))
-            entry.destination = PDFDestination(page: page, at: CGPoint(x: 0, y: 792))
-            root.insertChild(entry, at: index)
+        // The outline is written by CoreGraphics rather than set on a PDFDocument and
+        // saved: on macOS 27 `PDFDocument.write` silently drops the outline.
+        // `Destination` is a 1-based page number.
+        let entries: [[String: Any]] = Self.sections.enumerated().map { index, section in
+            ["Title": section, "Destination": index + 1]
         }
-        pdf.outlineRoot = root
-        XCTAssertTrue(pdf.write(to: url))
+        CGPDFContextSetOutline(context, ["Children": entries] as CFDictionary)
+        context.closePDF()
     }
 }

@@ -10882,6 +10882,26 @@
           }
         }
       }
+    },
+    "Hide the list": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏列表"
+          }
+        }
+      }
+    },
+    "Swap": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交换"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

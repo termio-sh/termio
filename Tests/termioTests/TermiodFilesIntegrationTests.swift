@@ -643,12 +643,14 @@ final class TermiodFilesIntegrationTests: XCTestCase {
     /// Driven through the real `withPooledRequest` with a body that fails on
     /// cue, because the operating-system race cannot be scheduled on demand.
     func testAnInheritedChannelIsRetriedOnceAndOnlyWhenNothingWasHeard() throws {
-        // Open the channel, so everything after this inherits it.
+        // Open the channel, so everything after this inherits it. The requests below
+        // must ask for the same caps as `listDirectories`, or they key a different
+        // pooled channel and never inherit this one.
         _ = try Termiod.listDirectories(route: .local, root: root.path, paths: [root.path])
 
         var attempts = 0
         var reuse: [Bool] = []
-        _ = try? Termiod.withPooledRequest(route: .local, caps: ["files"]) { call, _ in
+        _ = try? Termiod.withPooledRequest(route: .local, caps: Termiod.workspaceControlCapabilities) { call, _ in
             attempts += 1
             reuse.append(call.wasReused)
             throw TermiodClientError.connectionClosed
@@ -661,7 +663,7 @@ final class TermiodFilesIntegrationTests: XCTestCase {
 
         // A refusal is not a broken pipe: the host would say the same thing again.
         attempts = 0
-        _ = try? Termiod.withPooledRequest(route: .local, caps: ["files"]) { _, _ in
+        _ = try? Termiod.withPooledRequest(route: .local, caps: Termiod.workspaceControlCapabilities) { _, _ in
             attempts += 1
             throw TermiodClientError.requestFailed("no such file")
         }
@@ -670,7 +672,7 @@ final class TermiodFilesIntegrationTests: XCTestCase {
         // Once part of the answer has landed, replaying would splice two halves
         // of different answers together.
         attempts = 0
-        _ = try? Termiod.withPooledRequest(route: .local, caps: ["files"]) { call, _ in
+        _ = try? Termiod.withPooledRequest(route: .local, caps: Termiod.workspaceControlCapabilities) { call, _ in
             attempts += 1
             try call.send(payload: Termiod.encodeControl(
                 Termiod.FsListOperation(root: root.path, paths: [root.path], seq: call.seq)))

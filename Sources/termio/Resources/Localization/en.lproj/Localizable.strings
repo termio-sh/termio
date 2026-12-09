@@ -792,6 +792,8 @@
 	<string>Hide or show the inspector</string>
 	<key>Hide or show the navigator</key>
 	<string>Hide or show the navigator</string>
+	<key>Hide the list</key>
+	<string>Hide the list</string>
 	<key>Highlights</key>
 	<string>Highlights</string>
 	<key>History</key>
@@ -1746,6 +1748,8 @@
 	<string>Style</string>
 	<key>Supervise from your iPhone</key>
 	<string>Supervise from your iPhone</string>
+	<key>Swap</key>
+	<string>Swap</string>
 	<key>Switch between project files, search, changes, and info</key>
 	<string>Switch between project files, search, changes, and info</string>
 	<key>Switch between vertical sidebar list and horizontal tabs.</key>
