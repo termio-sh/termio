@@ -241,6 +241,7 @@ struct FileBrowserView: View {
                 FileTreeContent(
                     model: tree,
                     host: tree.host,
+                    inCard: tile != nil,
                     writes: writes,
                     browserState: browserState,
                     onSelect: { select($0) },
@@ -417,8 +418,10 @@ struct FileBrowserView: View {
                 browserState.tree?.collapseAll()
             }
         }
-        .padding(.leading, tile?.hideList == nil ? 14 : 8)
-        .padding(.trailing, 8)
+        // In a card the name starts where the card's mark starts, and the toggle centers on it.
+        .padding(.leading, tile == nil ? 14 : tile?.hideList == nil ? 11 : 5)
+        // In a card the last button centers under the card's ×, 4 pt from the edge as it is.
+        .padding(.trailing, tile == nil ? 8 : 4)
         .padding(.vertical, 3)
     }
 
@@ -647,6 +650,8 @@ private struct FileTreeContent: View {
     /// The machine, for the failure state — which is the one place a tree has
     /// to name where it was reading.
     let host: String
+    /// In a tab's card the rows' icons center on the card's own mark, 17 pt in.
+    var inCard = false
     let writes: FileTreeWrites?
     let browserState: FileBrowserState
     let onSelect: (DeviceFileNode?) -> Void
@@ -717,8 +722,15 @@ private struct FileTreeContent: View {
             "--trees-selected-focused-border-color-override": "transparent",
             "--trees-git-ignored-color-override": dark ? "rgb(140, 140, 140)" : "rgb(142, 142, 144)",
             "--trees-border-radius-override": "7px",
-        ]
+        ].merging(inCard ? Self.cardInsets : [:]) { _, card in card }
     }
+
+    /// The row's icon starts 9 pt in: the list's 4, less the row's 2 margin, plus
+    /// the margin back, plus 5 inside the row. Centered in 16 pt, it lands on 17.
+    private static let cardInsets = [
+        "--trees-padding-inline-override": "4px",
+        "--trees-item-padding-x-override": "5px",
+    ]
 }
 
 /// What a Files tab hands the tree in place of the panel's shared state.

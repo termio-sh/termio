@@ -317,7 +317,9 @@ struct InspectorDetailChromeButtons: View {
     var body: some View {
         // A tool tab's card header already carries the tab's ×: one per tab, never a second
         // a row below it while the tab holds one file. Esc, or picking another row, closes it.
-        if showsClose || tileActions != nil { buttons }
+        // Only when a button shows: an empty row still takes the header's spacing, and that
+        // gap pushed the controls before it off the card's trailing line.
+        if showsClose || tileActions?.canFold == true { buttons }
     }
 
     private var buttons: some View {
