@@ -531,12 +531,26 @@ extension TermioStore {
 
     /// Toggles zoom on the focused pane (⌘⇧↩) — maximise it to fill the terminal
     /// area, or restore the split. A no-op with no split on screen, matching
-    /// tmux/iTerm2 where zoom only means something inside a group.
+    /// tmux/iTerm2 where zoom only means something inside a group, except for a
+    /// tab that reads one file: zoom there also puts the chrome away (`zenSessionID`).
     func toggleSelectedPaneZoom() {
         withPaneMotion {
-            guard splitRoot != nil else { return }
+            guard splitRoot != nil || selectedSessionID.map(readsOneFile) == true else { return }
             isPaneZoomed.toggle()
         }
+    }
+
+    /// Whether `id` is a Files tab showing a single file, the only card zoom turns into a reader.
+    func readsOneFile(_ id: Session.ID) -> Bool {
+        session(id)?.tool == .files && toolDetails[id]?.showsOneFile == true
+    }
+
+    /// The zoomed tab that reads one file. Its card loses its header, list, and folded rows, and
+    /// the window loses its sidebar, until the zoom ends. A terminal keeps its header when zoomed:
+    /// the header carries its status.
+    var zenSessionID: Session.ID? {
+        guard isPaneZoomed, let id = selectedSessionID, readsOneFile(id) else { return nil }
+        return id
     }
 
     /// Lands a dragged pane on `target` (issue #183). An edge zone

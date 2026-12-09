@@ -52,6 +52,9 @@ struct TerminalPane: View {
     @State private var focusDriver = TerminalFocusDriver()
     @State private var activated: [Session.ID] = []
     @State private var lastLivePanelFrame: CGRect = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Whether a zoomed reader's header has slid back in under the pointer.
+    @State private var zenHeaderShown = false
 
     /// The active window draws the store's selection with everything live; any other
     /// window draws its own selection read-only until a click makes it active.
@@ -75,9 +78,12 @@ struct TerminalPane: View {
             let leading = max(0, PaneCard.spacing - geometry.paneMinX)
             // The horizontal layout's tab strip takes the top row; the cards start under it.
             let top = PaneCard.spacing + (showsTabStrip ? WindowChrome.rowHeight + PaneCard.spacing : 0)
-            let bounds = CGRect(x: leading, y: top,
-                                width: max(0, geo.size.width - leading - PaneCard.spacing),
-                                height: max(0, geo.size.height - top - PaneCard.spacing))
+            let bounds = zenBleeds
+                ? CGRect(x: max(0, -geometry.paneMinX), y: 0,
+                         width: max(0, geo.size.width - max(0, -geometry.paneMinX)), height: geo.size.height)
+                : CGRect(x: leading, y: top,
+                         width: max(0, geo.size.width - leading - PaneCard.spacing),
+                         height: max(0, geo.size.height - top - PaneCard.spacing))
             let layout = store.splitRoot?.layout(in: bounds, dividerThickness: PaneCard.spacing)
             let zoomed = store.isPaneZoomed && layout != nil
             ZStack(alignment: .topLeading) {
@@ -107,6 +113,21 @@ struct TerminalPane: View {
         .onChange(of: store.inspectorVisible) { _, visible in
             guard !visible, !(store.inspectorMaximized && store.isDetailPresented) else { return }
             requestSelectedTerminalFocus(reason: .overlayClosed)
+        }
+        // Another reader, or this one mounted again, starts with its header away: the old
+        // hide timer went with the view that held it.
+        .onChange(of: store.zenSessionID, initial: true) { _, _ in
+            if zenHeaderShown { zenHeaderShown = false }
+        }
+        // A zoomed reader puts the window's chrome away; its header brings it back.
+        .onChange(of: ZenChrome(on: store.zenSessionID != nil, revealed: zenHeaderShown), initial: true) { _, chrome in
+            if !chrome.on {
+                if zenHeaderShown { zenHeaderShown = false }
+                // Zoom without a split exists only for the reader; once the card holds no single
+                // file, a zoom left on would come back with the next file opened.
+                if store.isPaneZoomed, store.splitRoot == nil { store.isPaneZoomed = false }
+            }
+            MainWindowController.setZen(chrome.on, revealed: chrome.revealed)
         }
         // Every visible pane must be mounted — with splits that is all the
         // tree's leaves, not just the selection.
@@ -141,6 +162,11 @@ struct TerminalPane: View {
         // The toolbar's close button posts this; tear the overlay down the same way the overlay's
         // own Esc / close does (clear the store, return focus to the selected session's terminal).
         .onReceive(NotificationCenter.default.publisher(for: .termioCloseContentOverlay)) { _ in
+            // A zoomed reader unzooms before anything closes.
+            if store.zenSessionID != nil {
+                store.toggleSelectedPaneZoom()
+                return
+            }
             // An Esc in a tool tab closes that tab's own detail, diff first.
             if let id = store.selectedSessionID, store.session(id)?.isTool == true {
                 store.closeToolDetail(id)
@@ -237,6 +263,9 @@ struct TerminalPane: View {
                     .opacity(isVisible ? 1 : 0)
                     .allowsHitTesting(isVisible)
                 if let tool = item.session.tool {
+                    // A zoomed reader takes the whole card; its header waits above the top edge.
+                    let zen = store.zenSessionID == id
+                    let body = zen ? card : rect
                     // No terminal behind a tool tab: no surface, no daemon session.
                     Group {
                         if tool == .setup {
@@ -245,19 +274,52 @@ struct TerminalPane: View {
                             ToolTabView(session: item.session, kind: tool, isVisible: isVisible, fade: fade)
                         }
                     }
-                        .frame(width: rect.width, height: rect.height)
-                        .clipShape(PaneCard.bodyClip(leading: true, trailing: true,
-                                                     topLeading: notch != nil))
+                        .frame(width: body.width, height: body.height)
+                        .clipShape(zen
+                                   ? AnyShape(RoundedRectangle(cornerRadius: zenBleeds ? 0 : PaneCard.cornerRadius,
+                                                               style: .continuous))
+                                   : AnyShape(PaneCard.bodyClip(leading: true, trailing: true,
+                                                                topLeading: notch != nil)))
                         // One open file's name and controls, in the card's header row above.
                         .overlayPreferenceValue(LiftedDetailHeaderKey.self, alignment: .topLeading) { lifted in
                             if tool == .files, store.toolDetails[id]?.showsOneFile == true {
-                                ToolCardFileHeader(sessionID: id, lifted: lifted, cardWidth: card.width,
-                                                   publishesGeometry: true)
-                                    .offset(x: card.minX - rect.minX, y: card.minY - rect.minY)
-                                    .opacity(fade)
+                                if zen {
+                                    ZStack(alignment: .topLeading) {
+                                        PaneCardChrome(session: item.session, isSelected: isSelected,
+                                                       background: paneBackground, notch: notch,
+                                                       publishesGeometry: false)
+                                            .frame(width: card.width, height: PaneCard.headerHeight)
+                                        ToolCardFileHeader(sessionID: id, lifted: lifted, cardWidth: card.width,
+                                                           publishesGeometry: false)
+                                    }
+                                    .overlay(alignment: .bottom) {
+                                        Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+                                    }
+                                    // Slides down over the page, which never moves under it.
+                                    // Under Reduce Motion it fades in place instead.
+                                    .offset(y: zenHeaderShown || reduceMotion ? 0 : -(PaneCard.headerHeight + 1))
+                                    .opacity(zenHeaderShown || !reduceMotion ? 1 : 0)
+                                    .frame(width: card.width, height: PaneCard.headerHeight + 1, alignment: .top)
+                                    .clipped()
+                                    .allowsHitTesting(zenHeaderShown)
+                                    .accessibilityHidden(!zenHeaderShown)
+                                } else {
+                                    ToolCardFileHeader(sessionID: id, lifted: lifted, cardWidth: card.width,
+                                                       publishesGeometry: true)
+                                        .offset(x: card.minX - rect.minX, y: card.minY - rect.minY)
+                                        .opacity(fade)
+                                }
                             }
                         }
-                        .position(x: rect.midX, y: rect.midY)
+                        .overlay(alignment: .top) {
+                            if zen {
+                                let height = zenHeaderShown ? PaneCard.headerHeight + 1 : 8
+                                ZenRevealZone(isShown: $zenHeaderShown, height: height)
+                                    .frame(height: height)
+                            }
+                        }
+                        .environment(\.readerZen, zen)
+                        .position(x: body.midX, y: body.midY)
                         .opacity(isVisible ? 1 : 0)
                         .allowsHitTesting(isVisible)
                 } else if let link = store.runtime(for: id).streamLink {
@@ -371,11 +433,12 @@ struct TerminalPane: View {
                 }
                 // Over the surface, not behind it: the surface is square-cornered, so
                 // a border drawn underneath would lose its rounded bottom corners.
+                let zenCard = store.zenSessionID == id
                 PaneCardBorder(isDraggedSource: isDraggedSource,
-                               notch: notch)
+                               notch: zenCard ? nil : notch)
                     .frame(width: card.width, height: card.height)
                     .position(x: card.midX, y: card.midY)
-                    .opacity(isVisible ? 1 : 0)
+                    .opacity(isVisible && !(zenCard && zenBleeds) ? 1 : 0)
                     .allowsHitTesting(false)
             }
             // The live inspector, in the focused card's panel. One view, moved to whichever
@@ -728,8 +791,13 @@ struct TerminalPane: View {
     }
 
     /// The horizontal layout's tabs, while there is a session to show them for.
+    /// A reader zoomed in full screen is the screen: no margin, no card edge, no corners.
+    private var zenBleeds: Bool {
+        store.zenSessionID != nil && store.windowIsFullScreen
+    }
+
     private var showsTabStrip: Bool {
-        settings.tabLayout == .horizontal && store.selectedSessionID != nil
+        settings.tabLayout == .horizontal && store.selectedSessionID != nil && store.zenSessionID == nil
     }
 
     /// The terminal background fill, or clear when translucent — then the surface and
@@ -1879,6 +1947,90 @@ enum PaneCard {
 
 /// The card's background and header. Drawn behind the surface; the border is a
 /// separate view above it (`PaneCardBorder`).
+private struct ZenChrome: Equatable {
+    let on: Bool
+    let revealed: Bool
+}
+
+/// Whether the file view sits in a zoomed reader (`TermioStore.zenSessionID`), which closes the
+/// PDF rail and hides the Files list without changing what either remembers.
+extension EnvironmentValues {
+    @Entry var readerZen = false
+}
+
+/// The strip along a zoomed reader's top edge. The pointer resting in it for a moment brings the
+/// header down; leaving the header puts it away after a pause. A tracking area, not `onHover`:
+/// SwiftUI hover does not reach across a PDF view or a web view, and the strip lets every click
+/// through to the page under it.
+private struct ZenRevealZone: NSViewRepresentable {
+    @Binding var isShown: Bool
+    let height: CGFloat
+
+    func makeNSView(context: Context) -> ZoneView {
+        let view = ZoneView()
+        view.onInside = { inside in context.coordinator.pointer(inside: inside) }
+        return view
+    }
+
+    func updateNSView(_ view: ZoneView, context: Context) {
+        context.coordinator.zone = self
+        view.onInside = { inside in context.coordinator.pointer(inside: inside) }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ZoneView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 0, height: height)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(zone: self) }
+
+    static func dismantleNSView(_ view: ZoneView, coordinator: Coordinator) {
+        coordinator.timer?.invalidate()
+    }
+
+    @MainActor
+    final class Coordinator {
+        var zone: ZenRevealZone
+        var timer: Timer?
+
+        init(zone: ZenRevealZone) { self.zone = zone }
+
+        /// A short rest before showing, so a pointer passing on its way to the menu bar or the
+        /// window's edge does not pull the header down; a longer one before hiding, so a reach
+        /// for a button that strays a few points out does not lose it.
+        func pointer(inside: Bool) {
+            timer?.invalidate()
+            guard inside != zone.isShown else { return }
+            timer = Timer.scheduledTimer(withTimeInterval: inside ? 0.15 : 0.6, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let animation: Animation? = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                        ? .linear(duration: 0.1)
+                        : (inside ? .easeOut(duration: 0.18) : .easeIn(duration: 0.15))
+                    withAnimation(animation) { self.zone.isShown = inside }
+                }
+            }
+        }
+    }
+
+    final class ZoneView: NSView {
+        var onInside: ((Bool) -> Void)?
+        private var area: NSTrackingArea?
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let area { removeTrackingArea(area) }
+            let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow],
+                                      owner: self, userInfo: nil)
+            addTrackingArea(area)
+            self.area = area
+        }
+
+        override func mouseEntered(with event: NSEvent) { onInside?(true) }
+        override func mouseExited(with event: NSEvent) { onInside?(false) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
 private struct PaneCardChrome: View {
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var settings: AppSettings
@@ -1952,7 +2104,7 @@ private struct PaneCardChrome: View {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Group {
-                        if liftsFile, store.toolListHidden.contains(session.id) {
+                        if liftsFile, store.toolListHidden.contains(session.id), store.zenSessionID != session.id {
                             // The list hides from its own header row. Hidden, that row is gone,
                             // so the switch that brings it back takes the tool's mark.
                             DetailChromeButton(icon: .panelLeftExpand, help: "Show the list") {
@@ -2080,8 +2232,9 @@ private struct PaneCardChrome: View {
             ChromeSymbolButton(systemName: "rectangle.split.1x2", help: localized("Split Down")) {
                 splitting(.vertical)
             }
-            // Zoom only means something inside a split, as in the palette and ⌘⇧↩.
-            if store.splitRoot != nil {
+            // Zoom only means something inside a split, as in the palette and ⌘⇧↩, or on a tab
+            // that reads one file, where it puts the chrome away.
+            if store.splitRoot != nil || store.readsOneFile(session.id) {
                 ChromeSymbolButton(systemName: store.isPaneZoomed
                                        ? "arrow.down.right.and.arrow.up.left"
                                        : "arrow.up.left.and.arrow.down.right",
