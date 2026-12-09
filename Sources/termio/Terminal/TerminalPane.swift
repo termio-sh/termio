@@ -114,8 +114,9 @@ struct TerminalPane: View {
             guard !visible, !(store.inspectorMaximized && store.isDetailPresented) else { return }
             requestSelectedTerminalFocus(reason: .overlayClosed)
         }
-        // Another reader starts with its header away: the old one's hide timer went with it.
-        .onChange(of: store.zenSessionID) { _, _ in
+        // Another reader, or this one mounted again, starts with its header away: the old
+        // hide timer went with the view that held it.
+        .onChange(of: store.zenSessionID, initial: true) { _, _ in
             if zenHeaderShown { zenHeaderShown = false }
         }
         // A zoomed reader puts the window's chrome away; its header brings it back.
