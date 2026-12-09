@@ -90,6 +90,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     // Whether maximizing is what collapsed the navigator, so restoring re-opens only a sidebar
     // this mode closed — never one the user had already put away.
     private var sidebarCollapsedForMaximize = false
+    /// Whether the reader zoom (`TermioStore.zenSessionID`) closed the sidebar, so ending it
+    /// opens only a sidebar it closed itself.
+    private var sidebarCollapsedForZen = false
+    private var inZen = false
     // Tells the viewport scheduler when a divider drag is resizing the panes (see
     // `noteSplitViewResize`).
     private var splitResizeObserver: NSObjectProtocol?
@@ -698,6 +702,31 @@ final class MainWindowController: NSObject, NSWindowDelegate {
                 DispatchQueue.main.async { PaneMotion.end { self.store.flushViewports() } }
             }
         })
+    }
+
+    /// Puts the window's chrome away while a tab reads one file zoomed, and brings it back when
+    /// the zoom ends. `revealed`: the card's header has slid back in, so the window's controls
+    /// return with it. Idempotent; the sidebar snaps, as it does for a maximized detail.
+    func setZen(_ on: Bool, revealed: Bool) {
+        if on != inZen {
+            inZen = on
+            if on {
+                if sidebarSplitItem?.isCollapsed == false {
+                    sidebarCollapsedForZen = true
+                    sidebarSplitItem?.isCollapsed = true
+                    setSidebarVisible(false)
+                }
+            } else if sidebarCollapsedForZen {
+                sidebarCollapsedForZen = false
+                sidebarSplitItem?.isCollapsed = false
+                setSidebarVisible(true)
+            }
+        }
+        let hidden = on && !revealed
+        for kind: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(kind)?.animator().alphaValue = hidden ? 0 : 1
+        }
+        navigatorToggle?.setZenHidden(hidden)
     }
 
     /// Brings the window into or out of the maximized-detail mode. Idempotent, and reached from two

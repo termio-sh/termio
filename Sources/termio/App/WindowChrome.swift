@@ -568,6 +568,11 @@ final class NavigatorToggleOverlay {
             .store(in: &observers)
     }
 
+    /// Hidden with the traffic lights while a zoomed reader has put its chrome away.
+    func setZenHidden(_ hidden: Bool) {
+        host.animator().alphaValue = hidden ? 0 : 1
+    }
+
     private func place(isFullScreen: Bool) {
         leading.constant = WindowChrome.leadingInset(isFullScreen: isFullScreen, columnMinX: 0)
     }

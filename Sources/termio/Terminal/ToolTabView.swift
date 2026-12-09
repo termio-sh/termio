@@ -46,7 +46,10 @@ struct ToolTabView: View {
 
     private var checkout: Checkout? { store.checkout(forSession: session.id) }
 
-    private var listHidden: Bool { store.toolListHidden.contains(session.id) }
+    @Environment(\.readerZen) private var zen
+
+    /// A zoomed reader hides the list too, without changing what the tab remembers.
+    private var listHidden: Bool { zen || store.toolListHidden.contains(session.id) }
 
     private var listToggle: DetailToolList {
         let id = session.id
@@ -99,7 +102,7 @@ struct ToolTabView: View {
                             .background(Color(nsColor: settings.terminalBackgroundColor))
                             .overlay(alignment: .leading) {
                                 // A hidden list comes back the way it left: by its edge.
-                                if room, listHidden {
+                                if room, listHidden, !zen {
                                     edgeHandle(maxWidth: geometry.size.width - Self.minDetailWidth)
                                 }
                             }
@@ -274,7 +277,7 @@ struct ToolTabView: View {
     /// The open files: folded rows on top, then one tile, or two with a sash between.
     private func stack(_ detail: ToolDetail) -> some View {
         VStack(spacing: 0) {
-            if !detail.folded.isEmpty {
+            if !detail.folded.isEmpty, !zen {
                 foldedRows(detail.folded)
             }
             GeometryReader { geometry in
@@ -342,7 +345,7 @@ struct ToolTabView: View {
             FilePreviewView(url: url, settings: settings,
                             displayName: file.displayName,
                             allowsWebFallback: allowsActive, addToChat: nil, canAddToChat: nil,
-                            onClose: { store.closeToolTile(url, inTool: session.id) })
+                            onClose: { closeTile(url) })
                 .id(url)
         } else {
             FileEditorView(url: url, settings: settings,
@@ -350,10 +353,19 @@ struct ToolTabView: View {
                            jumpLine: file.line,
                            displayName: file.displayName,
                            allowsWebPreview: allowsActive,
-                           onClose: { store.closeToolTile(url, inTool: session.id) })
+                           onClose: { closeTile(url) })
                 // A buffer that turns writable reloads from disk first: the copy it held
                 // while read-only may be older than what another tab saved.
                 .id("\(url.path)|\(file.readOnly)")
+        }
+    }
+
+    /// A file's own Esc: a zoomed reader unzooms before the file closes.
+    private func closeTile(_ url: URL) {
+        if store.zenSessionID == session.id {
+            store.toggleSelectedPaneZoom()
+        } else {
+            store.closeToolTile(url, inTool: session.id)
         }
     }
 

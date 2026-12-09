@@ -68,6 +68,8 @@ struct PDFReaderView: View {
     private static let titleClearance: CGFloat = 200
 
     @Environment(\.detailLiftsHeader) private var liftsHeader
+    @Environment(\.readerZen) private var zen
+    @Environment(\.detailTileActions) private var tileActions
 
     var body: some View {
         VStack(spacing: 0) {
@@ -82,7 +84,7 @@ struct PDFReaderView: View {
                                       min(Self.maxSidebarWidth, geo.size.width - 260))
                     let width = max(Self.minSidebarWidth, min(CGFloat(sidebarWidth), ceiling))
                     HStack(spacing: 0) {
-                        if model.showsSidebar {
+                        if model.railOpen {
                             PDFReaderSidebar(model: model, addToChat: addToChat,
                                              canAddToChat: canAddToChat)
                                 .frame(width: width)
@@ -109,6 +111,10 @@ struct PDFReaderView: View {
         .preference(key: LiftedDetailHeaderKey.self,
                     value: liftsHeader ? LiftedDetailHeader(status: AnyView(EmptyView()),
                                                             trailing: AnyView(liftedControls)) : nil)
+        .onChange(of: zen, initial: true) { _, zen in
+            model.zenClosesRail = zen
+            model.setReadingScaleCap(zen)
+        }
         // Esc puts away the innermost thing first: the search, then the reader.
         .onExitCommand { if findVisible { closeFind() } else { onClose() } }
         .onReceive(NotificationCenter.default.publisher(for: .termioShowFindBar)) { _ in
@@ -222,7 +228,7 @@ struct PDFReaderView: View {
                 .padding(.horizontal, Self.titleClearance)
                 .frame(maxWidth: .infinity)
             HStack(spacing: 8) {
-                DetailListColumnToggle()
+                DetailListColumnToggle(outset: inCard ? Self.cardToggleOutset : 0)
                 PDFSidebarSwitch(model: model)
                 PDFHistoryButtons(model: model)
                 Spacer(minLength: 8)
@@ -232,11 +238,18 @@ struct PDFReaderView: View {
                 InspectorDetailChromeButtons()
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 12)
+        .padding(.trailing, inCard ? Self.cardTrailingInset : 12)
         .frame(height: GitChangesView.topBarHeight)
         .modifier(DetailHeaderTitlebarInset())
         .background(Color(nsColor: settings.terminalBackgroundColor))
     }
+
+    /// Under a card's header this row shares its two edges. The panel toggle centers on the
+    /// card's mark, 17 pt in, and the page count ends where the card's × glyph ends.
+    private var inCard: Bool { tileActions != nil }
+    private static let cardToggleOutset: CGFloat = 7
+    private static let cardTrailingInset: CGFloat = 11
 
     /// The reader's controls in a card's header, after the name the card already shows.
     private var liftedControls: some View {
@@ -268,11 +281,11 @@ struct PDFSidebarSwitch: View {
         .padding(2)
         .background { Capsule(style: .continuous).fill(InkStyle.hover) }
         .animation(.snappy(duration: 0.25), value: model.sidebar)
-        .animation(.snappy(duration: 0.25), value: model.showsSidebar)
+        .animation(.snappy(duration: 0.25), value: model.railOpen)
     }
 
     private func segment(_ tab: PDFReaderModel.Sidebar, icon: HugeIcon, help: String) -> some View {
-        let selected = model.showsSidebar && model.sidebar == tab
+        let selected = model.railOpen && model.sidebar == tab
         // Sized against the chrome buttons at the other end of the header, not against the
         // rail it opens: a header symbol that out-weighs the title reads as a toolbar.
         return HugeIconView(icon: icon, size: 11, color: selected ? .primary : .secondary,
@@ -281,11 +294,12 @@ struct PDFSidebarSwitch: View {
             .matchedGeometryEffect(id: tab, in: pillNamespace)
             .contentShape(.capsule)
             .onTapGesture {
-                if model.showsSidebar, model.sidebar == tab {
+                if model.railOpen, model.sidebar == tab {
                     model.showsSidebar = false
                 } else {
                     model.sidebar = tab
                     model.showsSidebar = true
+                    model.zenClosesRail = false
                 }
             }
             .help(help)
@@ -293,7 +307,7 @@ struct PDFSidebarSwitch: View {
 
     @ViewBuilder
     private var pill: some View {
-        if model.showsSidebar {
+        if model.railOpen {
             Capsule(style: .continuous)
                 .fill(InkStyle.selected)
                 .matchedGeometryEffect(id: model.sidebar, in: pillNamespace, isSource: false)

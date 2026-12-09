@@ -84,6 +84,56 @@ final class PDFReaderModel: ObservableObject {
 
     private static let sidebarVisibleKey = "pdfReaderSidebarVisible"
 
+    /// A zoomed reader closes the rail without changing the choice `showsSidebar` remembers.
+    /// Asking for the rail in the header opens it again.
+    @Published var zenClosesRail = false
+
+    /// Whether the rail is drawn.
+    var railOpen: Bool { showsSidebar && !zenClosesRail }
+
+    /// The largest scale a zoomed reader fits a page to. Fitting the width of a full screen blows a
+    /// portrait page up to twice the screen's height; past one and a half times actual size the
+    /// text only grows, so the page stops there and sits centered.
+    private static let readingScaleCap: CGFloat = 1.5
+    private var capsReadingScale = false
+    /// The line at the top of the view when the zoom began. Each new width rescales the page,
+    /// which would otherwise scroll the reader somewhere else; this puts the same line back.
+    private var zoomAnchor: PDFDestination?
+    private var zoomAnchorExpiry: DispatchWorkItem?
+
+    /// Fits the page to the width, capped at `readingScaleCap`, for as long as the reader is
+    /// zoomed. Off, the view scales itself again.
+    func setReadingScaleCap(_ on: Bool) {
+        guard on != capsReadingScale else { return }
+        capsReadingScale = on
+        holdPlaceThroughResize()
+        if on { applyReadingScaleCap() } else { pdfView.autoScales = true }
+    }
+
+    /// Keeps the reader's line through the zoom's motion, then lets go: after that a resize is
+    /// the reader's own, and scrolling back to an old line would fight them.
+    private func holdPlaceThroughResize() {
+        guard pdfView.document != nil, let destination = pdfView.currentDestination else { return }
+        zoomAnchor = destination
+        zoomAnchorExpiry?.cancel()
+        let expiry = DispatchWorkItem { [weak self] in self?.zoomAnchor = nil }
+        zoomAnchorExpiry = expiry
+        DispatchQueue.main.asyncAfter(deadline: .now() + PaneMotion.duration + 0.25, execute: expiry)
+    }
+
+    private func applyReadingScaleCap() {
+        guard pdfView.document != nil, pdfView.bounds.width > 0 else { return }
+        if capsReadingScale {
+            if pdfView.scaleFactorForSizeToFit > Self.readingScaleCap {
+                pdfView.autoScales = false
+                pdfView.scaleFactor = Self.readingScaleCap
+            } else {
+                pdfView.autoScales = true
+            }
+        }
+        if let zoomAnchor { pdfView.go(to: zoomAnchor) }
+    }
+
     /// Whether there is somewhere to go back or forward to. Following a link, picking a
     /// section and landing on a search result each leave the place you came from behind you.
     @Published private(set) var canGoBack = false
@@ -172,11 +222,19 @@ final class PDFReaderModel: ObservableObject {
         pdfView.autoScales = true
         pdfView.pageShadowsEnabled = true
         pdfView.backgroundColor = .clear
+        // A zoomed reader fits again at each new width: the window, the sidebar, full screen.
+        pdfView.postsFrameChangedNotifications = true
+        observers.tokens.append(NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: pdfView, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyReadingScaleCap() }
+        })
     }
 
     private func open() {
         guard let document = PDFDocument(url: url) else { return }
         pdfView.document = document
+        applyReadingScaleCap()
         pageCount = document.pageCount
         outline = PDFOutlineNode.tree(from: document.outlineRoot, in: document)
         flattenedOutline = outline.flatMap(\.flattened)
