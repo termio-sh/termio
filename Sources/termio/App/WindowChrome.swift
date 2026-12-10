@@ -811,11 +811,25 @@ final class SidebarSlideController: NSViewController {
 
         override func layout() {
             super.layout()
+            placeContent()
+            outsetScroller()
+        }
+
+        /// AppKit collapses a sidebar item by sliding the column out past the window's leading
+        /// edge, not only by narrowing it. Content pinned to the column slid out with it, so the
+        /// sidebar left the window instead of the cards sweeping over it as in Rex. The content
+        /// takes the slide back, so it stays where it rests in the window.
+        override func setFrameOrigin(_ newOrigin: NSPoint) {
+            super.setFrameOrigin(newOrigin)
+            placeContent()
+        }
+
+        private func placeContent() {
             guard let content else { return }
             if !holdsWidth, bounds.width > 0 { restingWidth = bounds.width }
             let width = holdsWidth ? max(restingWidth, bounds.width) : bounds.width
-            content.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
-            outsetScroller()
+            let slidOut = holdsWidth ? max(0, -frame.minX) : 0
+            content.frame = NSRect(x: slidOut, y: 0, width: width, height: bounds.height)
         }
 
         /// Sets the list's scroller knob flush with the column's edge, as Rex does, so the only
