@@ -421,6 +421,10 @@ struct Session {
     created_unix: u64,
     status: String,
     title: Option<String>,
+    /// Last directory reported by the shell via `OSC 7`. Preferred over the
+    /// periodic kernel cwd poll because it updates immediately on every prompt
+    /// and preserves symlinked paths.
+    osc_cwd: Option<String>,
     workstream: Option<WorkstreamSpec>,
     resume_id: Option<String>,
     base_command: Option<String>,
@@ -550,7 +554,10 @@ impl Session {
             foreground_pid: self.foreground.current().pid,
             foreground_argv: self.foreground.current().argv.clone(),
             foreground_job: self.foreground.current().job,
-            child_cwd: self.foreground.current().cwd.clone(),
+            child_cwd: self
+                .osc_cwd
+                .clone()
+                .or_else(|| self.foreground.current().cwd.clone()),
             child_executable: self.foreground.executable_path(),
             child_executable_replaced: self.foreground.executable_replaced(),
             resume_id: self.resume_id.clone(),
@@ -2836,6 +2843,7 @@ fn start(
         created_unix: facts.created_unix,
         status: facts.status,
         title: facts.title,
+        osc_cwd: None,
         workstream: facts.workstream,
         resume_id: facts.resume_id,
         base_command: facts.base_command,
@@ -3770,6 +3778,13 @@ async fn run(
                                     session.title = Some(title.clone());
                                     session.status_engine.note_title(&title, now)
                                 }
+                                OscSignal::Cwd(cwd) => {
+                                    if session.osc_cwd.as_deref() != Some(cwd.as_str()) {
+                                        session.osc_cwd = Some(cwd);
+                                        session.emit_roster();
+                                    }
+                                    None
+                                }
                                 OscSignal::Progress(activity) => {
                                     session.status_engine.note_progress(activity, now)
                                 }
@@ -4585,6 +4600,7 @@ mod tests {
                 created_unix: 0,
                 status: "unknown".to_string(),
                 title: None,
+                osc_cwd: None,
                 workstream: None,
                 resume_id: None,
                 base_command: None,
@@ -6660,6 +6676,7 @@ mod tests {
             created_unix: 0,
             status: "unknown".to_string(),
             title: None,
+            osc_cwd: None,
             workstream: None,
             resume_id: None,
             base_command: None,

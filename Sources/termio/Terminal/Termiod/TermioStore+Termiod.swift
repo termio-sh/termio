@@ -1016,6 +1016,31 @@ extension TermioStore {
     /// choice: the daemon crashed, or was stopped while the session ran.
     static let lostReasons: Set<String> = ["daemon_lost", "daemon_stopped"]
 
+    /// Copies durable resume and shell-directory metadata from a lost tombstone
+    /// onto `id` before `restartLostSessions` spawns the replacement session.
+    /// Plain shells adopt only their last directory — never a command to re-run.
+    func adoptLostTombstoneMetadata(
+        _ tombstone: Termiod.SessionTombstone,
+        for id: Session.ID
+    ) {
+        guard let session = session(id) else { return }
+        if let resumeID = conversationToken(tombstone.resumeID), session.resumeID == nil {
+            adoptConversationID(resumeID, for: id)
+        }
+        if let transcript = tombstone.transcriptPath, !transcript.isEmpty,
+           transcriptPaths[id] == nil {
+            transcriptPaths[id] = transcript
+        }
+        guard session.agent == .terminal, !session.isSSH, !tombstone.cwd.isEmpty else {
+            return
+        }
+        if session.termiodRemoteHost != nil {
+            updateSession(id) { $0.termiodRemoteCwd = tombstone.cwd }
+        } else if let directory = Self.existingDirectory(tombstone.cwd) {
+            updateSession(id) { $0.lastWorkingDirectory = directory }
+        }
+    }
+
     /// Starts again each tab on `route` whose session the host lost, the way it
     /// would start if the person clicked it: same name, same cwd, and the agent's
     /// resume arguments resolved by `termiod`. A tab whose link still exists is
@@ -1042,13 +1067,7 @@ extension TermioStore {
             && termiodLinks[session.id] == nil {
             let name = daemonSessionName(for: session)
             if let tombstone = lostByName[name] {
-                if let resumeID = conversationToken(tombstone.resumeID), session.resumeID == nil {
-                    adoptConversationID(resumeID, for: session.id)
-                }
-                if let transcript = tombstone.transcriptPath, !transcript.isEmpty,
-                   transcriptPaths[session.id] == nil {
-                    transcriptPaths[session.id] = transcript
-                }
+                adoptLostTombstoneMetadata(tombstone, for: session.id)
             }
             // A surface without a link is a pane parked over the exit the host
             // caused when it stopped. Nothing runs under the name any more, so

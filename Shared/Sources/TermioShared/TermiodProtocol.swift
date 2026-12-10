@@ -1859,13 +1859,16 @@ public enum Termiod {
         public let baseCommand: String?
         /// Last hook-reported transcript path on the host, when known.
         public let transcriptPath: String?
+        /// Basename of the foreground program running inside a plain shell when
+        /// the session died (for example `"cargo"`). Never contains full `argv`.
+        public let foregroundProgram: String?
 
         private enum CodingKeys: String, CodingKey {
             case id, name, cwd, command, reason, exitStatus, createdUnix, endedUnix
             case agentID = "agentId"
             case title, status, childExecutableReplaced
             case resumeID = "resumeId"
-            case baseCommand, transcriptPath
+            case baseCommand, transcriptPath, foregroundProgram
         }
 
         public init(from decoder: Decoder) throws {
@@ -1886,6 +1889,7 @@ public enum Termiod {
             resumeID = try container.decodeIfPresent(String.self, forKey: .resumeID)
             baseCommand = try container.decodeIfPresent(String.self, forKey: .baseCommand)
             transcriptPath = try container.decodeIfPresent(String.self, forKey: .transcriptPath)
+            foregroundProgram = try container.decodeIfPresent(String.self, forKey: .foregroundProgram)
         }
     }
 

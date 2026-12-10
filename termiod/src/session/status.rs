@@ -186,6 +186,9 @@ pub enum OscSignal {
     /// arrives here, which is the point: the transition guard collapses the
     /// repeats and the liveness clock is refreshed by each one.
     Title(String),
+    /// `OSC 7` — the shell's current working directory, decoded from its
+    /// `file://` URI.
+    Cwd(String),
     /// `OSC 9;4` progress, classified to busy/idle.
     Progress(Activity),
     /// What the session's `OSC 7501` records add up to, sent when that moves.
@@ -228,9 +231,10 @@ enum ScanState {
 }
 
 impl OscScanner {
-    /// Titles are the long payload here; a progress report is a handful of
-    /// bytes. Past this an OSC is some other, longer sequence and is dropped.
-    const MAX_PAYLOAD: usize = 1024;
+    /// Titles and percent-encoded `OSC 7` paths are the long payloads here; a
+    /// progress report is a handful of bytes. Past this an OSC is some other,
+    /// longer sequence and is dropped.
+    const MAX_PAYLOAD: usize = 2048;
 
     /// Scan a raw chunk, returning every signal in it in byte order.
     pub fn scan(&mut self, data: &[u8]) -> Vec<OscSignal> {
@@ -293,11 +297,64 @@ impl OscScanner {
         if !overflowed {
             if let Some(activity) = classify_progress(&self.payload) {
                 signals.push(OscSignal::Progress(activity));
+            } else if let Some(cwd) = read_cwd(&self.payload) {
+                signals.push(OscSignal::Cwd(cwd));
             } else if let Some(title) = read_title(&self.payload) {
                 signals.push(OscSignal::Title(title));
             }
         }
         self.payload.clear();
+    }
+}
+
+/// `OSC 7;file://<host>/<path>` reports the shell's current working directory.
+/// Percent-decodes UTF-8 paths and rejects anything that is not an absolute
+/// `file://` URI so malformed escape sequences never pollute the roster.
+fn read_cwd(payload: &[u8]) -> Option<String> {
+    if payload.len() < 9 || payload[0] != b'7' || payload[1] != b';' {
+        return None;
+    }
+    let uri = std::str::from_utf8(&payload[2..]).ok()?;
+    if !uri.get(..7)?.eq_ignore_ascii_case("file://") {
+        return None;
+    }
+    let after_scheme = &uri[7..];
+    let slash = after_scheme.find('/')?;
+    let raw_path = &after_scheme[slash..];
+    let decoded = percent_decode(raw_path)?;
+    if !decoded.starts_with('/') || decoded.contains('\0') {
+        return None;
+    }
+    Some(decoded)
+}
+
+fn percent_decode(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let hi = hex_nibble(bytes[i + 1])?;
+            let lo = hex_nibble(bytes[i + 2])?;
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
     }
 }
 
@@ -532,7 +589,10 @@ impl SupportQuery {
         {
             let at = start + offset;
             let body = at + Self::QUERY.len();
-            let printable = data[body..].iter().take_while(|byte| matches!(byte, b' '..=b'~')).count();
+            let printable = data[body..]
+                .iter()
+                .take_while(|byte| matches!(byte, b' '..=b'~'))
+                .count();
             let stop = body + printable;
             if printable > Self::MAX_HELD {
                 start = at + 1;
@@ -739,7 +799,9 @@ impl StallProbe {
     /// Whether probe 4 suppresses the alert: the window's average output rate
     /// says the agent is visibly producing.
     pub fn is_stream_suppressed(&self, now: Instant, bytes_per_second: f64) -> bool {
-        let elapsed = now.saturating_duration_since(self.window_start).as_secs_f64();
+        let elapsed = now
+            .saturating_duration_since(self.window_start)
+            .as_secs_f64();
         if elapsed <= 0.0 {
             return false;
         }
@@ -1539,7 +1601,10 @@ impl StatusEngine {
         StallStep::Probe {
             generation: probe.generation,
             directory: probe.baseline.as_ref().and_then(|b| b.directory.clone()),
-            transcript: probe.baseline.as_ref().and_then(|b| b.transcript_path.clone()),
+            transcript: probe
+                .baseline
+                .as_ref()
+                .and_then(|b| b.transcript_path.clone()),
         }
     }
 
@@ -1614,7 +1679,9 @@ pub enum StallStep {
     Nothing,
     /// Seed a fresh window's baseline. The directory is resolved by the caller,
     /// which is the only side that knows a session's directory.
-    Capture { generation: u64 },
+    Capture {
+        generation: u64,
+    },
     /// Judge against the existing baseline, reusing its directory for the whole
     /// window so an agent `cd`-ing between repos cannot look like progress.
     Probe {
@@ -1805,7 +1872,7 @@ mod tests {
             screen_rules: None,
             title_rules: None,
             emits_progress: false,
-            }
+        }
     }
 
     // -- StallProbeTests, ported case for case ---------------------------
@@ -1885,7 +1952,10 @@ mod tests {
             probe.assess(&measurement("abc#1", 105, 2000), at(1200), 5),
             Assessment::Progress
         );
-        assert_eq!(probe.baseline.as_ref().map(|b| b.transcript_lines), Some(105));
+        assert_eq!(
+            probe.baseline.as_ref().map(|b| b.transcript_lines),
+            Some(105)
+        );
     }
 
     /// The suppressor reads sustained volume, not spinner dribble.
@@ -2044,11 +2114,17 @@ mod tests {
             SupportQuery::strip_other_reply(&mut data);
             data
         };
-        assert_eq!(strip(b"\x1b]7501;?:states=idle\x1b\\\x1b[?62;22c"), b"\x1b[?62;22c");
+        assert_eq!(
+            strip(b"\x1b]7501;?:states=idle\x1b\\\x1b[?62;22c"),
+            b"\x1b[?62;22c"
+        );
         assert_eq!(strip(b"a\x1b]7501;?\x07b\x1b]7501;?:x\x1b\\c"), b"abc");
         assert!(strip(b"\x1b]7501;?\x07").is_empty());
         assert_eq!(strip(b"plain typing"), b"plain typing");
-        assert_eq!(strip(b"\x1b]7501;state=done\x07"), b"\x1b]7501;state=done\x07");
+        assert_eq!(
+            strip(b"\x1b]7501;state=done\x07"),
+            b"\x1b]7501;state=done\x07"
+        );
         // Unterminated: not a whole answer, so nothing is guessed away.
         assert_eq!(strip(b"\x1b]7501;?:states"), b"\x1b]7501;?:states");
     }
@@ -2077,7 +2153,10 @@ mod tests {
         // Bytes that are not an answer are never taken, however the frames fall.
         assert_eq!(feed(b"\x1b]7501;?:x"), b"");
         assert_eq!(feed(b"\rtyped\x1b\\"), b"\x1b]7501;?:x\rtyped\x1b\\");
-        assert_eq!(feed(b"\x1b]7501;?:x\rtyped\x1b\\"), b"\x1b]7501;?:x\rtyped\x1b\\");
+        assert_eq!(
+            feed(b"\x1b]7501;?:x\rtyped\x1b\\"),
+            b"\x1b]7501;?:x\rtyped\x1b\\"
+        );
         assert_eq!(feed(b"\x1b]7501;?"), b"");
         let rest = [[b'x'; 300].as_slice(), b"\x1b\\"].concat();
         assert_eq!(feed(&rest), [b"\x1b]7501;?".as_slice(), &rest].concat());
@@ -2251,7 +2330,10 @@ mod tests {
     fn bundled_status_patterns_compile() {
         let catalog = AgentCatalog::load_from(None);
         for agent in &catalog.bundled {
-            for spec in [&agent.status_rules, &agent.title_rules].into_iter().flatten() {
+            for spec in [&agent.status_rules, &agent.title_rules]
+                .into_iter()
+                .flatten()
+            {
                 for pattern in spec.working.iter().chain(spec.attention.iter()) {
                     assert!(
                         compile_one(pattern).is_ok(),
@@ -2282,7 +2364,7 @@ mod tests {
             .into_iter()
             .filter_map(|signal| match signal {
                 OscSignal::Progress(activity) => Some(activity),
-                OscSignal::Title(_) | OscSignal::ProgramStatus(_) => None,
+                OscSignal::Title(_) | OscSignal::Cwd(_) | OscSignal::ProgramStatus(_) => None,
             })
             .collect()
     }
@@ -2405,9 +2487,27 @@ mod tests {
             vec![OscSignal::Title("plain".to_string())]
         );
         assert!(scanner.scan(b"\x1b]1;icon\x07").is_empty());
-        // OSC 7 (cwd) and OSC 4 (palette) fall through, as they must.
-        assert!(scanner.scan(b"\x1b]7;file:///tmp\x07").is_empty());
+        // OSC 4 (palette) falls through, as it must.
         assert!(scanner.scan(b"\x1b]4;1;rgb:00/00/00\x07").is_empty());
+    }
+
+    #[test]
+    fn osc_7_cwd_is_parsed_and_percent_decoded() {
+        let mut scanner = OscScanner::default();
+        assert_eq!(
+            scanner.scan(b"\x1b]7;file://MacBook.local/tmp/my%20dir/%E4%B8%AD%E6%96%87\x07"),
+            vec![OscSignal::Cwd("/tmp/my dir/中文".to_string())]
+        );
+        assert_eq!(
+            scanner.scan(b"\x1b]7;file:///var/tmp\x1b\\"),
+            vec![OscSignal::Cwd("/var/tmp".to_string())]
+        );
+        // Non-file schemes and truncated percent escapes are rejected.
+        assert!(scanner
+            .scan(b"\x1b]7;https://example.com/tmp\x07")
+            .is_empty());
+        assert!(scanner.scan(b"\x1b]7;file://host/bad%2\x07").is_empty());
+        assert!(scanner.scan(b"\x1b]7;file://host\x07").is_empty());
     }
 
     // -- Arbitration ------------------------------------------------------
@@ -2643,7 +2743,10 @@ mod tests {
             after_origin.saturating_duration_since(restored.window_start),
             Duration::from_secs(900)
         );
-        assert!(restored.alerted, "the latch crosses, so one window alerts once");
+        assert!(
+            restored.alerted,
+            "the latch crosses, so one window alerts once"
+        );
         // The baseline deliberately does not cross: this process cannot vouch
         // for a repo it did not watch, so the next tick re-captures — and a
         // capture does not move the window it is measured against.

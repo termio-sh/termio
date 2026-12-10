@@ -107,6 +107,10 @@ pub struct Tombstone {
     /// Last hook-reported transcript path on this host, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcript_path: Option<String>,
+    /// Basename of the foreground program running inside a shell when the
+    /// session died (for example `"cargo"`). Never stores full `argv`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreground_program: Option<String>,
 }
 
 fn now_unix() -> u64 {
@@ -122,6 +126,32 @@ fn live_cwd(info: &SessionInfo) -> String {
         .filter(|path| !path.is_empty())
         .unwrap_or(&info.cwd)
         .to_string()
+}
+
+/// Extracts only the executable basename of a foreground job running inside a
+/// shell. Never persists paths or command arguments so secrets on the command
+/// line stay off disk.
+fn foreground_program_basename(info: &SessionInfo) -> Option<String> {
+    if !info.foreground_job {
+        return None;
+    }
+    let first = info.foreground_argv.as_ref()?.first()?;
+    let name = Path::new(first)
+        .file_name()
+        .and_then(|value| value.to_str())?
+        .trim_start_matches('-')
+        .trim();
+    if name.is_empty() || is_shell_basename(name) {
+        return None;
+    }
+    Some(name.to_string())
+}
+
+fn is_shell_basename(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "zsh" | "bash" | "sh" | "fish" | "dash" | "tcsh" | "csh" | "ksh" | "nu" | "nushell"
+    )
 }
 
 impl Tombstone {
@@ -142,6 +172,7 @@ impl Tombstone {
             resume_id: info.resume_id.clone(),
             base_command: info.base_command.clone(),
             transcript_path: info.transcript_path.clone(),
+            foreground_program: foreground_program_basename(info),
         }
     }
 }
@@ -168,6 +199,8 @@ struct RosterEntry {
     base_command: Option<String>,
     #[serde(default)]
     transcript_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    foreground_program: Option<String>,
 }
 
 impl RosterEntry {
@@ -184,6 +217,7 @@ impl RosterEntry {
             resume_id: info.resume_id.clone(),
             base_command: info.base_command.clone(),
             transcript_path: info.transcript_path.clone(),
+            foreground_program: foreground_program_basename(info),
         }
     }
 
@@ -209,6 +243,7 @@ impl RosterEntry {
             resume_id: self.resume_id,
             base_command: self.base_command,
             transcript_path: self.transcript_path,
+            foreground_program: self.foreground_program,
         }
     }
 }
@@ -833,5 +868,63 @@ mod tests {
             Some("/tmp/rotated-id.jsonl")
         );
         assert_eq!(grave.title.as_deref(), Some("waiting on approval"));
+    }
+
+    /// Plain shells persist only their last directory and the foreground
+    /// program's basename — never full `argv` — so command-line secrets never
+    /// land in `roster.json` or `tombstones.json`.
+    #[test]
+    fn plain_shell_stores_only_cwd_and_program_basename_never_full_argv() {
+        let dir = temp_dir("shell-basename");
+        let first = Graveyard::open_retaining(&dir, &[]).unwrap();
+
+        let mut running = info("shell-running");
+        running.cwd = "/home/user".to_string();
+        running.child_cwd = Some("/home/user/repo/termiod".to_string());
+        running.foreground_job = true;
+        running.foreground_argv = Some(vec![
+            "/opt/homebrew/bin/cargo".to_string(),
+            "login".to_string(),
+            "secret-token-value".to_string(),
+        ]);
+        first.note_live(&running);
+
+        let mut idle = info("shell-idle");
+        idle.child_cwd = Some("/home/user/notes".to_string());
+        idle.foreground_job = false;
+        idle.foreground_argv = Some(vec!["/bin/zsh".to_string(), "-l".to_string()]);
+        first.note_live(&idle);
+
+        let mut nested_shell = info("shell-nested");
+        nested_shell.foreground_job = true;
+        nested_shell.foreground_argv = Some(vec!["-bash".to_string(), "--login".to_string()]);
+        first.note_live(&nested_shell);
+
+        let roster_json = std::fs::read_to_string(dir.join("roster.json")).unwrap();
+        assert!(!roster_json.contains("secret-token-value"));
+        assert!(!roster_json.contains("/opt/homebrew/bin/cargo"));
+        drop(first);
+
+        let second = Graveyard::open_retaining(&dir, &[]).unwrap();
+        let tombstones_json = std::fs::read_to_string(dir.join("tombstones.json")).unwrap();
+        assert!(!tombstones_json.contains("secret-token-value"));
+        assert!(!tombstones_json.contains("/opt/homebrew/bin/cargo"));
+
+        let running_grave = second
+            .latest_for_name("name-shell-running")
+            .expect("running shell adopted");
+        assert_eq!(running_grave.cwd, "/home/user/repo/termiod");
+        assert_eq!(running_grave.foreground_program.as_deref(), Some("cargo"));
+
+        let idle_grave = second
+            .latest_for_name("name-shell-idle")
+            .expect("idle shell adopted");
+        assert_eq!(idle_grave.cwd, "/home/user/notes");
+        assert_eq!(idle_grave.foreground_program, None);
+
+        let nested_grave = second
+            .latest_for_name("name-shell-nested")
+            .expect("nested shell adopted");
+        assert_eq!(nested_grave.foreground_program, None);
     }
 }

@@ -469,9 +469,20 @@ final class TermiodStatusTests: XCTestCase {
 
     // MARK: - Tombstones
 
-    private func tombstone(name: String, reason: String) throws -> Termiod.SessionTombstone {
+    private func tombstone(
+        name: String,
+        reason: String,
+        cwd: String = "/code",
+        resumeID: String? = nil,
+        transcriptPath: String? = nil,
+        foregroundProgram: String? = nil
+    ) throws -> Termiod.SessionTombstone {
+        let resumeField = resumeID.map { "\"resume_id\":\"\($0)\"," } ?? ""
+        let transcriptField = transcriptPath.map { "\"transcript_path\":\"\($0)\"," } ?? ""
+        let programField = foregroundProgram.map { "\"foreground_program\":\"\($0)\"," } ?? ""
         let json = """
-        {"id":"s_1","name":"\(name)","cwd":"/code","command":"claude","reason":"\(reason)",
+        {"id":"s_1","name":"\(name)","cwd":"\(cwd)","command":"claude","reason":"\(reason)",
+         \(resumeField)\(transcriptField)\(programField)
          "created_unix":1786880000,"ended_unix":1786886075,"status":"working"}
         """
         let decoder = JSONDecoder()
@@ -582,5 +593,49 @@ final class TermiodStatusTests: XCTestCase {
 
         XCTAssertTrue(store.termiodTombstones.isEmpty)
         XCTAssertNil(store.termiodEndReason(for: session))
+    }
+
+    /// A lost plain shell adopts its last working directory from the tombstone
+    /// (for both local project tabs and remote tabs) without storing a command
+    /// to re-run, and a lost agent tab adopts its persisted resume metadata.
+    func testAdoptLostTombstoneMetadataRestoresShellDirectoryAndAgentResume() throws {
+        let lastDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("termio-shell-cwd-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: lastDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: lastDir) }
+
+        let localShell = Session(title: "Terminal 1", agent: .terminal)
+        let localStore = makeStore(with: localShell)
+        let localGrave = try tombstone(
+            name: localShell.id.uuidString, reason: "daemon_lost",
+            cwd: lastDir.path, foregroundProgram: "cargo")
+        localStore.adoptLostTombstoneMetadata(localGrave, for: localShell.id)
+        XCTAssertEqual(localStore.session(localShell.id)?.lastWorkingDirectory, lastDir.path)
+
+        var remoteShell = Session(title: "Terminal 2", agent: .terminal)
+        remoteShell.termiodRemoteHost = "devbox"
+        let remoteStore = makeStore(with: remoteShell)
+        let remoteGrave = try tombstone(
+            name: remoteShell.id.uuidString, reason: "daemon_lost",
+            cwd: "/srv/app/sub", foregroundProgram: "cargo")
+        remoteStore.adoptLostTombstoneMetadata(remoteGrave, for: remoteShell.id)
+        XCTAssertEqual(remoteStore.session(remoteShell.id)?.termiodRemoteCwd, "/srv/app/sub")
+
+        let agent = Session(title: "Claude Code", agent: .claudeCode)
+        let agentStore = makeStore(with: agent)
+        let agentGrave = try tombstone(
+            name: agent.id.uuidString, reason: "daemon_lost",
+            cwd: lastDir.path, resumeID: "conv-9", transcriptPath: "/tmp/conv-9.jsonl")
+        agentStore.adoptLostTombstoneMetadata(agentGrave, for: agent.id)
+        XCTAssertEqual(agentStore.session(agent.id)?.resumeID, "conv-9")
+        XCTAssertEqual(agentStore.transcriptPaths[agent.id], "/tmp/conv-9.jsonl")
+        XCTAssertNil(agentStore.session(agent.id)?.lastWorkingDirectory)
+    }
+
+    func testPlainShellNoteWorkingDirectoryPersistsForProjectTab() {
+        let session = Session(title: "Terminal 1", agent: .terminal)
+        let store = makeStore(with: session)
+        store.noteWorkingDirectory("/tmp", for: session.id)
+        XCTAssertEqual(store.session(session.id)?.lastWorkingDirectory, "/tmp")
     }
 }

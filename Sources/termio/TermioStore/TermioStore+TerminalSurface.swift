@@ -142,19 +142,17 @@ extension TermioStore {
             return existing
         }
 
-        // A loose terminal respawns at the cwd it last reported over OSC 7
-        // (its path is the session's own mutable property, not a container's) —
-        // so a relaunch drops the user back where they `cd`'d, not at `$HOME`.
+        // Plain shells respawn at the cwd they last reported over OSC 7 or
+        // carried in their lost tombstone — so a reboot or relaunch drops the
+        // user back where they `cd`'d, not at the project root or `$HOME`.
         // Ahead of the project anchor sits the directory the session was
         // opened in (⌘T): where the user asked *this* shell to start, even when the
         // session belongs to a project rooted elsewhere. Each rung must still exist —
         // a stale path falls through rather than dropping the shell at `/`.
         let slot = locate(session.id)
-        let isLooseTerminal: Bool
-        if case .loose? = slot { isLooseTerminal = true } else { isLooseTerminal = false }
         // Shells only: an agent's last cwd can be `$HOME`, and an agent never
         // respawns there.
-        let restoredCwd = isLooseTerminal && session.agent == .terminal
+        let restoredCwd = session.agent == .terminal && !session.isSSH && session.termiodRemoteHost == nil
             ? Self.existingDirectory(session.lastWorkingDirectory)
             : nil
         // A session that runs on another machine works in a directory on *that*
@@ -921,13 +919,21 @@ extension TermioStore {
 
     /// Records a session's reported working directory, from either source (the
     /// shell's OSC 7 or the kernel poll): publishes it for the sidebar row label
-    /// and the cwd-following inspector, and — for a loose terminal only — persists
-    /// it on the session itself, since the cwd is that entity's own path (the
-    /// shell respawns there next launch; see docs/design/20260713-loose-terminal-entity.md).
+    /// and the cwd-following inspector, and persists it on plain shell tabs so
+    /// they reopen in their last directory after a reboot.
     func noteWorkingDirectory(_ cwd: String, for id: Session.ID) {
         setWorkingDirectory(cwd, for: id)
-        guard let slot = locate(id), case .loose = slot,
-              self[slot].lastWorkingDirectory != cwd else { return }
+        guard let slot = locate(id) else { return }
+        let session = self[slot]
+        let persistsCwd: Bool
+        if case .loose = slot {
+            persistsCwd = true
+        } else {
+            persistsCwd = session.agent == .terminal
+                && !session.isSSH
+                && session.termiodRemoteHost == nil
+        }
+        guard persistsCwd, session.lastWorkingDirectory != cwd else { return }
         self[slot].lastWorkingDirectory = cwd
     }
 

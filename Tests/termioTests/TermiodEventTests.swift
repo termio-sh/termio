@@ -322,12 +322,14 @@ final class TermiodEventTests: XCTestCase {
           {"id":"s_9","name":"tab-1","cwd":"/code","command":"claude --resume conv-7",
            "reason":"daemon_lost","created_unix":1786880000,"ended_unix":1786886075,
            "agent_id":"claudeCode","status":"needs_you",
-           "resume_id":"conv-7","base_command":"claude","transcript_path":"/tmp/conv-7.jsonl"}]}
+           "resume_id":"conv-7","base_command":"claude","transcript_path":"/tmp/conv-7.jsonl",
+           "foreground_program":"cargo"}]}
         """) else { return XCTFail("expected a sessions reply") }
         let grave = try XCTUnwrap(payload.tombstones.first)
         XCTAssertEqual(grave.resumeID, "conv-7")
         XCTAssertEqual(grave.baseCommand, "claude")
         XCTAssertEqual(grave.transcriptPath, "/tmp/conv-7.jsonl")
+        XCTAssertEqual(grave.foregroundProgram, "cargo")
 
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
