@@ -522,12 +522,17 @@ simulator_guest="$resources_dir/Simulator/SimulatorFrameworkBridge-iOS"
     --entitlements "$repo_root/simulator-helper/bridge.entitlements" "$simulator_guest"
 # The Rust client is the same shape when it shipped (the shell-script fallback
 # is covered by the outer seal like any other resource file).
+# Under the hardened runtime, macOS denies the microphone without a prompt to a
+# process that lacks the audio-input entitlement. Shells and agents run under
+# the server, and the app is the process macOS holds responsible for them, so
+# both carry it (#934).
+entitlements="$repo_root/packaging/termio.entitlements"
 if [[ -e "$resources_dir/$cli_name" ]] && file "$resources_dir/$cli_name" | grep -q "Mach-O"; then
-    codesign "${sign_args[@]}" "$resources_dir/$cli_name"
+    codesign "${sign_args[@]}" --entitlements "$entitlements" "$resources_dir/$cli_name"
 fi
 # Seal the outer app last so CodeResources covers the embedded framework. NOT
 # --deep: the framework's components are already individually signed above.
-codesign "${sign_args[@]}" "$app_dir"
+codesign "${sign_args[@]}" --entitlements "$entitlements" "$app_dir"
 # Not --deep here either: Apple deprecated it for verification, and it does not
 # check nested code the way the name suggests. --strict is what does.
 codesign --verify --strict --verbose=2 "$app_dir"
