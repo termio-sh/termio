@@ -23,7 +23,7 @@ struct SidebarColumn: View {
 }
 
 /// The strip under the sidebar's list, as in Rex: filter the rows, open a new section, and
-/// open a terminal on another machine. Filtering swaps the trailing buttons for the field. The
+/// add another machine. Filtering swaps the trailing buttons for the field. The
 /// symbols are Rex's: its footer's filter (filled while on), and its globe with a ＋ for hosts.
 private struct SidebarHostBar: View {
     @EnvironmentObject var store: TermioStore
@@ -49,10 +49,13 @@ private struct SidebarHostBar: View {
                                  symbol: "rectangle.stack.badge.plus", symbolSize: ChromeGlyph.sidebarSymbolSize) {
                     (NSApp.delegate as? AppDelegate)?.openProject(nil)
                 }
-                ChromeMenuButton(icon: .network, help: localized("New Terminal on Host"),
+                // Adds a machine, as Rex's globe ＋ does. A terminal on a host you already have
+                // opens from the host switcher, the menu bar, or the command palette.
+                ChromeIconButton(icon: .network, help: localized("Add Host…"), prominence: .glass,
                                  symbol: SymbolGlyph.globeBadgePlus,
-                                 symbolSize: ChromeGlyph.sidebarSymbolSize,
-                                 makeMenu: { sidebarMenu(newRemoteTerminalItems(store: store)) })
+                                 symbolSize: ChromeGlyph.sidebarSymbolSize) {
+                    (NSApp.delegate as? AppDelegate)?.addSSHHost(nil)
+                }
             }
         }
         // The filter sits on the rows' icon column, the globe under the titlebar's `+`.
@@ -171,28 +174,6 @@ struct SidebarHostSwitcher: View {
     private static func symbol(for host: Workspace) -> String {
         host.device.symbolName
     }
-}
-
-/// The globe ＋'s menu, as in Rex: another machine is a place a tab runs, not a thing to
-/// manage here. Each host is one row that opens a terminal on it — the machines Termio has worked
-/// on, then the rest of `~/.ssh/config` — and Add Host… writes a new one. A host's own verbs stay
-/// on its section header, its settings in Settings ▸ Remote Hosts.
-@MainActor
-func newRemoteTerminalItems(store: TermioStore) -> [SidebarMenuItem] {
-    let known = DeviceRoster.known(in: store)
-    let aliases = known.compactMap(\.alias) + DeviceRoster.unusedAliases(known: known)
-    var items: [SidebarMenuItem] = [.section(localized("New Terminal"))]
-    if aliases.isEmpty {
-        items.append(.disabled(localized("No hosts yet — add one, or write a Host block in ~/.ssh/config.")))
-    }
-    for alias in aliases {
-        items.append(.action(alias) { store.addRemoteTerminal(host: alias) })
-    }
-    items.append(.separator)
-    items.append(.action(localized("Add Host…")) {
-        (NSApp.delegate as? AppDelegate)?.addSSHHost(nil)
-    })
-    return items
 }
 
 /// The horizontal layout's sidebar: one row per group — each host's loose sessions, each
