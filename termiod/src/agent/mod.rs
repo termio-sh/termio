@@ -29,3 +29,4 @@ pub mod install;
 pub mod machine;
 pub mod manifest;
 pub mod plugin;
+pub mod resume;

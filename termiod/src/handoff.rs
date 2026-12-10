@@ -207,6 +207,12 @@ pub struct CarriedSession {
     /// answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_clocks: Option<crate::session::status::CarriedClocks>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript_path: Option<String>,
 }
 
 /// The header the new image reads before it has any state of its own. Ring
@@ -961,6 +967,9 @@ mod tests {
             pending_len: 0,
             pending_input: Vec::new(),
             native: Bytes::new(),
+            resume_id: None,
+            base_command: None,
+            transcript_path: None,
         }
     }
 

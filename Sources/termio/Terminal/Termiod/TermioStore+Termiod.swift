@@ -33,6 +33,9 @@ extension TermioStore {
     func makeTermiodLink(for session: Session, argv: [String], cwd: String,
                          env: [String: String],
                          command: String? = nil,
+                         workstream: Termiod.WorkstreamSpecification? = nil,
+                         resumeID: String? = nil,
+                         fresh: Bool = false,
                          viewport: TerminalGrid? = nil,
                          rendering: Bool = true,
                          offersStream: Bool = false,
@@ -46,11 +49,10 @@ extension TermioStore {
         let remoteHost = session.termiodRemoteHost
         // A remote session runs on the VPS, so the Mac's cwd, PATH-laden env,
         // and shell path are all wrong there — the spec carries no argv, only
-        // the presentation env and, for an agent session, the launch line the
-        // remote daemon wraps in its own login shell. The remote cwd travels
-        // when the caller chose one (a cloned repo directory): the remote
-        // daemon `cd`s there before the process. Local sessions keep the full
-        // spec, unchanged.
+        // the presentation env and, for an agent session, the base command line
+        // the remote daemon resolves resume flags for and wraps in its login
+        // shell. Local agent sessions send `argv = []` + `command` + `workstream`
+        // too so both boxes share one resume path.
         let spawnGrid = viewport.flatMap { $0.rows > 0 && $0.cols > 0 ? $0 : nil }
             ?? TerminalGrid(rows: UInt16(clamping: lastHostGridRows), cols: UInt16(clamping: lastHostGridColumns))
         var specification = remoteHost == nil
@@ -59,14 +61,21 @@ extension TermioStore {
                 argv: argv,
                 env: env.map { [$0.key, $0.value] },
                 rows: spawnGrid.rows,
-                cols: spawnGrid.cols)
+                cols: spawnGrid.cols,
+                command: argv.isEmpty ? command : nil,
+                workstream: workstream,
+                resumeId: resumeID,
+                fresh: fresh)
             : Termiod.CreateSpecification(
                 cwd: session.termiodRemoteCwd ?? "",
                 argv: [],
                 env: Self.presentationEnvironment(from: env),
                 rows: spawnGrid.rows,
                 cols: spawnGrid.cols,
-                command: command)
+                command: command,
+                workstream: workstream,
+                resumeId: resumeID,
+                fresh: fresh)
         // The host files the pane where the row is, so the view and this
         // sidebar agree without the host guessing from the cwd.
         specification.place = hostPlace(for: session)
@@ -473,6 +482,12 @@ extension TermioStore {
         // later close can journal it — the identity the roster sweep matches a
         // pending kill by (`journalClaims`).
         recordDaemonSessionID(information.id, for: id)
+        if let resumeID = conversationToken(information.resumeID) {
+            adoptConversationID(resumeID, for: id)
+        }
+        if let path = information.transcriptPath, !path.isEmpty {
+            transcriptPaths[id] = path
+        }
         // `nil` argv is *unanswered*, so it never reaches `noteForegroundAgent` —
         // which reads its own `nil` as "a shell is in front now" and demotes.
         // An answered argv that matches nothing is that demotion, correctly.
@@ -899,7 +914,7 @@ extension TermioStore {
             reconcileExternalSessions(live, from: device, route: route)
             // After the host view, so a project another client removed has
             // already lost its tabs and none of them is started again.
-            restartLostSessions(named: lost, on: route)
+            restartLostSessions(named: lost, tombstones: payload.tombstones, on: route)
             // Published only when it would say something different. The sidebar
             // rebuilds on every publish, and a device that answers what it
             // answered last time — a switch back into a machine nothing has
@@ -1001,20 +1016,59 @@ extension TermioStore {
     /// choice: the daemon crashed, or was stopped while the session ran.
     static let lostReasons: Set<String> = ["daemon_lost", "daemon_stopped"]
 
+    /// Copies durable resume and shell-directory metadata from a lost tombstone
+    /// onto `id` before `restartLostSessions` spawns the replacement session.
+    /// Plain shells adopt only their last directory — never a command to re-run.
+    func adoptLostTombstoneMetadata(
+        _ tombstone: Termiod.SessionTombstone,
+        for id: Session.ID
+    ) {
+        guard let session = session(id) else { return }
+        if let resumeID = conversationToken(tombstone.resumeID), session.resumeID == nil {
+            adoptConversationID(resumeID, for: id)
+        }
+        if let transcript = tombstone.transcriptPath, !transcript.isEmpty,
+           transcriptPaths[id] == nil {
+            transcriptPaths[id] = transcript
+        }
+        guard session.agent == .terminal, !session.isSSH, !tombstone.cwd.isEmpty else {
+            return
+        }
+        if session.termiodRemoteHost != nil {
+            updateSession(id) { $0.termiodRemoteCwd = tombstone.cwd }
+        } else if let directory = Self.existingDirectory(tombstone.cwd) {
+            updateSession(id) { $0.lastWorkingDirectory = directory }
+        }
+    }
+
     /// Starts again each tab on `route` whose session the host lost, the way it
     /// would start if the person clicked it: same name, same cwd, and the agent's
-    /// resume arguments. A tab whose link still exists is left alone — the link
-    /// is reattaching on its own. A tab that cannot start is closed by
-    /// `applyTermiodStartRefused`.
+    /// resume arguments resolved by `termiod`. A tab whose link still exists is
+    /// left alone — the link is reattaching on its own. A tab that cannot start
+    /// is closed by `applyTermiodStartRefused`.
     ///
     /// Matched by the daemon the tab's PTY lives in, not by the machine it is
     /// about: a plain `ssh` tab runs its PTY in this Mac's daemon.
-    func restartLostSessions(named names: Set<String>, on route: TermiodRoute) {
+    func restartLostSessions(
+        named names: Set<String>,
+        tombstones: [Termiod.SessionTombstone] = [],
+        on route: TermiodRoute
+    ) {
         guard !names.isEmpty else { return }
+        var lostByName: [String: Termiod.SessionTombstone] = [:]
+        for tombstone in tombstones where Self.lostReasons.contains(tombstone.reason) {
+            if lostByName[tombstone.name] == nil {
+                lostByName[tombstone.name] = tombstone
+            }
+        }
         for session in allSessions
         where names.contains(daemonSessionName(for: session))
             && TermiodRoute(sshAlias: session.termiodRemoteHost).description == route.description
             && termiodLinks[session.id] == nil {
+            let name = daemonSessionName(for: session)
+            if let tombstone = lostByName[name] {
+                adoptLostTombstoneMetadata(tombstone, for: session.id)
+            }
             // A surface without a link is a pane parked over the exit the host
             // caused when it stopped. Nothing runs under the name any more, so
             // the pane is dropped without the kill `relaunchSession` sends —
@@ -1033,7 +1087,8 @@ extension TermioStore {
             restarting tab \(session.id.uuidString, privacy: .public) \
             whose session the host lost
             """)
-            _ = surface(for: session)
+            let current = self.session(session.id) ?? session
+            _ = surface(for: current)
         }
     }
 

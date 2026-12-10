@@ -72,13 +72,37 @@ _termiod_preexec() {
     _termiod_command_running=1
 }
 
-# Close the previous command with its status, then make sure PS1 opens with
-# the prompt-start mark, wrapped in %{ %} so zsh's width math never sees it.
+# Emit OSC 7 with the current working directory (percent-encoded with zsh
+# builtins, zero forks) so termiod tracks live cwd on every prompt even when
+# the user's shell theme does not emit OSC 7.
+_termiod_report_cwd() {
+    emulate -L zsh
+    unsetopt multibyte
+    local LC_ALL=C
+    [[ -n "$PWD" ]] || return 0
+    local pwd="$PWD" encoded="" char hex=""
+    local -i i len=${#pwd}
+    for (( i = 1; i <= len; i++ )); do
+        char=${pwd[i]}
+        if [[ "$char" == [A-Za-z0-9._~/-] ]]; then
+            encoded+="$char"
+        else
+            builtin printf -v hex '%%%02X' "'$char"
+            encoded+="$hex"
+        fi
+    done
+    builtin print -rn -- $'\e]7;file://'"${HOST}${encoded}"$'\a'
+}
+
+# Close the previous command with its status, announce the working directory,
+# then make sure PS1 opens with the prompt-start mark, wrapped in %{ %} so
+# zsh's width math never sees it.
 _termiod_mark_prompt() {
     if [[ -n "$_termiod_command_running" ]]; then
         builtin print -rn -- $'\e]133;D;'"${_termiod_exit_status}"$'\a'
         _termiod_command_running=''
     fi
+    _termiod_report_cwd
     if [[ "$PS1" != *$'\e]133;A;redraw=0\a'* ]]; then
         PS1="%{"$'\e]133;A;redraw=0\a'"%}${PS1}"
     fi
@@ -151,7 +175,11 @@ mod tests {
     #[test]
     fn only_zsh_is_instrumented() {
         for program in ["/bin/bash", "bash", "fish", "/usr/bin/dash", "claude"] {
-            assert_eq!(zsh_shim_zdotdir(program), None, "{program} must not get the shim");
+            assert_eq!(
+                zsh_shim_zdotdir(program),
+                None,
+                "{program} must not get the shim"
+            );
         }
     }
 
@@ -171,5 +199,42 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("reread"), ZSH_SHIM);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mark_prompt_emits_percent_encoded_osc_7() {
+        let Some(zsh) = ["/bin/zsh", "/usr/bin/zsh"]
+            .into_iter()
+            .find(|path| Path::new(path).exists())
+        else {
+            return;
+        };
+        let base = std::env::temp_dir().join(format!("termiod-osc7-test-{}", std::process::id()));
+        let shim_dir = base.join("zdot");
+        let work_dir = base.join("my dir");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&work_dir).expect("create work dir");
+        install_shim(&shim_dir).expect("install shim");
+
+        let output = std::process::Command::new(zsh)
+            .arg("-i")
+            .arg("-c")
+            .arg("_termiod_mark_prompt")
+            .env("ZDOTDIR", &shim_dir)
+            .current_dir(&work_dir)
+            .output()
+            .expect("run zsh");
+        assert!(
+            output.status.success(),
+            "zsh failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("\x1b]7;file://") && stdout.contains("/my%20dir\x07"),
+            "expected OSC 7 with percent-encoded directory, got: {stdout:?}"
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

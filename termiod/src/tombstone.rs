@@ -97,6 +97,20 @@ pub struct Tombstone {
     /// no other route to it: `Event::SessionExited` reaches only the attached.
     #[serde(default)]
     pub child_executable_replaced: bool,
+    /// Conversation id pinned or reported for this agent session so a reboot
+    /// or later relaunch resumes the exact conversation on this box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_id: Option<String>,
+    /// Unwrapped base command before resume arguments were folded in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_command: Option<String>,
+    /// Last hook-reported transcript path on this host, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript_path: Option<String>,
+    /// Basename of the foreground program running inside a shell when the
+    /// session died (for example `"cargo"`). Never stores full `argv`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreground_program: Option<String>,
 }
 
 fn now_unix() -> u64 {
@@ -106,12 +120,46 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
+fn live_cwd(info: &SessionInfo) -> String {
+    info.child_cwd
+        .as_deref()
+        .filter(|path| !path.is_empty())
+        .unwrap_or(&info.cwd)
+        .to_string()
+}
+
+/// Extracts only the executable basename of a foreground job running inside a
+/// shell. Never persists paths or command arguments so secrets on the command
+/// line stay off disk.
+fn foreground_program_basename(info: &SessionInfo) -> Option<String> {
+    if !info.foreground_job {
+        return None;
+    }
+    let first = info.foreground_argv.as_ref()?.first()?;
+    let name = Path::new(first)
+        .file_name()
+        .and_then(|value| value.to_str())?
+        .trim_start_matches('-')
+        .trim();
+    if name.is_empty() || is_shell_basename(name) {
+        return None;
+    }
+    Some(name.to_string())
+}
+
+fn is_shell_basename(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "zsh" | "bash" | "sh" | "fish" | "dash" | "tcsh" | "csh" | "ksh" | "nu" | "nushell"
+    )
+}
+
 impl Tombstone {
     fn from_info(info: &SessionInfo, reason: EndReason, exit_status: Option<i32>) -> Tombstone {
         Tombstone {
             id: info.id.clone(),
             name: info.name.clone(),
-            cwd: info.cwd.clone(),
+            cwd: live_cwd(info),
             command: info.command.clone(),
             reason: reason.as_str().to_string(),
             exit_status,
@@ -121,14 +169,18 @@ impl Tombstone {
             title: info.title.clone(),
             status: info.status.clone(),
             child_executable_replaced: info.child_executable_replaced,
+            resume_id: info.resume_id.clone(),
+            base_command: info.base_command.clone(),
+            transcript_path: info.transcript_path.clone(),
+            foreground_program: foreground_program_basename(info),
         }
     }
 }
 
 /// The live roster entry. A trimmed `SessionInfo`: everything a tombstone needs
 /// and nothing that changes per frame, because this file is rewritten whenever
-/// a session is created or removed.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// a session's durable metadata changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct RosterEntry {
     id: String,
     name: String,
@@ -141,6 +193,14 @@ struct RosterEntry {
     title: Option<String>,
     #[serde(default)]
     status: String,
+    #[serde(default)]
+    resume_id: Option<String>,
+    #[serde(default)]
+    base_command: Option<String>,
+    #[serde(default)]
+    transcript_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    foreground_program: Option<String>,
 }
 
 impl RosterEntry {
@@ -148,12 +208,16 @@ impl RosterEntry {
         RosterEntry {
             id: info.id.clone(),
             name: info.name.clone(),
-            cwd: info.cwd.clone(),
+            cwd: live_cwd(info),
             command: info.command.clone(),
             created_unix: info.created_unix,
             agent_id: info.agent_id.clone(),
             title: info.title.clone(),
             status: info.status.clone(),
+            resume_id: info.resume_id.clone(),
+            base_command: info.base_command.clone(),
+            transcript_path: info.transcript_path.clone(),
+            foreground_program: foreground_program_basename(info),
         }
     }
 
@@ -176,6 +240,10 @@ impl RosterEntry {
             // looked", the same shape of ignorance as `exit_status: None` above,
             // and neither grave can testify to a self-update either way.
             child_executable_replaced: false,
+            resume_id: self.resume_id,
+            base_command: self.base_command,
+            transcript_path: self.transcript_path,
+            foreground_program: self.foreground_program,
         }
     }
 }
@@ -356,22 +424,83 @@ impl Graveyard {
         Ok(graveyard)
     }
 
-    /// Records a session as alive. Best-effort: failing to write the roster must
-    /// never stop a session from starting — the cost of the failure is a worse
+    /// Records or updates a session as alive. Skips disk writes when nothing
+    /// durable changed. Best-effort: failing to write the roster must never
+    /// stop a session from starting — the cost of the failure is a worse
     /// explanation later, not a broken terminal now.
     pub fn note_live(&self, info: &SessionInfo) {
-        {
+        let changed = {
             let mut state = self.state.lock().unwrap();
             if state.buried.contains(&GraveKey::from_info(info)) {
                 return;
             }
-            state
-                .roster
-                .insert(SessionId::new(info.id.clone()), RosterEntry::from_info(info));
+            let key = SessionId::new(info.id.clone());
+            let entry = RosterEntry::from_info(info);
+            if state.roster.get(&key) == Some(&entry) {
+                false
+            } else {
+                state.roster.insert(key, entry);
+                true
+            }
+        };
+        if changed {
+            if let Err(error) = self.persist_roster() {
+                eprintln!("termiod: could not record live session: {error:#}");
+            }
         }
-        if let Err(error) = self.persist_roster() {
-            eprintln!("termiod: could not record live session: {error:#}");
+    }
+
+    /// Updates durable status and conversation fields on an existing live
+    /// roster entry. Rewrites `roster.json` only when a field moved.
+    pub fn note_status(
+        &self,
+        session_id: &str,
+        status: &str,
+        title: Option<&str>,
+        transcript_path: Option<&str>,
+        conversation_id: Option<&str>,
+    ) {
+        let changed = {
+            let mut state = self.state.lock().unwrap();
+            let key = SessionId::new(session_id.to_string());
+            let Some(entry) = state.roster.get_mut(&key) else {
+                return;
+            };
+            let before = entry.clone();
+            if !status.is_empty() {
+                entry.status = status.to_string();
+            }
+            if let Some(title) = title.filter(|value| !value.is_empty()) {
+                entry.title = Some(title.to_string());
+            }
+            if let Some(path) = transcript_path.filter(|value| !value.is_empty()) {
+                entry.transcript_path = Some(path.to_string());
+            }
+            if let Some(id) = conversation_id
+                .filter(|value| crate::agent::resume::is_valid_conversation_token(value))
+            {
+                if status != "working" || entry.resume_id.is_none() {
+                    entry.resume_id = Some(id.to_string());
+                }
+            }
+            *entry != before
+        };
+        if changed {
+            if let Err(error) = self.persist_roster() {
+                eprintln!("termiod: could not update live session status: {error:#}");
+            }
         }
+    }
+
+    /// The newest tombstone for `name`, if one exists.
+    pub fn latest_for_name(&self, name: &str) -> Option<Tombstone> {
+        self.state
+            .lock()
+            .unwrap()
+            .graves
+            .iter()
+            .find(|grave| grave.name == name)
+            .cloned()
     }
 
     /// Buries a session that ended while this daemon was watching, and clears it
@@ -502,11 +631,15 @@ mod tests {
             child_cwd: None,
             child_executable: None,
             child_executable_replaced: false,
+            resume_id: Some("conv-123".to_string()),
+            base_command: Some("claude".to_string()),
+            transcript_path: Some("/tmp/conv-123.jsonl".to_string()),
         }
     }
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("termiod-graves-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("termiod-graves-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -635,9 +768,7 @@ mod tests {
         let dir = temp_dir("shutdown-race");
         let graveyard = Graveyard::open_retaining(&dir, &[]).unwrap();
         graveyard.note_live(&info("a"));
-        graveyard
-            .bury_remaining(EndReason::DaemonStopped)
-            .unwrap();
+        graveyard.bury_remaining(EndReason::DaemonStopped).unwrap();
         graveyard.bury(&info("a"), EndReason::Exited, Some(137));
 
         let graves = graveyard.all();
@@ -696,5 +827,104 @@ mod tests {
         std::fs::write(dir.join("roster.json"), b"[[[").unwrap();
 
         assert_eq!(Graveyard::open_retaining(&dir, &[]).unwrap().all().len(), 0);
+    }
+
+    /// Reboot recovery needs the agent's resume id, base command, agent id,
+    /// latest cwd, transcript path, and status to survive an unburied crash.
+    #[test]
+    fn resume_metadata_and_status_updates_survive_daemon_lost() {
+        let dir = temp_dir("reboot-resume");
+        let first = Graveyard::open_retaining(&dir, &[]).unwrap();
+        let mut live = info("a");
+        live.status = "idle".to_string();
+        live.resume_id = Some("initial-id".to_string());
+        live.base_command = Some("claude --model opus".to_string());
+        live.agent_id = Some("claudeCode".to_string());
+        live.child_cwd = Some("/work/sub".to_string());
+        first.note_live(&live);
+
+        // A hook report later rotates the conversation id and flips status.
+        first.note_status(
+            "a",
+            "needs_you",
+            Some("waiting on approval"),
+            Some("/tmp/rotated-id.jsonl"),
+            Some("rotated-id"),
+        );
+        drop(first);
+
+        let second = Graveyard::open_retaining(&dir, &[]).unwrap();
+        let grave = second
+            .latest_for_name("name-a")
+            .expect("adopted as daemon_lost");
+        assert_eq!(grave.reason, "daemon_lost");
+        assert_eq!(grave.status, "needs_you");
+        assert_eq!(grave.resume_id.as_deref(), Some("rotated-id"));
+        assert_eq!(grave.base_command.as_deref(), Some("claude --model opus"));
+        assert_eq!(grave.agent_id.as_deref(), Some("claudeCode"));
+        assert_eq!(grave.cwd, "/work/sub");
+        assert_eq!(
+            grave.transcript_path.as_deref(),
+            Some("/tmp/rotated-id.jsonl")
+        );
+        assert_eq!(grave.title.as_deref(), Some("waiting on approval"));
+    }
+
+    /// Plain shells persist only their last directory and the foreground
+    /// program's basename — never full `argv` — so command-line secrets never
+    /// land in `roster.json` or `tombstones.json`.
+    #[test]
+    fn plain_shell_stores_only_cwd_and_program_basename_never_full_argv() {
+        let dir = temp_dir("shell-basename");
+        let first = Graveyard::open_retaining(&dir, &[]).unwrap();
+
+        let mut running = info("shell-running");
+        running.cwd = "/home/user".to_string();
+        running.child_cwd = Some("/home/user/repo/termiod".to_string());
+        running.foreground_job = true;
+        running.foreground_argv = Some(vec![
+            "/opt/homebrew/bin/cargo".to_string(),
+            "login".to_string(),
+            "secret-token-value".to_string(),
+        ]);
+        first.note_live(&running);
+
+        let mut idle = info("shell-idle");
+        idle.child_cwd = Some("/home/user/notes".to_string());
+        idle.foreground_job = false;
+        idle.foreground_argv = Some(vec!["/bin/zsh".to_string(), "-l".to_string()]);
+        first.note_live(&idle);
+
+        let mut nested_shell = info("shell-nested");
+        nested_shell.foreground_job = true;
+        nested_shell.foreground_argv = Some(vec!["-bash".to_string(), "--login".to_string()]);
+        first.note_live(&nested_shell);
+
+        let roster_json = std::fs::read_to_string(dir.join("roster.json")).unwrap();
+        assert!(!roster_json.contains("secret-token-value"));
+        assert!(!roster_json.contains("/opt/homebrew/bin/cargo"));
+        drop(first);
+
+        let second = Graveyard::open_retaining(&dir, &[]).unwrap();
+        let tombstones_json = std::fs::read_to_string(dir.join("tombstones.json")).unwrap();
+        assert!(!tombstones_json.contains("secret-token-value"));
+        assert!(!tombstones_json.contains("/opt/homebrew/bin/cargo"));
+
+        let running_grave = second
+            .latest_for_name("name-shell-running")
+            .expect("running shell adopted");
+        assert_eq!(running_grave.cwd, "/home/user/repo/termiod");
+        assert_eq!(running_grave.foreground_program.as_deref(), Some("cargo"));
+
+        let idle_grave = second
+            .latest_for_name("name-shell-idle")
+            .expect("idle shell adopted");
+        assert_eq!(idle_grave.cwd, "/home/user/notes");
+        assert_eq!(idle_grave.foreground_program, None);
+
+        let nested_grave = second
+            .latest_for_name("name-shell-nested")
+            .expect("nested shell adopted");
+        assert_eq!(nested_grave.foreground_program, None);
     }
 }

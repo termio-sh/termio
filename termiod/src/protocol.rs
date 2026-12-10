@@ -85,6 +85,9 @@ pub const HOST_CAPABILITIES: &[&str] = &[
     "vt_resume",
     // `project_move`: the project list keeps the order a person drags it into.
     "project_move",
+    // The host owns agent launch resume: it resolves create/resume flags from
+    // the box's own agent store and persists resume state in its roster.
+    "agent_resume",
 ];
 /// Where a `vt_resume` client's stream stood when its connection dropped: the
 /// stream it was on, how many of its bytes it had taken, and how many
@@ -600,6 +603,14 @@ pub struct CreateSpec {
     /// in the project that holds the cwd, else a loose group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<crate::view::Place>,
+    /// Optional conversation id to resume on this host (for example, migrated
+    /// from client state). When absent and `fresh` is false, the daemon falls
+    /// back to the newest tombstone for this session name or discovers one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_id: Option<String>,
+    /// Start a brand-new agent conversation instead of resuming a previous one.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fresh: bool,
 }
 
 fn default_rows() -> u16 {
@@ -626,6 +637,8 @@ impl Default for CreateSpec {
             cols: default_cols(),
             workstream: None,
             place: None,
+            resume_id: None,
+            fresh: false,
         }
     }
 }
@@ -1989,6 +2002,15 @@ pub struct SessionInfo {
     /// agent that updated itself and quit, told apart from one that just quit.
     #[serde(default, skip_serializing_if = "is_false")]
     pub child_executable_replaced: bool,
+    /// Conversation id pinned or reported for this agent session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_id: Option<String>,
+    /// Unwrapped agent base command before resume flags were appended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_command: Option<String>,
+    /// Last hook-reported transcript path on this host, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript_path: Option<String>,
 }
 
 fn default_status() -> String {
@@ -3260,6 +3282,9 @@ mod tests {
             child_cwd: Some("/work/sub".to_string()),
             child_executable: Some("/usr/local/bin/claude".to_string()),
             child_executable_replaced: true,
+            resume_id: None,
+            base_command: None,
+            transcript_path: None,
         }
     }
 
