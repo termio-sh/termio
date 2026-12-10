@@ -157,7 +157,7 @@ struct SidebarView: View {
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1)
-        .overlay { SidebarDragOverlay() }
+        .overlay { SidebarDragOverlay(projectGeometry: projectGeometry) }
         // Under the rows' own drop targets: a session dragged over blank space, a header or
         // the gap between projects still lands in the gap the rows opened, instead of being
         // refused and sliding back.
@@ -200,7 +200,7 @@ struct SidebarView: View {
     private func projectBlock(_ project: Project, in section: Workspace?, isFirstRow: Bool = false) -> some View {
         // The section in your hand is drawn under the pointer (`SidebarDragOverlay`);
         // here it holds the gap it would land in, empty, as Rex does.
-        let lifted = sidebarDrag.movingProject == project.id
+        let lifted = sidebarDrag.movingProject == project.id || sidebarDrag.settlingProject == project.id
         let folded = collapsedProjects.contains(project.id) && !isFiltering
         let sessions = store.sidebarOrder(sessionsShown(in: project))
         ProjectHeader(
@@ -994,8 +994,12 @@ private struct SessionRow: View {
     private var isDropTarget: Bool { sidebarDrag.groupTarget == session.id }
     /// In your hand, or easing into its slot: the slot stays as the gap the rows make
     /// room around, and the sidebar's floating copy draws the row.
+    /// In your hand, alone or with its whole project section (`SidebarDragOverlay`). The list
+    /// draws the row's highlight apart from the row, so hiding the row alone left the
+    /// selection's capsule standing empty in the gap.
     private var isLiftedOut: Bool {
         store.draggingSessionID == session.id || sidebarDrag.settling == session.id
+            || sidebarDrag.liftedSection?.rows.contains(session.id) == true
     }
     private var isArming: Bool { sidebarDrag.arming == session.id }
     /// The full row's height and the content's, measured: the bracket spans the difference too.
@@ -1261,8 +1265,12 @@ private struct EndedSessionRow: View {
 
     /// The same group target and gap the live row draws.
     private var isDropTarget: Bool { sidebarDrag.groupTarget == session.id }
+    /// In your hand, alone or with its whole project section (`SidebarDragOverlay`). The list
+    /// draws the row's highlight apart from the row, so hiding the row alone left the
+    /// selection's capsule standing empty in the gap.
     private var isLiftedOut: Bool {
         store.draggingSessionID == session.id || sidebarDrag.settling == session.id
+            || sidebarDrag.liftedSection?.rows.contains(session.id) == true
     }
     private var isArming: Bool { sidebarDrag.arming == session.id }
 
