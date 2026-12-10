@@ -569,6 +569,8 @@ pub async fn create_session(args: CreateArgs, command: Option<String>) -> Result
         cols,
         workstream: None,
         place: None,
+        resume_id: None,
+        fresh: false,
     };
     let id = client::create(spec).await?;
     if args.json {
@@ -596,6 +598,8 @@ pub async fn run_session(args: CreateArgs, line: String) -> Result<()> {
         cols,
         workstream: None,
         place: None,
+        resume_id: None,
+        fresh: false,
     };
     let id = client::create(spec).await?;
     settle(&id, rows, cols).await;
@@ -661,6 +665,8 @@ pub async fn attach_session(args: AttachArgs) -> Result<()> {
             cols,
             workstream: None,
             place: None,
+            resume_id: None,
+            fresh: false,
         })
     };
     if args.observe {

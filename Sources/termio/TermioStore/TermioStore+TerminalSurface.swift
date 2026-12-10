@@ -73,49 +73,6 @@ enum SessionStore {
     }
 }
 
-/// Pre-creates Pi's on-disk session file for a pinned id, so `--session-id` always
-/// resolves to an existing session. Pi looks the id up in its session store at
-/// startup and prints a yellow "No project session found … creating a new session"
-/// warning when no file exists yet — which, with termio minting the id up front,
-/// would be every first launch. Writing the same header-only JSONL file pi itself
-/// would create keeps that launch silent; pi appends the conversation to it. The
-/// layout mirrors pi's session-manager (verified against pi v0.80.6):
-/// `~/.pi/agent/sessions/--<encoded cwd>--/<timestamp>_<id>.jsonl`, where the first
-/// line is `{"type":"session","version":3,"id":…,"timestamp":…,"cwd":…}`. If pi ever
-/// changes the layout the lookup just misses and pi warns-and-creates as before.
-enum PiSession {
-    static func ensureExists(id: String, cwd: String) {
-        // Pi derives the folder from its *process* cwd, whose symlinks the kernel
-        // resolved at chdir — canonicalize the same way (`/tmp` → `/private/tmp`).
-        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
-        let resolved = realpath(cwd, &buffer) != nil
-            ? String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
-            : cwd
-        var encoded = resolved
-        if encoded.hasPrefix("/") { encoded.removeFirst() }
-        encoded = "--\(String(encoded.map { "/\\:".contains($0) ? "-" : $0 }))--"
-        let dir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".pi/agent/sessions", isDirectory: true)
-            .appendingPathComponent(encoded, isDirectory: true)
-        // Pi names session files `<timestamp>_<id>.jsonl`; one already carrying this
-        // id (created by pi or by us) means there is nothing to do — never overwrite.
-        if let existing = try? FileManager.default.contentsOfDirectory(atPath: dir.path),
-           existing.contains(where: { $0.hasSuffix("_\(id).jsonl") }) { return }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let timestamp = formatter.string(from: Date())
-        let header: [String: Any] = [
-            "type": "session", "version": 3, "id": id, "timestamp": timestamp, "cwd": resolved,
-        ]
-        guard var line = try? JSONSerialization.data(
-            withJSONObject: header, options: [.withoutEscapingSlashes]) else { return }
-        line.append(0x0A)
-        let name = "\(String(timestamp.map { ":.".contains($0) ? "-" : $0 }))_\(id).jsonl"
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try? line.write(to: dir.appendingPathComponent(name), options: .atomic)
-    }
-}
-
 extension TermioStore {
     /// What a session's process exiting means for its pane.
     enum SessionExit: Equatable {
@@ -221,26 +178,21 @@ extension TermioStore {
             ?? Self.existingDirectory(session.spawnDirectory)
             ?? localRoot
 
-        // Resolve the launch command *with* any resume arguments, so a session that was
-        // running when the app last quit picks its conversation back up instead of
-        // starting over. `resumeID` is the id we persist for it (nil for the plain shell
-        // and the directory-resume agents); it's written back below.
-        // An SSH terminal launches `ssh <host>` instead of a local shell or agent —
-        // the remote host allocates its own pty over the connection. It never
-        // resumes (a local-agent concept), so it short-circuits the agent launch
-        // resolution below.
-        let launch = session.sshHost.map {
-            (command: Self.sshLaunchCommand(host: $0, keyToInstall: session.sshKeyToInstall),
-             resumeID: String?.none)
-        } ?? resolveLaunch(for: session, spawnPath: spawnPath)
-        let agentCommand = launch.command
-
-        // Pi checks the pinned `--session-id` against its session store at startup
-        // and warns when no file exists yet; pre-creating it keeps the launch silent.
-        // The manifest opts in via `resume.seed`, so no agent is named here.
-        if session.agent.resumeSpec.seed == "session-file", let pinnedID = launch.resumeID {
-            PiSession.ensureExists(id: pinnedID, cwd: spawnPath)
+        // Base launch command. Agent resume flags, session-file seeding, and
+        // store discovery all run in `termiod` on the machine that owns the
+        // files (`termiod/src/agent/resume.rs`), so local and remote tabs take
+        // the exact same resume path.
+        let isSSH = session.sshHost != nil
+        let sshCommand = session.sshHost.map {
+            Self.sshLaunchCommand(host: $0, keyToInstall: session.sshKeyToInstall)
         }
+        let baseAgentCommand = isSSH ? nil : resolveBaseCommand(for: session)
+        let workstream: Termiod.WorkstreamSpecification? = (!isSSH && session.agent != .terminal)
+            ? Termiod.WorkstreamSpecification(
+                agentId: session.agent.id,
+                project: session.termiodRemoteHost != nil ? (session.termiodRemoteCwd ?? "") : spawnPath)
+            : nil
+        let resumeID: String? = session.resumeID ?? termiodTombstones[daemonSessionName(for: session)]?.resumeID
 
         let controller = TerminalController { [self] builder in
             applyAppearance(to: &builder)
@@ -258,10 +210,16 @@ extension TermioStore {
 
         // Host-managed backend: termio owns the PTY (rather than libghostty's
         // `.exec`), so the byte stream can be teed to a phone and read for
-        // session control. The surface's keystrokes/resizes flow to the PTY via
-        // the callbacks; the PTY's output fans back into the surface (and any
-        // attached companion sink) through `receive`.
-        let argv = Self.launchArgv(command: agentCommand)
+        // session control. Agent sessions hand their unwrapped base command to
+        // `termiod` (`argv = []`) so the host folds in resume flags and wraps
+        // the line in its own login shell; plain shells and SSH tabs keep argv.
+        let argv: [String] = if let sshCommand {
+            Self.launchArgv(command: sshCommand)
+        } else if baseAgentCommand != nil {
+            []
+        } else {
+            Self.launchArgv(command: nil)
+        }
         var env = Self.sanitizedEnvironment()
         // Stamp the session id so any agent hook running inside can echo it back,
         // letting `termio agent report` name this exact session.
@@ -317,7 +275,9 @@ extension TermioStore {
         let onScreen = isPaneOnScreen(session.id)
         let termiodLink = makeTermiodLink(
             for: session, argv: argv, cwd: spawnPath, env: env,
-            command: agentCommand,
+            command: baseAgentCommand,
+            workstream: workstream,
+            resumeID: resumeID,
             viewport: onScreen ? initialGrid : TerminalGrid(rows: 0, cols: 0),
             rendering: onScreen,
             offersStream: Self.streamTerminalEnabled,
@@ -371,7 +331,7 @@ extension TermioStore {
         // (no second shell), and `recordLaunch` is idempotent — running it a turn later
         // is harmless. (`surfaces`/`monitors` are plain, non-`@Published` caches, so
         // writing them here is fine; only the `projects` write must be deferred.)
-        DispatchQueue.main.async { [self] in recordLaunch(session.id, resumeID: launch.resumeID) }
+        DispatchQueue.main.async { [self] in recordLaunch(session.id, resumeID: resumeID) }
         return state
     }
 
@@ -484,62 +444,13 @@ extension TermioStore {
         return ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
     }
 
-    /// The launch command for a session, with resume arguments folded in, plus the
-    /// resume id that should be persisted for it (nil when the agent doesn't pin one).
-    /// Pure — it reads session state but mutates nothing; `recordLaunch` does the write.
-    private func resolveLaunch(for session: Session, spawnPath: String)
-        -> (command: String?, resumeID: String?) {
-        // Resolved against the machine the session runs on: a command path typed
-        // for this Mac's Homebrew install names nothing on a VPS, so handing it to
-        // one is the "settings silently mean this Mac" bug at its most expensive —
-        // the agent dies at 0 ms with "not found".
+    /// The unwrapped base command for a session on the machine it runs on, or
+    /// `nil` for a plain login shell. Resume flags are resolved in `termiod`
+    /// (`termiod/src/agent/resume.rs`) so both local and remote boxes resume
+    /// through one code path.
+    private func resolveBaseCommand(for session: Session) -> String? {
         let device = KnownDevice.running(session) ?? .thisMac
-        guard let base = settings.command(for: session.agent, on: device) else {
-            return (nil, nil) // plain login shell — nothing to resume
-        }
-        // Every resume signal below reads *this Mac's* disk — the agent's
-        // session store, the pinned-conversation probe — and a session on
-        // another machine keeps its conversations over there, where none of it
-        // is visible. Minting resume arguments from a store that is guaranteed
-        // empty would hand the agent a create flag for an id it may already
-        // hold (an error on relaunch), so a remote launch is always plain: the
-        // process itself survives detach, which is most of what resume is for.
-        if session.termiodRemoteHost != nil {
-            return (base, nil)
-        }
-        let agent = session.agent
-        let resumeID: String?
-        if agent.usesPinnedResumeID {
-            // We mint and pin the id up front; reuse the persisted one across launches.
-            resumeID = session.resumeID ?? UUID().uuidString
-        } else if agent.usesDiscoveredResumeID, session.launched {
-            // The id couldn't be set up front, so once the agent has run we learn it from
-            // the agent's own session store — cached after the first successful discovery
-            // so the scan happens at most once per session.
-            resumeID = session.resumeID
-                ?? AgentSessionStore.discover(agent: agent, directory: spawnPath,
-                                              after: session.launchedAt)
-        } else {
-            resumeID = nil
-        }
-        // Does the agent already have a saved conversation under this id? Probe its
-        // declared store — the create flag errors on a duplicate id, so we switch to the
-        // resume flag once the agent has persisted it. Fully manifest-driven: no agent is
-        // named here.
-        let pinnedConversationExists: Bool
-        if let store = agent.resumeSpec.store, let id = resumeID {
-            pinnedConversationExists = SessionStore.exists(store, id: id)
-        } else {
-            pinnedConversationExists = false
-        }
-        let context = AgentPreset.ResumeContext(
-            resumeID: resumeID ?? "",
-            pinnedConversationExists: pinnedConversationExists
-        )
-        guard let arguments = agent.resumeArguments(context) else {
-            return (base, resumeID)
-        }
-        return ("\(base) \(arguments)", resumeID)
+        return settings.command(for: session.agent, on: device)
     }
 
     /// Persists that a session has launched and, for the id-pinning agents, the id it

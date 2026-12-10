@@ -149,12 +149,8 @@ pub enum SessionMsg {
     SetStatus {
         status: String,
         title: Option<String>,
-        /// The four per-report facts. Deliberately *not* stored on the session:
-        /// they describe one report, not the session's state, and a stale
-        /// transcript path surviving in `SessionInfo` would be a fact nobody
-        /// re-checked. They ride the event and are gone.
         details: crate::protocol::StatusDetails,
-        reply: oneshot::Sender<()>,
+        reply: oneshot::Sender<SessionInfo>,
     },
     Info {
         reply: oneshot::Sender<SessionInfo>,
@@ -426,6 +422,8 @@ struct Session {
     status: String,
     title: Option<String>,
     workstream: Option<WorkstreamSpec>,
+    resume_id: Option<String>,
+    base_command: Option<String>,
     pty: Arc<Pty>,
     /// A dedicated writer prevents blocked PTY writes from stalling reads.
     input_tx: mpsc::UnboundedSender<Vec<u8>>,
@@ -555,6 +553,9 @@ impl Session {
             child_cwd: self.foreground.current().cwd.clone(),
             child_executable: self.foreground.executable_path(),
             child_executable_replaced: self.foreground.executable_replaced(),
+            resume_id: self.resume_id.clone(),
+            base_command: self.base_command.clone(),
+            transcript_path: self.transcript_path.clone(),
         }
     }
 
@@ -853,6 +854,9 @@ impl Session {
                     dark: answers.dark,
                 }),
                 native: native.map(Bytes::from).unwrap_or_default(),
+                resume_id: self.resume_id.clone(),
+                base_command: self.base_command.clone(),
+                transcript_path: self.transcript_path.clone(),
             },
             master,
             ring,
@@ -2276,6 +2280,8 @@ pub fn spawn(
     rows: u16,
     cols: u16,
     workstream: Option<WorkstreamSpec>,
+    base_command: Option<String>,
+    resume_id: Option<String>,
     on_exit: mpsc::UnboundedSender<SessionEnded>,
     events: broadcast::Sender<Event>,
 ) -> anyhow::Result<SessionHandle> {
@@ -2305,6 +2311,9 @@ pub fn spawn(
             status: "unknown".to_string(),
             title: None,
             workstream,
+            resume_id,
+            base_command,
+            transcript_path: None,
             status_clocks: None,
             answers: None,
         },
@@ -2355,6 +2364,9 @@ pub fn adopt(
             status: carried.status,
             title: carried.title,
             workstream: carried.workstream,
+            resume_id: carried.resume_id,
+            base_command: carried.base_command,
+            transcript_path: carried.transcript_path,
             status_clocks: carried.status_clocks,
             answers: carried.answers.map(|answers| termiod_vt::Answers {
                 xtversion: answers.xtversion,
@@ -2713,6 +2725,9 @@ struct Facts {
     status: String,
     title: Option<String>,
     workstream: Option<WorkstreamSpec>,
+    resume_id: Option<String>,
+    base_command: Option<String>,
+    transcript_path: Option<String>,
     /// How long the carried status has been true. `None` for a fresh spawn,
     /// which has no history to keep.
     status_clocks: Option<crate::session::status::CarriedClocks>,
@@ -2822,6 +2837,8 @@ fn start(
         status: facts.status,
         title: facts.title,
         workstream: facts.workstream,
+        resume_id: facts.resume_id,
+        base_command: facts.base_command,
         pty,
         input_tx,
         input,
@@ -2857,7 +2874,7 @@ fn start(
                 None,
             ),
         ),
-        transcript_path: None,
+        transcript_path: facts.transcript_path,
         foreground: Foreground::default(),
     };
     // A carried or created session arrives with a status this actor did not
@@ -4240,6 +4257,32 @@ fn handle_msg(session: &mut Session, msg: SessionMsg) -> Option<EndReason> {
                 // Probe 3 measures this file's growth, and a hook is the only
                 // thing that knows where an agent writes.
                 session.transcript_path = Some(path.to_string());
+                // Follow `/clear` rotation for file-per-conversation stores on
+                // turn boundaries so reboot resume opens the active conversation.
+                if status != "working" {
+                    if let Some(agent_id) = session.workstream.as_ref().map(|w| w.agent_id.as_str())
+                    {
+                        if let Some(definition) = status::catalog().find(agent_id) {
+                            if let Some(rotated) =
+                                crate::agent::resume::conversation_id_from_transcript_path(
+                                    &definition.resume,
+                                    path,
+                                )
+                            {
+                                session.resume_id = Some(rotated);
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(conversation_id) = details
+                .conversation_id
+                .as_deref()
+                .filter(|id| crate::agent::resume::is_valid_conversation_token(id))
+            {
+                if status != "working" || session.resume_id.is_none() {
+                    session.resume_id = Some(conversation_id.to_string());
+                }
             }
             let change = session
                 .status_engine
@@ -4261,7 +4304,7 @@ fn handle_msg(session: &mut Session, msg: SessionMsg) -> Option<EndReason> {
                 tool: details.tool,
                 prompt_title: details.prompt_title,
             });
-            let _ = reply.send(());
+            let _ = reply.send(session.info());
         }
         SessionMsg::Info { reply } => {
             let _ = reply.send(session.info());
@@ -4543,6 +4586,8 @@ mod tests {
                 status: "unknown".to_string(),
                 title: None,
                 workstream: None,
+                resume_id: None,
+                base_command: None,
                 pty,
                 input_tx,
                 input: Arc::new(std::sync::Mutex::new(termiod_vt::InputEncoder::new().unwrap())),
@@ -6616,6 +6661,8 @@ mod tests {
             status: "unknown".to_string(),
             title: None,
             workstream: None,
+            resume_id: None,
+            base_command: None,
             pty,
             input_tx,
             input: Arc::new(std::sync::Mutex::new(termiod_vt::InputEncoder::new().unwrap())),
@@ -6743,6 +6790,8 @@ mod tests {
             24,
             80,
             None,
+            None,
+            None,
             on_exit,
             events,
         )
@@ -6782,6 +6831,8 @@ mod tests {
             ],
             24,
             80,
+            None,
+            None,
             None,
             on_exit,
             events,
@@ -7344,6 +7395,8 @@ mod tests {
                 agent_id: "claude".to_string(),
                 project: "/Users/someone/code/termio".to_string(),
             }),
+            None,
+            None,
             on_exit,
             events,
         )
@@ -7382,6 +7435,8 @@ mod tests {
             Vec::new(),
             24,
             80,
+            None,
+            None,
             None,
             on_exit,
             events,
@@ -7595,5 +7650,35 @@ mod tests {
             serde_json::to_value(&ended.info).unwrap(),
             "the event and the tombstone must be one record, not two samples"
         );
+    }
+
+    #[tokio::test]
+    async fn set_status_records_conversation_id_and_transcript_path_on_session_info() {
+        let cat = ["/bin/cat", "/usr/bin/cat"]
+            .into_iter()
+            .find(|path| std::path::Path::new(path).exists())
+            .expect("no cat binary on this host");
+        let (handle, _events_rx, _on_exit_rx) = start_session(vec![cat.to_string()], "/");
+
+        let (tx, rx) = oneshot::channel();
+        assert!(handle.send(SessionMsg::SetStatus {
+            status: "done".to_string(),
+            title: Some("finished refactor".to_string()),
+            details: crate::protocol::StatusDetails {
+                transcript_path: Some("/tmp/conv-42.jsonl".to_string()),
+                conversation_id: Some("conv-42".to_string()),
+                tool: None,
+                prompt_title: None,
+            },
+            reply: tx,
+        }));
+        let info = rx.await.expect("status reply");
+        assert_eq!(info.status, "done");
+        assert_eq!(info.resume_id.as_deref(), Some("conv-42"));
+        assert_eq!(info.transcript_path.as_deref(), Some("/tmp/conv-42.jsonl"));
+
+        handle.send(SessionMsg::Kill {
+            reason: EndReason::Killed,
+        });
     }
 }

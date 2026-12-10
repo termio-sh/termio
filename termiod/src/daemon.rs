@@ -229,6 +229,9 @@ impl Manager {
                 native: Bytes::new(),
                 ring_reconstructs_screen: false,
                 status_clocks: None,
+                resume_id: info.resume_id,
+                base_command: info.base_command,
+                transcript_path: info.transcript_path,
             })
             .collect();
         crate::handoff::Blob {
@@ -307,17 +310,102 @@ impl Manager {
             ))
         };
         let name = spec.name.clone().unwrap_or_else(|| id.to_string());
-        let cwd = spec.cwd.clone().unwrap_or_default();
-        let argv = resolve_spawn_argv(&spec);
-        let command = if let Some(line) = spec.command.as_ref().filter(|_| spec.argv.is_empty()) {
+        let prior_grave = (!spec.fresh)
+            .then(|| self.graveyard.latest_for_name(&name))
+            .flatten();
+        let cwd = spec
+            .cwd
+            .as_deref()
+            .filter(|dir| !dir.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                prior_grave
+                    .as_ref()
+                    .map(|grave| grave.cwd.clone())
+                    .filter(|dir| !dir.is_empty() && std::path::Path::new(dir).is_dir())
+            })
+            .unwrap_or_default();
+
+        let mut workstream = spec.workstream.clone();
+        if workstream.is_none() {
+            if let Some(agent_id) = prior_grave
+                .as_ref()
+                .and_then(|grave| grave.agent_id.clone())
+                .filter(|id| !id.is_empty() && id != "terminal")
+            {
+                workstream = Some(crate::protocol::WorkstreamSpec {
+                    agent_id,
+                    project: cwd.clone(),
+                });
+            }
+        }
+
+        let mut effective_spec = spec.clone();
+        let mut base_command: Option<String> = None;
+        let mut resume_id: Option<String> = (!spec.fresh)
+            .then(|| spec.resume_id.clone())
+            .flatten()
+            .filter(|value| !value.is_empty());
+
+        if effective_spec.argv.is_empty() {
+            let candidate_base = effective_spec
+                .command
+                .as_deref()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_string)
+                .or_else(|| {
+                    workstream
+                        .as_ref()
+                        .and_then(|_| prior_grave.as_ref()?.base_command.clone())
+                        .filter(|line| !line.trim().is_empty())
+                });
+            if let Some(base) = candidate_base {
+                base_command = Some(base.clone());
+                let resolved = workstream
+                    .as_ref()
+                    .and_then(|ws| crate::session::status::catalog().find(&ws.agent_id))
+                    .filter(|definition| definition.id != "terminal")
+                    .map(|definition| {
+                        let seed_id = resume_id.as_deref().or_else(|| {
+                            prior_grave
+                                .as_ref()
+                                .and_then(|grave| grave.resume_id.as_deref())
+                                .filter(|value| !value.is_empty())
+                        });
+                        let launched_unix = prior_grave.as_ref().map(|grave| grave.created_unix);
+                        crate::agent::resume::resolve_launch(
+                            definition,
+                            &base,
+                            &cwd,
+                            seed_id,
+                            launched_unix,
+                            spec.fresh,
+                        )
+                    });
+                if let Some(resolved) = resolved {
+                    effective_spec.command = Some(resolved.command);
+                    resume_id = resolved.resume_id;
+                } else {
+                    effective_spec.command = Some(base);
+                }
+            }
+        }
+
+        let argv = resolve_spawn_argv(&effective_spec);
+        let command = if let Some(line) = effective_spec
+            .command
+            .as_ref()
+            .filter(|_| effective_spec.argv.is_empty())
+        {
             line.clone()
-        } else if spec.argv.is_empty() {
+        } else if effective_spec.argv.is_empty() {
             format!(
                 "{} (login shell)",
                 std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())
             )
         } else {
-            spec.argv.join(" ")
+            effective_spec.argv.join(" ")
         };
         let handle = session::spawn(
             id.clone(),
@@ -328,7 +416,9 @@ impl Manager {
             spec.env,
             spec.rows,
             spec.cols,
-            spec.workstream,
+            workstream,
+            base_command,
+            resume_id,
             self.on_exit.clone(),
             self.events.clone(),
         )
@@ -1012,6 +1102,7 @@ pub async fn serve(
     tokio::spawn(pump_status_resource(
         manager.events.subscribe(),
         manager.resources.clone(),
+        manager.graveyard.clone(),
     ));
 
     if let Some((blob, rings)) = inherited {
@@ -3211,9 +3302,19 @@ async fn process_control(
                         title,
                         details,
                         reply: tx,
-                    }) && rx.await.is_ok()
-                    {
-                        Control::Ok { re: seq }
+                    }) {
+                        match rx.await {
+                            Ok(info) => {
+                                manager.graveyard.note_live(&info);
+                                Control::Ok { re: seq }
+                            }
+                            Err(_) => error(
+                                seq,
+                                ErrorCode::AlreadyExited,
+                                "session already exited",
+                                false,
+                            ),
+                        }
                     } else {
                         error(
                             seq,
@@ -3595,6 +3696,7 @@ fn send_response(
 async fn pump_status_resource(
     mut events: broadcast::Receiver<Event>,
     resources: crate::resource::Registry,
+    graveyard: Arc<Graveyard>,
 ) {
     loop {
         let event = match events.recv().await {
@@ -3606,6 +3708,12 @@ async fn pump_status_resource(
             Err(broadcast::error::RecvError::Closed) => return,
         };
         let batch = match event {
+            Event::Roster {
+                info: Some(info), ..
+            } => {
+                graveyard.note_live(&info);
+                continue;
+            }
             Event::Status {
                 session,
                 status,
@@ -3613,16 +3721,27 @@ async fn pump_status_resource(
                 turn_ended,
                 blocking,
                 title,
+                transcript_path,
+                conversation_id,
                 ..
-            } => crate::resource::StatusBatch {
-                session,
-                status,
-                source,
-                turn_ended,
-                blocking,
-                title,
-                stalled: None,
-            },
+            } => {
+                graveyard.note_status(
+                    &session,
+                    &status,
+                    title.as_deref(),
+                    transcript_path.as_deref(),
+                    conversation_id.as_deref(),
+                );
+                crate::resource::StatusBatch {
+                    session,
+                    status,
+                    source,
+                    turn_ended,
+                    blocking,
+                    title,
+                    stalled: None,
+                }
+            }
             Event::Stalled {
                 session,
                 working_seconds,

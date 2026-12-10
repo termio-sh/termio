@@ -125,6 +125,9 @@ public enum Termiod {
     public static let arrangeCapability = "arrange"
     /// `project_move`: a client that reorders the host's projects.
     public static let projectMoveCapability = "project_move"
+    /// The host owns agent launch resume: it resolves create/resume flags from
+    /// the box's own agent store and persists resume metadata in its roster.
+    public static let agentResumeCapability = "agent_resume"
 
     /// What a plain control channel (`list`, `kill`) offers: nothing. Both verbs
     /// are unconditional, and tombstones ride the `sessions` reply un-gated.
@@ -648,10 +651,15 @@ public enum Termiod {
         /// Where the host files the session's pane. Sent only to a host that
         /// offers `view_import`.
         public var place: Place?
+        /// Optional conversation id to resume on the host. When nil and `fresh`
+        /// is false, the host falls back to its own tombstone or session store.
+        public var resumeId: String?
+        /// Start a fresh conversation instead of resuming a previous one.
+        public var fresh: Bool
 
         public init(cwd: String, argv: [String], env: [[String]], rows: UInt16, cols: UInt16,
                     command: String? = nil, workstream: WorkstreamSpecification? = nil,
-                    place: Place? = nil) {
+                    place: Place? = nil, resumeId: String? = nil, fresh: Bool = false) {
             self.cwd = cwd
             self.argv = argv
             self.command = command
@@ -660,6 +668,26 @@ public enum Termiod {
             self.cols = cols
             self.workstream = workstream
             self.place = place
+            self.resumeId = resumeId
+            self.fresh = fresh
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case cwd, argv, command, env, rows, cols, workstream, place, resumeId, fresh
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(cwd, forKey: .cwd)
+            try container.encode(argv, forKey: .argv)
+            try container.encodeIfPresent(command, forKey: .command)
+            try container.encode(env, forKey: .env)
+            try container.encode(rows, forKey: .rows)
+            try container.encode(cols, forKey: .cols)
+            try container.encodeIfPresent(workstream, forKey: .workstream)
+            try container.encodeIfPresent(place, forKey: .place)
+            try container.encodeIfPresent(resumeId, forKey: .resumeId)
+            if fresh { try container.encode(true, forKey: .fresh) }
         }
     }
 
@@ -1670,6 +1698,12 @@ public enum Termiod {
         /// it — an agent that updated itself and quit, told apart from one that
         /// just quit. Omitted when false, so `nil` reads as "not replaced".
         public let childExecutableReplaced: Bool?
+        /// Conversation id pinned or reported by the host for this session.
+        public let resumeID: String?
+        /// Unwrapped base command before the host appended resume flags.
+        public let baseCommand: String?
+        /// Last hook-reported transcript path on the host, when known.
+        public let transcriptPath: String?
 
         private enum CodingKeys: String, CodingKey {
             case id, name, pid, alive, cwd, command, status, project, title, createdUnix
@@ -1677,6 +1711,8 @@ public enum Termiod {
             case attachedClients
             case foregroundPid, foregroundArgv, foregroundJob
             case childCwd, childExecutable, childExecutableReplaced
+            case resumeID = "resumeId"
+            case baseCommand, transcriptPath
         }
 
         public init(from decoder: Decoder) throws {
@@ -1704,6 +1740,9 @@ public enum Termiod {
             childExecutable = try container.decodeIfPresent(String.self, forKey: .childExecutable)
             childExecutableReplaced = try container.decodeIfPresent(
                 Bool.self, forKey: .childExecutableReplaced)
+            resumeID = try container.decodeIfPresent(String.self, forKey: .resumeID)
+            baseCommand = try container.decodeIfPresent(String.self, forKey: .baseCommand)
+            transcriptPath = try container.decodeIfPresent(String.self, forKey: .transcriptPath)
         }
 
         /// What to call this session on screen. The name is the daemon's handle,
@@ -1813,11 +1852,20 @@ public enum Termiod {
         /// it — in both cases nobody measured, which is not the same as
         /// measuring "not replaced", so it must never be shown as a self-update.
         public let childExecutableReplaced: Bool
+        /// Conversation id persisted by the host so a relaunch or reboot can
+        /// resume the exact agent conversation.
+        public let resumeID: String?
+        /// Unwrapped base command before resume flags were added.
+        public let baseCommand: String?
+        /// Last hook-reported transcript path on the host, when known.
+        public let transcriptPath: String?
 
         private enum CodingKeys: String, CodingKey {
             case id, name, cwd, command, reason, exitStatus, createdUnix, endedUnix
             case agentID = "agentId"
             case title, status, childExecutableReplaced
+            case resumeID = "resumeId"
+            case baseCommand, transcriptPath
         }
 
         public init(from decoder: Decoder) throws {
@@ -1835,6 +1883,9 @@ public enum Termiod {
             status = try container.decodeIfPresent(String.self, forKey: .status) ?? "unknown"
             childExecutableReplaced = try container.decodeIfPresent(
                 Bool.self, forKey: .childExecutableReplaced) ?? false
+            resumeID = try container.decodeIfPresent(String.self, forKey: .resumeID)
+            baseCommand = try container.decodeIfPresent(String.self, forKey: .baseCommand)
+            transcriptPath = try container.decodeIfPresent(String.self, forKey: .transcriptPath)
         }
     }
 
