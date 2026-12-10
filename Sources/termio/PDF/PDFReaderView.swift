@@ -76,7 +76,8 @@ struct PDFReaderView: View {
                 header
                 Divider()
             }
-            if model.opened, !zen {
+            // Also over a PDF that failed to open: the row holds the list's way back.
+            if !zen {
                 toolbar
                 Divider()
             }
@@ -248,8 +249,10 @@ struct PDFReaderView: View {
     private var toolbar: some View {
         HStack(spacing: 8) {
             DetailListColumnToggle(outset: inCard ? Self.cardToggleOutset : 0)
-            PDFSidebarSwitch(model: model)
-            PDFHistoryButtons(model: model)
+            if model.opened {
+                PDFSidebarSwitch(model: model)
+                PDFHistoryButtons(model: model)
+            }
             Spacer(minLength: 8)
             if model.pageCount > 0 {
                 PDFPageField(model: model)
