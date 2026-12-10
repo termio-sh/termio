@@ -402,6 +402,10 @@ private struct ProjectHeader: View {
     /// Width of the trailing ＋ and chevron (two 22pt slots, 2pt apart), so the hovered
     /// label fades out exactly under them.
     private static let trailingControlsWidth: CGFloat = 22 * 2 + 2
+    /// The session row's `closeButtonOutset`: how far its trailing controls reach past the content.
+    private static let closeButtonOutset: CGFloat = 6
+    /// The room above the title and below it.
+    private static let titleGap: CGFloat = 6
 
     /// The ＋ menu: one row per kind the header can start, the shell first.
     private var addMenuItems: [SidebarMenuItem] {
@@ -455,8 +459,10 @@ private struct ProjectHeader: View {
                 Color.clear.frame(width: isHovering ? Self.trailingControlsWidth + 6 : 0)
             }
         )
-        .padding(.top, isFirstRow ? 0 : 10)
-        .padding(.bottom, 2)
+        // As in Rex: the title sits in the middle of its gap, as far from the rows under it as
+        // from the rows above, so it reads as the head of what follows.
+        .padding(.top, isFirstRow ? 0 : Self.titleGap)
+        .padding(.bottom, Self.titleGap)
         .padding(.leading, leadingIndent - sidebarLeadingTrim)
         .padding(.trailing, sidebarTrailingClearance)
         .contentShape(Rectangle())
@@ -485,8 +491,12 @@ private struct ProjectHeader: View {
                     .allowsHitTesting(false)
             }
             // The header's padding, so the controls stay centred on the title.
-            .padding(.top, isFirstRow ? 0 : 10)
-            .padding(.bottom, 2)
+            .padding(.top, isFirstRow ? 0 : Self.titleGap)
+            .padding(.bottom, Self.titleGap)
+            // In the tabs' close-button column: inside the scroller's clearance, out past the
+            // content's edge by the close button's outset, so the chevron ends where a tab's
+            // close button does.
+            .padding(.trailing, sidebarTrailingClearance - Self.closeButtonOutset)
         }
         .onHover { isHovering = $0 }
         // Right-click mirrors the hover controls, so every action is reachable both
