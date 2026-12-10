@@ -2099,14 +2099,20 @@ private struct PaneCardChrome: View {
         return luminance > 0.5 ? .light : .dark
     }
 
+    /// The one file the card shows is a PDF, which opens in the reader.
+    private var showsPDF: Bool {
+        store.toolDetails[session.id]?.activeFile?.url.pathExtension.lowercased() == "pdf"
+    }
+
     private var header: some View {
         HStack(spacing: 6) {
             HStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Group {
-                        if liftsFile, store.toolListHidden.contains(session.id), store.zenSessionID != session.id {
+                        if liftsFile, !showsPDF, store.toolListHidden.contains(session.id), store.zenSessionID != session.id {
                             // The list hides from its own header row. Hidden, that row is gone,
-                            // so the switch that brings it back takes the tool's mark.
+                            // so the switch that brings it back takes the tool's mark. A PDF
+                            // brings it back from its own toolbar row instead.
                             DetailChromeButton(icon: .panelLeftExpand, help: "Show the list") {
                                 ToolTabView.setList(visible: true, in: session.id, store: store)
                             }
