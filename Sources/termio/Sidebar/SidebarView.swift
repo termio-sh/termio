@@ -238,7 +238,8 @@ struct SidebarView: View {
                     }
                 }
             }
-            ForEach(hosts) { hostSection($0) }
+            let startsList = !hasPinned && !(!settings.agentHooksEnabled && store.isRunningAnyAgent)
+            ForEach(hosts) { hostSection($0, startsList: startsList) }
             // A session the device reports that no row accounts for gets a row
             // of its own automatically (`reconcileExternalSessions`) — there is
             // no second list to learn. The "Also Running" section that used to
@@ -281,16 +282,18 @@ struct SidebarView: View {
     /// A pinned project is drawn once, in Pinned. The host's name and menu live in
     /// the switcher above the list, not in a header here.
     @ViewBuilder
-    private func hostSection(_ host: Workspace) -> some View {
+    private func hostSection(_ host: Workspace, startsList: Bool) -> some View {
         let loose = store.sidebarOrder(host.looseSessions).filter(matches)
         ForEach(groupedRows(loose)) { row in
             SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
                        marksDevice: marksDevice(row.shown, in: host), groupMembers: row.members)
         }
-        ForEach(store.sidebarProjects(inWorkspace: host.id).filter {
+        let projects = store.sidebarProjects(inWorkspace: host.id).filter {
             !$0.pinned && (!sessionsShown(in: $0).isEmpty || projectMatches($0))
-        }) {
-            projectBlock($0, in: host)
+        }
+        ForEach(projects) { project in
+            projectBlock(project, in: host,
+                         isFirstRow: startsList && loose.isEmpty && project.id == projects.first?.id)
         }
     }
 
@@ -298,7 +301,7 @@ struct SidebarView: View {
     /// sessions. Factored out of `body`
     /// so the pinned and unpinned groups render identical project blocks.
     @ViewBuilder
-    private func projectBlock(_ project: Project, in section: Workspace?) -> some View {
+    private func projectBlock(_ project: Project, in section: Workspace?, isFirstRow: Bool = false) -> some View {
         // The section in your hand, dimmed in the gap it would land in.
         let lifted = sidebarDrag.movingProject == project.id
         ProjectHeader(
@@ -309,7 +312,8 @@ struct SidebarView: View {
             // On the rows' icon column, so the title and the rows under it share one
             // left edge.
             leadingIndent: sidebarRowInset,
-            marksDevice: section?.device.isThisMac ?? true
+            marksDevice: section?.device.isThisMac ?? true,
+            isFirstRow: isFirstRow
         )
         .modifier(ProjectHeaderDrag(project: project, geometry: projectGeometry))
         .opacity(lifted ? 0.4 : 1)
@@ -469,6 +473,9 @@ private struct ProjectHeader: View {
     /// Whether the header carries its machine's mark. Off in a remote host's own
     /// section, whose header already names the machine.
     var marksDevice: Bool = true
+    /// The list's top row sits right under the control row, as the first section label
+    /// does: the padding that sets a project apart from the one above has nothing to part.
+    var isFirstRow: Bool = false
     @State private var isHovering = false
     /// True while this header's right-click menu is open, so the row paints a light
     /// lift marking it as the menu's target.
@@ -553,7 +560,7 @@ private struct ProjectHeader: View {
                 Color.clear.frame(width: isHovering ? Self.trailingControlsWidth + 6 : 0)
             }
         )
-        .padding(.top, 10)
+        .padding(.top, isFirstRow ? 0 : 10)
         .padding(.bottom, 2)
         .padding(.leading, leadingIndent - sidebarLeadingTrim)
         .contentShape(Rectangle())
@@ -582,7 +589,7 @@ private struct ProjectHeader: View {
                     .allowsHitTesting(false)
             }
             // The header's padding, so the controls stay centred on the title.
-            .padding(.top, 10)
+            .padding(.top, isFirstRow ? 0 : 10)
             .padding(.bottom, 2)
         }
         .onHover { isHovering = $0 }
