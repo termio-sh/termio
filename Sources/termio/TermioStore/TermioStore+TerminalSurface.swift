@@ -150,9 +150,14 @@ extension TermioStore {
         // session belongs to a project rooted elsewhere. Each rung must still exist —
         // a stale path falls through rather than dropping the shell at `/`.
         let slot = locate(session.id)
-        // Shells only: an agent's last cwd can be `$HOME`, and an agent never
-        // respawns there.
-        let restoredCwd = session.agent == .terminal && !session.isSSH && session.termiodRemoteHost == nil
+        // A project agent always respawns at its project. A loose row is a shell,
+        // or a shell the user turned into an agent by running one: both respawn
+        // where the shell last was, so a promoted agent resumes in the folder it
+        // was started in rather than at `$HOME`.
+        let isLoose: Bool
+        if case .loose? = slot { isLoose = true } else { isLoose = false }
+        let restoredCwd = (session.agent == .terminal || isLoose)
+            && !session.isSSH && session.termiodRemoteHost == nil
             ? Self.existingDirectory(session.lastWorkingDirectory)
             : nil
         // A session that runs on another machine works in a directory on *that*

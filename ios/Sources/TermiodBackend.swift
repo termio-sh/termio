@@ -137,7 +137,9 @@ final class TermiodBackend: DeviceClient {
     // MARK: - Sessions
 
     func startSession(projectID: String, agentID: String) {
-        guard let root = root(ofProjectID: projectID) else {
+        // An agent starts only in a folder: the loose container is `$HOME`,
+        // where an agent can read and write `~/.ssh`.
+        guard let root = TermiodRoster.root(ofProjectID: projectID) else {
             onError?(localized("That project isn't on this device."))
             return
         }
@@ -179,10 +181,13 @@ final class TermiodBackend: DeviceClient {
         }
     }
 
-    /// The checkout a project id addresses. Agents start only in a folder: the
-    /// loose container is `$HOME`, where an agent can read and write `~/.ssh`.
+    /// The device path a container id addresses. A folder carries its own; the
+    /// loose container hangs off the account's home directory, which only the
+    /// handshake knows.
     private func root(ofProjectID id: String) -> String? {
-        TermiodRoster.root(ofProjectID: id)
+        if let root = TermiodRoster.root(ofProjectID: id) { return root }
+        guard id == TermiodRoster.terminalsProjectID else { return nil }
+        return TermiodRoster.looseTerminalRoot(homeDirectory: channel.homeDirectory)
     }
 
     /// `attach` with `create_if_missing` is the protocol's only spawn verb, so
