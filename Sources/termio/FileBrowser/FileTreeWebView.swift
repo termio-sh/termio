@@ -379,6 +379,11 @@ final class FileTreeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelega
             menu.addItem(item(localized("Add to Chat")) { writes.actions.addToChat(url) })
             menu.addItem(.separator())
         }
+        // The one way to put two files side by side: a click shows one file and nothing else.
+        if !node.isDirectory, let openBeside = writes.actions.openBeside {
+            menu.addItem(item(localized("Open to the Side")) { openBeside(url) })
+            menu.addItem(.separator())
+        }
         if node.isDirectory {
             menu.addItem(item(localized("New File")) { writes.actions.newFile(url) })
             menu.addItem(item(localized("New Folder")) { writes.actions.newFolder(url) })

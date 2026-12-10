@@ -103,4 +103,6 @@ struct FileTreeActions {
     /// Read at menu-open time so the item tracks the live session: a plain shell
     /// has no chat to add to, so the row doesn't offer one.
     let canAddToChat: () -> Bool
+    /// Shows a file in a second tile beside the one open; nil where the tree has no tiles.
+    var openBeside: ((URL) -> Void)? = nil
 }

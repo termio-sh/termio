@@ -1,8 +1,8 @@
 import XCTest
 @testable import termio
 
-/// The Files tab's stack: a list click replaces the active tile, a split keeps
-/// two tiles, the last tile never folds, and closing brings the newest folded file back.
+/// The Files tab: a list click shows one file and closes the one it replaces, Open to
+/// the Side keeps two tiles, and closing a tile leaves its partner.
 final class ToolDetailTests: XCTestCase {
     private let a = URL(fileURLWithPath: "/repo/a.md")
     private let b = URL(fileURLWithPath: "/repo/b.swift")
@@ -14,58 +14,66 @@ final class ToolDetailTests: XCTestCase {
         return detail
     }
 
-    func testOpenReplacesTheActiveTile() {
+    func testOpenClosesTheFileItReplaces() {
         let detail = opened(a, b)
         XCTAssertEqual(detail.shown, [b])
         XCTAssertEqual(detail.active, b)
-        XCTAssertEqual(detail.folded.map(\.url), [a])
+        XCTAssertEqual(detail.files.map(\.url), [b])
     }
 
-    func testSplitShowsTwoAndReplacesTheInactiveOne() {
-        var detail = opened(a, b, c)
-        detail.split(a)
-        XCTAssertEqual(detail.shown, [c, a])
-        XCTAssertEqual(detail.active, a)
-        detail.split(b)
-        XCTAssertEqual(detail.shown, [b, a])
+    func testOpenBesideShowsTwoAndReplacesTheInactiveOne() {
+        var detail = opened(a)
+        detail.openBeside(ToolFile(url: b))
+        XCTAssertEqual(detail.shown, [a, b])
         XCTAssertEqual(detail.active, b)
+        detail.openBeside(ToolFile(url: c))
+        XCTAssertEqual(detail.shown, [c, b])
+        XCTAssertEqual(detail.active, c)
+        XCTAssertEqual(Set(detail.files.map(\.url)), [b, c])
+    }
+
+    func testOpenBesideWithNothingOpenOpensOneTile() {
+        var detail = ToolDetail()
+        detail.openBeside(ToolFile(url: a))
+        XCTAssertEqual(detail.shown, [a])
+        XCTAssertEqual(detail.active, a)
     }
 
     func testOpenInASplitKeepsTheOtherTile() {
-        var detail = opened(a, b)
-        detail.split(a)
+        var detail = opened(a)
+        detail.openBeside(ToolFile(url: b))
         detail.open(ToolFile(url: c))
-        XCTAssertEqual(detail.shown, [b, c])
+        XCTAssertEqual(detail.shown, [a, c])
         XCTAssertEqual(detail.active, c)
+        XCTAssertEqual(Set(detail.files.map(\.url)), [a, c])
     }
 
-    func testTheLastTileNeverFolds() {
-        var detail = opened(a, b)
-        detail.fold(b)
-        XCTAssertEqual(detail.shown, [b])
-        detail.split(a)
-        detail.fold(a)
-        XCTAssertEqual(detail.shown, [b])
-        XCTAssertEqual(detail.active, b)
+    func testOpeningAShownFileOnlyMakesItActive() {
+        var detail = opened(a)
+        detail.openBeside(ToolFile(url: b))
+        detail.open(ToolFile(url: a))
+        XCTAssertEqual(detail.shown, [a, b])
+        XCTAssertEqual(detail.active, a)
     }
 
-    func testClosingTheLastTileShowsTheNewestFoldedFile() {
-        var detail = opened(a, b, c)
-        detail.remove(c)
-        XCTAssertEqual(detail.shown, [b])
-        XCTAssertEqual(detail.active, b)
-        detail.close()
+    func testClosingATileLeavesItsPartner() {
+        var detail = opened(a)
+        detail.openBeside(ToolFile(url: b))
+        detail.remove(b)
+        XCTAssertEqual(detail.shown, [a])
+        XCTAssertEqual(detail.active, a)
         detail.close()
         XCTAssertTrue(detail.files.isEmpty)
+        XCTAssertTrue(detail.shown.isEmpty)
         XCTAssertNil(detail.active)
     }
 
     func testOneFileFillsTheCardUntilASplit() {
         var detail = opened(a, b)
         XCTAssertTrue(detail.showsOneFile)
-        detail.split(a)
+        detail.openBeside(ToolFile(url: a))
         XCTAssertFalse(detail.showsOneFile)
-        detail.fold(a)
+        detail.remove(a)
         XCTAssertTrue(detail.showsOneFile)
         detail.removeFiles()
         XCTAssertFalse(detail.showsOneFile)

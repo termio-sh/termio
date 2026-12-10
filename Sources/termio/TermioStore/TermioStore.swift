@@ -624,8 +624,8 @@ final class TermioStore: ObservableObject {
         refreshShown(inTool: id)
     }
 
-    /// A close brings a folded file up as a tile; it decides again whether it may be edited.
-    /// The last close shows the list again, even one hidden by hand: an empty card would be
+    /// A close leaves the partner tile to fill the card; it decides again whether it may be
+    /// edited. The last close shows the list again, even one hidden by hand: an empty card would be
     /// all that was left.
     private func refreshShown(inTool id: Session.ID) {
         guard let detail = toolDetails[id] else { return }
@@ -643,22 +643,18 @@ final class TermioStore: ObservableObject {
         closeToolFile(url, inTool: id)
     }
 
-    /// Brings a folded file back in the active tile's place. A read still on its way
-    /// would land over it, so it ends here.
-    func showToolFile(_ file: ToolFile, inTool id: Session.ID) {
+    /// Opens a local file in a second tile beside the active one. A read still on its
+    /// way would land over it, so it ends here.
+    func openFileBeside(_ url: URL, inTool id: Session.ID) {
         toolReads[id] = nil
-        toolDetails[id]?.open(refreshed(file, inTool: id))
+        let path = url.resolvingSymlinksInPath().path
+        let file = toolDetails[id]?.files.first { $0.url.resolvingSymlinksInPath().path == path }
+            ?? ToolFile(url: url)
+        toolDetails[id, default: ToolDetail()].openBeside(refreshed(file, inTool: id))
     }
 
-    func splitToolFile(_ url: URL, inTool id: Session.ID) {
-        toolReads[id] = nil
-        guard let file = toolDetails[id]?.file(url) else { return }
-        toolDetails[id]?.replace(refreshed(file, inTool: id))
-        toolDetails[id]?.split(url)
-    }
-
-    /// A folded local file decides again whether it may be edited: the tab that held
-    /// it writable may have closed it since.
+    /// A local file decides again whether it may be edited: the tab that held it
+    /// writable may have closed it since.
     private func refreshed(_ file: ToolFile, inTool id: Session.ID) -> ToolFile {
         guard !file.isRemoteCopy else { return file }
         var file = file

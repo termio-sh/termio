@@ -521,7 +521,8 @@ struct FileBrowserView: View {
             rename: { rename($0) },
             delete: { delete($0) },
             addToChat: { _ = store.addPathToSelectedSessionPrompt($0) },
-            canAddToChat: { store.selectedSessionRunsAgent }
+            canAddToChat: { store.selectedSessionRunsAgent },
+            openBeside: tile?.openBeside
         )
     }
 
@@ -744,4 +745,6 @@ struct FilesTile {
     let isShown: Bool
     /// Hides the list while a file shares the card with it; nil when there is no file.
     var hideList: (() -> Void)? = nil
+    /// Opens a file in a second tile, beside the one the tab has open.
+    var openBeside: ((URL) -> Void)? = nil
 }

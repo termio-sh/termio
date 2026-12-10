@@ -150,7 +150,12 @@ struct ToolTabView: View {
                                             hideList: beside ? { [weak store, id = session.id] in
                                                 guard let store else { return }
                                                 Self.setList(visible: false, in: id, store: store)
-                                            } : nil))
+                                            } : nil,
+                                            openBeside: { [weak store, id = session.id] url in
+                                                withAnimation(.easeOut(duration: 0.2)) {
+                                                    store?.openFileBeside(url, inTool: id)
+                                                }
+                                            }))
                 .environmentObject(store.toolBrowserState(for: session.id))
         case .search:
             search
@@ -284,14 +289,11 @@ struct ToolTabView: View {
         }
     }
 
-    /// The open files: folded rows on top, then one tile, or two with a sash between.
+    /// The open files: one tile, or two with a sash between.
     private func stack(_ detail: ToolDetail) -> some View {
         VStack(spacing: 0) {
-            if !detail.folded.isEmpty, !zen {
-                foldedRows(detail.folded)
-            }
             GeometryReader { geometry in
-                // One ForEach keyed by file, so splitting and folding keep the surviving
+                // One ForEach keyed by file, so splitting and closing keep the surviving
                 // editor, with its undo, selection and Source/Preview mode.
                 let split = detail.shown.count > 1
                 let top = (geometry.size.height - 1) * CGFloat(splitFraction)
@@ -335,12 +337,7 @@ struct ToolTabView: View {
                 .environment(\.detailToolList, !zen && isFirst && (kind != .files || listHidden) ? listToggle : nil)
                 // One file draws its header in the card's row (`ToolCardFileHeader`).
                 .environment(\.detailLiftsHeader, detail.showsOneFile && kind == .files)
-                .environment(\.detailTileActions, DetailTileActions(
-                    canFold: isSplit,
-                    revealsClose: hoveredTile == url,
-                    fold: { [weak store] in
-                        withAnimation(.easeOut(duration: 0.2)) { store?.toolDetails[id]?.fold(url) }
-                    }))
+                .environment(\.detailTileActions, DetailTileActions(revealsClose: hoveredTile == url))
         }
     }
 
@@ -377,24 +374,6 @@ struct ToolTabView: View {
         } else {
             store.closeToolTile(url, inTool: session.id)
         }
-    }
-
-    /// Each folded file as one row, its name and the words that bring it back. The rows
-    /// scroll past four, so a long session never squeezes the tiles.
-    private func foldedRows(_ files: [ToolFile]) -> some View {
-        ScrollView(.vertical) {
-            VStack(spacing: 0) {
-                ForEach(files, id: \.url) { file in
-                    FoldedFileRow(file: file,
-                                  open: { withAnimation(.easeOut(duration: 0.2)) { store.showToolFile(file, inTool: session.id) } },
-                                  split: { withAnimation(.easeOut(duration: 0.2)) { store.splitToolFile(file.url, inTool: session.id) } },
-                                  close: { store.closeToolFile(file.url, inTool: session.id) })
-                }
-            }
-        }
-        .scrollIndicators(.never)
-        .frame(height: CGFloat(min(files.count, 4)) * FoldedFileRow.height)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1) }
     }
 
     private func tileDivider(height: CGFloat) -> some View {
@@ -575,41 +554,6 @@ struct ToolTabAnchor: NSViewRepresentable {
         return contains(responder, anchor: anchor)
     }
 
-}
-
-/// A file folded to its tag: the name, then Split and Close. A click on the name
-/// opens it in the active tile's place.
-private struct FoldedFileRow: View {
-    static let height: CGFloat = 28
-    let file: ToolFile
-    let open: () -> Void
-    let split: () -> Void
-    let close: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Button(action: open) {
-                Text(file.displayName ?? file.url.lastPathComponent)
-                    .font(.system(size: 12))
-                    .foregroundStyle(hovering ? .primary : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(file.url.path)
-            DetailChromeButton(icon: .layoutRows, help: "Split", action: split)
-            // Shown on hover, as a tab's × is: at rest the rows read as names.
-            DetailChromeButton(icon: .close, help: "Close", action: close)
-                .opacity(hovering ? 1 : 0)
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .frame(height: Self.height)
-        .onHover { hovering = $0 }
-    }
 }
 
 /// Reports a mouse-down inside its bounds without taking it, so a click in a tile's
