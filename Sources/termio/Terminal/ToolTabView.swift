@@ -690,7 +690,7 @@ struct ToolCardFileHeader: View {
 
     var body: some View {
         let geometry = PaneCardGeometry.shared
-        let titleEnd = geometry.titleMaxX(sessionID) ?? PaneCard.iconSlotEnd(notchWidth: 0)
+        let titleEnd = geometry.titleMaxX(sessionID) ?? PaneCard.iconSlotEnd(clearance: 0)
         let controlsStart = geometry.controlsMinX(sessionID) ?? cardWidth
         if let file = store.toolDetails[sessionID]?.activeFile {
             let leading = titleEnd + 6

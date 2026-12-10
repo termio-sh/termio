@@ -220,16 +220,16 @@ struct TerminalPane: View {
                 // A covering panel's snapshot fills the terminal's rect; faded, it would let the
                 // terminal underneath show through, so that terminal draws nothing.
                 let terminalFade = !isSelected && panel.frame != nil && panel.covers ? 0 : fade
-                let notch = cardNotch(card, in: bounds)
+                let clearance = controlsClearance(card, in: bounds)
                 PaneCardChrome(session: item.session, isSelected: isSelected,
-                               background: paneBackground, notch: notch,
+                               background: paneBackground, controlsClearance: clearance,
                                panelEdgeX: panel.frame.flatMap { panel.covers ? nil : $0.minX - card.minX },
                                contentFade: fade)
                     .frame(width: card.width, height: card.height)
                     // Before `position`, so the probe is the card's size rather than the pane's.
                     .background(PaneCardProbeView(sessionID: id,
                                                   panelCovers: panel.frame != nil && panel.covers,
-                                                  notchWidth: notch?.width ?? 0))
+                                                  controlsClearance: clearance))
                     .position(x: card.midX, y: card.midY)
                     // The card's background stays opaque and only what is on it fades: a faded
                     // background let the window show through the header, a step lighter than
@@ -246,8 +246,7 @@ struct TerminalPane: View {
                         }
                     }
                         .frame(width: rect.width, height: rect.height)
-                        .clipShape(PaneCard.bodyClip(leading: true, trailing: true,
-                                                     topLeading: notch != nil))
+                        .clipShape(PaneCard.bodyClip(leading: true, trailing: true))
                         // One open file's name and controls, in the card's header row above.
                         .overlayPreferenceValue(LiftedDetailHeaderKey.self, alignment: .topLeading) { lifted in
                             if tool == .files, store.toolDetails[id]?.showsOneFile == true {
@@ -306,8 +305,7 @@ struct TerminalPane: View {
                         .id(ObjectIdentifier(link))
                         .frame(width: rect.width, height: rect.height)
                         .background(paneBackground)
-                        .clipShape(PaneCard.bodyClip(leading: true, trailing: panel.frame == nil,
-                                                     topLeading: notch != nil))
+                        .clipShape(PaneCard.bodyClip(leading: true, trailing: panel.frame == nil))
                         .position(x: rect.midX, y: rect.midY)
                         .opacity(terminalFade)
                     }
@@ -347,8 +345,7 @@ struct TerminalPane: View {
                 .frame(width: rect.width, height: rect.height)
                 // The card's corners are round and the surface is not: clip the corners it
                 // reaches, or its background shows past the card's border onto the window's.
-                .clipShape(PaneCard.bodyClip(leading: true, trailing: panel.frame == nil,
-                                             topLeading: notch != nil))
+                .clipShape(PaneCard.bodyClip(leading: true, trailing: panel.frame == nil))
                 .position(x: rect.midX, y: rect.midY)
                 .opacity(isVisible ? terminalFade : 0)
                 .allowsHitTesting(isVisible)
@@ -358,7 +355,7 @@ struct TerminalPane: View {
                 if let frame = panel.frame, !isSelected, isVisible {
                     PanelSnapshot(image: store.panelSnapshots[id], background: paneBackground)
                         .frame(width: frame.width, height: frame.height)
-                        .clipShape(PaneCard.panelClip(covers: panel.covers, notched: notch != nil))
+                        .clipShape(PaneCard.panelClip(covers: panel.covers))
                         .position(x: frame.midX, y: frame.midY)
                         .opacity(fade)
                         .onTapGesture { store.selectedSessionID = id }
@@ -371,8 +368,7 @@ struct TerminalPane: View {
                 }
                 // Over the surface, not behind it: the surface is square-cornered, so
                 // a border drawn underneath would lose its rounded bottom corners.
-                PaneCardBorder(isDraggedSource: isDraggedSource,
-                               notch: notch)
+                PaneCardBorder(isDraggedSource: isDraggedSource)
                     .frame(width: card.width, height: card.height)
                     .position(x: card.midX, y: card.midY)
                     .opacity(isVisible ? 1 : 0)
@@ -386,8 +382,7 @@ struct TerminalPane: View {
             let liveFrame = live ?? lastLivePanelFrame
             InspectorPanelView(isShown: live != nil)
                 .frame(width: max(1, liveFrame.width), height: max(1, liveFrame.height))
-                .clipShape(PaneCard.panelClip(covers: livePanel?.covers ?? false,
-                                              notched: livePanel?.notched ?? false))
+                .clipShape(PaneCard.panelClip(covers: livePanel?.covers ?? false))
                 .position(x: liveFrame.midX, y: liveFrame.midY)
                 .opacity(live == nil ? 0 : 1)
                 .allowsHitTesting(live != nil)
@@ -442,7 +437,7 @@ struct TerminalPane: View {
 
     /// The focused card's panel, when its panel is open and the card is on screen.
     private func livePanelLayout(bounds: CGRect, paneFrames: [Session.ID: CGRect],
-                                 zoomed: Bool) -> (frame: CGRect, covers: Bool, notched: Bool)? {
+                                 zoomed: Bool) -> (frame: CGRect, covers: Bool)? {
         guard let id = store.selectedSessionID, store.openPanels.contains(id),
               store.visiblePaneIDs.contains(id) || zoomed else { return nil }
         let card = zoomed ? bounds : (paneFrames[id] ?? bounds)
@@ -451,8 +446,7 @@ struct TerminalPane: View {
                                           covers: slidePanels.covering.contains(id),
                                                  maximized: store.maximizedPanel == id,
                                           heldWidth: slidePanels.widths[id])
-        let notched = cardNotch(card, in: bounds) != nil
-        return layout.frame.map { ($0, layout.covers, notched) }
+        return layout.frame.map { ($0, layout.covers) }
     }
 
     /// How the open panels hold still while the sidebar slides: the slide moves boxes, and what is
@@ -528,10 +522,10 @@ struct TerminalPane: View {
         if caps != store.panelWidthCaps { store.panelWidthCaps = caps }
     }
 
-    /// The corner `card` leaves out for the window's controls (`PaneCard.notch`), if it is the
-    /// card that runs under them. In the horizontal layout the tab strip holds the top row.
-    private func cardNotch(_ card: CGRect, in bounds: CGRect) -> CGSize? {
-        PaneCard.notch(isTopLeading: PaneCard.isTopLeading(card, in: bounds) && settings.tabLayout == .vertical,
+    /// How far `card`'s header starts past its edge to keep clear of the window's controls
+    /// (`PaneCard.controlsClearance`). In the horizontal layout the tab strip holds the top row.
+    private func controlsClearance(_ card: CGRect, in bounds: CGRect) -> CGFloat {
+        PaneCard.controlsClearance(isTopLeading: PaneCard.isTopLeading(card, in: bounds) && settings.tabLayout == .vertical,
                        isFullScreen: store.windowIsFullScreen, cardWindowMinX: geometry.paneMinX + card.minX)
     }
 
@@ -983,12 +977,12 @@ private struct InactiveWindowPane: View {
     private func cardView(_ session: Session, frame card: CGRect, bounds: CGRect, shownLive: Bool,
                           fade: Double) -> some View {
         let id = session.id
-        let notch = PaneCard.notch(
+        let clearance = PaneCard.controlsClearance(
             isTopLeading: PaneCard.isTopLeading(card, in: bounds) && settings.tabLayout == .vertical,
             isFullScreen: window.isFullScreen, cardWindowMinX: geometry.paneMinX + card.minX)
         let rect = PaneCard.panelLayout(in: card, isOpen: false, width: 0).terminal
         PaneCardChrome(session: session, isSelected: id == window.selectedSessionID,
-                       background: paneBackground, notch: notch, publishesGeometry: false,
+                       background: paneBackground, controlsClearance: clearance, publishesGeometry: false,
                        contentFade: fade)
             .frame(width: card.width, height: card.height)
             .position(x: card.midX, y: card.midY)
@@ -1020,10 +1014,10 @@ private struct InactiveWindowPane: View {
         }
         .frame(width: rect.width, height: rect.height)
         .background(paneBackground)
-        .clipShape(PaneCard.bodyClip(leading: true, trailing: true, topLeading: notch != nil))
+        .clipShape(PaneCard.bodyClip(leading: true, trailing: true))
         .position(x: rect.midX, y: rect.midY)
         .opacity(fade)
-        PaneCardBorder(notch: notch)
+        PaneCardBorder()
             .frame(width: card.width, height: card.height)
             .position(x: card.midX, y: card.midY)
             .allowsHitTesting(false)
@@ -1729,9 +1723,12 @@ enum PaneCard {
     /// How far the title's hover capsule reaches past the icon and the last word.
     static let titleChipOutset: CGFloat = 6
     static let cornerRadius: CGFloat = 10
+    /// The card's outline: the same continuous corner as the body clip and the window, so the
+    /// outline and the surface under it curve together.
+    static let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
-    /// The room between the navigator toggle and the notch's edge.
-    static let notchGap: CGFloat = 4
+    /// The room between the navigator toggle and the header's own inset.
+    static let controlsGap: CGFloat = 4
 
     /// Inset from a target card's outer edges to its drop-slot preview, and the
     /// concentric corner radius that pairs with `cornerRadius`.
@@ -1740,9 +1737,9 @@ enum PaneCard {
     /// Content opacity of the source card while it is being dragged.
     static let liftedSourceOpacity: Double = 0.35
 
-    /// Where a header's leading icon slot ends, from the card's edge: past the notch, the
+    /// Where a header's leading icon slot ends, from the card's edge: past the window's controls, the
     /// header's 10pt inset, and the 14pt slot with room around it.
-    static func iconSlotEnd(notchWidth: CGFloat) -> CGFloat { notchWidth + 10 + 16 }
+    static func iconSlotEnd(clearance: CGFloat) -> CGFloat { clearance + 10 + 16 }
 
     /// The card's own coordinate space, top-left origin: where its header measures its
     /// trailing buttons so header dragging stays clear of them.
@@ -1773,16 +1770,14 @@ enum PaneCard {
         return path
     }
 
-    /// The corner the top-leading card leaves out where it runs under the traffic lights and the
-    /// navigator toggle: window controls, not the card's, so they sit on the window's ground and
-    /// the card's edge curves around them. It grows from nothing as the card slides under them
-    /// and shrinks as it leaves, so the card's edge and title are never under a control. `nil`
-    /// for every other card, and for this one while it is clear of them.
-    @MainActor static func notch(isTopLeading: Bool, isFullScreen: Bool, cardWindowMinX: CGFloat) -> CGSize? {
-        guard isTopLeading else { return nil }
-        let width = WindowChrome.controlsEnd(isFullScreen: isFullScreen) + notchGap - cardWindowMinX
-        guard width > 0 else { return nil }
-        return CGSize(width: width, height: headerHeight)
+    /// How far the top-leading card's header starts past its edge where the card runs under the
+    /// traffic lights and the navigator toggle. As in Rex, those controls sit on the card's own
+    /// header, and the card keeps its plain rounded corner. The room grows from nothing as the
+    /// card slides under them and shrinks as it leaves, so the title is never under a control.
+    /// Zero for every other card, and for this one while it is clear of them.
+    @MainActor static func controlsClearance(isTopLeading: Bool, isFullScreen: Bool, cardWindowMinX: CGFloat) -> CGFloat {
+        guard isTopLeading else { return 0 }
+        return max(0, WindowChrome.controlsEnd(isFullScreen: isFullScreen) + controlsGap - cardWindowMinX)
     }
     /// One device pixel on a Retina display: the light outline's width, and the inset that keeps
     /// the terminal inside it.
@@ -1835,26 +1830,20 @@ enum PaneCard {
     /// terminal, the card's corner at the bottom-trailing one, and — laid over the whole body —
     /// the card's bottom-leading corner too.
     ///
-    /// `notched`: a panel covering the card that leaves its top-leading corner out meets the
-    /// card's rounded shoulder there, so it rounds that corner too.
     /// A panel beside the terminal is square on its leading side, where its edge runs straight
     /// from the card's top border to its bottom border.
-    static func panelClip(covers: Bool, notched: Bool = false) -> UnevenRoundedRectangle {
+    static func panelClip(covers: Bool) -> UnevenRoundedRectangle {
         let inner = cornerRadius - borderWidth
-        return UnevenRoundedRectangle(topLeadingRadius: covers && notched ? inner : 0,
-                                      bottomLeadingRadius: covers ? inner : 0,
+        return UnevenRoundedRectangle(bottomLeadingRadius: covers ? inner : 0,
                                       bottomTrailingRadius: inner,
                                       style: .continuous)
     }
 
     /// Clips the body's bottom corners — the ones it shares with the card — to the card's
     /// radius, inside its border.
-    /// `topLeading` for the card that leaves its top-leading corner out (`notch`): the terminal
-    /// starts right under the notch, where the card's edge rounds the shoulder.
-    static func bodyClip(leading: Bool, trailing: Bool, topLeading: Bool = false) -> UnevenRoundedRectangle {
+    static func bodyClip(leading: Bool, trailing: Bool) -> UnevenRoundedRectangle {
         let radius = cornerRadius - borderWidth
-        return UnevenRoundedRectangle(topLeadingRadius: topLeading ? radius : 0,
-                                      bottomLeadingRadius: leading ? radius : 0,
+        return UnevenRoundedRectangle(bottomLeadingRadius: leading ? radius : 0,
                                       bottomTrailingRadius: trailing ? radius : 0,
                                       style: .continuous)
     }
@@ -1887,8 +1876,8 @@ private struct PaneCardChrome: View {
     let session: Session
     let isSelected: Bool
     let background: Color
-    /// The corner left out for the window's controls (`PaneCard.notch`).
-    let notch: CGSize?
+    /// The room the header leaves for the window's controls (`PaneCard.controlsClearance`).
+    let controlsClearance: CGFloat
     /// Where the panel's edge crosses the header, from the card's leading edge, while a panel
     /// sits beside the terminal. The title stops short of it, and the buttons past it sit in
     /// the panel.
@@ -1901,10 +1890,10 @@ private struct PaneCardChrome: View {
     /// background never fades.
     var contentFade: Double = 1
 
-    /// The header starts past the notch, so the title waits beside the toggle while the card
+    /// The header starts past the window's controls, so the title waits beside the toggle while the card
     /// slides under it.
     private var leadingPadding: CGFloat {
-        (notch?.width ?? 0) + 10
+        controlsClearance + 10
     }
 
     var body: some View {
@@ -1914,7 +1903,7 @@ private struct PaneCardChrome: View {
                 .opacity(contentFade)
             Spacer(minLength: 0)
         }
-        .background(cardBackground, in: PaneCardShape(notch: notch))
+        .background(cardBackground, in: PaneCard.shape)
         .coordinateSpace(.named(PaneCard.coordinateSpace))
     }
 
@@ -2198,9 +2187,10 @@ final class PaneCardGeometry {
         probes[id]?.panelCovers ?? false
     }
 
-    /// How far the card's corner is left out for the window's controls (`PaneCard.notch`).
-    func notchWidth(_ id: Session.ID) -> CGFloat {
-        probes[id]?.notchWidth ?? 0
+    /// How far the card's header starts past its edge for the window's controls
+    /// (`PaneCard.controlsClearance`).
+    func controlsClearance(_ id: Session.ID) -> CGFloat {
+        probes[id]?.controlsClearance ?? 0
     }
 
     /// Where each header's trailing buttons begin, from the card's leading edge. Kept here
@@ -2253,7 +2243,7 @@ final class PaneCardGeometry {
 final class PaneCardProbe: NSView {
     var sessionID: Session.ID?
     var panelCovers = false
-    var notchWidth: CGFloat = 0
+    var controlsClearance: CGFloat = 0
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
@@ -2261,7 +2251,7 @@ final class PaneCardProbe: NSView {
 private struct PaneCardProbeView: NSViewRepresentable {
     let sessionID: Session.ID
     let panelCovers: Bool
-    let notchWidth: CGFloat
+    let controlsClearance: CGFloat
 
     func makeNSView(context: Context) -> PaneCardProbe {
         let probe = PaneCardProbe()
@@ -2272,7 +2262,7 @@ private struct PaneCardProbeView: NSViewRepresentable {
 
     func updateNSView(_ probe: PaneCardProbe, context: Context) {
         probe.panelCovers = panelCovers
-        probe.notchWidth = notchWidth
+        probe.controlsClearance = controlsClearance
         if probe.sessionID != sessionID {
             PaneCardGeometry.shared.unregister(probe)
             probe.sessionID = sessionID
@@ -2285,69 +2275,17 @@ private struct PaneCardProbeView: NSViewRepresentable {
     }
 }
 
-/// A card's outline: a rounded rectangle, or with `notch` one whose top-leading corner is left
-/// out. Every corner rounds at the card's radius, the notch's inner one the other way, so the
-/// edge curves around what sits in it rather than turning a square corner.
-struct PaneCardShape: InsettableShape {
-    var notch: CGSize?
-    var insetAmount: CGFloat = 0
-
-    func path(in rect: CGRect) -> Path {
-        let box = rect.insetBy(dx: insetAmount, dy: insetAmount)
-        guard box.width > 0, box.height > 0 else { return Path() }
-        let radius = max(0, PaneCard.cornerRadius - insetAmount)
-        var corners: [CGPoint] = [
-            CGPoint(x: box.maxX, y: box.minY),
-            CGPoint(x: box.maxX, y: box.maxY),
-            CGPoint(x: box.minX, y: box.maxY),
-        ]
-        let notched = notch.map { $0.width + 2 * radius < box.width && $0.height + 2 * radius < box.height } ?? false
-        // Without a notch, the same continuous corner as the body clip and the window, so the
-        // outline and the surface under it curve together.
-        guard notched, let notch else {
-            return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: box)
-        }
-        do {
-            let inner = CGPoint(x: rect.minX + notch.width + insetAmount, y: rect.minY + notch.height + insetAmount)
-            corners += [CGPoint(x: box.minX, y: inner.y), inner, CGPoint(x: inner.x, y: box.minY)]
-        }
-        // Start midway along the closing edge, so every corner, the first included, is rounded.
-        guard let last = corners.last, let first = corners.first else { return Path() }
-        var path = Path()
-        path.move(to: CGPoint(x: (last.x + first.x) / 2, y: (last.y + first.y) / 2))
-        for index in corners.indices {
-            let previous = corners[(index + corners.count - 1) % corners.count]
-            let corner = corners[index]
-            let next = corners[(index + 1) % corners.count]
-            // A notch grows from zero width as the card slides under the window's controls; a
-            // corner never rounds wider than half its shorter edge, so a thin notch stays a notch.
-            let fit = min(hypot(corner.x - previous.x, corner.y - previous.y),
-                          hypot(next.x - corner.x, next.y - corner.y)) / 2
-            path.addArc(tangent1End: corner, tangent2End: next, radius: min(radius, fit))
-        }
-        path.closeSubpath()
-        return path
-    }
-
-    func inset(by amount: CGFloat) -> PaneCardShape {
-        var shape = self
-        shape.insetAmount += amount
-        return shape
-    }
-}
-
 /// The card's outline, with Rex's pane stroke values (its "Use Theme" style, panes without
 /// glass). Dark: every card the same 0.8 pt white line at 15%, lightening what is under it;
 /// focus shows only through the fade. Light: the theme stroke at 75%, one device pixel wide.
 /// Rex draws 0.7 pt, which a Retina display smears across two pixels.
 private struct PaneCardBorder: View {
     var isDraggedSource = false
-    let notch: CGSize?
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let shape = PaneCardShape(notch: notch)
+        let shape = PaneCard.shape
         if isDraggedSource {
             shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.22),
                                style: StrokeStyle(lineWidth: 1, dash: [5, 4]))

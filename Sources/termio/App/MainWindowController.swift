@@ -400,7 +400,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated { self?.logTerminalContainerBounds() }
         }
         // No queue: delivered inside the layout pass that moved the pane, so the cards' margin and
-        // notch land in the same frame as the slide instead of one behind it.
+        // header clearance land in the same frame as the slide instead of one behind it.
         paneOriginObserver = NotificationCenter.default.addObserver(
             forName: NSView.frameDidChangeNotification, object: detail.view, queue: nil
         ) { [weak self, weak pane = detail.view] _ in
