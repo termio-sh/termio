@@ -13,7 +13,7 @@ struct PaneDragState: Equatable {
 }
 
 /// Direct-manipulation pane rearrange: drag anywhere along a split card's
-/// header (outside its trailing controls and traffic-light notch), or hold ⌘
+/// header (outside its trailing controls and the window's controls), or hold ⌘
 /// and drag anywhere in a pane's body.
 ///
 /// A compact floating pill (`PaneDragChipPanel`) tracks the cursor at window
@@ -250,20 +250,20 @@ final class PaneDragRearrange {
         var size: CGSize { card.size }
     }
 
-    /// Header area that starts a drag: past the traffic-light/sidebar notch and
+    /// Header area that starts a drag: past the traffic lights and the navigator toggle, and
     /// before the card's trailing action buttons.
     private func isInHeaderDragRun(_ hit: PaneHit) -> Bool {
         guard hit.local.y >= 0, hit.local.y <= min(hit.size.height, PaneCard.headerHeight) else {
             return false
         }
         let geometry = PaneCardGeometry.shared
-        let start = geometry.notchWidth(hit.id)
+        let start = geometry.controlsClearance(hit.id)
         let fallbackEnd = max(start, hit.size.width - 48)
         let end = geometry.controlsMinX(hit.id) ?? fallbackEnd
         // A Files tab holding one file puts its list toggle in the icon slot and the file's
         // name and controls in the header: only the title and the run between them drag.
         if let run = geometry.liftedRun(hit.id) {
-            let titleStart = PaneCard.iconSlotEnd(notchWidth: start)
+            let titleStart = PaneCard.iconSlotEnd(clearance: start)
             let titleEnd = geometry.titleMaxX(hit.id) ?? titleStart
             let onTitle = hit.local.x >= titleStart && hit.local.x < titleEnd
             return onTitle || run.contains(hit.local.x)
