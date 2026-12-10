@@ -690,7 +690,14 @@ struct WindowDragArea: NSViewRepresentable {
         var menuBuilder: (@MainActor () -> NSMenu)?
         private var hoverArea: NSTrackingArea?
 
-        override var mouseDownCanMoveWindow: Bool { true }
+        /// Moves the window itself, from `mouseDown`, never by AppKit's own titlebar drag: a card
+        /// header sits in the transparent titlebar strip, where AppKit moved the window for a press
+        /// that `PaneDragRearrange` had already taken as a card drag. Claiming the rect, as the tab
+        /// strip does (`SessionTabStrip`), leaves the move to `performDrag`, which a press the
+        /// monitor took never reaches.
+        override var mouseDownCanMoveWindow: Bool { false }
+
+        @objc func _opaqueRectForWindowMoveWhenInTitlebar() -> NSRect { bounds }
 
         override func menu(for event: NSEvent) -> NSMenu? {
             menuBuilder?()
