@@ -2101,6 +2101,14 @@ public final class TermiodStreamFrameBuilder {
             // The cell's own background, before the selection paints over it:
             // what the padding takes, and what decides whether it may.
             let ownsBackground = paintsBackground
+            // Ghostty's `neverExtendBg`: a row with any cell on the default
+            // background stays out of the padding. Claude Code's logo paints a
+            // few cells black on a row of plain text, and extending only those
+            // drew a black bar above the pane's first line.
+            if !ownsBackground || (background.r == colors.background.r && background.g == colors.background.g
+                                   && background.b == colors.background.b) {
+                extendsEdges = false
+            }
             if paintsBackground {
                 edgeBackgrounds.append(TermiodStreamRectangle(
                     cellX: x, cellY: UInt16(y), x: 0, y: 0,
