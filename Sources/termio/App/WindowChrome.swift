@@ -668,22 +668,29 @@ struct WindowDragArea: NSViewRepresentable {
     var onHover: ((Bool) -> Void)?
     /// The right-click menu, built when it pops. A pane card's header opens its session's.
     var menu: (@MainActor () -> NSMenu)?
+    /// The pointer over the area. A pane card's title takes the move cursor: it drags the card.
+    var cursor: NSCursor?
 
     func makeNSView(context: Context) -> NSView {
         let view = DragView()
         view.onHover = onHover
         view.menuBuilder = menu
+        view.cursor = cursor
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
         (nsView as? DragView)?.onHover = onHover
         (nsView as? DragView)?.menuBuilder = menu
+        (nsView as? DragView)?.cursor = cursor
     }
 
     private final class DragView: NSView {
         var onHover: ((Bool) -> Void)? {
             didSet { if (oldValue == nil) != (onHover == nil) { updateTrackingAreas() } }
+        }
+        var cursor: NSCursor? {
+            didSet { if (oldValue == nil) != (cursor == nil) { updateTrackingAreas() } }
         }
         var menuBuilder: (@MainActor () -> NSMenu)?
         private var hoverArea: NSTrackingArea?
@@ -698,10 +705,10 @@ struct WindowDragArea: NSViewRepresentable {
             super.updateTrackingAreas()
             if let hoverArea { removeTrackingArea(hoverArea) }
             hoverArea = nil
-            guard onHover != nil else { return }
-            let area = NSTrackingArea(rect: .zero,
-                                      options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                      owner: self, userInfo: nil)
+            guard onHover != nil || cursor != nil else { return }
+            var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+            if cursor != nil { options.insert(.cursorUpdate) }
+            let area = NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil)
             addTrackingArea(area)
             hoverArea = area
             // A header that moves or resizes under a still pointer gets no exit, so a split
@@ -715,6 +722,11 @@ struct WindowDragArea: NSViewRepresentable {
         override func mouseEntered(with event: NSEvent) { onHover?(true) }
         override func mouseExited(with event: NSEvent) { onHover?(false) }
 
+        override func cursorUpdate(with event: NSEvent) {
+            guard let cursor else { return super.cursorUpdate(with: event) }
+            cursor.set()
+        }
+
         override func mouseDown(with event: NSEvent) {
             if event.clickCount == 2 {
                 window?.performZoom(nil)
@@ -723,6 +735,39 @@ struct WindowDragArea: NSViewRepresentable {
             }
         }
     }
+}
+
+extension NSCursor {
+    /// The four-way move arrow. AppKit ships none in public API, so it is the SF Symbol drawn
+    /// black on a white halo, the way the system's own cursors stay legible on any background.
+    @MainActor static let move: NSCursor = {
+        let configuration = NSImage.SymbolConfiguration(pointSize: 13, weight: .bold)
+        guard let symbol = NSImage(systemSymbolName: "arrow.up.and.down.and.arrow.left.and.right",
+                                   accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration)
+        else { return .openHand }
+        let halo: CGFloat = 1.5
+        let size = NSSize(width: symbol.size.width + halo * 2, height: symbol.size.height + halo * 2)
+        let image = NSImage(size: size, flipped: false) { _ in
+            let tinted = { (color: NSColor) -> NSImage in
+                let copy = NSImage(size: symbol.size, flipped: false) { rect in
+                    symbol.draw(in: rect)
+                    color.set()
+                    rect.fill(using: .sourceAtop)
+                    return true
+                }
+                return copy
+            }
+            let white = tinted(.white)
+            for angle in stride(from: 0.0, to: 2 * Double.pi, by: Double.pi / 8) {
+                let origin = NSPoint(x: halo + halo * CGFloat(cos(angle)), y: halo + halo * CGFloat(sin(angle)))
+                white.draw(at: origin, from: .zero, operation: .sourceOver, fraction: 1)
+            }
+            tinted(.black).draw(at: NSPoint(x: halo, y: halo), from: .zero, operation: .sourceOver, fraction: 1)
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: size.width / 2, y: size.height / 2))
+    }()
 }
 
 /// Holds the sidebar's content at its full width while the column narrows or widens, so it never

@@ -1794,6 +1794,8 @@ enum PaneCard {
     static let spacing: CGFloat = WindowChrome.inset
     /// With `spacing`, centres the top row's headers on the control rows' line.
     static let headerHeight: CGFloat = WindowChrome.rowHeight
+    /// How far the title's hover capsule reaches past the icon and the last word.
+    static let titleChipOutset: CGFloat = 6
     static let cornerRadius: CGFloat = 10
 
     /// The room between the navigator toggle and the notch's edge.
@@ -2070,6 +2072,7 @@ private struct PaneCardChrome: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHeaderHovering = false
+    @State private var isTitleHovering = false
     /// Whether the pointer is over the header's run above the open panel, where the panel's
     /// own close swaps in and the card's stays put.
     @State private var isPanelHeaderHovering = false
@@ -2153,6 +2156,18 @@ private struct PaneCardChrome: View {
                         .help(branch)
                     }
                 }
+                // The title is the card's grab handle, as Rex marks it: a glass capsule and the
+                // move cursor under the pointer. The outset pads the capsule past the glyphs
+                // without moving them, and snaps in with the pointer, never fades.
+                .padding(.horizontal, PaneCard.titleChipOutset)
+                .padding(.vertical, 3)
+                .background {
+                    if isTitleHovering {
+                        SelectionGlass(shape: Capsule(style: .continuous))
+                    }
+                }
+                .background(WindowDragArea(onHover: { isTitleHovering = $0 }, menu: sessionMenu, cursor: .move))
+                .padding(.horizontal, -PaneCard.titleChipOutset)
                 // Where the title ends: a file lifted into this row starts past it. Measured
                 // before the cap below, which would place the file 240 pt out whatever the title.
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(PaneCard.coordinateSpace)).maxX } action: {
