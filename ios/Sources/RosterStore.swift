@@ -62,15 +62,10 @@ final class RosterStore {
         projects.flatMap(\.sessions).filter { $0.status == .needsAttention }
     }
 
-    /// The Chats tab's sections: one per workspace that has loose agent
-    /// sessions, in the Mac's push order. Grouped rather than flattened for the
-    /// same reason the Projects list is — two paired machines' loose sessions
-    /// are otherwise one undifferentiated list.
-    var chatGroups: [WorkspaceGroup] {
-        WorkspaceGroup.grouped(projects.filter { $0.kind == "chats" })
-    }
-
-    /// The Terminals tab's sections, the shell twin of `chatGroups`.
+    /// The Terminals tab's sections: one per workspace that has loose sessions,
+    /// in the Mac's push order. Grouped rather than flattened for the same
+    /// reason the Projects list is — two paired machines' loose sessions are
+    /// otherwise one undifferentiated list.
     var terminalGroups: [WorkspaceGroup] {
         WorkspaceGroup.grouped(projects.filter { $0.kind == "terminals" })
     }
@@ -91,8 +86,8 @@ final class RosterStore {
         return groups.first { $0.id == destinationWorkspaceID } ?? groups.first
     }
 
-    /// Where a session the phone starts *here* lands — a plain shell or a chat,
-    /// both of which run on the Mac. Only a workspace on the Mac itself
+    /// Where a session the phone starts *here* lands — a plain shell, which
+    /// runs on the Mac. Only a workspace on the Mac itself
     /// qualifies: one on a box would be claiming a machine the process isn't on,
     /// and the Mac files it locally regardless, so offering one would promise
     /// what it will not do. nil when the roster has no local workspace yet,
@@ -108,31 +103,7 @@ final class RosterStore {
         workspaceGroups.filter { $0.deviceAlias == nil }
     }
 
-    /// The loose-agent-sessions container in the destination workspace — the
-    /// target a phone-started chat lands in. A workspace with no chats yet gets
-    /// a stand-in whose id the backend supplies, so the phone can seed the first
-    /// chat there the way `.startTerminal` seeds the first terminal. nil when no
-    /// local workspace exists to land in, or when the peer has no such container
-    /// to seed.
-    var chatsProject: MockProject? {
-        guard let workspace = destinationWorkspace else { return nil }
-        if let existing = workspace.projects.first(where: { $0.kind == "chats" }) { return existing }
-        guard let containerID = client?.looseChatsContainerID(workspaceID: workspace.id) else {
-            return nil
-        }
-        return MockProject(
-            name: localized("Chats"),
-            path: "",
-            rosterID: containerID,
-            kind: "chats",
-            workspaceID: workspace.id,
-            workspaceName: workspace.name,
-            sessions: []
-        )
-    }
-
-    /// The Mac's loose-terminals container in the destination workspace, the
-    /// shell twin of `chatsProject`. Only ever the optimistic row's stand-in:
+    /// The Mac's loose-terminals container in the destination workspace. Only ever the optimistic row's stand-in:
     /// `.startTerminal` names the workspace itself and needs no container.
     private var terminalsProject: MockProject? {
         guard let workspace = destinationWorkspace else { return nil }

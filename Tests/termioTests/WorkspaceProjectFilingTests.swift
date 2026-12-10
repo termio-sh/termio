@@ -173,4 +173,32 @@ final class WorkspaceProjectFilingTests: XCTestCase {
                        "a project on another machine is no gap")
         XCTAssertEqual(store.projects(inWorkspace: box.id).map(\.name), ["r"])
     }
+
+    // MARK: - Chats are gone
+
+    /// Older builds started loose agents ("chats") in `~/.termio/chats`. They load
+    /// as shells, so a relaunch never starts an agent at `$HOME`; a shell the user
+    /// turned into an agent by running one keeps its agent and its resume pin.
+    func testSavedChatsLoadAsShells() throws {
+        let chatRoot = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".termio/chats").path
+        let json = """
+        {"id": "A0000000-0000-0000-0000-000000000001", "name": "Tabs",
+         "terminals": [
+           {"id": "70000000-0000-0000-0000-000000000001", "title": "Claude Code",
+            "agent": "claudeCode", "createdAt": 0, "resumeID": "merged-chat",
+            "spawnDirectory": "\(chatRoot)"},
+           {"id": "70000000-0000-0000-0000-000000000002", "title": "Claude Code",
+            "agent": "claudeCode", "createdAt": 0, "resumeID": "promoted"}
+         ],
+         "chats": [
+           {"id": "71000000-0000-0000-0000-000000000001", "title": "Codex",
+            "agent": "codex", "createdAt": 0, "resumeID": "old-chat"}
+         ]}
+        """
+        let workspace = try JSONDecoder().decode(Workspace.self, from: Data(json.utf8))
+        XCTAssertEqual(workspace.looseSessions.map(\.agent), [.terminal, .claudeCode, .terminal])
+        XCTAssertEqual(workspace.looseSessions.map(\.resumeID), [nil, "promoted", nil])
+        XCTAssertEqual(workspace.looseSessions.map(\.spawnDirectory), [nil, nil, nil])
+    }
 }

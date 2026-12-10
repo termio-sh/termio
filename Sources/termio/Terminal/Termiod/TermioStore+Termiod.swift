@@ -2426,6 +2426,13 @@ extension TermioStore {
                 // shell into the Terminals bucket — that mismatch between where
                 // you clicked and what you got is exactly the confusion this
                 // replaces.
+                // An agent starts only inside a project. If its project went away
+                // while the machine was getting ready, start nothing rather than
+                // a loose agent.
+                if agent != .terminal,
+                   projectID.flatMap({ id in self.projects.first { $0.id == id } }) == nil {
+                    return
+                }
                 if let projectID, let project = self.projects.first(where: { $0.id == projectID }) {
                     let target = KnownDevice(alias: host, deviceID: device.id)
                     guard let checkout = self.remoteCheckoutReading(for: project, on: target) else {

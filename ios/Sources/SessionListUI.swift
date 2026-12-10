@@ -248,7 +248,7 @@ struct WorkspaceGroup {
     }
 
     /// Every session in the group's containers, in roster order — what the
-    /// session tabs (Terminals, Chats) list under the header, where the
+    /// session tab (Terminals) lists under the header, where the
     /// container itself is the tab and only its sessions are rows.
     var sessions: [MockSession] { projects.flatMap(\.sessions) }
 

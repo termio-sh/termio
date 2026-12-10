@@ -100,17 +100,13 @@ final class TermiodHostViewRosterTests: XCTestCase {
         XCTAssertEqual(drawnProjects(backend), ["Fresh"])
     }
 
-    /// Loose chats and loose terminals ask the host for `.loose` placement so
-    /// a registered `$HOME` project does not capture them; registered folders
-    /// address their host project by id.
+    /// Loose terminals ask the host for `.loose` placement so a registered
+    /// `$HOME` project does not capture them; registered folders address their
+    /// host project by id.
     func testPlacementMarksLooseContainersAndRegisteredProjects() throws {
         let backend = makeBackend()
         try handshake(backend, caps: "\"events\",\"resources\",\"view\"")
         backend.receive(try viewChanged(revision: 1, projects: [(path: "/root", label: "Home")]))
-        XCTAssertEqual(
-            backend.placement(forProjectID: TermiodRoster.chatsProjectID, root: "/root/.termio/chats"),
-            .loose
-        )
         XCTAssertEqual(
             backend.placement(forProjectID: TermiodRoster.terminalsProjectID, root: "/root"),
             .loose

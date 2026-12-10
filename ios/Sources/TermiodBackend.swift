@@ -137,24 +137,16 @@ final class TermiodBackend: DeviceClient {
     // MARK: - Sessions
 
     func startSession(projectID: String, agentID: String) {
-        guard let root = root(ofProjectID: projectID) else {
+        // An agent starts only in a folder: the loose container is `$HOME`,
+        // where an agent can read and write `~/.ssh`.
+        guard let root = TermiodRoster.root(ofProjectID: projectID) else {
             onError?(localized("That project isn't on this device."))
             return
         }
-        // A loose chat belongs to no checkout, and the empty project below is
-        // what files it under Chats rather than under a folder named after its
-        // scratch directory.
-        let isLooseChat = projectID == TermiodRoster.chatsProjectID
         create(
-            // A spawn into a missing directory is refused, and the scratch root
-            // will not exist on a box nobody has started a chat on, so the
-            // shell creates it on the way in instead.
-            cwd: isLooseChat ? channel.homeDirectory : root,
-            argv: isLooseChat
-                ? TermiodAgentLaunch.looseChatArgv(forAgent: agentID, root: root)
-                : TermiodAgentLaunch.argv(forAgent: agentID),
-            workstream: Termiod.WorkstreamSpecification(
-                agentId: agentID, project: isLooseChat ? "" : root),
+            cwd: root,
+            argv: TermiodAgentLaunch.argv(forAgent: agentID),
+            workstream: Termiod.WorkstreamSpecification(agentId: agentID, project: root),
             place: placement(forProjectID: projectID, root: root),
             agentID: agentID
         )
@@ -174,7 +166,7 @@ final class TermiodBackend: DeviceClient {
     /// containers always ask for `.loose` so a registered `$HOME` project
     /// never captures them; a registered folder names its host project id.
     func placement(forProjectID projectID: String, root: String) -> Termiod.Place? {
-        if projectID == TermiodRoster.chatsProjectID || projectID == TermiodRoster.terminalsProjectID {
+        if projectID == TermiodRoster.terminalsProjectID {
             return .loose
         }
         return hostView?.projects.first { $0.path == root }.map { .project($0.id) }
@@ -189,25 +181,13 @@ final class TermiodBackend: DeviceClient {
         }
     }
 
-    /// One per box, so there is nothing to find or create.
-    func looseChatsContainerID(workspaceID _: String) -> String? {
-        TermiodRoster.chatsProjectID
-    }
-
     /// The device path a container id addresses. A folder carries its own; the
-    /// two loose containers hang off the account's home directory, which only
-    /// the handshake knows.
+    /// loose container hangs off the account's home directory, which only the
+    /// handshake knows.
     private func root(ofProjectID id: String) -> String? {
         if let root = TermiodRoster.root(ofProjectID: id) { return root }
-        let home = channel.homeDirectory
-        switch id {
-        case TermiodRoster.terminalsProjectID:
-            return TermiodRoster.looseTerminalRoot(homeDirectory: home)
-        case TermiodRoster.chatsProjectID:
-            return TermiodRoster.looseChatRoot(homeDirectory: home)
-        default:
-            return nil
-        }
+        guard id == TermiodRoster.terminalsProjectID else { return nil }
+        return TermiodRoster.looseTerminalRoot(homeDirectory: channel.homeDirectory)
     }
 
     /// `attach` with `create_if_missing` is the protocol's only spawn verb, so
@@ -1030,7 +1010,6 @@ private extension DeviceRoster {
                 // are the client's.
                 let name = switch project.kind {
                 case .terminals: localized("Terminals")
-                case .chats: localized("Chats")
                 case .folder: project.name
                 }
                 return MockProject(
@@ -1105,20 +1084,8 @@ enum TermiodAgentLaunch {
         return ["/bin/sh", "-lc", "exec \(shellQuoted(id))"]
     }
 
-    /// The same, into the scratch directory a loose agent belongs in — created
-    /// on the way, because nothing on the device has made it yet.
-    static func looseChatArgv(forAgent id: String, root: String) -> [String] {
-        let directory = shellQuoted(root)
-        guard id != RosterAgent.terminal.id else {
-            return ["/bin/sh", "-lc", "mkdir -p \(directory) && cd \(directory) && exec \"$SHELL\" -l"]
-        }
-        return ["/bin/sh", "-lc",
-                "mkdir -p \(directory) && cd \(directory) && exec \(shellQuoted(id))"]
-    }
-
-    /// Single-quoted for `sh`. Neither an agent id nor a root is hostile, but
-    /// both land inside a shell command and a path with a space in it would
-    /// otherwise spawn in the wrong place.
+    /// Single-quoted for `sh`. An agent id is not hostile, but it lands inside
+    /// a shell command.
     private static func shellQuoted(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }

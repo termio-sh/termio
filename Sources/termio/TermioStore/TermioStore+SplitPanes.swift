@@ -185,6 +185,9 @@ extension TermioStore {
         in scope: ControlScope, agent: AgentPreset, anchor: Session.ID?, takeFocus: Bool,
         direction: SplitDirection?, ratio: Double?
     ) -> Session.ID? {
+        // An agent starts inside a project, never loose: loose rows run at
+        // `$HOME`, where an agent can read and write `~/.ssh`.
+        guard scope.project != nil || agent == .terminal else { return nil }
         let inScope = Set(scope.sessions.map(\.id))
         let anchorID = anchor.flatMap { inScope.contains($0) ? $0 : nil }
             ?? selectedSessionID.flatMap { inScope.contains($0) ? $0 : nil }
@@ -192,9 +195,9 @@ extension TermioStore {
 
         guard let anchorID, let anchorHome = locate(anchorID) else {
             // Nothing to split against. A project still takes a normal add; a
-            // loose scope with no rows left falls back to a scratch session.
+            // loose scope with no rows left falls back to a scratch shell.
             guard let project = scope.project else {
-                addScratchSession(agent: agent)
+                addScratchSession()
                 return selectedSessionID
             }
             return addSession(to: project.id, agent: agent, takeFocus: takeFocus)

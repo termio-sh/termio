@@ -47,7 +47,7 @@ struct MockProject: Identifiable {
     var rosterID: String?
     /// Current git branch of the checkout (nil for non-repos / mock data).
     var branch: String?
-    /// The Mac's `ProjectKind` raw value ("folder" / "terminals" / "chats");
+    /// The Mac's `ProjectKind` raw value ("folder" / "terminals");
     /// nil for mock data — treat as a plain folder project.
     var kind: String?
     /// The workspace this project is filed under on the Mac, and that

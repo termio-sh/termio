@@ -3,13 +3,11 @@ import TermioShared
 import UIKit
 
 /// The Terminals tab: the Mac's loose shell sessions (the `terminals`-kind
-/// container) — the phone twin of the desktop sidebar's Terminals section, and
-/// the exact mirror of the Chats tab for shells instead of agents. Loose
+/// container) — the phone twin of the desktop sidebar's loose sessions. Loose
 /// terminals used to fall through as a project *folder* you had to tap into;
-/// promoting them to their own tab keeps a live shell one tap away, the same
-/// shape Chats already got. A row goes straight to its terminal. The ＋ opens a
-/// new plain shell at `~` — no agent to pick, so (unlike Chats) it carries no
-/// per-agent menu.
+/// their own tab keeps a live shell one tap away. A row goes straight to its
+/// terminal. The ＋ opens a new plain shell at `~` — no agent to pick, because
+/// an agent starts inside a project, so it carries no per-agent menu.
 ///
 /// Sectioned by workspace, like the Projects list: there is one loose funnel per
 /// workspace, so with two machines paired a flat list would show both boxes'

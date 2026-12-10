@@ -153,13 +153,12 @@ final class TermiodRosterSynthesisTests: XCTestCase {
         XCTAssertEqual(tree.first?.id, TermiodRoster.projectID(forRoot: "/srv/repo"))
     }
 
-    /// No project, an agent: the workspace's Chats container, whose root is the
-    /// scoped scratch directory an autonomous agent belongs in — never `$HOME`.
-    func testALooseAgentSessionLandsInChats() throws {
+    /// No project, an agent: still the workspace's Terminals. There is no
+    /// separate container for loose agents.
+    func testALooseAgentSessionLandsInTerminals() throws {
         let tree = projects([try session(id: "a", cwd: "/home/dev", agentID: "claude")])
-        XCTAssertEqual(tree.map(\.kind), [.chats])
-        XCTAssertEqual(tree.first?.id, TermiodRoster.chatsProjectID)
-        XCTAssertEqual(tree.first?.path, "/home/dev/.termio/chats")
+        XCTAssertEqual(tree.map(\.kind), [.terminals])
+        XCTAssertEqual(tree.first?.id, TermiodRoster.terminalsProjectID)
     }
 
     /// **The regression this rule exists for.** A loose shell spawns at `$HOME`
@@ -187,19 +186,19 @@ final class TermiodRosterSynthesisTests: XCTestCase {
 
     // MARK: - Shape
 
-    /// Terminals, then Chats, then the folders — the desktop's own emission
-    /// order, so the phone's list reads the way the sidebar does.
+    /// Terminals, then the folders — the desktop's own emission order, so the
+    /// phone's list reads the way the sidebar does.
     func testContainersComeBeforeFoldersInTheDesktopsOrder() throws {
         let tree = projects([
             try session(id: "folder", cwd: "/srv/two", project: "/srv/two"),
-            try session(id: "chat", agentID: "claude"),
+            try session(id: "agent", agentID: "claude"),
             try session(id: "shell", cwd: "/srv/one"),
         ])
-        XCTAssertEqual(tree.map(\.kind), [.terminals, .chats, .folder])
+        XCTAssertEqual(tree.map(\.kind), [.terminals, .folder])
     }
 
     /// An empty funnel is not shown: a box with no loose sessions has no
-    /// Terminals or Chats container at all.
+    /// Terminals container at all.
     func testAnEmptyLooseContainerIsNotEmitted() throws {
         let tree = projects([try session(id: "a", cwd: "/srv/repo", project: "/srv/repo")])
         XCTAssertEqual(tree.map(\.kind), [.folder])
@@ -225,22 +224,20 @@ final class TermiodRosterSynthesisTests: XCTestCase {
         )
         XCTAssertEqual(first.map(\.id), [
             TermiodRoster.terminalsProjectID,
-            TermiodRoster.chatsProjectID,
             TermiodRoster.projectID(forRoot: "/srv/one"),
             TermiodRoster.projectID(forRoot: "/srv/two"),
         ])
         XCTAssertEqual(first.last(where: { $0.kind == .folder })?.sessions.map(\.id), ["b"])
-        XCTAssertEqual(first[2].sessions.map(\.id), ["a", "c"])
+        XCTAssertEqual(first[1].sessions.map(\.id), ["a", "c"])
     }
 
     /// A project id has to be readable back into the path it addresses, because
     /// every file and spawn verb over there is scoped by an absolute path. The
-    /// two container ids deliberately do not resolve here — their roots depend
-    /// on the device's home directory, which the handshake supplies.
+    /// container id deliberately does not resolve here — its root depends on
+    /// the device's home directory, which the handshake supplies.
     func testAProjectIDRoundTripsToItsRoot() {
         let id = TermiodRoster.projectID(forRoot: "/srv/repo")
         XCTAssertEqual(TermiodRoster.root(ofProjectID: id), "/srv/repo")
         XCTAssertNil(TermiodRoster.root(ofProjectID: TermiodRoster.terminalsProjectID))
-        XCTAssertNil(TermiodRoster.root(ofProjectID: TermiodRoster.chatsProjectID))
     }
 }

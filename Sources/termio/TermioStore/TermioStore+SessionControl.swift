@@ -313,11 +313,16 @@ extension TermioStore {
             preset = resolved
         } else if let caller, !effectiveAgent(for: caller).isShell {
             preset = effectiveAgent(for: caller)
-        } else if let fallback = defaultChatAgent() {
+        } else if let fallback = defaultAgent() {
             preset = fallback
         } else {
             return controlError(request, "no_agent",
                 "No coding agent is enabled — pass --agent <name>.")
+        }
+
+        if scope.project == nil && !preset.isShell {
+            return controlError(request, "no_project",
+                "Agents start inside a project. Run this from a project's tab, or pass --agent terminal.")
         }
 
         // Placement requests are validated before anything is created, so a
@@ -1084,7 +1089,7 @@ extension TermioStore {
     /// Resolves the calling agent to its project or loose-terminal roster: by
     /// the caller's session identity (`TERMIO_TAB`, legacy `TERMIO_SESSION`, or
     /// `TERMIOD_SESSION_ID`), else by a working directory inside an open project
-    /// or one of this Mac's loose roots (`looseChatRoot` or exact `$HOME`).
+    /// or this Mac's loose root (exactly `$HOME`).
     private func callerScope(session id: String?, cwd: String?) -> ControlScope? {
         if let home = locateCallerSession(id) {
             return scope(at: home)
@@ -1098,10 +1103,10 @@ extension TermioStore {
         if let index = projects.firstIndex(where: { contains($0.path) }) {
             return scope(at: .project(project: index, session: 0))
         }
-        // A shell started inside the loose-chat directory or directly in the
-        // loose-terminal root ($HOME) belongs to this Mac's loose sessions.
+        // A shell started directly in the loose-terminal root ($HOME) belongs to
+        // this Mac's loose sessions.
         let looseHome = URL(fileURLWithPath: Self.looseTerminalRoot).standardizedFileURL.path
-        guard contains(Self.looseChatRoot) || target == looseHome,
+        guard target == looseHome,
               let index = workspaces.firstIndex(where: { $0.id == workspaceForThisMac.id })
         else { return nil }
         return scope(at: .loose(workspace: index, session: 0))

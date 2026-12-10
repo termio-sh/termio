@@ -50,7 +50,7 @@ scanning the QR code in the Mac app's Settings ▸ Mobile.
 <td width="62%"><img alt="Project sessions and worktrees in the Termio sidebar" src="web/landing/public/screenshots/docs/04-project-session-hierarchy.png" width="100%" /></td>
 <td width="38%" valign="top">
 <h3>Projects hold sessions</h3>
-<p>One project per checkout, its terminals and agents underneath. Chats sit above that — scratch agent sessions that don't belong to any project.</p>
+<p>One project per checkout, its terminals and agents underneath.</p>
 </td>
 </tr>
 <tr>

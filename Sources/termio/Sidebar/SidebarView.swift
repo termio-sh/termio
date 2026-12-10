@@ -547,7 +547,7 @@ func hostMenuItems(store: TermioStore, workspace id: Workspace.ID) -> [SidebarMe
     if let alias = workspace.deviceAlias {
         items.append(.action(localized("New Terminal")) { store.addRemoteTerminal(host: alias) })
     } else {
-        items.append(.action(localized("New Terminal")) { store.addScratchSession(agent: .terminal) })
+        items.append(.action(localized("New Terminal")) { store.addScratchSession() })
     }
     items.append(.action(localized("Open Project…")) { store.presentOpenProjectPanel(on: workspace) })
     if !workspace.looseSessions.isEmpty {
@@ -560,11 +560,10 @@ func hostMenuItems(store: TermioStore, workspace id: Workspace.ID) -> [SidebarMe
 }
 
 /// The right-click menu of a project: New Terminal, a
-/// "New Agent Session ▸" submenu with one row per enabled agent (the same row shape
-/// as File ▸ New Chat), then the project's own actions. Mirrors the header's hover
+/// "New Agent Session ▸" submenu with one row per enabled agent, then the
+/// project's own actions. Mirrors the header's hover
 /// controls so both routes stay in sync. A host's loose sessions are not a folder
-/// project — agents don't belong in `$HOME` (they get a real project or the scoped
-/// scratch directory), and Finder actions are about a project's directory — so a
+/// project — agents don't belong in `$HOME`, and Finder actions are about a project's directory — so a
 /// host section's menu is `hostMenuItems`.
 @MainActor
 func projectMenuItems(store: TermioStore, settings: AppSettings, project: Project) -> [SidebarMenuItem] {

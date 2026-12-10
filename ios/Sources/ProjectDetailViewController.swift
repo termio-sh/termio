@@ -144,7 +144,7 @@ final class ProjectDetailViewController: UIViewController {
     // MARK: - Add button
 
     /// The compose ＋ floats in the bottom-right corner as a glass FAB, above
-    /// the native tab bar — matching the Terminals/Chats lists. Added after the
+    /// the native tab bar — matching the Terminals list. Added after the
     /// table so it sits above the rows.
     private func configureFab() {
         addButton.translatesAutoresizingMaskIntoConstraints = false
