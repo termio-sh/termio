@@ -198,8 +198,11 @@ struct SidebarView: View {
     /// One project's rows: its header, then (unless folded) its sessions.
     @ViewBuilder
     private func projectBlock(_ project: Project, in section: Workspace?, isFirstRow: Bool = false) -> some View {
-        // The section in your hand, dimmed in the gap it would land in.
+        // The section in your hand is drawn under the pointer (`SidebarDragOverlay`);
+        // here it holds the gap it would land in, empty, as Rex does.
         let lifted = sidebarDrag.movingProject == project.id
+        let folded = collapsedProjects.contains(project.id) && !isFiltering
+        let sessions = store.sidebarOrder(sessionsShown(in: project))
         ProjectHeader(
             project: project,
             isCollapsed: collapsedProjects.contains(project.id),
@@ -211,17 +214,18 @@ struct SidebarView: View {
             marksDevice: section?.device.isThisMac ?? true,
             isFirstRow: isFirstRow
         )
-        .modifier(ProjectHeaderDrag(project: project, geometry: projectGeometry))
-        .opacity(lifted ? 0.4 : 1)
-        if !collapsedProjects.contains(project.id) || isFiltering {
+        .modifier(ProjectHeaderDrag(project: project, geometry: projectGeometry,
+                                    rows: folded ? [] : groupedRows(sessions).map(\.shown.id),
+                                    leading: sidebarRowInset))
+        .opacity(lifted ? 0 : 1)
+        if !folded {
             // Every session the project owns, whichever machine it runs on. A session
             // opened from this row with "New Terminal ▸ <device>" belongs to the row
             // that opened it; the device mark on the row is what says it is elsewhere.
-            let sessions = store.sidebarOrder(sessionsShown(in: project))
             ForEach(groupedRows(sessions)) { row in
                 SessionRow(session: row.shown, chrome: chrome, leadingIndent: sidebarRowInset,
                            marksDevice: marksDevice(row.shown, in: section), groupMembers: row.members)
-                    .opacity(lifted ? 0.4 : 1)
+                    .opacity(lifted ? 0 : 1)
             }
         }
     }

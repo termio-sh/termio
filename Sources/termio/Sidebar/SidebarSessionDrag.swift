@@ -130,25 +130,29 @@ struct SidebarListDropDelegate: DropDelegate {
 /// (`TermioStore.sidebarProjects`), so the drop's result is on screen before the drop.
 struct ProjectHeaderDrag: ViewModifier {
     @EnvironmentObject var store: TermioStore
-    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject private var sidebarDrag: SidebarDragState
     let project: Project
     let geometry: ProjectDropGeometry
+    /// The rows shown under the header, which the lifted card carries.
+    let rows: [Session.ID]
+    let leading: CGFloat
     @State private var place = UUID()
 
     func body(content: Content) -> some View {
         content
             .onDrag {
                 store.beginProjectDrag(project.id)
+                if let header = geometry.headers[place]?.frame {
+                    sidebarDrag.liftedSection = .init(header: header, rows: rows, leading: leading)
+                }
                 // The folder's path: a stray drop on a terminal or a text field types
                 // something that works, as dragging the folder from Finder would.
                 return NSItemProvider(object: project.path as NSString)
             } preview: {
-                Text(project.name)
-                    .font(settings.interfaceHeaderFont)
-                    .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                // Nothing, as for a row: the sidebar draws the whole section in your hand
+                // (`SidebarDragOverlay`), at its own size, where the system would draw a
+                // scaled, faded image of the header alone.
+                Color.clear.frame(width: 1, height: 1)
             }
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
@@ -286,6 +290,12 @@ struct SidebarDragOverlay: View {
                     floatingRow(session)
                 }
             }
+            if let moving = sidebarDrag.movingProject, let section = sidebarDrag.liftedSection,
+               let project = store.projects.first(where: { $0.id == moving }) {
+                TimelineView(.animation) { _ in
+                    floatingSection(project, section)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .allowsHitTesting(false)
@@ -296,6 +306,9 @@ struct SidebarDragOverlay: View {
         }
         // A drag of the same row later takes its own grab, not this one's.
         .onChange(of: lifted == nil) { _, ended in
+            if ended { pointer.release() }
+        }
+        .onChange(of: sidebarDrag.movingProject == nil) { _, ended in
             if ended { pointer.release() }
         }
         .onChange(of: sidebarDrag.settling) { _, settling in
@@ -351,6 +364,60 @@ struct SidebarDragOverlay: View {
         guard y < target.minY || y > target.maxY else { return }
         DispatchQueue.main.async { store.cancelSessionGroupDwell() }
     }
+
+    /// The project section in your hand, as Rex lifts it: the header and every row under it
+    /// on one rounded card of glass, following the pointer up and down the column while the
+    /// other sections make the gap it would land in.
+    @ViewBuilder
+    private func floatingSection(_ project: Project, _ section: SidebarDragState.LiftedSection) -> some View {
+        if let location = pointer.location() {
+            let header = section.header.offsetBy(dx: -frame.minX, dy: -frame.minY)
+            let rowHeight = store.sessionRowFrames.values.first?.height ?? header.height
+            let height = header.height + rowHeight * CGFloat(section.rows.count) + Self.sectionCardInset
+            let grab = pointer.grab(for: project.id, default: location.y - header.minY)
+            let top = min(max(location.y - grab, 0), max(frame.height - height, 0))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(project.name)
+                    .font(settings.interfaceHeaderFont)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(height: header.height)
+                ForEach(section.rows, id: \.self) { id in
+                    if let session = store.session(id) {
+                        HStack(spacing: 6) {
+                            TabIconTile(session: session, agent: store.effectiveAgent(for: session),
+                                        foreground: store.foregroundCommand(for: session.id), size: 20)
+                                .frame(width: TabIconStack.tile, height: TabIconStack.tile)
+                            Text(store.displayTitle(for: session))
+                                .font(settings.interfaceFont)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .frame(height: rowHeight)
+                    }
+                }
+            }
+            .padding(.leading, section.leading)
+            .padding(.trailing, 12)
+            .padding(.bottom, Self.sectionCardInset)
+            .frame(width: frame.width - 2 * Self.sectionCardMargin, height: height, alignment: .topLeading)
+            .clipped()
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                shape.fill(.regularMaterial)
+                    .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8))
+                    .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+            }
+            .offset(x: Self.sectionCardMargin, y: top)
+            .opacity((0...frame.width).contains(location.x) ? 1 : 0)
+        }
+    }
+
+    /// How far the lifted section's card sits in from the column's edges, and the room it
+    /// keeps under its last row.
+    private static let sectionCardMargin: CGFloat = 6
+    private static let sectionCardInset: CGFloat = 6
 
     @ViewBuilder
     private func floatingRow(_ session: Session) -> some View {
