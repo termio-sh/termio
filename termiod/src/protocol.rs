@@ -1156,13 +1156,11 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
     },
-    /// Rename or pin a project. Capability `view_import`.
+    /// Rename a project. Capability `view_import`.
     ProjectSet {
         project: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         label: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pinned: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
     },

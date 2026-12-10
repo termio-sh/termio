@@ -346,16 +346,6 @@ extension TermioStore {
         }
     }
 
-    /// Pins or unpins a project. Pinned projects sort ahead of the rest in the sidebar
-    /// (see `orderedProjects`); the flag persists via `projects`' `didSet`.
-    func togglePinned(_ id: Project.ID) {
-        guard let index = projects.firstIndex(where: { $0.id == id }) else { return }
-        projects[index].pinned.toggle()
-        if let device = hostDevice(of: projects[index]) {
-            setHostPinned(projects[index], pinned: projects[index].pinned, on: device)
-        }
-    }
-
     /// Moves a project to just before `before`, or after the last project on its
     /// machine without one: the sidebar's order, which a drag sets and the host keeps.
     func moveProject(_ id: Project.ID, before: Project.ID?) {
@@ -389,12 +379,6 @@ extension TermioStore {
         }
         order.insert(project, at: to)
         return order
-    }
-
-    /// Pins or unpins a session into the sidebar's top "Pinned" working set. The row
-    /// stays in its normal tree spot; the pin adds a shortcut up top.
-    func toggleSessionPinned(_ id: Session.ID) {
-        updateSession(id) { $0.pinned.toggle() }
     }
 
     /// Opens a project on one machine: `workspace`'s, or the machine the

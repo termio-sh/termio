@@ -176,7 +176,7 @@ struct SessionRowDragAndDrop: ViewModifier {
     /// Measured, not assumed: the drop zones are fractions of the row, and row
     /// height follows the interface row padding.
     @State private var rowHeight: CGFloat = 0
-    /// This appearance of the session, which the pinned set can show twice.
+    /// This row on screen, the key `sessionRowFrames` files it under.
     @State private var place = UUID()
 
     func body(content: Content) -> some View {

@@ -5560,42 +5560,12 @@
         }
       }
     },
-    "Pin": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "固定"
-          }
-        }
-      }
-    },
-    "Pin to Top": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "固定到顶部"
-          }
-        }
-      }
-    },
     "Pink": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "粉色"
-          }
-        }
-      }
-    },
-    "Pinned": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已固定"
           }
         }
       }
@@ -7928,16 +7898,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消编组"
-          }
-        }
-      }
-    },
-    "Unpin": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取消固定"
           }
         }
       }

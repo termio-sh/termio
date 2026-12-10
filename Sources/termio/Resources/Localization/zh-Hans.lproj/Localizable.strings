@@ -1336,14 +1336,8 @@
 	<string>选择从外部访问 %@ 的方式。Termio 会通过 SSH 在那台机器上运行它，并把地址读回来——你不需要手输任何地址。</string>
 	<key>Pick the branch this one would merge into.</key>
 	<string>选择这个分支将要合入的分支。</string>
-	<key>Pin</key>
-	<string>固定</string>
-	<key>Pin to Top</key>
-	<string>固定到顶部</string>
 	<key>Pink</key>
 	<string>粉色</string>
-	<key>Pinned</key>
-	<string>已固定</string>
 	<key>Placeholder: %@</key>
 	<string>占位符：%@</string>
 	<key>Play sound</key>
@@ -2036,8 +2030,6 @@
 	<string>取消编组</string>
 	<key>Unit</key>
 	<string>单位</string>
-	<key>Unpin</key>
-	<string>取消固定</string>
 	<key>Unsaved changes — press ⌘S to save to %@</key>
 	<string>有未保存的更改 — 按 ⌘S 保存到 %@</string>
 	<key>Unsaved changes — saving…</key>

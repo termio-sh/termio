@@ -74,8 +74,6 @@ private let sidebarRowInset: CGFloat = 16
 
 /// Left column: projects, each a section containing its sessions. Hovering a
 /// project header reveals VSCode-style quick-add buttons (one per agent preset).
-/// One pinned session lifted into the sidebar's top working set, paired with its parent
-/// project for the origin breadcrumb. A loose session has no project, so it carries none.
 /// One sidebar row: a session alone, or a split group drawn as one row.
 private struct SidebarGroupRow: Identifiable {
     let id: Session.ID
@@ -83,93 +81,6 @@ private struct SidebarGroupRow: Identifiable {
     let shown: Session
     /// Every member, in sidebar order, when the row is a group; empty for a session alone.
     let members: [Session]
-}
-
-private struct PinnedSessionEntry: Identifiable {
-    let project: Project?
-    let session: Session
-    var id: Session.ID { session.id }
-}
-
-/// A muted top-level *section* header — the tier above project folders. Used for Pinned
-/// and for each host: an uppercase, tracked, grey label. Collapsible (tap the row), with
-/// an optional right-click menu (a host's New/Close actions).
-/// Deliberately distinct from `ProjectHeader` so a section never reads as a folder.
-private struct SidebarSectionHeader: View {
-    @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
-    @EnvironmentObject var settings: AppSettings
-    let title: String
-    let chrome: ChromeTheme?
-    var isCollapsed: Bool = false
-    /// The first section has no group above it to separate from, so it drops the
-    /// separator padding and pins its label to the very top of the scroll content —
-    /// otherwise the column reads as starting late, below where the scroller begins.
-    var isFirstSection: Bool = false
-    var toggleCollapsed: () -> Void = {}
-    var menuItems: [SidebarMenuItem] = []
-    @State private var isMenuOpen = false
-
-    var body: some View {
-        HStack(spacing: 5) {
-            // No leading glyph: the rows below already carry a column of icons, so a
-            // section icon on top of that just reads as clutter. The label alone — same
-            // interface font as the rows (size + family), set apart only by uppercase +
-            // tracking + a heavier semibold weight — is the section marker.
-            Text(title)
-                .font(settings.interfaceFont)
-                .fontWeight(.semibold)
-                .tracking(0.6)
-                .textCase(.uppercase)
-                .foregroundStyle(.secondary)
-            // Disclosure arrow right after the label, pointing right when the section is
-            // folded and turned down when it's open. The same glyph, size and weight as a
-            // project header's fold chevron, so the column carries one chevron.
-            Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                .animation(.easeInOut(duration: 0.18), value: isCollapsed)
-            Spacer(minLength: 4)
-        }
-        // Generous top padding is the separator between sections — whitespace, not a
-        // rule — so each group reads as its own block without a hairline. It lives in
-        // the row, not in the list's `contentMargins`: a scroll-content inset is
-        // recomputed whenever the split view relayouts the sidebar, so toggling the
-        // inspector dropped it for a frame and the rows jumped. Padding inside a row
-        // cannot be recomputed.
-        .padding(.top, isFirstSection ? 0 : 12)
-        .padding(.bottom, 2)
-        // Dropping the padding alone doesn't lift the first label: a `.sidebar` list
-        // floors every row at 32pt, and a header's content is barely half that, so the
-        // row keeps its height and just re-centers the label inside it. The two lines
-        // below take that reclaimed space instead of leaving it above the text —
-        // top-alignment pins the label to the row's top edge, and zeroed row insets
-        // drop the 4pt SwiftUI reserves there. Horizontal insets come from the table's
-        // own cell indent, not from here, so zeroing these keeps the left baseline the
-        // rows share.
-        .frame(maxHeight: isFirstSection ? .infinity : nil, alignment: .top)
-        .listRowInsets(isFirstSection ? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0) : nil)
-        // No `listRowInsets` override — the header keeps the rows' default inset so both
-        // share one left baseline, and the same trim as a top-level row (`leadingIndent`
-        // 0) puts the label's left edge on the folder/terminal glyph's. A 15pt glyph in
-        // its 16pt slot leaves no inset to compensate for, so any extra leading here
-        // pushes the section labels off the column the rows below them establish.
-        .padding(.leading, -sidebarLeadingTrim)
-        .contentShape(Rectangle())
-        .onTapGesture { toggleCollapsed() }
-        .background {
-            // Only sections that offer actions (a host) get a right-click menu; the
-            // Pinned label has none, so it stays a passive divider.
-            if !menuItems.isEmpty {
-                SidebarRowContextMenu(items: { menuItems }) { isMenuOpen = $0 }
-            }
-        }
-        .background(OutlineViewFixups())
-        .listRowBackground(
-            SidebarRowHighlight(isSelected: false, isHovering: isMenuOpen, chrome: chrome)
-                .animation(.easeInOut(duration: 0.12), value: isMenuOpen)
-        )
-    }
 }
 
 struct SidebarView: View {
@@ -186,7 +97,6 @@ struct SidebarView: View {
     // header and the session rows are siblings — only the parent can both toggle the
     // fold and omit the collapsed project's rows.
     @State private var collapsedProjects: Set<Project.ID> = []
-    @State private var pinnedCollapsed = false
     /// Where this sidebar's project headers are, for a dragged section to find its gap.
     @State private var projectGeometry = ProjectDropGeometry()
     /// Follows System Settings ▸ Show scroll bars, and a mouse plugged in or out.
@@ -208,27 +118,12 @@ struct SidebarView: View {
         // macOS has no `listSectionSpacing`. So the grouping is hand-rolled — our
         // own quiet section labels — keeping folded rows tight.
         //
-        // Row order: the shown host's "Pinned" working set first, then its loose
-        // sessions, then its projects. A project's membership in the pinned group is
-        // itself the pin cue, so pinned rows carry no per-row badge. A row marks its
+        // Row order: the shown host's loose sessions, then its projects. A row marks its
         // device only when it runs on a machine other than the shown host.
         // One machine at a time: the host switcher above the list picks which
         // (`SidebarHostSwitcher`), and the selection moves it too.
         let host = store.shownHost(selection: window.selectedSessionID, emptyHost: window.emptyHostID)
         let hosts = [host]
-        let pinnedProjects = hosts.flatMap { store.sidebarProjects(inWorkspace: $0.id) }.filter(\.pinned)
-        // Pinned sessions, minus any already shown inside a pinned project, so the
-        // working set never shows the same session twice.
-        let pinnedSessions: [PinnedSessionEntry] = hosts.flatMap { host -> [PinnedSessionEntry] in
-            let filed = store.projects(inWorkspace: host.id).filter { !$0.pinned }.flatMap { project in
-                project.sessions.filter(\.pinned).map { PinnedSessionEntry(project: project, session: $0) }
-            }
-            let loose = host.looseSessions.filter(\.pinned).map { PinnedSessionEntry(project: nil, session: $0) }
-            return filed + loose
-        }
-        let shownPinnedProjects = pinnedProjects.filter { !sessionsShown(in: $0).isEmpty || projectMatches($0) }
-        let shownPinnedSessions = pinnedSessions.filter { matches($0.session) }
-        let hasPinned = !shownPinnedProjects.isEmpty || !shownPinnedSessions.isEmpty
         return List {
             // Nudge when agents are running but the status hooks are off — without them
             // the sidebar spinner stays dark. One tap enables (and reinstalls) them.
@@ -237,28 +132,7 @@ struct SidebarView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
-            if hasPinned {
-                SidebarSectionHeader(
-                    title: localized("Pinned"),
-                    chrome: chrome,
-                    isCollapsed: pinnedCollapsed,
-                    isFirstSection: true,
-                    toggleCollapsed: {
-                        withAnimation(.easeInOut(duration: 0.18)) { pinnedCollapsed.toggle() }
-                    }
-                )
-                if !pinnedCollapsed || isFiltering {
-                    // Pinned holds only the shown host's pins, so its rows mark a device the
-                    // way that host's own rows do.
-                    ForEach(shownPinnedProjects) { projectBlock($0, in: host) }
-                    ForEach(shownPinnedSessions) { entry in
-                        SessionRow(session: entry.session, chrome: chrome, leadingIndent: 16,
-                                   breadcrumb: entry.project?.name,
-                                   marksDevice: marksDevice(entry.session, in: host))
-                    }
-                }
-            }
-            let startsList = !hasPinned && !(!settings.agentHooksEnabled && store.isRunningAnyAgent)
+            let startsList = !(!settings.agentHooksEnabled && store.isRunningAnyAgent)
             ForEach(hosts) { hostSection($0, startsList: startsList) }
             // A session the device reports that no row accounts for gets a row
             // of its own automatically (`reconcileExternalSessions`) — there is
@@ -303,9 +177,8 @@ struct SidebarView: View {
         .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
     }
 
-    /// One host's rows: its loose sessions, then its projects that are not pinned.
-    /// A pinned project is drawn once, in Pinned. The host's name and menu live in
-    /// the switcher above the list, not in a header here.
+    /// One host's rows: its loose sessions, then its projects. The host's name and
+    /// menu live in the switcher above the list, not in a header here.
     @ViewBuilder
     private func hostSection(_ host: Workspace, startsList: Bool) -> some View {
         let loose = store.sidebarOrder(host.looseSessions).filter(matches)
@@ -314,7 +187,7 @@ struct SidebarView: View {
                        marksDevice: marksDevice(row.shown, in: host), groupMembers: row.members)
         }
         let projects = store.sidebarProjects(inWorkspace: host.id).filter {
-            !$0.pinned && (!sessionsShown(in: $0).isEmpty || projectMatches($0))
+            !sessionsShown(in: $0).isEmpty || projectMatches($0)
         }
         ForEach(projects) { project in
             projectBlock(project, in: host,
@@ -322,9 +195,7 @@ struct SidebarView: View {
         }
     }
 
-    /// One project's rows: its header, then (unless folded) its
-    /// sessions. Factored out of `body`
-    /// so the pinned and unpinned groups render identical project blocks.
+    /// One project's rows: its header, then (unless folded) its sessions.
     @ViewBuilder
     private func projectBlock(_ project: Project, in section: Workspace?, isFirstRow: Bool = false) -> some View {
         // The section in your hand, dimmed in the gap it would land in.
@@ -411,7 +282,7 @@ struct SidebarView: View {
         return rows
     }
 
-    /// Whether a row carries its machine's mark. Pinned and This Mac's section mark
+    /// Whether a row carries its machine's mark. This Mac's section marks
     /// every row that runs elsewhere; a remote host's section names its machine, so
     /// only a row that runs on yet another machine is marked there.
     private func marksDevice(_ session: Session, in section: Workspace?) -> Bool {
@@ -555,8 +426,6 @@ private struct ProjectHeader: View {
                 .lineLimit(1)
                 .help(project.path)
             Spacer(minLength: 4)
-            // A project's pinned state carries no per-row badge: sitting under the
-            // "Pinned" group label is the cue.
             // The machine the checkout lives on, when that is not this Mac — the
             // same mark a session row carries, because it says the same thing
             // about the same machine. A local project carries nothing: being on
@@ -703,9 +572,6 @@ func projectMenuItems(store: TermioStore, settings: AppSettings, project: Projec
                 .filter { $0 != .terminal }
                 .map { preset in .agent(preset) { addSession(preset) } }),
             .separator,
-            .action(project.pinned ? localized("Unpin") : localized("Pin to Top")) {
-                store.togglePinned(project.id)
-            },
         ]
         items.append(.action(localized("Copy Path")) {
             NSPasteboard.general.clearContents()
@@ -729,9 +595,6 @@ func projectMenuItems(store: TermioStore, settings: AppSettings, project: Projec
         }
     }
     items.append(.separator)
-    items.append(.action(project.pinned ? localized("Unpin") : localized("Pin to Top")) {
-        store.togglePinned(project.id)
-    })
     items.append(.action(localized("Reveal in Finder")) {
         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: project.path)
     })
@@ -769,8 +632,6 @@ func sessionMenuItems(store: TermioStore, session: Session) -> [SidebarMenuItem]
     items.append(.separator)
     items.append(contentsOf: toolMenuItems(store: store, session: session))
     items.append(contentsOf: [
-        .separator,
-        .action(session.pinned ? localized("Unpin") : localized("Pin")) { store.toggleSessionPinned(session.id) },
         .separator,
         .action(localized("Close Tab")) { store.requestCloseSession(session.id) },
     ])
@@ -1042,10 +903,6 @@ private struct SessionRow: View {
     /// This row's segment of the split-group bracket, or `nil` when the session
     /// isn't part of an adjacent run of on-screen panes (see `splitLinkMarks`).
     var splitLink: SplitLinkMark?
-    /// When shown as a pinned shortcut in the top "Pinned" working set, the muted
-    /// origin trail (e.g. "web-app" or "web-app/feat") that says where the real row
-    /// lives. `nil` for a row in its normal tree spot.
-    var breadcrumb: String? = nil
     /// Whether rows in this column carry a device mark at all. Answered once per
     /// render by the list (a machine's own workspace marks nothing), because the
     /// question is about the workspace on screen, not about this row — asking it
@@ -1207,17 +1064,11 @@ private struct SessionRow: View {
                 ? Self.closeButtonReserve : 0
             let title = store.displayTitle(for: session)
             VStack(alignment: .leading, spacing: 0) {
-                // The origin trail on a pinned shortcut row rides in the title's own line, so a
-                // session lifted to the top working set still says which project it belongs to,
-                // and the trail is what fades first when the row is tight.
                 FadingTitle(
                     text: Text(title)
                         .font(settings.interfaceFont)
-                        .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary))
-                        + (breadcrumb.map {
-                            Text("  · \($0)").font(.system(size: 10)).foregroundStyle(.tertiary)
-                        } ?? Text(verbatim: "")),
-                    fullText: breadcrumb.map { "\(title) · \($0)" } ?? title,
+                        .foregroundStyle(chrome.map { AnyShapeStyle($0.foreground) } ?? AnyShapeStyle(.primary)),
+                    fullText: title,
                     trailingClearance: clearance)
                 // The agent left but its wrapped shell survives ("Claude Code
                 // exited — shell"): the row says what happened in its own place

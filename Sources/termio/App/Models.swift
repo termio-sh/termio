@@ -206,11 +206,6 @@ struct Project: Identifiable, Hashable, Codable {
     var branch: String
     var sessions: [Session]
 
-    /// Whether the user has pinned this project to the top of the sidebar. Pinned
-    /// projects always sort ahead of the rest, regardless of the chosen sort order
-    /// (see `TermioStore.orderedProjects`).
-    var pinned: Bool = false
-
     /// Where this project lives on each **device** it has been cloned to, keyed
     /// by that device's `host_id` → absolute remote path.
     ///
@@ -242,7 +237,7 @@ struct Project: Identifiable, Hashable, Codable {
 
 extension Project {
     private enum CodingKeys: String, CodingKey {
-        case id, workspaceID, name, path, branch, sessions, pinned, remoteCheckouts
+        case id, workspaceID, name, path, branch, sessions, remoteCheckouts
         case hostProjectID, hostSeed
     }
 
@@ -254,7 +249,6 @@ extension Project {
         path = try container.decode(String.self, forKey: .path)
         branch = try container.decode(String.self, forKey: .branch)
         sessions = try container.decode(SavedSessions.self, forKey: .sessions).sessions
-        pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         remoteCheckouts =
             try container.decodeIfPresent([String: String].self, forKey: .remoteCheckouts) ?? [:]
         hostProjectID = try container.decodeIfPresent(String.self, forKey: .hostProjectID)
@@ -439,11 +433,6 @@ struct Session: Identifiable, Hashable, Codable {
     /// started fresh.
     var launched = false
 
-    /// Whether the user has pinned this session into the sidebar's top "Pinned" working
-    /// set. Persisted. The session still shows in its normal tree spot (the pin adds a
-    /// shortcut up top, it doesn't move the row).
-    var pinned = false
-
     /// When set, this session is an **SSH terminal** — instead of a local login
     /// shell it launches `ssh <host>` in the PTY, dropping the user straight onto a
     /// remote host. The value is the connection target: a `~/.ssh/config` alias
@@ -587,7 +576,7 @@ struct Session: Identifiable, Hashable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, agent, createdAt, resumeID, launched, launchedAt,
-             liveTitle, promptTitle, lastWorkingDirectory, spawnDirectory, sshHost, pinned,
+             liveTitle, promptTitle, lastWorkingDirectory, spawnDirectory, sshHost,
              termiodRemoteHost, termiodRemoteCwd, deviceID, termiodSessionName,
              termiodDaemonID, givenTitle, tool
     }
@@ -632,7 +621,6 @@ struct Session: Identifiable, Hashable, Codable {
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         resumeID = try container.decodeIfPresent(String.self, forKey: .resumeID)
         launched = try container.decodeIfPresent(Bool.self, forKey: .launched) ?? false
-        pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         launchedAt = try container.decodeIfPresent(Date.self, forKey: .launchedAt)
         liveTitle = try container.decodeIfPresent(String.self, forKey: .liveTitle)
         promptTitle = try container.decodeIfPresent(String.self, forKey: .promptTitle)

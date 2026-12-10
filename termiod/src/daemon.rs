@@ -2397,14 +2397,13 @@ async fn process_control(
         Control::ProjectSet {
             project,
             label,
-            pinned,
             seq,
         } => {
             let response = if !connection.capabilities.contains("view_import") {
                 error(seq, ErrorCode::Denied, "the view_import capability was not negotiated", false)
             } else {
                 match manager.view.change(|view| {
-                    let changed = view.set_project(&project, label.as_deref(), pinned)?;
+                    let changed = view.set_project(&project, label.as_deref())?;
                     Ok(((), changed))
                 }) {
                     Ok(((), revision)) => Control::Revised { revision, re: seq },

@@ -246,7 +246,7 @@ final class ProjectListViewController: UIViewController {
     /// list — their attention sessions still surface in the strip here, the
     /// cross-cutting shortcut.
     ///
-    /// The roster arrives in the Mac sidebar's order (pinned, then A→Z), so it is kept as pushed.
+    /// The roster arrives in the Mac sidebar's order, so it is kept as pushed.
     private func refilter() {
         // Read straight from the store, past the workspace scope. "Needs You" is
         // the cross-workspace question the phone is opened to answer, so it is

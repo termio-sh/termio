@@ -269,8 +269,8 @@ final class TermioStore: ObservableObject {
     }
 
     /// Each session row's frame, written as rows lay out and read by the sidebar's
-    /// floating copy of a dragged row. Keyed by the row on screen, not the session:
-    /// a pinned session shows twice. Not published: it changes on every
+    /// floating copy of a dragged row. Keyed by the row on screen, not the session.
+    /// Not published: it changes on every
     /// scroll, and only that copy, which redraws every frame of a drag anyway, reads it.
     var sessionRowFrames: [UUID: CGRect] = [:]
     /// Ends a project section drag released where no drop delegate saw it.
