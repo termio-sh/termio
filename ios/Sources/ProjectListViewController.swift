@@ -34,8 +34,8 @@ final class ProjectListViewController: UIViewController {
     private var sections: [Section] = []
     /// Cross-workspace attention sessions (the strip's rows).
     private var attention: [MockSession] = []
-    /// The workspace's projects, in roster order. Chats- and Terminals-kind
-    /// containers are excluded: they have their own tabs.
+    /// The workspace's projects, in roster order. The Terminals-kind
+    /// container is excluded: it has its own tab.
     private var projects: [MockProject] = []
 
     /// Opens the workspace rail: the title itself is the control, Slack's shape.
@@ -241,9 +241,9 @@ final class ProjectListViewController: UIViewController {
     }
 
     /// Rebuild the page from the store: the attention strip (only when
-    /// non-empty), then the workspace in scope. The loose funnels (Chats,
-    /// Terminals) belong to their own tabs, so they're kept out of the folder
-    /// list — their attention sessions still surface in the strip here, the
+    /// non-empty), then the workspace in scope. The loose funnel
+    /// (Terminals) belongs to its own tab, so it's kept out of the folder
+    /// list — its attention sessions still surface in the strip here, the
     /// cross-cutting shortcut.
     ///
     /// The roster arrives in the Mac sidebar's order, so it is kept as pushed.
@@ -255,7 +255,7 @@ final class ProjectListViewController: UIViewController {
         // makes showing one workspace at a time safe.
         attention = store.attentionSessions
         projects = store.projects.filter {
-            $0.kind != "chats" && $0.kind != "terminals" && scope.admits($0)
+            $0.kind != "terminals" && scope.admits($0)
         }
         sections = (attention.isEmpty ? [] : [.needsYou]) + (projects.isEmpty ? [] : [.projects])
         updateTitle()

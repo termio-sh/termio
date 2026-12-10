@@ -89,12 +89,12 @@ struct Workspace: Identifiable, Hashable, Codable {
     var id = UUID()
     var name: String
 
-    /// Sessions that answer to no folder, shells and agents in one list. A shell
-    /// spawns at `$HOME`; an agent spawns in the scoped scratch directory
-    /// (`~/.termio/chats`, set as its `spawnDirectory`), because an autonomous
-    /// agent loose in a home directory can read and write `~/.ssh`. Each one
+    /// Sessions that answer to no folder. Each starts as a shell at `$HOME` and
     /// carries its own cwd from there
-    /// (see docs/design/20260713-loose-terminal-entity.md).
+    /// (see docs/design/20260713-loose-terminal-entity.md). termio never starts
+    /// an agent here, because an autonomous agent loose in a home directory can
+    /// read and write `~/.ssh`; an agent starts inside a project. A shell still
+    /// becomes an agent row when the user runs one in it.
     var looseSessions: [Session] = []
 
     /// The machine this workspace belongs to — the `~/.ssh/config` alias it is
@@ -142,30 +142,35 @@ extension Workspace {
         case id, name, terminals, chats, deviceAlias, deviceID
     }
 
-    /// Where a loose agent that predates the merged list spawns. Older builds
-    /// kept agents in a separate `chats` list whose spawn directory was implied;
-    /// the merged list states it on the session.
-    static var looseChatRoot: String {
-        FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
-            .appendingPathComponent(".termio/chats", isDirectory: true)
-            .standardizedFileURL.path
-    }
-
     /// Missing collections take their empty defaults so a workspace written by an
-    /// older build still loads, and its separate `chats` list joins the loose
-    /// sessions with its spawn directory stated. In an extension so the memberwise
-    /// initializer survives for the call sites that build workspaces directly.
+    /// older build still loads. Older builds also started loose agents ("chats")
+    /// in `~/.termio/chats`, kept in a separate `chats` list or, later, beside the
+    /// shells with that spawn directory. Each becomes a shell, so a relaunch never
+    /// starts an agent at `$HOME`; a live process keeps running and reattaches. A
+    /// shell the user promoted by running an agent in it is not a chat and keeps
+    /// its agent. In an extension so the memberwise initializer survives for the
+    /// call sites that build workspaces directly.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         let terminals = try c.decodeIfPresent(SavedSessions.self, forKey: .terminals)?.sessions ?? []
         let chats = try c.decodeIfPresent(SavedSessions.self, forKey: .chats)?.sessions ?? []
-        looseSessions = terminals + chats.map { chat in
-            var chat = chat
-            if chat.spawnDirectory == nil { chat.spawnDirectory = Self.looseChatRoot }
-            return chat
+        let chatRoot = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".termio/chats", isDirectory: true).standardizedFileURL.path
+        func isChat(_ session: Session) -> Bool {
+            guard session.agent != .terminal, let directory = session.spawnDirectory else { return false }
+            return URL(fileURLWithPath: directory).standardizedFileURL.path == chatRoot
         }
+        func asShell(_ session: Session) -> Session {
+            guard session.agent != .terminal else { return session }
+            var shell = session
+            shell.agent = .terminal
+            shell.resumeID = nil
+            shell.spawnDirectory = nil
+            return shell
+        }
+        looseSessions = terminals.map { isChat($0) ? asShell($0) : $0 } + chats.map(asShell)
         deviceAlias = try c.decodeIfPresent(String.self, forKey: .deviceAlias)
         deviceID = try c.decodeIfPresent(String.self, forKey: .deviceID)
     }

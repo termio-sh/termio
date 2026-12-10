@@ -1,9 +1,9 @@
 import TermioShared
 import UIKit
 
-/// The shell: four native tabs — Projects (including its pushed project pages),
-/// Chats, Terminals, and Settings — mirror the desktop app's main destinations.
-/// A child `UITabBarController` owns those four home stacks, giving the app the
+/// The shell: three native tabs — Projects (including its pushed project pages),
+/// Terminals, and Settings — mirror the desktop app's main destinations.
+/// A child `UITabBarController` owns those three home stacks, giving the app the
 /// system Liquid Glass tab bar while this outer container continues to own the
 /// live terminal overlays and their lifecycle.
 /// Screen-specific actions stay beside their page title, leaving the bottom
@@ -41,13 +41,8 @@ final class RootContainerViewController: UIViewController {
     /// Plain UIKit views only — terminals never enter this stack (see the
     /// containment note above), so a real navigation controller is safe here.
     private lazy var projectsNav = HomeNavigationController(rootViewController: projectList)
-    /// The Chats tab's stack: the flat chat list (nothing pushes onto it yet;
-    /// a nav keeps both tabs the same shape).
-    private lazy var chatsNav = HomeNavigationController(
-        rootViewController: ChatListViewController(store: store)
-    )
-    /// The Terminals tab's stack: the flat loose-shell list, the shell twin of
-    /// Chats. Same shape (a nav for consistency; nothing pushes onto it yet).
+    /// The Terminals tab's stack: the flat loose-shell list. A nav for
+    /// consistency with Projects; nothing pushes onto it yet.
     private lazy var terminalsNav = HomeNavigationController(
         rootViewController: TerminalListViewController(store: store)
     )
@@ -70,7 +65,6 @@ final class RootContainerViewController: UIViewController {
         // the UI tests keep addressing `home.tab.projects` in every language.
         let destinations: [(nav: UIViewController, key: String, title: String, icon: HugeIcon)] = [
             (projectsNav, "projects", localized("Projects"), .folder),
-            (chatsNav, "chats", localized("Chats"), .bubbleChat),
             (terminalsNav, "terminals", localized("Terminals"), .terminal),
             (settingsNav, "settings", localized("Settings"), .settings),
         ]
@@ -638,9 +632,6 @@ final class RootContainerViewController: UIViewController {
         for screen in projectsNav.viewControllers {
             (screen as? ProjectListViewController)?.refresh()
             (screen as? ProjectDetailViewController)?.refresh()
-        }
-        for screen in chatsNav.viewControllers {
-            (screen as? ChatListViewController)?.refresh()
         }
         for screen in terminalsNav.viewControllers {
             (screen as? TerminalListViewController)?.refresh()

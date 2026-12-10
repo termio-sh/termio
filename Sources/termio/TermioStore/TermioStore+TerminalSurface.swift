@@ -165,10 +165,6 @@ extension TermioStore {
             localRoot = Self.looseTerminalRoot
         } else if case .project(let index, _)? = slot {
             localRoot = projects[index].path
-        } else if case .loose? = slot, session.agent != .terminal {
-            // A loose agent's fallback is the scoped scratch directory, created
-            // here if it went missing, so it never falls through to `$HOME`.
-            localRoot = ensureLooseChatRoot()
         } else {
             localRoot = Self.looseTerminalRoot
         }

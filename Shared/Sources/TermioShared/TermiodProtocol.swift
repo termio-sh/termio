@@ -2984,8 +2984,7 @@ public enum Termiod {
 /// | Condition | Container |
 /// | --- | --- |
 /// | `project` is set | that folder project — agent or not |
-/// | no project, an agent | the workspace's **Chats** |
-/// | no project, no agent | the workspace's **Terminals** |
+/// | no project | the workspace's **Terminals** — agent or not |
 ///
 /// `cwd` is never consulted: a loose session's cwd is wherever the user walked
 /// it, and filing by it would invent folder projects nobody opened. See
@@ -2996,7 +2995,6 @@ public enum TermiodRoster {
     public enum Kind: String, Sendable {
         case folder
         case terminals
-        case chats
     }
 
     /// `id` is derived from what the container *is*, never from a position in a
@@ -3014,17 +3012,9 @@ public enum TermiodRoster {
     /// Named rather than derived so a client can also *address* one when
     /// starting a session into it.
     public static let terminalsProjectID = "termiod:terminals"
-    public static let chatsProjectID = "termiod:chats"
 
     /// A new terminal window drops you at `~`, and so does this.
     public static func looseTerminalRoot(homeDirectory: String) -> String { homeDirectory }
-
-    /// A scoped scratch directory, never `$HOME`: an autonomous agent turned
-    /// loose in a home directory can read and write `~/.ssh` and everything
-    /// beside it. The desktop's `TermioStore.looseChatRoot`, on the device.
-    public static func looseChatRoot(homeDirectory: String) -> String {
-        (homeDirectory as NSString).appendingPathComponent(".termio/chats")
-    }
 
     /// A project id for a checkout on the device. Prefixed so it can never
     /// collide with a container id, and so the path can be read back out.
@@ -3039,8 +3029,8 @@ public enum TermiodRoster {
         return String(id.dropFirst(prefix.count))
     }
 
-    /// Terminals, then Chats, then folders — the desktop's own emission order,
-    /// with a loose container appearing only when it holds something. Folders
+    /// Terminals, then folders — the desktop's own emission order, with the
+    /// loose container appearing only when it holds something. Folders
     /// sort A→Z by name, like the desktop sidebar, with the path breaking ties:
     /// the daemon answers `list` by walking a hash map, and a list that reshuffles
     /// between two identical pushes is worse than any fixed order.
@@ -3067,7 +3057,6 @@ public enum TermiodRoster {
         let loose = Set((view?.loose ?? []).flatMap(\.root.sessions))
             .subtracting(placed.keys)
         var terminals: [Termiod.SessionInformation] = []
-        var chats: [Termiod.SessionInformation] = []
         var byRoot: [String: [Termiod.SessionInformation]] = [:]
         for session in sessions {
             // An empty string is how the wire spells "no project" for a
@@ -3076,8 +3065,6 @@ public enum TermiodRoster {
                 byRoot[root, default: []].append(session)
             } else if !loose.contains(session.id), let root = session.project, !root.isEmpty {
                 byRoot[root, default: []].append(session)
-            } else if let agent = session.agentID, !agent.isEmpty {
-                chats.append(session)
             } else {
                 terminals.append(session)
             }
@@ -3091,15 +3078,6 @@ public enum TermiodRoster {
                 name: "Terminals",
                 kind: .terminals,
                 sessions: ordered(terminals)
-            ))
-        }
-        if !chats.isEmpty {
-            containers.append(Project(
-                id: chatsProjectID,
-                path: looseChatRoot(homeDirectory: homeDirectory),
-                name: "Chats",
-                kind: .chats,
-                sessions: ordered(chats)
             ))
         }
         var labels: [String: String] = [:]

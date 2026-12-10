@@ -47,7 +47,7 @@ extension TermioStore {
     }
 
     /// Whether `moved` may be drag-reordered next to `target`: both must sit in the
-    /// same roster — one project, or one workspace's Terminals or Chats. Drives which rows light their background as a legal
+    /// same roster — one project, or one workspace's loose sessions. Drives which rows light their background as a legal
     /// drop target while a session is in flight, so a cross-section hover stays inert.
     func canReorder(_ moved: Session.ID, relativeTo target: Session.ID) -> Bool {
         guard moved != target,
@@ -103,7 +103,7 @@ extension TermioStore {
             addRemoteTerminal(host: alias)
             return
         }
-        addScratchSession(agent: .terminal)
+        addScratchSession()
     }
 
     /// Where a session's shell actually is right now — the directory the actions
@@ -147,9 +147,8 @@ extension TermioStore {
 
     /// Opens a terminal where the user already is — New Terminal (⌘T). The shell
     /// starts in the focused session's working directory and the row lands beside it:
-    /// in the same project for a real project, in the Terminals
-    /// section for a loose shell or a scratch chat (a shell has no business in the
-    /// Chats funnel).
+    /// in the same project for a real project, among the loose sessions for a
+    /// loose one.
     ///
     /// The directory is wherever that session's shell is now (`liveWorkingDirectory`),
     /// which falls through to the session's own anchor when nothing knows — and to
@@ -170,7 +169,7 @@ extension TermioStore {
         let reported = liveWorkingDirectory(for: id)
         guard case .project(let index, _) = slot else {
             let directory = reported ?? session.spawnDirectory
-            addScratchSession(agent: .terminal, spawnDirectory: directory)
+            addScratchSession(spawnDirectory: directory)
             return
         }
         let directory = reported
@@ -179,55 +178,33 @@ extension TermioStore {
         addSession(to: projects[index].id, agent: .terminal, spawnDirectory: directory)
     }
 
-    /// The agent a caller that names none starts — `termio session` with no
-    /// `--agent`, the phone's start: the last agent a loose session was started
-    /// with, else the first enabled coding agent. Guarded by "still enabled", so a
-    /// last-used agent that is later disabled is never launched. `nil` only when
-    /// every agent is disabled.
-    func defaultChatAgent() -> AgentPreset? {
-        let enabled = enabledAgentPresets(settings).filter { $0 != .terminal }
-        if let id = settings.lastChatAgentID,
-           let last = enabled.first(where: { $0.id == id }) { return last }
-        return enabled.first
+    /// The agent a caller that names none starts — `termio tab send` with no
+    /// `--agent` from outside an agent: the first enabled coding agent. `nil` only
+    /// when every agent is disabled.
+    func defaultAgent() -> AgentPreset? {
+        enabledAgentPresets(settings).first { $0 != .terminal }
     }
 
-    /// Opens a fresh scratch session that isn't tied to a real project — the welcome
-    /// page's agent chips and the `+` button both land here.
-    ///
-    /// *Where* it runs depends on what it runs. A plain **terminal** drops at `~`,
-    /// the way iTerm2/Terminal.app open a new window — a human shell at home is
-    /// expected and harmless. An **agent**, though, must never be handed `$HOME` as
-    /// its working directory: an autonomous agent there can read and write the user's
-    /// whole home (`~/.ssh`, `~/Documents`, …). So agents get a dedicated, scoped
-    /// scratch directory at `~/.termio/chats/` (created on first use), a clean folder that's safe to let an
-    /// agent loose in.
+    /// Opens a fresh shell that isn't tied to a real project, at `~`, the way
+    /// iTerm2/Terminal.app open a new window. Only shells start loose: an agent
+    /// handed `$HOME` can read and write the user's whole home (`~/.ssh`,
+    /// `~/Documents`, …), so an agent starts inside a project.
     ///
     /// The row lands in this Mac's loose sessions.
     ///
-    /// `spawnDirectory` overrides where a scratch *terminal* starts, so ⌘T from a
-    /// loose shell opens its sibling at the same cwd. Agents ignore it: being
-    /// confined to the scoped directory is the point.
-    func addScratchSession(agent: AgentPreset = .terminal, spawnDirectory: String? = nil) {
+    /// `spawnDirectory` overrides where it starts, so ⌘T from a loose shell opens
+    /// its sibling at the same cwd.
+    func addScratchSession(spawnDirectory: String? = nil) {
         // A workspace on another machine holds what runs over there, and this
         // session runs here — filing it there would make the workspace say
         // something untrue. It lands in a workspace on this Mac instead, and the
         // selection carries the scope over with it.
         let home = workspaceForThisMac
         guard let index = workspaces.firstIndex(where: { $0.id == home.id }) else { return }
-        // Remember the agent, so a caller that names none starts whatever you
-        // actually use (see `defaultChatAgent`).
-        if agent != .terminal { settings.lastChatAgentID = agent.rawValue }
-        var session = Session(title: "", agent: agent)
-        if agent == .terminal {
-            let shells = workspaces[index].looseSessions.filter { $0.agent == .terminal }.count
-            session.title = "Terminal \(shells + 1)"
-            session.spawnDirectory = spawnDirectory
-        } else {
-            // Creating the directory is what makes it safe to spawn in; the
-            // guidance files seeded alongside tell the agent what it is.
-            session.spawnDirectory = ensureLooseChatRoot()
-            session.title = agent.displayName
-        }
+        var session = Session(title: "", agent: .terminal)
+        let shells = workspaces[index].looseSessions.filter { $0.agent == .terminal }.count
+        session.title = "Terminal \(shells + 1)"
+        session.spawnDirectory = spawnDirectory
         workspaces[index].looseSessions.append(session)
         selectedSessionID = session.id
     }
@@ -304,46 +281,6 @@ extension TermioStore {
     /// (that is what left the shell sitting at `/ %` on first launch).
     static var looseTerminalRoot: String {
         FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-    }
-
-    /// Where a workspace's loose **agent** sessions spawn: a scoped scratch
-    /// directory, never `$HOME`. See `addScratchSession` for why.
-    static var looseChatRoot: String { Workspace.looseChatRoot }
-
-    /// Creates the loose-chat directory and seeds its agent guidance, returning the
-    /// path. Called before an agent is turned loose in it, never on read.
-    @discardableResult
-    func ensureLooseChatRoot() -> String {
-        let root = URL(fileURLWithPath: Self.looseChatRoot, isDirectory: true)
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        seedLooseChatDocs(at: root)
-        return root.path
-    }
-
-    /// Drops a `CLAUDE.md` and an `AGENTS.md` into the scratch directory so an
-    /// agent that spawns here reads, up front, that this is a throwaway scratchpad —
-    /// not a real project to explore or a place to put anything it should keep. Both
-    /// filenames are seeded because agents split on the convention (`CLAUDE.md` for
-    /// Claude Code, `AGENTS.md` for Codex/Cursor/Amp and the rest). Only written when
-    /// absent, so anything the user later edits into them is preserved.
-    private func seedLooseChatDocs(at root: URL) {
-        let guidance = """
-        # termio scratch directory
-
-        This is termio's scratch directory (`~/.termio/chats`) — an empty,
-        throwaway space for quick one-off sessions that aren't tied to any project.
-
-        - Treat it as a clean scratchpad: nothing important lives here, and files you
-          create here belong to no repository.
-        - Don't go exploring for a codebase — there isn't one. If the user wants to
-          work on a real project, ask them to open it in termio (or `cd` into it)
-          instead of working here.
-        """
-        for name in ["CLAUDE.md", "AGENTS.md"] {
-            let url = root.appendingPathComponent(name)
-            guard !FileManager.default.fileExists(atPath: url.path) else { continue }
-            try? guidance.write(to: url, atomically: true, encoding: .utf8)
-        }
     }
 
     /// Moves a project to just before `before`, or after the last project on its

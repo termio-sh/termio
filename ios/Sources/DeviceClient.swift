@@ -60,11 +60,6 @@ protocol DeviceClient: AnyObject {
     /// window happens to be pointed at. nil leaves the choice to the device.
     func startTerminal(workspaceID: String?)
     func stopSession(id: String)
-    /// The id to address a workspace's loose agent-session container by before
-    /// it has one — how the phone seeds the very first chat there. The backend
-    /// owns the convention, so the caller does not carry one. nil when the
-    /// backend cannot seed a container it has not been told about.
-    func looseChatsContainerID(workspaceID: String) -> String?
 
     func listFiles(projectID: String, path: String)
     /// `darkAppearance` is for the device-rendered Markdown preview, so the

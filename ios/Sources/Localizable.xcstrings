@@ -191,26 +191,6 @@
         }
       }
     },
-    "Chats": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "聊天"
-          }
-        }
-      }
-    },
-    "Chats are agent tabs that aren't tied to a project. Start one with ＋, or on your Mac.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "聊天是不隶属于任何项目的 Agent 标签页。点按 ＋ 新建，或在 Mac 上开始。"
-          }
-        }
-      }
-    },
     "Close": {
       "localizations": {
         "zh-Hans": {
@@ -731,26 +711,6 @@
         }
       }
     },
-    "New Chat": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建聊天"
-          }
-        }
-      }
-    },
-    "New Chat in %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 %@ 中新建聊天"
-          }
-        }
-      }
-    },
     "New Terminal": {
       "localizations": {
         "zh-Hans": {
@@ -797,16 +757,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "此项目的工作区没有更改。"
-          }
-        }
-      }
-    },
-    "No chats yet": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有聊天"
           }
         }
       }

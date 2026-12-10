@@ -149,7 +149,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 }
 
 /// Where a group's sessions are listed. `.vertical`: under their group in the sidebar.
-/// `.horizontal`: the sidebar lists only the groups — Terminals, Chats, each project — and
+/// `.horizontal`: the sidebar lists only the groups — the loose sessions, each project — and
 /// the selected group's sessions sit as tabs above the cards, as Safari's tab groups do. Each
 /// list is on screen once either way. Raw values persist.
 enum TabLayout: String, CaseIterable, Identifiable {
@@ -284,7 +284,6 @@ final class AppSettings: ObservableObject {
         static let tabLayout = "sidebar.tabLayout"
         static let recentProjects = "welcome.recentProjects"
         static let setupFinished = "setup.finished"
-        static let lastChatAgent = "chats.lastAgent"
         static let currentDevice = "devices.current"
         static let currentWorkspace = "workspaces.current"
     }
@@ -476,14 +475,6 @@ final class AppSettings: ObservableObject {
         didSet {
             defaults.set(try? JSONEncoder().encode(recentProjects), forKey: Key.recentProjects)
         }
-    }
-
-    /// The coding agent the last loose agent session was started with, so a caller
-    /// that names no agent starts the one you actually use. Stored by id; `nil`
-    /// until the first one, and ignored if that agent is later disabled — both fall
-    /// back to the first enabled agent (see `TermioStore.defaultChatAgent`).
-    @Published var lastChatAgentID: String? {
-        didSet { defaults.set(lastChatAgentID, forKey: Key.lastChatAgent) }
     }
 
     /// Whether the first-run walkthrough was finished or skipped. Only a launch with
@@ -943,7 +934,6 @@ final class AppSettings: ObservableObject {
         tabLayout = store.string(Key.tabLayout).flatMap(TabLayout.init) ?? .vertical
         recentProjects = defaults.data(forKey: Key.recentProjects)
             .flatMap { try? JSONDecoder().decode([RecentProject].self, from: $0) } ?? []
-        lastChatAgentID = defaults.string(forKey: Key.lastChatAgent)
         setupFinished = defaults.bool(forKey: Key.setupFinished)
         currentDeviceAlias = defaults.string(forKey: Key.currentDevice)
         currentWorkspaceID = defaults.string(forKey: Key.currentWorkspace).flatMap(UUID.init)

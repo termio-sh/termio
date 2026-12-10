@@ -847,8 +847,7 @@ final class TermioStore: ObservableObject {
     /// The candidate local root comes from the slot: a project session takes its
     /// project folder, a loose terminal
     /// takes its *live* cwd (falling back to the cwd persisted from the last run,
-    /// then `$HOME`) so the tree, search, and changes panes follow a `cd`, and a
-    /// loose chat takes the scoped scratch directory. Whether that candidate is
+    /// then `$HOME`) so the tree, search, and changes panes follow a `cd`. Whether that candidate is
     /// this Mac's to read is the checkout's answer, not the slot's.
     var inspectorCheckout: Checkout? {
         selectedSessionID.flatMap(checkout(forSession:))
@@ -876,7 +875,7 @@ final class TermioStore: ObservableObject {
             localRoot = workingDirectory(for: id)
                 ?? session.lastWorkingDirectory
                 ?? session.spawnDirectory
-                ?? (session.agent == .terminal ? Self.looseTerminalRoot : Self.looseChatRoot)
+                ?? Self.looseTerminalRoot
             followsWorkingDirectory = true
         }
         let alias = session.termiodRemoteHost ?? session.sshHost
@@ -1875,8 +1874,8 @@ final class TermioStore: ObservableObject {
     /// The folder the window chrome names for a session: a project session's
     /// project folder. A loose terminal belongs to no project
     /// but owns its path, so it names its live cwd — the same place the sidebar row and
-    /// the inspector already follow (see `inspectorCheckout`). `nil` for a loose chat,
-    /// whose scoped scratch directory is not a place worth naming, and for an unknown id.
+    /// the inspector already follow (see `inspectorCheckout`). `nil` for a loose row
+    /// running an agent, and for an unknown id.
     ///
     /// The loose ladder walks down to `$HOME` rather than stopping at the reported cwd:
     /// a shell reports nothing until its first prompt, so a fresh terminal would
