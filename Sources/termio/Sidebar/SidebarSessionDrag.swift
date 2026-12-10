@@ -109,7 +109,11 @@ struct SidebarListDropDelegate: DropDelegate {
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         if movesProject {
-            store.previewProjectDrop(atY: projects.list.minY + info.location.y, headers: projects)
+            let pointer = projects.list.minY + info.location.y
+            let grab = store.sidebarDrag.liftedGrab
+                ?? store.sidebarDrag.liftedSection.map { pointer - $0.header.minY } ?? 0
+            let contentBottom = store.sessionRowFrames.values.map(\.maxY).max() ?? projects.list.maxY
+            store.previewProjectDrop(cardTop: pointer - grab, headers: projects, contentBottom: contentBottom)
         } else {
             store.leaveOwnSlot()
         }
@@ -257,8 +261,12 @@ struct SidebarDragOverlay: View {
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject private var sidebarDrag: SidebarDragState
+    /// Where the sidebar's project headers are, for a dropped section to find its slot.
+    let projectGeometry: ProjectDropGeometry
     @State private var pointer = PointerAnchor.Box()
     @State private var frame: CGRect = .zero
+    /// Where a dropped section's card eases to, in the overlay's space.
+    @State private var sectionSettleTop: CGFloat?
     /// Where a settling row eases to, in the overlay's space; set once the slot is laid out.
     @State private var settleTop: CGFloat?
 
@@ -290,7 +298,8 @@ struct SidebarDragOverlay: View {
                     floatingRow(session)
                 }
             }
-            if let moving = sidebarDrag.movingProject, let section = sidebarDrag.liftedSection,
+            if let moving = sidebarDrag.movingProject ?? sidebarDrag.settlingProject,
+               let section = sidebarDrag.liftedSection,
                let project = store.projects.first(where: { $0.id == moving }) {
                 TimelineView(.animation) { _ in
                     floatingSection(project, section)
@@ -308,8 +317,34 @@ struct SidebarDragOverlay: View {
         .onChange(of: lifted == nil) { _, ended in
             if ended { pointer.release() }
         }
-        .onChange(of: sidebarDrag.movingProject == nil) { _, ended in
+        // Held through the settle: a grab taken afresh would put the card back where the
+        // drag began for the frame before the settle starts.
+        .onChange(of: sidebarDrag.movingProject == nil && sidebarDrag.settlingProject == nil) { _, ended in
             if ended { pointer.release() }
+        }
+        .onChange(of: sidebarDrag.settlingProject) { _, settling in
+            guard let settling else {
+                sectionSettleTop = nil
+                return
+            }
+            // The next turn: the sections moved with the drop, and the header's frame is
+            // written once they have laid out.
+            DispatchQueue.main.async {
+                let finish = {
+                    guard sidebarDrag.settlingProject == settling else { return }
+                    sidebarDrag.settlingProject = nil
+                    sidebarDrag.liftedSection = nil
+                }
+                guard let slot = projectGeometry.frame(of: settling) else {
+                    finish()
+                    return
+                }
+                withAnimation(TermioStore.rowReflow) {
+                    sectionSettleTop = slot.minY - frame.minY
+                } completion: {
+                    finish()
+                }
+            }
         }
         .onChange(of: sidebarDrag.settling) { _, settling in
             guard let settling else {
@@ -372,10 +407,13 @@ struct SidebarDragOverlay: View {
     private func floatingSection(_ project: Project, _ section: SidebarDragState.LiftedSection) -> some View {
         if let location = pointer.location() {
             let header = section.header.offsetBy(dx: -frame.minX, dy: -frame.minY)
-            let rowHeight = store.sessionRowFrames.values.first?.height ?? header.height
+            let rowHeight = Self.rowPitch(store.sessionRowFrames.values) ?? header.height
             let height = header.height + rowHeight * CGFloat(section.rows.count) + Self.sectionCardInset
             let grab = pointer.grab(for: project.id, default: location.y - header.minY)
-            let top = min(max(location.y - grab, 0), max(frame.height - height, 0))
+            let _ = { sidebarDrag.liftedGrab = grab }()
+            let settling = sidebarDrag.settlingProject == project.id
+            let top = sectionSettleTop
+                ?? min(max(location.y - grab, 0), max(frame.height - height, 0))
             VStack(alignment: .leading, spacing: 0) {
                 Text(project.name)
                     .font(settings.interfaceHeaderFont)
@@ -410,8 +448,16 @@ struct SidebarDragOverlay: View {
                     .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
             }
             .offset(x: Self.sectionCardMargin, y: top)
-            .opacity((0...frame.width).contains(location.x) ? 1 : 0)
+            .opacity(settling || (0...frame.width).contains(location.x) ? 1 : 0)
         }
+    }
+
+    /// The distance from one row's top to the next row's top in the list. A row's own frame
+    /// is shorter than that, because the list puts a gap between rows, so a card laid out by
+    /// frame height packed its rows tighter than the list it was lifted from.
+    private static func rowPitch(_ frames: some Collection<CGRect>) -> CGFloat? {
+        let tops = frames.map(\.minY).sorted()
+        return zip(tops, tops.dropFirst()).map { $1 - $0 }.filter { $0 > 1 }.min()
     }
 
     /// How far the lifted section's card sits in from the column's edges, and the room it

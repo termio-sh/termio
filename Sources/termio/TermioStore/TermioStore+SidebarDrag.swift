@@ -23,6 +23,12 @@ final class SidebarDragState: ObservableObject {
     /// What the section in your hand looked like when it was picked up, for the card the
     /// sidebar draws under the pointer (`SidebarDragOverlay`).
     @Published var liftedSection: LiftedSection?
+    /// Where in the lifted card the pointer holds it, from the card's top. Set by the card
+    /// once it is drawn; not published, because the drop delegate only reads it.
+    var liftedGrab: CGFloat?
+    /// The section just dropped, while its card eases into the slot it landed in. Its rows
+    /// stay hidden until the card arrives, as Rex settles a dropped session.
+    @Published var settlingProject: Project.ID?
 
     struct LiftedSection {
         /// The header's frame in the window when the drag began.
@@ -268,6 +274,8 @@ extension TermioStore {
     func beginProjectDrag(_ id: Project.ID) {
         endSessionRowDrag()
         sidebarDrag.projectDrop = nil
+        // A section picked up while the last one still settles: that one is home already.
+        sidebarDrag.settlingProject = nil
         sidebarDrag.movingProject = id
         projectDragWatch?.invalidate()
         // A drag released where nothing takes it, outside the window say, calls no
@@ -283,32 +291,40 @@ extension TermioStore {
         }
     }
 
-    /// Moves the gap to the first section on the dragged one's machine whose header sits below the pointer. Only the other
-    /// sections count, so the gap holds still once the rows move around it.
-    func previewProjectDrop(atY y: CGFloat, headers: ProjectDropGeometry) {
+    /// Moves the gap to the slot nearest the lifted card's top edge, as Rex does. The pointer
+    /// alone is not enough: it sits wherever the card was grabbed, so a tall card could cover
+    /// most of the next section before the pointer reached that section's header.
+    ///
+    /// Each slot is measured as if the dragged section were out of the list: the sections
+    /// below the gap are moved up by its height. So a slot stays where it is while the
+    /// sections move around the gap, and the gap does not jump back and forth.
+    func previewProjectDrop(cardTop: CGFloat, headers: ProjectDropGeometry, contentBottom: CGFloat) {
         guard let moved = sidebarDrag.movingProject,
-              let project = projects.first(where: { $0.id == moved }) else { return }
-        let peers = projects(inWorkspace: project.workspaceID)
-            .filter { $0.id != moved }
-        var before: Project.ID?
-        var lastAbove: Int?
-        var found = false
-        for (index, peer) in peers.enumerated() {
+              let project = projects.first(where: { $0.id == moved }),
+              let own = headers.frame(of: moved) else { return }
+        // Every header on screen, top to bottom: a section runs from its header to the next.
+        let tops = headers.headers.values.map(\.frame.minY).sorted()
+        func bottom(of frame: CGRect) -> CGFloat {
+            tops.first { $0 > frame.minY + 0.5 } ?? max(contentBottom, frame.maxY)
+        }
+        let gapHeight = bottom(of: own) - own.minY
+        let peers = projects(inWorkspace: project.workspaceID).filter { $0.id != moved }
+        // (slot top with the dragged section out, the project the slot sits before)
+        var slots: [(top: CGFloat, before: Project.ID?)] = []
+        var lastBottom: CGFloat?
+        for peer in peers {
             guard let frame = headers.frame(of: peer.id) else { continue }
-            if y < frame.midY {
-                before = peer.id
-                found = true
-                break
-            }
-            lastAbove = index
+            let shift = frame.minY > own.minY ? gapHeight : 0
+            slots.append((frame.minY - shift, peer.id))
+            lastBottom = bottom(of: frame) - shift
         }
-        if !found {
-            // Below every header on screen: after the last one passed, which is the end
-            // only if no section further down has scrolled out of sight.
-            guard let lastAbove else { return }
-            before = peers.indices.contains(lastAbove + 1) ? peers[lastAbove + 1].id : nil
+        guard !slots.isEmpty else { return }
+        if let lastBottom, let lastShown = slots.last?.before,
+           peers.last?.id == lastShown {
+            slots.append((lastBottom, nil))
         }
-        let drop = ProjectDrop(before: before)
+        guard let nearest = slots.min(by: { abs($0.top - cardTop) < abs($1.top - cardTop) }) else { return }
+        let drop = ProjectDrop(before: nearest.before)
         guard sidebarDrag.projectDrop != drop else { return }
         withAnimation(Self.rowReflow) { sidebarDrag.projectDrop = drop }
     }
@@ -324,8 +340,14 @@ extension TermioStore {
     func commitProjectDrop() -> Bool {
         guard let moved = sidebarDrag.movingProject else { return false }
         let drop = sidebarDrag.projectDrop
+        // Kept for the card: it eases from under the pointer into the slot (`SidebarDragOverlay`).
+        let section = sidebarDrag.liftedSection
         endProjectDrag()
         if let drop { moveProject(moved, before: drop.before) }
+        if let section {
+            sidebarDrag.liftedSection = section
+            sidebarDrag.settlingProject = moved
+        }
         return true
     }
 
@@ -335,6 +357,7 @@ extension TermioStore {
         sidebarDrag.projectDrop = nil
         sidebarDrag.movingProject = nil
         sidebarDrag.liftedSection = nil
+        sidebarDrag.liftedGrab = nil
     }
 
     /// How fast rows make room for a dragged one: short, with no overshoot, the
