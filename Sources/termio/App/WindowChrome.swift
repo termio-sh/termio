@@ -169,10 +169,10 @@ enum ChromeGlyph {
     /// lighter than its point size, so at 13 the row read small next to the 14pt buttons.
     static let size: CGFloat = 15
     static let frame = CGSize(width: 24, height: 22)
-    /// The app's core actions — the sidebar toggle, sort, `+` — a step larger, in full ink, on
-    /// the system's Liquid Glass, so they stand out from the per-card and per-panel controls.
-    static let prominentSize: CGFloat = 20
-    static let prominentFrame = CGSize(width: 32, height: 28)
+    /// The app's core actions — the sidebar toggle, sort, `+` — a step larger than the per-card
+    /// and per-panel controls.
+    static let prominentSize: CGFloat = 17
+    static let prominentFrame = CGSize(width: 28, height: 28)
 
     /// SF Symbols are optically balanced against each other, so every glyph takes the same size.
     static func size(for icon: HugeIcon, base: CGFloat = size) -> CGFloat {
@@ -185,7 +185,6 @@ enum ChromeGlyph {
     static func lineWidth(base: CGFloat = size) -> CGFloat {
         max(1.1, base * 1.5 / 24)
     }
-    static let chipRadius: CGFloat = 5
     /// The sidebar's own symbols — a section header's ＋ and fold chevron, the footer's filter,
     /// new-section and host buttons — at one size, a step above the 13pt rows.
     static let sidebarSymbolSize: CGFloat = 14
@@ -268,7 +267,7 @@ struct ChromeSymbolButton: View {
                 .foregroundStyle(color)
                 .frame(width: ChromeGlyph.frame.width, height: ChromeGlyph.frame.height)
                 .contentShape(Rectangle())
-                .background(ChromeHoverChip(isHovering: isHovering, isOn: isOn, isCircle: systemName == "xmark"))
+                .background(ChromeHoverChip(isHovering: isHovering, isOn: isOn))
         }
         .buttonStyle(.plain)
         .help(help)
@@ -302,7 +301,7 @@ struct ChromeIconButton: View {
     enum Prominence {
         /// A per-card or per-panel control: the small glyph, a hover chip.
         case plain
-        /// A core action: the larger glyph, on a glass capsule while the pointer is on it.
+        /// A core action: the larger glyph, grey at rest as Rex draws it, with the same hover chip.
         case glass
     }
 
@@ -325,10 +324,7 @@ struct ChromeIconButton: View {
             }
                 .frame(width: frame.width, height: frame.height)
                 .contentShape(Rectangle())
-            switch prominence {
-            case .plain: glyph.background(ChromeHoverChip(isHovering: isHovering, isOn: isOn))
-            case .glass: glyph.modifier(ChromeGlass(isVisible: isHovering))
-            }
+            glyph.background(ChromeHoverChip(isHovering: isHovering, isOn: isOn))
         }
         .buttonStyle(.plain)
         .help(help)
@@ -338,7 +334,7 @@ struct ChromeIconButton: View {
 
     private var color: Color {
         if controlActive == .inactive { return Color(nsColor: .disabledControlTextColor) }
-        return isOn || prominent ? .primary : .secondary
+        return isOn || isHovering ? .primary : .secondary
     }
 }
 
@@ -383,38 +379,15 @@ struct SymbolGlyph: View {
     }
 }
 
-/// The system's Liquid Glass capsule under a core action while the pointer is on it — the
-/// material macOS 26 toolbar items wear, interactive so a press answers the way the system's do.
-/// At rest the glyph stands alone. Before macOS 26, a flat capsule fill in its place.
-struct ChromeGlass: ViewModifier {
-    let isVisible: Bool
-
-    func body(content: Content) -> some View {
-        if !isVisible {
-            content
-        } else if #available(macOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: .capsule)
-        } else {
-            content.background(Capsule(style: .continuous).fill(InkStyle.selected))
-        }
-    }
-}
-
 /// The hover chip under a chrome glyph; an `isOn` control keeps it.
 struct ChromeHoverChip: View {
     let isHovering: Bool
     var isOn = false
-    /// A circle for a close ✕, matching `CloseHoverChip`; a rounded square for every other glyph.
-    var isCircle = false
 
+    /// A circle as wide as the frame is tall, as Rex draws it: a capsule in a frame wider than
+    /// tall reads as an oval.
     var body: some View {
-        let fill = Color.primary.opacity(isOn ? 0.12 : isHovering ? 0.1 : 0)
-        if isCircle {
-            Circle().fill(fill)
-                .frame(width: ChromeGlyph.frame.height, height: ChromeGlyph.frame.height)
-        } else {
-            RoundedRectangle(cornerRadius: ChromeGlyph.chipRadius, style: .continuous).fill(fill)
-        }
+        Circle().fill(Color.primary.opacity(isOn ? 0.12 : isHovering ? 0.1 : 0))
     }
 }
 
