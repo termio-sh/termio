@@ -117,6 +117,35 @@ jobs:
           path: ~/Library/Caches/termio/idb
           key: idb-${{ hashFiles('simulator-helper/build.sh') }}-${{ env.DEVELOPER_DIR }}
 
+      # Warm build folders, so a release recompiles termio's own code and not every
+      # dependency. The build used to start cold and took 40 to 50 minutes. Fresh
+      # checkout timestamps still make cargo and SwiftPM rebuild termio's own
+      # sources, so a cached folder never ships stale code. Keyed on the
+      # lockfiles and the compilers, whose output only that compiler can reuse.
+      - name: Read the compiler versions
+        id: toolchains
+        run: echo "rustc=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Rust build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            termiod/target
+          key: cargo-rustc${{ steps.toolchains.outputs.rustc }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('termiod/Cargo.lock') }}
+          restore-keys: |
+            cargo-rustc${{ steps.toolchains.outputs.rustc }}-zig${{ env.ZIG_VERSION }}-
+
+      - name: Restore the Swift build
+        uses: actions/cache@v6
+        with:
+          path: .build
+          key: swiftpm-${{ env.DEVELOPER_DIR }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            swiftpm-${{ env.DEVELOPER_DIR }}-
+
       # build-app.sh embeds + signs Sparkle, builds and signs termiod into
       # Contents/Resources, and Developer-ID-signs the bundle with the hardened
       # runtime, so the output is ready to notarize.
