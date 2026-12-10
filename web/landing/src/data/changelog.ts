@@ -17,6 +17,27 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.82.0",
+    date: "2026-12-10",
+    title: "Command palette pages, and a PDF toolbar",
+    changes: {
+      new: [
+        "Command palette: switch hosts, open a terminal on a host, go to a folder, and rename the current tab.",
+        "PDF: the reader's controls sit in their own toolbar row under the header.",
+      ],
+      improved: [
+        "Files: a click shows just that file. Use Open to the Side to view two.",
+        "Buttons: hover highlights are round, and icons are quieter at rest.",
+        "Panes: the title shows it is a grab handle, and the window stays still while you drag a pane.",
+        "Sidebar: the sidebar stays still while it collapses, and the first project sits closer to the top row.",
+      ],
+      fixed: [
+        "A black line no longer shows above Claude Code's logo at the top of a terminal.",
+        "The file tree and PDF header in a Files tab line up with the tab's header.",
+      ],
+    },
+  },
+  {
     version: "0.81.0",
     date: "2026-12-09",
     title: "One host at a time, and a first-run setup tab",
