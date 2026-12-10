@@ -20,6 +20,18 @@ final class SidebarDragState: ObservableObject {
     /// The project whose section is being dragged, and the gap it would land in.
     @Published var movingProject: Project.ID?
     @Published var projectDrop: TermioStore.ProjectDrop?
+    /// What the section in your hand looked like when it was picked up, for the card the
+    /// sidebar draws under the pointer (`SidebarDragOverlay`).
+    @Published var liftedSection: LiftedSection?
+
+    struct LiftedSection {
+        /// The header's frame in the window when the drag began.
+        let header: CGRect
+        /// The rows shown under the header, in order; none for a folded section.
+        let rows: [Session.ID]
+        /// The rows' content inset, which the header shares.
+        let leading: CGFloat
+    }
 }
 
 /// Where the sidebar's project sections are on screen, for a section drag to
@@ -322,6 +334,7 @@ extension TermioStore {
         projectDragWatch = nil
         sidebarDrag.projectDrop = nil
         sidebarDrag.movingProject = nil
+        sidebarDrag.liftedSection = nil
     }
 
     /// How fast rows make room for a dragged one: short, with no overshoot, the
