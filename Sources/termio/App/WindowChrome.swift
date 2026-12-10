@@ -69,8 +69,6 @@ final class NavigatorGeometry: ObservableObject {
     /// The pane area's leading edge in window coordinates: past the column while the sidebar is
     /// open, 0 once it is gone. Unknown until the pane is first laid out, which reads as far away.
     @Published var paneMinX: CGFloat = .greatestFiniteMagnitude
-    /// How far the sidebar's content has slid out past the window's leading edge.
-    @Published var sidebarTravel: CGFloat = 0
     /// Where `paneMinX` starts and ends while the navigator toggle's slide runs; `nil` at rest.
     @Published var slide: Slide?
 
@@ -443,7 +441,6 @@ struct ChromeMenuButton: View {
 /// the traffic lights, the machine switcher once there is a second machine, then `+` at the
 /// trailing edge.
 struct SidebarControlRow: View {
-    @EnvironmentObject var geometry: NavigatorGeometry
     @EnvironmentObject var window: WindowContext
     @EnvironmentObject var store: TermioStore
 
@@ -467,23 +464,8 @@ struct SidebarControlRow: View {
         .padding(.trailing, 8)
         .frame(height: WindowChrome.rowHeight)
         .background(WindowDragArea())
-        .mask(alignment: .leading) { clearOfWindowControls }
         // Flush with the window's top edge, like the inspector.
         .padding(.top, WindowChrome.inset)
-    }
-
-    /// While the column slides, the row passes the toggle and the traffic lights, which stay put.
-    /// It goes under a soft edge at the toggle's trailing side instead of under them. At rest the
-    /// edge sits in the row's empty slot and hides nothing.
-    private var clearOfWindowControls: some View {
-        let feather: CGFloat = 6
-        let edge = WindowChrome.controlsEnd(isFullScreen: window.isFullScreen) + geometry.sidebarTravel
-        return HStack(spacing: 0) {
-            Color.clear.frame(width: max(0, edge - feather))
-            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
-                .frame(width: feather)
-            Color.black
-        }
     }
 }
 
@@ -770,13 +752,12 @@ struct WindowDragArea: NSViewRepresentable {
     }
 }
 
-/// Holds the sidebar's content at its full width while the column slides, so collapsing and
-/// expanding move it as one piece instead of squeezing it frame by frame — re-wrapping every row
-/// and pushing the row's buttons along. Pinned to the column's trailing edge and clipped there:
-/// the content leaves past the window's leading edge the way a stock sidebar does.
+/// Holds the sidebar's content at its full width while the column narrows or widens, so it never
+/// squeezes frame by frame — re-wrapping every row and pushing the row's buttons along. Pinned to
+/// the column's leading edge and clipped at its trailing edge: the sidebar stands still and the
+/// cards sweep over it, instead of the whole column sliding out of the window.
 final class SidebarSlideController: NSViewController {
     private let content: NSViewController
-    private let onTravel: (CGFloat) -> Void
 
     var holdsWidth = false {
         didSet { (viewIfLoaded as? SlideView)?.holdsWidth = holdsWidth }
@@ -785,11 +766,8 @@ final class SidebarSlideController: NSViewController {
     /// The column's width when it last rested open; 0 if it has not been open yet.
     var restingWidth: CGFloat { (viewIfLoaded as? SlideView)?.restingWidth ?? 0 }
 
-    /// `onTravel` hears how far the content has slid past the column's leading edge, on every
-    /// layout of the slide.
-    init(content: NSViewController, onTravel: @escaping (CGFloat) -> Void) {
+    init(content: NSViewController) {
         self.content = content
-        self.onTravel = onTravel
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -802,13 +780,11 @@ final class SidebarSlideController: NSViewController {
         addChild(content)
         slide.addSubview(content.view)
         slide.content = content.view
-        slide.onTravel = onTravel
         view = slide
     }
 
     private final class SlideView: NSView {
         weak var content: NSView?
-        var onTravel: ((CGFloat) -> Void)?
         /// The column's width when it last rested open: what the content keeps while it slides.
         private(set) var restingWidth: CGFloat = 0
         var holdsWidth = false { didSet { needsLayout = true } }
@@ -818,9 +794,8 @@ final class SidebarSlideController: NSViewController {
             guard let content else { return }
             if !holdsWidth, bounds.width > 0 { restingWidth = bounds.width }
             let width = holdsWidth ? max(restingWidth, bounds.width) : bounds.width
-            content.frame = NSRect(x: bounds.width - width, y: 0, width: width, height: bounds.height)
+            content.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
             outsetScroller()
-            onTravel?(width - bounds.width)
         }
 
         /// Sets the list's scroller knob flush with the column's edge, as Rex does, so the only

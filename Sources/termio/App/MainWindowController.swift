@@ -357,10 +357,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         // could never share a row with the traffic lights. A plain item runs the full height of
         // the window, flush to its edges, and paints nothing: it sits on the window's one backdrop
         // (see `WindowBackdrop`), the same one the cards float on.
-        let geometry = navigatorGeometry
-        let sidebarSlide = SidebarSlideController(content: sidebarContent) { travel in
-            if geometry.sidebarTravel != travel { geometry.sidebarTravel = travel }
-        }
+        let sidebarSlide = SidebarSlideController(content: sidebarContent)
         self.sidebarSlide = sidebarSlide
         let sidebarItem = NSSplitViewItem(viewController: sidebarSlide)
         // The stock sidebar's own holding priority, so a window resize is absorbed by the
@@ -662,8 +659,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// Hides or shows the sidebar. Its own action rather than `NSSplitViewController.toggleSidebar(_:)`,
     /// which only acts on an item with the `.sidebar` behaviour.
     ///
-    /// One motion on one clock. The column slides (its content held at full width, so it moves
-    /// rather than squeezes), and the card's title and margin ease over on the same curve. The
+    /// One motion on one clock. The sidebar stays where it is, held at full width, and the cards
+    /// sweep over it as the column narrows; the card's title and margin ease over on the same curve. The
     /// toggle itself never moves: it floats over both rows (`NavigatorToggleOverlay`).
     @objc func toggleNavigator(_ sender: Any?) {
         guard let item = sidebarSplitItem, !navigatorAnimating else { return }
