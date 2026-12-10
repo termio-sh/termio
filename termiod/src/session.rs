@@ -3550,7 +3550,7 @@ async fn run(
         let settle_nudge_at = session.settle_nudge_at;
         tokio::select! {
             _ = foreground_poll.tick() => {
-                if session.foreground.poll(&session.pty, session.pid, &foreground_tx) {
+                if session.foreground.poll(&session.pty, session.pty.shell_pid(), &foreground_tx) {
                     session.refresh_status_facts();
                     session.emit_roster();
                 }
@@ -3930,12 +3930,17 @@ async fn reap_answering(
 /// that would otherwise be told its child went away.
 fn kill_process_groups(session: &Session) {
     let child_group = session.pid;
+    // A shell under `login` leads a group of its own.
+    let shell_group = session.pty.shell_pid();
     let foreground_group = session.foreground.group();
     unsafe {
         if let Some(group) = foreground_group {
-            if group != child_group {
+            if group != child_group && group != shell_group {
                 libc::kill(-group, libc::SIGKILL);
             }
+        }
+        if shell_group != child_group {
+            libc::kill(-shell_group, libc::SIGKILL);
         }
         libc::kill(-child_group, libc::SIGKILL);
     }

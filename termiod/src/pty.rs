@@ -19,6 +19,74 @@ use tokio::io::unix::AsyncFd;
 pub struct Pty {
     master: AsyncFd<OwnedFd>,
     pub pid: i32,
+    /// The child is `login(1)` with the shell one process below it
+    /// ([`login_account`]), so `pid` is not the shell.
+    via_login: bool,
+    /// The shell under `login`, once it has forked.
+    shell: std::sync::OnceLock<i32>,
+}
+
+/// macOS's `login`. Terminal.app, Ghostty and Rex start the account's shell
+/// through it, which prints the "Last login" line and records the session in
+/// `utmpx` so `who` lists it.
+const LOGIN: &str = "/usr/bin/login";
+
+/// The account to start the shell under `login` for, or `None` to start it
+/// directly. Only the account's own shell, with the account's own home: `login`
+/// resets `HOME`, `SHELL`, `USER` and `LOGNAME` from the account even with `-p`,
+/// so a daemon run under a stand-in home (a probe, a test) or a session given
+/// another shell would get a shell that disagrees with its own environment.
+#[cfg(target_os = "macos")]
+fn login_account(program: &str, login_shell: bool, env: &[(String, String)]) -> Option<String> {
+    use std::ffi::CStr;
+    if !login_shell || !std::path::Path::new(LOGIN).exists() {
+        return None;
+    }
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    let mut buffer = vec![0 as libc::c_char; 4096];
+    let rc = unsafe {
+        libc::getpwuid_r(libc::getuid(), &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut found)
+    };
+    if rc != 0 || found.is_null() || entry.pw_name.is_null() || entry.pw_dir.is_null() || entry.pw_shell.is_null() {
+        return None;
+    }
+    let (name, home, shell) = unsafe {
+        (
+            CStr::from_ptr(entry.pw_name).to_str().ok()?.to_string(),
+            CStr::from_ptr(entry.pw_dir).to_str().ok()?.to_string(),
+            CStr::from_ptr(entry.pw_shell).to_str().ok()?.to_string(),
+        )
+    };
+    let session_home = env
+        .iter()
+        .rev()
+        .find(|(key, _)| key == "HOME")
+        .map(|(_, value)| value.clone())
+        .or_else(|| std::env::var("HOME").ok());
+    (session_home.as_deref() == Some(home.as_str()) && program == shell).then_some(name)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn login_account(_program: &str, _login_shell: bool, _env: &[(String, String)]) -> Option<String> {
+    None
+}
+
+/// The first child of `parent`: the shell `login` forked.
+#[cfg(target_os = "macos")]
+fn first_child(parent: i32) -> Option<i32> {
+    let mut children = [0 as libc::pid_t; 8];
+    let size = std::mem::size_of_val(&children) as libc::c_int;
+    let count = unsafe { libc::proc_listchildpids(parent, children.as_mut_ptr().cast(), size) };
+    if count <= 0 {
+        return None;
+    }
+    children.into_iter().find(|pid| *pid > 0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn first_child(_parent: i32) -> Option<i32> {
+    None
 }
 
 fn set_winsize(fd: RawFd, rows: u16, cols: u16) -> Result<()> {
@@ -278,9 +346,32 @@ impl Pty {
         set_nonblocking(master.as_raw_fd())?;
 
         let (program, args, login_shell) = resolve_program(argv);
+        let base = std::path::Path::new(&program)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("sh")
+            .to_string();
+        let login = login_account(&program, login_shell, env);
 
-        let mut cmd = Command::new(&program);
-        cmd.args(&args);
+        let mut cmd = match &login {
+            // `-l` keeps `login` in the session's directory, and so leaves the
+            // login-shell `-` off argv[0]; bash puts it back with `exec -a`.
+            // `-p` keeps the environment built below. `-q` is left off: the
+            // "Last login" line is the point.
+            Some(account) => {
+                let mut cmd = Command::new(LOGIN);
+                cmd.args(["-flp", account, "/bin/bash", "--noprofile", "--norc", "-c"])
+                    .arg("exec -a \"$1\" \"$0\"")
+                    .arg(&program)
+                    .arg(format!("-{base}"));
+                cmd
+            }
+            None => {
+                let mut cmd = Command::new(&program);
+                cmd.args(&args);
+                cmd
+            }
+        };
         if let Some(dir) = cwd {
             cmd.current_dir(dir);
         }
@@ -327,12 +418,8 @@ impl Pty {
             }
             cmd.env("ZDOTDIR", shim);
         }
-        if login_shell {
+        if login_shell && login.is_none() {
             // argv[0] = "-<shell>" marks a login shell to the shell itself.
-            let base = std::path::Path::new(&program)
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("sh");
             cmd.arg0(format!("-{base}"));
         }
 
@@ -446,7 +533,13 @@ impl Pty {
 
         let pid = child.id() as i32;
         let master = AsyncFd::new(master)?;
-        Ok((Pty { master, pid }, child))
+        let pty = Pty {
+            master,
+            pid,
+            via_login: login.is_some(),
+            shell: std::sync::OnceLock::new(),
+        };
+        Ok((pty, child))
     }
 
     #[cfg(test)]
@@ -458,6 +551,8 @@ impl Pty {
         Ok(Pty {
             master: AsyncFd::new(fd)?,
             pid: 0,
+            via_login: false,
+            shell: std::sync::OnceLock::new(),
         })
     }
 
@@ -488,6 +583,8 @@ impl Pty {
         Ok(Pty {
             master: AsyncFd::new(master)?,
             pid: 0,
+            via_login: false,
+            shell: std::sync::OnceLock::new(),
         })
     }
 
@@ -517,7 +614,32 @@ impl Pty {
         set_cloexec(master.as_raw_fd())?;
         set_nonblocking(master.as_raw_fd())?;
         let master = AsyncFd::new(master)?;
-        Ok(Pty { master, pid })
+        // Long past its `exec`, so the path says whether the child is `login`.
+        #[cfg(target_os = "macos")]
+        let via_login = crate::proc::executable_identity(pid).is_some_and(|identity| identity.path == LOGIN);
+        #[cfg(not(target_os = "macos"))]
+        let via_login = false;
+        Ok(Pty {
+            master,
+            pid,
+            via_login,
+            shell: std::sync::OnceLock::new(),
+        })
+    }
+
+    /// The shell: the child, or the process `login` forked for it. Until that
+    /// fork happens the answer is the child, which reads as a shell at rest.
+    pub fn shell_pid(&self) -> i32 {
+        if !self.via_login {
+            return self.pid;
+        }
+        if let Some(shell) = self.shell.get() {
+            return *shell;
+        }
+        match first_child(self.pid) {
+            Some(shell) => *self.shell.get_or_init(|| shell),
+            None => self.pid,
+        }
     }
 
     /// The master descriptor, for the one caller that needs the number rather
@@ -751,6 +873,52 @@ mod tests {
             marked(&collected),
             "no OSC 133 prompt mark in zsh output: {:?}",
             String::from_utf8_lossy(&collected)
+        );
+    }
+
+    /// On macOS the account's shell starts under `login`, as in Terminal.app
+    /// and Rex: the child is `login`, the shell is the process it forked, that
+    /// shell is a login shell, and `login` greets with "Last login".
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn the_account_shell_starts_under_login() {
+        let Ok(shell) = std::env::var("SHELL") else { return };
+        if login_account(&shell, true, &[]).is_none() {
+            return;
+        }
+        let (pty, mut child) = Pty::spawn(&[], None, &[], 24, 80).expect("spawn the account shell");
+
+        let mut collected = Vec::new();
+        let mut buffer = [0u8; 4096];
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
+        let greeted = |bytes: &[u8]| String::from_utf8_lossy(bytes).contains("Last login");
+        while !greeted(&collected) {
+            match tokio::time::timeout_at(deadline, pty.read(&mut buffer)).await {
+                Ok(Ok(0)) | Ok(Err(_)) | Err(_) => break,
+                Ok(Ok(count)) => collected.extend_from_slice(&buffer[..count]),
+            }
+        }
+        let mut shell_pid = pty.shell_pid();
+        while shell_pid == pty.pid && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            shell_pid = pty.shell_pid();
+        }
+        let child_path = crate::proc::executable_identity(pty.pid).map(|identity| identity.path);
+        let shell_argv = crate::proc::process_arguments(shell_pid);
+        unsafe {
+            libc::kill(-shell_pid, libc::SIGKILL);
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+
+        assert!(greeted(&collected), "no greeting: {:?}", String::from_utf8_lossy(&collected));
+        assert_eq!(child_path.as_deref(), Some(LOGIN));
+        assert_ne!(shell_pid, pty.pid, "the shell is the process login forked");
+        let base = std::path::Path::new(&shell).file_name().and_then(|name| name.to_str()).unwrap_or("sh");
+        assert_eq!(
+            shell_argv.and_then(|argv| argv.first().cloned()),
+            Some(format!("-{base}")),
+            "the shell runs as a login shell"
         );
     }
 
