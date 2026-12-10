@@ -22,7 +22,7 @@ final class TermiodHostViewTests: XCTestCase {
         return try decoder.decode(type, from: Data(json.utf8))
     }
 
-    /// The shape termiod's serde writes: `pinned` left out when false, a node
+    /// The shape termiod's serde writes: a node
     /// tagged by its case, a pane's kind flattened into it.
     private let viewJSON = """
     {"revision": 7,
@@ -40,7 +40,6 @@ final class TermiodHostViewTests: XCTestCase {
 
         XCTAssertEqual(view.revision, 7)
         XCTAssertEqual(view.projects.map(\.path), ["/home/me/app"])
-        XCTAssertFalse(view.projects[0].pinned)
         XCTAssertEqual(view.projects[0].sessions, ["s_one", "s_two"])
         XCTAssertEqual(view.projectBySession["s_two"]?.id, "p_app")
         XCTAssertNil(view.projectBySession["s_loose"], "a loose group is in no project")

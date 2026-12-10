@@ -9,7 +9,7 @@ import TermioShared
 @MainActor
 final class TermiodViewImportTests: XCTestCase {
     /// A state file in the shape this app writes: several workspaces on this
-    /// Mac and one on a box, loose terminals and chats, a pinned project, a
+    /// Mac and one on a box, loose terminals and chats, a project saved pinned before pins were removed, a
     /// session saved by the removed worktree feature, and split groups inside a project and among loose
     /// terminals. Paths are placeholders the integration test points at real
     /// folders.
@@ -129,7 +129,6 @@ final class TermiodViewImportTests: XCTestCase {
         XCTAssertEqual(tree.projects.map(\.path), ["/work/alpha", "/work/beta", "/work/gone"],
                        "the box's project is not this Mac's to import")
         XCTAssertEqual(tree.projects.map(\.label), ["alpha", "Beta Docs", "gone"])
-        XCTAssertEqual(tree.projects.map(\.pinned), [false, true, false])
 
         // The split pair shares a group, in the split's order; the session
         // saved in a worktree is a group of its own, flat in its project.
@@ -154,7 +153,7 @@ final class TermiodViewImportTests: XCTestCase {
 
     func testTheWireShapeIsWhatTermiodReads() throws {
         let tree = Termiod.ViewImport(
-            projects: [.init(path: "/work", label: "work", pinned: true,
+            projects: [.init(path: "/work", label: "work",
                              groups: [.init(sessions: ["a"])])],
             loose: [.init(sessions: ["b"])])
         let payload = try Termiod.viewImportPayload(tree, seq: 4)
@@ -164,7 +163,7 @@ final class TermiodViewImportTests: XCTestCase {
         XCTAssertEqual(object["seq"] as? Int, 4)
         let project = try XCTUnwrap((object["projects"] as? [[String: Any]])?.first)
         XCTAssertEqual(project["path"] as? String, "/work")
-        XCTAssertEqual(project["pinned"] as? Bool, true)
+        XCTAssertNil(project["pinned"], "projects are no longer pinned")
 
         let place = try JSONSerialization.jsonObject(
             with: Termiod.encodeControl(Termiod.Place.loose)) as? [String: Any]
@@ -505,7 +504,6 @@ final class TermiodViewImportIntegrationTests: XCTestCase {
         XCTAssertTrue(view.seeded)
         XCTAssertEqual(view.projects.map(\.id), projectIDs, "the Mac's order")
         XCTAssertEqual(view.projects.map(\.label), ["alpha", "Beta Docs", "gone"])
-        XCTAssertEqual(view.projects.map(\.pinned), [false, true, false])
         XCTAssertEqual(view.projects[2].path, gone, "a folder that is gone keeps its row")
 
         var nameByID: [String: String] = [:]

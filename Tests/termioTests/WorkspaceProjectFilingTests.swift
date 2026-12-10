@@ -146,15 +146,13 @@ final class WorkspaceProjectFilingTests: XCTestCase {
 
     // MARK: - Project order
 
-    /// Projects keep the order they were added in, pinned first; never A→Z.
-    func testProjectsKeepTheirOrderPinnedFirst() {
+    /// Projects keep the order they were added in; never A→Z.
+    func testProjectsKeepTheirOrder() {
         let local = Workspace(name: "Sessions")
-        var pinned = project("zeta", in: local)
-        pinned.pinned = true
         let store = makeStore(workspaces: [local], projects: [
-            project("mango", in: local), project("apple", in: local), pinned,
+            project("mango", in: local), project("apple", in: local), project("zeta", in: local),
         ])
-        XCTAssertEqual(store.projects(inWorkspace: local.id).map(\.name), ["zeta", "mango", "apple"])
+        XCTAssertEqual(store.projects(inWorkspace: local.id).map(\.name), ["mango", "apple", "zeta"])
     }
 
     /// A drag moves a project before another on its machine, or to the end of it,

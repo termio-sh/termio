@@ -722,13 +722,11 @@ public enum Termiod {
         public struct Project: Encodable, Sendable, Equatable {
             public let path: String
             public let label: String
-            public let pinned: Bool
             public var groups: [Group]
 
-            public init(path: String, label: String, pinned: Bool, groups: [Group]) {
+            public init(path: String, label: String, groups: [Group]) {
                 self.path = path
                 self.label = label
-                self.pinned = pinned
                 self.groups = groups
             }
         }
@@ -796,13 +794,6 @@ public enum Termiod {
         let op = "project_add"
         let path: String
         let label: String?
-        let seq: UInt64
-    }
-
-    private struct ProjectSetOperation: Encodable {
-        let op = "project_set"
-        let project: String
-        let pinned: Bool?
         let seq: UInt64
     }
 
@@ -1458,11 +1449,10 @@ public enum Termiod {
             /// The canonical path on the host.
             public let path: String
             public let label: String
-            public let pinned: Bool
             public let groups: [Group]
 
             private enum CodingKeys: String, CodingKey {
-                case id, path, label, pinned, groups
+                case id, path, label, groups
             }
 
             public init(from decoder: Decoder) throws {
@@ -1470,7 +1460,6 @@ public enum Termiod {
                 id = try container.decode(String.self, forKey: .id)
                 path = try container.decode(String.self, forKey: .path)
                 label = try container.decode(String.self, forKey: .label)
-                pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
                 groups = try container.decodeIfPresent([Group].self, forKey: .groups) ?? []
             }
 
@@ -2559,10 +2548,6 @@ public enum Termiod {
 
     public static func viewImportPayload(_ tree: ViewImport, seq: UInt64 = 1) throws -> Data {
         try encodeControl(ViewImportOperation(projects: tree.projects, loose: tree.loose, seq: seq))
-    }
-
-    public static func projectSetPayload(project: String, pinned: Bool?, seq: UInt64 = 1) throws -> Data {
-        try encodeControl(ProjectSetOperation(project: project, pinned: pinned, seq: seq))
     }
 
     public static func projectMovePayload(project: String, before: String?, seq: UInt64 = 1) throws -> Data {

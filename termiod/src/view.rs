@@ -58,8 +58,6 @@ pub struct Project {
     /// Canonical absolute path. Two spellings of one directory are one project.
     pub path: String,
     pub label: String,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub pinned: bool,
     #[serde(default)]
     pub groups: Vec<Group>,
 }
@@ -155,8 +153,6 @@ pub struct ImportProject {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub pinned: bool,
     #[serde(default)]
     pub groups: Vec<ImportGroup>,
 }
@@ -347,7 +343,6 @@ impl View {
             id: id.clone(),
             path: path.to_string(),
             label,
-            pinned: false,
             groups: Vec::new(),
         });
         (id, true)
@@ -498,7 +493,6 @@ impl View {
                 if let Some(label) = &entry.label {
                     self.projects[index].label = label.clone();
                 }
-                self.projects[index].pinned = entry.pinned;
             }
             ids.push(id);
         }
@@ -543,17 +537,13 @@ impl View {
         ids
     }
 
-    /// Rename or pin a project. Returns whether anything changed.
-    pub fn set_project(&mut self, id: &str, label: Option<&str>, pinned: Option<bool>) -> Result<bool> {
+    /// Rename a project. Returns whether anything changed.
+    pub fn set_project(&mut self, id: &str, label: Option<&str>) -> Result<bool> {
         let index = self.project_index(id)?;
         let project = &mut self.projects[index];
         let mut changed = false;
         if let Some(label) = label.filter(|label| *label != project.label) {
             project.label = label.to_string();
-            changed = true;
-        }
-        if let Some(pinned) = pinned.filter(|pinned| *pinned != project.pinned) {
-            project.pinned = pinned;
             changed = true;
         }
         Ok(changed)
@@ -1874,7 +1864,6 @@ mod tests {
             projects: vec![ImportProject {
                 path: "/work/termio".into(),
                 label: Some("Termio".into()),
-                pinned: true,
                 groups: vec![ImportGroup {
                     label: None,
                     sessions: vec!["one".into(), "two".into(), "ghost".into()],
@@ -1896,7 +1885,6 @@ mod tests {
         assert_eq!(view.projects[0].id, ids[0], "imported projects come first");
         assert_eq!(view.projects[1].id, kept, "a project the import omits stays");
         assert_eq!(view.projects[0].label, "Termio");
-        assert!(view.projects[0].pinned);
         assert_eq!(view.projects[0].groups.len(), 1);
         assert_eq!(view.projects[0].sessions(), vec!["s1".to_string(), "s2".to_string()]);
         assert!(view.loose.is_empty(), "a session is claimed by its first group only");

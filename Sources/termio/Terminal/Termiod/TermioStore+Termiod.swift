@@ -1435,7 +1435,7 @@ extension TermioStore {
         return Termiod.ViewImport(
             projects: projects.map { project in
                 Termiod.ViewImport.Project(
-                    path: project.path, label: project.name, pinned: project.pinned,
+                    path: project.path, label: project.name,
                     groups: groups(of: project.sessions.filter { !$0.isTool }))
             },
             loose: workspaces.flatMap { groups(of: $0.looseSessions.filter { !$0.isTool }) })
@@ -1560,14 +1560,8 @@ extension TermioStore {
                 if projects[index].hostProjectID != hostProject.id {
                     projects[index].hostProjectID = hostProject.id
                     projects[index].hostSeed = view.seed
-                    // First matched: a pin set here before the host knew the
-                    // row is the newer word.
-                    pushPin(of: index, against: hostProject, on: device)
                 }
                 if projects[index].name != hostProject.label { projects[index].name = hostProject.label }
-                if projects[index].pinned != hostProject.pinned {
-                    projects[index].pinned = hostProject.pinned
-                }
                 rowFor[hostProject.id] = projects[index].id
                 continue
             }
@@ -1590,7 +1584,6 @@ extension TermioStore {
                 // until git is asked on this Mac.
                 branch: "—",
                 sessions: [])
-            project.pinned = hostProject.pinned
             project.hostProjectID = hostProject.id
             project.hostSeed = view.seed
             projects.append(project)
@@ -1828,9 +1821,6 @@ extension TermioStore {
                         }) {
                             self.projects[index].hostProjectID = hostID
                             self.projects[index].hostSeed = view.seed
-                            if let hostProject = view.projects.first(where: { $0.id == hostID }) {
-                                self.pushPin(of: index, against: hostProject, on: device)
-                            }
                         }
                         self.applyHostView(
                             view, from: device, route: route,
@@ -1851,38 +1841,6 @@ extension TermioStore {
         }
     }
 
-    /// Pins or unpins a row on its host, and draws the view that comes back.
-    /// The row flips at once; a host that refuses puts it back on the next
-    /// view.
-    func setHostPinned(_ project: Project, pinned: Bool, on device: KnownDevice) {
-        guard mayAskHost(device), let hostID = project.hostProjectID else { return }
-        let route = device.route
-        // One queue: two quick toggles reach the host in the order they were
-        // made, so the last one wins.
-        Self.pinQueue.async { [weak self] in
-            let outcome = Result {
-                try Termiod.setHostProject(route: route, project: hostID, pinned: pinned)
-            }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    switch outcome {
-                    case .success(let (sessions, view)):
-                        self.applyHostView(
-                            view, from: device, route: route,
-                            live: sessions.sessions.filter(\.alive))
-                    case .failure(let error):
-                        Log.termiod.error("""
-                        pinning \(project.path, privacy: .public) on \
-                        \(route.description, privacy: .public) failed: \
-                        \(error.localizedDescription, privacy: .public)
-                        """)
-                    }
-                }
-            }
-        }
-    }
-
     /// Moves a row on its host, and draws the view that comes back. The row
     /// moves at once; a host that refuses, or is too old to take a move, puts it
     /// back on the next view.
@@ -1890,8 +1848,8 @@ extension TermioStore {
         guard mayAskHost(device) else { return }
         let route = device.route
         hostMovesInFlight[device.id, default: 0] += 1
-        // The pins' queue: a pin and a move reach the host in the order they were made.
-        Self.pinQueue.async { [weak self] in
+        // One queue: two quick moves reach the host in the order they were made.
+        Self.moveQueue.async { [weak self] in
             let outcome = Result {
                 try Termiod.moveHostProject(route: route, project: hostID, before: before)
             }
@@ -1917,15 +1875,7 @@ extension TermioStore {
         }
     }
 
-    private static let pinQueue = DispatchQueue(label: "sh.termio.host-pins", qos: .userInitiated)
-
-    /// Sends a row's pin to its host when the two disagree, and keeps the
-    /// host's copy agreeing until the reply is drawn.
-    private func pushPin(of index: Int, against hostProject: Termiod.HostView.Project,
-                         on device: KnownDevice) {
-        guard projects[index].pinned != hostProject.pinned else { return }
-        setHostPinned(projects[index], pinned: projects[index].pinned, on: device)
-    }
+    private static let moveQueue = DispatchQueue(label: "sh.termio.host-moves", qos: .userInitiated)
 
     /// The machine a row is on, when this app draws that machine's rows from
     /// its host.

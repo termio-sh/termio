@@ -376,6 +376,7 @@ fn a_client_seeds_the_view_once_and_places_what_it_opens() {
     let imported = client.request(json!({
         "op": "view_import",
         "projects": [
+            // `pinned` is what an older client still sends; the host ignores it.
             {"path": format!("{alpha}/"), "label": "Alpha", "pinned": true,
              "groups": [{"sessions": ["row-2", "row-3", "row-2"]}]},
             {"path": gone, "groups": [{"sessions": ["nobody"]}]},
@@ -392,7 +393,7 @@ fn a_client_seeds_the_view_once_and_places_what_it_opens() {
     assert_eq!(first["id"], ids[0]);
     assert_eq!(first["path"], json!(alpha), "the host's own spelling");
     assert_eq!(first["label"], json!("Alpha"));
-    assert_eq!(first["pinned"], json!(true));
+    assert!(first.get("pinned").is_none(), "{view}");
     assert_eq!(first["groups"].as_array().unwrap().len(), 1, "{view}");
     assert_eq!(sessions_in(&first["groups"][0]), vec![two.clone(), three.clone()]);
     // A folder that is gone keeps its row, with no panes to show.
@@ -405,11 +406,11 @@ fn a_client_seeds_the_view_once_and_places_what_it_opens() {
     assert_eq!(sessions_in(&loose[0]), vec![one.clone()]);
 
     assert!(view["seed"].is_string(), "{view}");
-    let pinned = client.request(json!({"op": "project_set", "project": ids[0], "pinned": false}));
-    assert_eq!(pinned["op"], "revised", "{pinned}");
+    let renamed = client.request(json!({"op": "project_set", "project": ids[0], "label": "Alpha 2"}));
+    assert_eq!(renamed["op"], "revised", "{renamed}");
     let view = client.view();
-    assert!(view["projects"][0].get("pinned").is_none(), "{view}");
-    let missing = client.request(json!({"op": "project_set", "project": "project:missing", "pinned": true}));
+    assert_eq!(view["projects"][0]["label"], json!("Alpha 2"), "{view}");
+    let missing = client.request(json!({"op": "project_set", "project": "project:missing", "label": "x"}));
     assert_eq!(missing["code"], "not_found", "{missing}");
 
     let again = client.request(json!({"op": "view_import", "projects": []}));

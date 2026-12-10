@@ -271,14 +271,13 @@ extension TermioStore {
         }
     }
 
-    /// Moves the gap to the first section on the dragged one's machine, and of its
-    /// kind (pinned or not), whose header sits below the pointer. Only the other
+    /// Moves the gap to the first section on the dragged one's machine whose header sits below the pointer. Only the other
     /// sections count, so the gap holds still once the rows move around it.
     func previewProjectDrop(atY y: CGFloat, headers: ProjectDropGeometry) {
         guard let moved = sidebarDrag.movingProject,
               let project = projects.first(where: { $0.id == moved }) else { return }
         let peers = projects(inWorkspace: project.workspaceID)
-            .filter { $0.pinned == project.pinned && $0.id != moved }
+            .filter { $0.id != moved }
         var before: Project.ID?
         var lastAbove: Int?
         var found = false
