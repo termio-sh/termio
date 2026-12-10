@@ -63,9 +63,8 @@ struct PDFReaderView: View {
     /// The rail's leading edge is this space's origin, so the pointer's x *is* the width.
     private static let dragSpace = "pdfSidebar"
 
-    /// Room at both ends of the header for the rail switch on one side and the page field
-    /// plus window controls on the other, so a centered title clears the wider of the two.
-    private static let titleClearance: CGFloat = 200
+    /// Room at both ends of the header for the window controls, so a centered title clears them.
+    private static let titleClearance: CGFloat = 80
 
     @Environment(\.detailLiftsHeader) private var liftsHeader
     @Environment(\.readerZen) private var zen
@@ -75,6 +74,11 @@ struct PDFReaderView: View {
         VStack(spacing: 0) {
             if !liftsHeader {
                 header
+                Divider()
+            }
+            // Also over a PDF that failed to open: the row holds the list's way back.
+            if !zen {
+                toolbar
                 Divider()
             }
             if model.opened {
@@ -110,7 +114,8 @@ struct PDFReaderView: View {
         .background(Color(nsColor: settings.terminalBackgroundColor).ignoresSafeArea())
         .preference(key: LiftedDetailHeaderKey.self,
                     value: liftsHeader ? LiftedDetailHeader(status: AnyView(EmptyView()),
-                                                            trailing: AnyView(liftedControls)) : nil)
+                                                            trailing: AnyView(zen ? AnyView(liftedControls)
+                                                                                  : AnyView(EmptyView()))) : nil)
         .onChange(of: zen, initial: true) { _, zen in
             model.zenClosesRail = zen
             model.setReadingScaleCap(zen)
@@ -228,13 +233,7 @@ struct PDFReaderView: View {
                 .padding(.horizontal, Self.titleClearance)
                 .frame(maxWidth: .infinity)
             HStack(spacing: 8) {
-                DetailListColumnToggle(outset: inCard ? Self.cardToggleOutset : 0)
-                PDFSidebarSwitch(model: model)
-                PDFHistoryButtons(model: model)
                 Spacer(minLength: 8)
-                if model.pageCount > 0 {
-                    PDFPageField(model: model)
-                }
                 InspectorDetailChromeButtons()
             }
         }
@@ -245,13 +244,35 @@ struct PDFReaderView: View {
         .background(Color(nsColor: settings.terminalBackgroundColor))
     }
 
+    /// The reader's own tools, in a row of their own under the header: the header names the
+    /// file and holds the window's buttons, and this row works the document.
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            DetailListColumnToggle(outset: inCard ? Self.cardToggleOutset : 0)
+            if model.opened {
+                PDFSidebarSwitch(model: model)
+                PDFHistoryButtons(model: model)
+            }
+            Spacer(minLength: 8)
+            if model.pageCount > 0 {
+                PDFPageField(model: model)
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, inCard ? Self.cardTrailingInset : 12)
+        .frame(height: Self.toolbarHeight)
+        .background(Color(nsColor: settings.terminalBackgroundColor))
+    }
+
+    private static let toolbarHeight: CGFloat = 30
+
     /// Under a card's header this row shares its two edges. The panel toggle centers on the
     /// card's mark, 17 pt in, and the page count ends where the card's × glyph ends.
     private var inCard: Bool { tileActions != nil }
     private static let cardToggleOutset: CGFloat = 7
     private static let cardTrailingInset: CGFloat = 11
 
-    /// The reader's controls in a card's header, after the name the card already shows.
+    /// The reader's controls in a card's header while zen hides the toolbar row.
     private var liftedControls: some View {
         HStack(spacing: 8) {
             PDFSidebarSwitch(model: model)
@@ -263,7 +284,7 @@ struct PDFReaderView: View {
     }
 }
 
-/// Which rail the sidebar shows — and whether it shows at all. It sits in the header
+/// Which rail the sidebar shows — and whether it shows at all. It sits in the toolbar row
 /// rather than over the rail: picking a rail and opening the panel are one decision, so
 /// tapping the segment you are already on closes the panel, and tapping another opens it.
 struct PDFSidebarSwitch: View {

@@ -1274,6 +1274,8 @@
 	<string>在 iPhone 上打开邀请链接，用 TestFlight 安装。</string>
 	<key>Open this walkthrough again from the command palette: Set Up Termio.</key>
 	<string>之后可在命令面板中通过“设置 Termio”再次打开本向导。</string>
+	<key>Open to the Side</key>
+	<string>在侧边打开</string>
 	<key>Opened outside Termio on this device</key>
 	<string>在这台设备上由 Termio 之外打开</string>
 	<key>Opening the listener needs the daemon restarted, which ends what it is hosting:

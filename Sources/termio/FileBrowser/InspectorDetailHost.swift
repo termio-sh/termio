@@ -319,19 +319,10 @@ struct InspectorDetailChromeButtons: View {
         // a row below it while the tab holds one file. Esc, or picking another row, closes it.
         // Only when a button shows: an empty row still takes the header's spacing, and that
         // gap pushed the controls before it off the card's trailing line.
-        if showsClose || tileActions?.canFold == true { buttons }
-    }
-
-    private var buttons: some View {
-        HStack(spacing: 6) {
-            if let tileActions, tileActions.canFold {
-                DetailChromeButton(icon: .cardStack, help: "Fold to a row", action: tileActions.fold)
-            }
-            if showsClose {
-                // Laid out at rest, only hidden, so the name beside it never moves.
-                closeButton
-                    .opacity(tileActions.map(\.revealsClose) ?? true ? 1 : 0)
-            }
+        if showsClose {
+            // Laid out at rest, only hidden, so the name beside it never moves.
+            closeButton
+                .opacity(tileActions.map(\.revealsClose) ?? true ? 1 : 0)
         }
     }
 
@@ -471,11 +462,11 @@ struct ToolFile: Equatable {
     var isRemoteCopy = false
 }
 
-/// What a tool tab has open: a diff over the list, or a stack of files. One or two
-/// files show as tiles; the rest fold to a row each above them, the way Acme folds
-/// a window to its tag.
+/// What a tool tab has open: a diff over the list, or one file, or two after Open to
+/// the Side. A click shows the file it names and nothing else: a file you moved off is
+/// closed, never kept in a stack you did not ask for.
 struct ToolDetail: Equatable {
-    /// Every open file, newest first.
+    /// The open files, one per tile.
     var files: [ToolFile] = []
     /// The files drawn as tiles, top to bottom: one, or two after a split.
     var shown: [URL] = []
@@ -492,62 +483,56 @@ struct ToolDetail: Equatable {
     var readOnly: Bool { activeFile?.readOnly ?? false }
     var displayName: String? { activeFile?.displayName }
     var isRemoteCopy: Bool { activeFile?.isRemoteCopy ?? false }
-    var folded: [ToolFile] { files.filter { !shown.contains($0.url) } }
     /// One file fills the card, so its header rides the card's: one row, not two.
     var showsOneFile: Bool { diff == nil && issue == nil && shown.count == 1 }
 
     func file(_ url: URL) -> ToolFile? { files.first { $0.url == url } }
 
-    /// Opens a file in the active tile's place, so a click in the list reads like
-    /// one viewer, and a split keeps its other tile.
+    /// Shows a file in the active tile's place and closes the file it replaces, so a
+    /// click in the list reads like one viewer, and a split keeps its other tile.
     mutating func open(_ file: ToolFile) {
         diff = nil
         issue = nil
-        files.removeAll { $0.url == file.url }
-        files.insert(file, at: 0)
-        if !shown.contains(file.url) {
-            if let active, let index = shown.firstIndex(of: active) {
-                shown[index] = file.url
-            } else if shown.count < Self.maxShown {
-                shown.append(file.url)
-            } else {
-                shown[shown.count - 1] = file.url
-            }
+        if let index = files.firstIndex(where: { $0.url == file.url }) {
+            files[index] = file
+        } else if let active, let index = shown.firstIndex(of: active) {
+            files.removeAll { $0.url == active }
+            files.append(file)
+            shown[index] = file.url
+        } else {
+            files = [file]
+            shown = [file.url]
         }
         active = file.url
     }
 
-    /// Updates a held file in place, keeping its spot in the stack.
+    /// Updates an open file in place.
     mutating func replace(_ file: ToolFile) {
         guard let index = files.firstIndex(where: { $0.url == file.url }) else { return }
         files[index] = file
     }
 
-    /// Shows a folded file as a second tile, replacing the tile that is not active.
-    mutating func split(_ url: URL) {
-        guard file(url) != nil else { return }
-        if !shown.contains(url) {
-            if shown.count < Self.maxShown {
-                shown.append(url)
-            } else if let other = shown.firstIndex(where: { $0 != active }) {
-                shown[other] = url
-            }
+    /// Shows a file in a second tile beside the active one. With two tiles already, it
+    /// takes the place of the one that is not active, which closes.
+    mutating func openBeside(_ file: ToolFile) {
+        guard diff == nil, issue == nil, !shown.isEmpty else { return open(file) }
+        if let index = files.firstIndex(where: { $0.url == file.url }) {
+            files[index] = file
+        } else if shown.count < Self.maxShown {
+            files.append(file)
+            shown.append(file.url)
+        } else if let other = shown.firstIndex(where: { $0 != active }) {
+            files.removeAll { $0.url == shown[other] }
+            files.append(file)
+            shown[other] = file.url
         }
-        active = url
+        active = file.url
     }
 
-    /// Folds a tile to its row. The last tile never folds: the card would be empty.
-    mutating func fold(_ url: URL) {
-        guard shown.count > 1 else { return }
-        shown.removeAll { $0 == url }
-        if active == url { active = shown.first }
-    }
-
-    /// Closes one file. The newest folded file takes the place of the last tile.
+    /// Closes one file. Its partner tile, if any, fills the card.
     mutating func remove(_ url: URL) {
         files.removeAll { $0.url == url }
         shown.removeAll { $0 == url }
-        if shown.isEmpty, let next = files.first { shown = [next.url] }
         if active == url || active.map({ !shown.contains($0) }) == true { active = shown.first }
     }
 
@@ -569,12 +554,10 @@ struct ToolDetail: Equatable {
     }
 }
 
-/// What a tile's header offers beyond Close.
+/// What a tile in a tool tab's split tells its header.
 struct DetailTileActions {
-    let canFold: Bool
-    /// The pointer is over the tile, which shows its ×: at rest a stack reads as names.
+    /// The pointer is over the tile, which shows its ×: at rest a split reads as names.
     let revealsClose: Bool
-    let fold: () -> Void
 }
 
 /// What a file's header adds to a card's header when the file fills the card: its state

@@ -5350,6 +5350,16 @@
         }
       }
     },
+    "Open to the Side": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在侧边打开"
+          }
+        }
+      }
+    },
     "Open one to see how it is reached and what it runs.": {
       "localizations": {
         "zh-Hans": {
