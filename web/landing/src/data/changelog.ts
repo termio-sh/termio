@@ -17,6 +17,26 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.83.0",
+    date: "2026-12-10",
+    title: "Tabs that survive a reboot, and a sidebar that moves like Rex",
+    changes: {
+      new: [
+        "Agents: tabs reopen after a reboot, and agents resume where they left off.",
+        "Shell: a shell tab that was lost reopens in its last folder.",
+        "Mac: new terminals start through login and show the Last login line, as in Terminal.app.",
+      ],
+      improved: [
+        "Sidebar: drag a project and the whole section lifts as one card, makes room under it, and settles into place.",
+        "Sidebar: the toggle sits on the first pane's header while the sidebar is hidden.",
+        "Sidebar: the globe button adds a host, and project headers line up with their controls.",
+      ],
+      fixed: [
+        "Sidebar: the scroll bar no longer covers the end of a row.",
+      ],
+    },
+  },
+  {
     version: "0.82.0",
     date: "2026-12-10",
     title: "Command palette pages, and a PDF toolbar",
