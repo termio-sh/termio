@@ -10994,6 +10994,756 @@
           }
         }
       }
+    },
+    "Add a host you reach over SSH and Termio can run tabs on it, with agents that keep working after you disconnect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加一台通过 SSH 访问的主机，Termio 就能在上面运行标签页，断开连接后 Agent 仍会继续工作。"
+          }
+        }
+      }
+    },
+    "Agent States": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 状态"
+          }
+        }
+      }
+    },
+    "Agent notifications": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 通知"
+          }
+        }
+      }
+    },
+    "An agent finished its turn.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 完成了这一轮。"
+          }
+        }
+      }
+    },
+    "An agent is actively running a turn.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 正在运行这一轮。"
+          }
+        }
+      }
+    },
+    "An agent run failed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 运行失败。"
+          }
+        }
+      }
+    },
+    "An agent stopped to ask for approval or input.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 停下来等待批准或输入。"
+          }
+        }
+      }
+    },
+    "Animation": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动画"
+          }
+        }
+      }
+    },
+    "Animation style": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动画风格"
+          }
+        }
+      }
+    },
+    "Animations are turned off by Reduce Motion in System Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统设置中的“减弱动态效果”已关闭动画。"
+          }
+        }
+      }
+    },
+    "Auto": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        }
+      }
+    },
+    "Autobalance evens out panes when one opens or closes, leaving dragged dividers put. Focus follows mouse focuses any pane under the pointer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动均分会在窗格打开或关闭时均分窗格，拖动过的分隔线保持不动。焦点跟随鼠标会聚焦指针下的窗格。"
+          }
+        }
+      }
+    },
+    "Autobalance splits": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动均分窗格"
+          }
+        }
+      }
+    },
+    "Automatically copies selected terminal text to the clipboard.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动把选中的终端文字拷贝到剪贴板。"
+          }
+        }
+      }
+    },
+    "Choose Snappy, Natural, or Off for pane and sidebar motion.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为窗格和侧栏的动画选择利落、自然或关闭。"
+          }
+        }
+      }
+    },
+    "Choose whether Option types special characters or sends an Escape prefix.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 Option 键输入特殊字符，还是发送 Escape 前缀。"
+          }
+        }
+      }
+    },
+    "Choose which indicators each agent state uses.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择每种 Agent 状态使用哪些提示。"
+          }
+        }
+      }
+    },
+    "Color Schemes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配色方案"
+          }
+        }
+      }
+    },
+    "Config File": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置文件"
+          }
+        }
+      }
+    },
+    "Configure tab badges, macOS alerts, Dock badge, and sound per agent state.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 Agent 状态设置标签页标记、macOS 通知、Dock 标记和声音。"
+          }
+        }
+      }
+    },
+    "Controls how much of the desktop shows through the terminal and how strongly it blurs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制终端透出多少桌面，以及模糊的强度。"
+          }
+        }
+      }
+    },
+    "Customize Panes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定窗格"
+          }
+        }
+      }
+    },
+    "Customize Panes…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定窗格…"
+          }
+        }
+      }
+    },
+    "Customize Sidebar": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定侧栏"
+          }
+        }
+      }
+    },
+    "Customize Sidebar…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定侧栏…"
+          }
+        }
+      }
+    },
+    "Delivery": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推送方式"
+          }
+        }
+      }
+    },
+    "Dim panes without focus in a split.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在分屏中调暗没有焦点的窗格。"
+          }
+        }
+      }
+    },
+    "Dock": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock"
+          }
+        }
+      }
+    },
+    "Dock badge": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock 标记"
+          }
+        }
+      }
+    },
+    "Draw a stronger border around the focused pane in a split.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在分屏中给有焦点的窗格画更明显的边框。"
+          }
+        }
+      }
+    },
+    "Drop a Ghostty theme file into the Themes folder to add your own, or right-click a theme above to duplicate it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把 Ghostty 主题文件放进 Themes 文件夹即可添加，或右键点按上方的主题来复制它。"
+          }
+        }
+      }
+    },
+    "Error": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出错"
+          }
+        }
+      }
+    },
+    "Even out panes when one opens or closes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗格打开或关闭时均分窗格。"
+          }
+        }
+      }
+    },
+    "Executable and arguments run in new local terminal tabs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新的本地终端标签页中运行的可执行文件和参数。"
+          }
+        }
+      }
+    },
+    "Executable and arguments run in new local terminal tabs. Leave empty for your login shell.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新的本地终端标签页中运行的可执行文件和参数。留空则使用登录 shell。"
+          }
+        }
+      }
+    },
+    "Focus a pane when you move the pointer over it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指针移到窗格上时聚焦该窗格。"
+          }
+        }
+      }
+    },
+    "Focus follows mouse": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "焦点跟随鼠标"
+          }
+        }
+      }
+    },
+    "Follow Auto, or pin Termio to Light or Dark mode.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随自动，或把 Termio 固定为浅色或深色模式。"
+          }
+        }
+      }
+    },
+    "From your tab history": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自你的标签页历史"
+          }
+        }
+      }
+    },
+    "Hide the list": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏列表"
+          }
+        }
+      }
+    },
+    "Highlight active pane": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高亮活跃窗格"
+          }
+        }
+      }
+    },
+    "Highlight the focused pane or dim unfocused panes when viewing a split.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看分屏时，高亮有焦点的窗格或调暗其他窗格。"
+          }
+        }
+      }
+    },
+    "Inactive pane opacity": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非活跃窗格不透明度"
+          }
+        }
+      }
+    },
+    "Let agents name tabs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 Agent 命名标签页"
+          }
+        }
+      }
+    },
+    "Lets an agent inspect and drive sibling tabs in this project via the termio tab command.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 Agent 通过 termio tab 命令查看并操作本项目中的其他标签页。"
+          }
+        }
+      }
+    },
+    "Natural": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自然"
+          }
+        }
+      }
+    },
+    "Needs Live agent status under Agents: without it, nothing tells Termio when an agent finishes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要开启 Agent 页面中的“Agent 实时状态”：否则 Termio 无法得知 Agent 何时完成。"
+          }
+        }
+      }
+    },
+    "Needs you": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要你"
+          }
+        }
+      }
+    },
+    "Notification": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知"
+          }
+        }
+      }
+    },
+    "Opaque": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不透明"
+          }
+        }
+      }
+    },
+    "Pane padding": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗格边距"
+          }
+        }
+      }
+    },
+    "Pick built-in or custom Ghostty color themes with a live preview.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带实时预览，选择内置或自定的 Ghostty 配色主题。"
+          }
+        }
+      }
+    },
+    "Posts macOS banners and alert sounds for enabled states while Termio is in the background.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termio 在后台时，为已开启的状态推送 macOS 横幅和提示音。"
+          }
+        }
+      }
+    },
+    "Public Keys": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公钥"
+          }
+        }
+      }
+    },
+    "Raises low-contrast text, maps program RGB and 256 colors to your theme, or uses Display P3.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提高低对比度文字，把程序的 RGB 和 256 色映射到你的主题，或使用 Display P3。"
+          }
+        }
+      }
+    },
+    "Sets how panes and the sidebar move — quickly without bounce, with a light spring, or at once.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置窗格和侧栏的动画：快速且不回弹、带轻微弹性，或立即完成。"
+          }
+        }
+      }
+    },
+    "Shell": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shell"
+          }
+        }
+      }
+    },
+    "Show the task title an agent reports instead of its default name.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示 Agent 报告的任务标题，而不是默认名称。"
+          }
+        }
+      }
+    },
+    "Shows the task title an agent reports instead of its default name.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示 Agent 报告的任务标题，而不是默认名称。"
+          }
+        }
+      }
+    },
+    "Sidebar font, text size, row spacing, Git-ignored files, and editor line height.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "侧栏字体、文字大小、行间距、Git 忽略的文件和编辑器行高。"
+          }
+        }
+      }
+    },
+    "Snappy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利落"
+          }
+        }
+      }
+    },
+    "Sound": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音"
+          }
+        }
+      }
+    },
+    "Spacing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "间距"
+          }
+        }
+      }
+    },
+    "Splits & Focus": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分屏与焦点"
+          }
+        }
+      }
+    },
+    "Startup command": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动命令"
+          }
+        }
+      }
+    },
+    "Swap": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交换"
+          }
+        }
+      }
+    },
+    "Tab Titles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签页标题"
+          }
+        }
+      }
+    },
+    "Tab badge": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签页标记"
+          }
+        }
+      }
+    },
+    "Tabs & Sidebar": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签页与侧栏"
+          }
+        }
+      }
+    },
+    "Termio switches between the light and dark schemes automatically when Appearance is set to Auto.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观设为自动时，Termio 会在浅色和深色配色之间自动切换。"
+          }
+        }
+      }
+    },
+    "Termio will close and reopen. You can relaunch later instead.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termio 将关闭并重新打开。你也可以稍后再重新启动。"
+          }
+        }
+      }
+    },
+    "Vertical lists tabs in the sidebar. Horizontal places each project’s tabs above the panes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纵向在侧栏中列出标签页。横向把每个项目的标签页放在窗格上方。"
+          }
+        }
+      }
+    },
+    "Window background": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口背景"
+          }
+        }
+      }
+    },
+    "Working": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作中"
+          }
+        }
+      }
+    },
+    "macOS notification": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 通知"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
