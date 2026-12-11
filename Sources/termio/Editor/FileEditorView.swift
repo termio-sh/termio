@@ -385,6 +385,7 @@ struct FileEditorView: View {
                 theme: colorScheme == .dark ? "xcode-dark" : "xcode",
                 font: editorFont,
                 lineSpacing: settings.codeLineSpacing(for: editorFont),
+                kern: settings.terminalTracking(for: editorFont),
                 backgroundColor: settings.terminalBackgroundColor,
                 textColor: textColor,
                 caretColor: caretColor,

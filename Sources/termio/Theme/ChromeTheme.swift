@@ -327,11 +327,62 @@ extension AppSettings {
     /// `Font.custom` would paper over that by silently substituting Helvetica.
     /// The size is the terminal's own — no floor of its own, or a code surface would
     /// stop shrinking with the terminal it is supposed to match.
-    func resolvedTerminalFont() -> NSFont {
-        if !fontFamily.isEmpty, let font = NSFont(name: fontFamily, size: fontSize) {
-            return font
+    ///
+    /// It carries the Advanced Font Settings a text view can draw: the style, the
+    /// weight, ligatures, and the fallback fonts. Character spacing is an attribute,
+    /// not a font, so callers add `terminalTracking(for:)` themselves.
+    func resolvedTerminalFont(size: CGFloat? = nil) -> NSFont {
+        let size = size ?? fontSize
+        guard !fontFamily.isEmpty, var font = NSFont(name: fontFamily, size: size) else {
+            return withTerminalFontFeatures(.monospacedSystemFont(ofSize: size, weight: .regular))
         }
-        return .monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let styles = (NSFontManager.shared.availableMembers(ofFontFamily: fontFamily) ?? [])
+            .compactMap { $0.count > 1 ? $0[1] as? String : nil }
+        if !fontFace.isEmpty, styles.contains(fontFace),
+           let named = NSFont(
+               descriptor: NSFontDescriptor(fontAttributes: [.family: fontFamily, .face: fontFace]), size: size) {
+            font = named
+        }
+        // A saved weight outlives a switch to a family with no `wght` axis.
+        if fontWeight > 0, Self.hasWeightAxis(font) {
+            let descriptor = font.fontDescriptor.addingAttributes(
+                [NSFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [0x7767_6874: fontWeight]])
+            font = NSFont(descriptor: descriptor, size: size) ?? font
+        }
+        return withTerminalFontFeatures(font)
+    }
+
+    /// `font` with ligatures off when the setting says so, and the terminal's
+    /// fallback fonts as its cascade list.
+    func withTerminalFontFeatures(_ font: NSFont) -> NSFont {
+        var attributes: [NSFontDescriptor.AttributeName: Any] = [:]
+        if !ligatures {
+            attributes[.featureSettings] = ["calt", "liga", "dlig"].map {
+                [NSFontDescriptor.FeatureKey(rawValue: kCTFontOpenTypeFeatureTag as String): $0,
+                 NSFontDescriptor.FeatureKey(rawValue: kCTFontOpenTypeFeatureValue as String): 0]
+            }
+        }
+        let fallbacks = terminalFontFallbacks
+        if !fallbacks.isEmpty {
+            attributes[.cascadeList] = fallbacks.map { NSFontDescriptor(fontAttributes: [.family: $0]) }
+        }
+        guard !attributes.isEmpty else { return font }
+        return NSFont(descriptor: font.fontDescriptor.addingAttributes(attributes), size: font.pointSize) ?? font
+    }
+
+    /// Character spacing in points: device pixels as Ghostty counts them, or a
+    /// share of the font's own advance.
+    func terminalTracking(for font: NSFont) -> CGFloat {
+        let spacing = CGFloat(characterSpacing)
+        if characterSpacingUnit == .percent {
+            return font.maximumAdvancement.width * spacing / 100
+        }
+        return spacing / (NSScreen.main?.backingScaleFactor ?? 2)
+    }
+
+    private static func hasWeightAxis(_ font: NSFont) -> Bool {
+        let axes = CTFontCopyVariationAxes(font as CTFont) as? [[CFString: Any]] ?? []
+        return axes.contains { ($0[kCTFontVariationAxisIdentifierKey] as? NSNumber)?.intValue == 0x7767_6874 }
     }
 
     /// Extra leading (points) lifting `font`'s natural line height to the configured

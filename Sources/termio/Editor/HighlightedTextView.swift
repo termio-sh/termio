@@ -12,6 +12,8 @@ struct HighlightedTextView: NSViewRepresentable {
     let font: NSFont
     /// Extra leading between lines (points), from the configured code line height.
     let lineSpacing: CGFloat
+    /// Character spacing (points), from the terminal's Advanced Font Settings.
+    var kern: CGFloat = 0
     let backgroundColor: NSColor
     /// Base ink for text the highlighter has not colored. The storage is seeded with it and
     /// unhighlighted buffers keep it, so it has to be readable on `backgroundColor`.
@@ -73,12 +75,14 @@ struct HighlightedTextView: NSViewRepresentable {
             highlightr.theme.setCodeFont(font)
             highlightr.theme.codeParagraphStyle = Self.paragraphStyle(font: font, lineSpacing: lineSpacing)
             highlightr.theme.codeBaselineOffset = Self.baselineOffset(lineSpacing: lineSpacing)
+            highlightr.theme.codeKern = kern
         }
         storage.language = language
         context.coordinator.appliedTheme = theme
         context.coordinator.appliedFont = font
         context.coordinator.appliedLanguage = language
         context.coordinator.appliedLineSpacing = lineSpacing
+        context.coordinator.appliedKern = kern
 
         let layoutManager = NSLayoutManager()
         storage.addLayoutManager(layoutManager)
@@ -209,6 +213,10 @@ struct HighlightedTextView: NSViewRepresentable {
             coordinator.appliedLineSpacing = lineSpacing
             needsRehighlight = true
         }
+        if coordinator.appliedKern != kern {
+            coordinator.appliedKern = kern
+            needsRehighlight = true
+        }
         if coordinator.appliedLanguage != language {
             coordinator.appliedLanguage = language
             needsRehighlight = true
@@ -222,6 +230,7 @@ struct HighlightedTextView: NSViewRepresentable {
                 highlightr.theme.setCodeFont(font)
                 highlightr.theme.codeParagraphStyle = Self.paragraphStyle(font: font, lineSpacing: lineSpacing)
                 highlightr.theme.codeBaselineOffset = Self.baselineOffset(lineSpacing: lineSpacing)
+                highlightr.theme.codeKern = kern
             }
             // Re-lay out on the new metrics now rather than when the async pass returns, so a font
             // or line-height change moves the text once instead of twice. `addAttributes` merges,
@@ -319,6 +328,7 @@ struct HighlightedTextView: NSViewRepresentable {
             .paragraphStyle: Self.paragraphStyle(font: font, lineSpacing: lineSpacing),
             .baselineOffset: Self.baselineOffset(lineSpacing: lineSpacing),
             .foregroundColor: textColor,
+            .kern: kern,
         ]
     }
 
@@ -334,6 +344,7 @@ struct HighlightedTextView: NSViewRepresentable {
         textView.defaultParagraphStyle = style
         textView.typingAttributes[.paragraphStyle] = style
         textView.typingAttributes[.baselineOffset] = Self.baselineOffset(lineSpacing: lineSpacing)
+        textView.typingAttributes[.kern] = kern
         // The ink for characters typed past the end of the highlighted run. Only the typing
         // attributes, never `textView.textColor`: that one is a whole-document setter, and it
         // cannot be change-gated because its getter answers with the *first character's* color
@@ -373,6 +384,7 @@ struct HighlightedTextView: NSViewRepresentable {
         var appliedTheme: String?
         var appliedFont: NSFont?
         var appliedLineSpacing: CGFloat?
+        var appliedKern: CGFloat?
         var appliedLanguage: String?
         /// The last jump target acted on, so `updateNSView` only re-scrolls on a genuine new hit.
         var appliedJumpLine: Int?

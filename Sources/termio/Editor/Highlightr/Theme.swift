@@ -43,6 +43,9 @@ open class Theme {
     /// termio addition: travels with `codeParagraphStyle` — its fixed line height bottom-aligns
     /// glyphs, and this lifts them back to the line's vertical center.
     open var codeBaselineOffset : CGFloat = 0
+    /// termio addition: the terminal's Character spacing, stamped on every run for the same
+    /// reason as `codeParagraphStyle`.
+    open var codeKern : CGFloat = 0
     
     private var themeDict : RPThemeDict!
     private var strippedTheme : RPThemeStringDict!
@@ -149,6 +152,9 @@ open class Theme {
             if codeBaselineOffset != 0 {
                 attrs[.baselineOffset] = codeBaselineOffset
             }
+            if codeKern != 0 {
+                attrs[.kern] = codeKern
+            }
             for style in styleList
             {
                 var style = style
@@ -180,6 +186,9 @@ open class Theme {
             }
             if codeBaselineOffset != 0 {
                 attrs[.baselineOffset] = codeBaselineOffset
+            }
+            if codeKern != 0 {
+                attrs[.kern] = codeKern
             }
             returnString = NSAttributedString(string: string, attributes: attrs)
         }
