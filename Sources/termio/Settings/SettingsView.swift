@@ -705,6 +705,12 @@ enum SettingsSearchCatalog {
             keywords: "panes hover pointer cursor focus mouse customize"
         ),
         SettingsSearchItem(
+            id: "interface.padding", tab: .interface,
+            title: localized("Pane padding"),
+            detail: localized("Space between the terminal text and the edge of its pane."),
+            keywords: "padding margin inset pane spacing customize"
+        ),
+        SettingsSearchItem(
             id: "interface.window", tab: .interface,
             title: localized("Window Background"),
             detail: localized("How much of the desktop shows through, and how strongly it blurs."),
@@ -753,12 +759,6 @@ enum SettingsSearchCatalog {
             title: localized("Option key"),
             detail: localized("Send Alt with the left, right, or both Option keys."),
             keywords: "option alt meta escape keyboard macos-option-as-alt"
-        ),
-        SettingsSearchItem(
-            id: "terminal.window", tab: .terminal,
-            title: localized("Padding"),
-            detail: localized("Space between the terminal text and the edge of its pane."),
-            keywords: "padding margin inset"
         ),
         SettingsSearchItem(
             id: "terminal.behavior", tab: .terminal,

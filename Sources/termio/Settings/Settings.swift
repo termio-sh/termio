@@ -141,7 +141,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .system: return localized("System")
+        case .system: return localized("Auto")
         case .light: return localized("Light")
         case .dark: return localized("Dark")
         }

@@ -119,16 +119,9 @@ struct TerminalSettingsTab: View {
             } header: {
                 SectionHeaderLabel(title: localized("Keyboard"))
             } footer: {
-                Text(localized("On a host running an older Termio server, Option types special characters."))
+                Text(localized("Choose whether Option types special characters or sends an Escape prefix."))
                     .font(.settingsDetail)
                     .foregroundStyle(.secondary)
-            }
-            Section {
-                SettingsStepper(
-                    title: localized("Padding"), value: $settings.windowPadding, range: 0...40, step: 2,
-                    display: localized("\(settings.windowPadding) pt"))
-            } header: {
-                SectionHeaderLabel(title: localized("Window"))
             }
             Section {
                 SettingsStepper(
