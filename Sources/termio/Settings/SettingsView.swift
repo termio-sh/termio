@@ -371,9 +371,6 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Switches, sliders, and controls stay monochrome grey; only the
-        // sidebar's System Settings icon tiles carry colour.
-        .tint(colorScheme == .dark ? Color(white: 0.56) : Color(white: 0.34))
     }
 
     private var headerBar: some View {
@@ -456,8 +453,13 @@ private struct SettingsSidebarRow: View {
 
     @State private var isHovering = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.controlActiveState) private var activeState
 
     private var isServer: Bool { tab == .server }
+
+    /// System Settings' selection: the accent fill with white text while the
+    /// window is key, a quiet grey when it is not.
+    private var showsAccent: Bool { isSelected && activeState == .key }
 
     var body: some View {
         let dark = colorScheme == .dark
@@ -469,15 +471,15 @@ private struct SettingsSidebarRow: View {
                 if isServer {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(tab.title)
-                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(.primary)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(showsAccent ? Color.white : Color.primary)
                             .lineLimit(1)
                         serverStatusLine
                     }
                 } else {
                     Text(tab.title)
-                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                        .foregroundStyle(Color.primary)
+                        .font(.system(size: 13))
+                        .foregroundStyle(showsAccent ? Color.white : Color.primary)
                         .lineLimit(1)
                 }
 
@@ -487,13 +489,10 @@ private struct SettingsSidebarRow: View {
             .padding(.vertical, isServer ? 6 : 4)
             .frame(maxWidth: .infinity, minHeight: isServer ? 40 : 28, alignment: .leading)
             .background {
-                if isSelected {
+                if showsAccent {
+                    pill.fill(Color.accentColor)
+                } else if isSelected {
                     pill.fill(Color.primary.opacity(dark ? 0.11 : 0.085))
-                        .overlay(
-                            pill.strokeBorder(
-                                Color.white.opacity(dark ? 0.09 : 0.55),
-                                lineWidth: 0.5)
-                        )
                 } else if isHovering {
                     pill.fill(Color.primary.opacity(dark ? 0.055 : 0.045))
                 }
@@ -514,12 +513,12 @@ private struct SettingsSidebarRow: View {
                     .frame(width: 5.5, height: 5.5)
                 Text(running ? localized("Running") : localized("Stopped"))
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(showsAccent ? Color.white.opacity(0.85) : Color.secondary)
                     .lineLimit(1)
             } else {
                 Text(localized("This Mac"))
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(showsAccent ? Color.white.opacity(0.85) : Color.secondary)
                     .lineLimit(1)
             }
         }
@@ -929,15 +928,15 @@ struct SettingsIconTile: View {
     let size: CGFloat
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-        HugeIconView(icon: tab.icon, size: size * 0.6, color: .white)
+        // Apple's recipe: a filled SF Symbol on a flat tile with only a faint top
+        // light, no rim. A line glyph, a shine and a hairline read as plastic.
+        let shape = RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+        Image(systemName: tab.symbol)
+            .font(.system(size: size * 0.55, weight: .medium))
+            .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background {
-                shape.fill(tab.tint)
-                    .overlay(shape.fill(LinearGradient(
-                        colors: [.white.opacity(0.18), .white.opacity(0)],
-                        startPoint: .top, endPoint: .bottom)))
-                    .overlay(shape.strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
+                shape.fill(tab.tint.gradient)
             }
     }
 }

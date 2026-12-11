@@ -183,7 +183,7 @@ private struct SettingsPictureCard<Artwork: View>: View {
                     .padding(ringGap)
                     .overlay(
                         RoundedRectangle(cornerRadius: cornerRadius + ringGap, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(isSelected ? 0.85 : 0), lineWidth: 2)
+                            .strokeBorder(Color.accentColor.opacity(isSelected ? 1 : 0), lineWidth: 2.5)
                     )
                 Text(title)
                     .font(.system(size: 12))

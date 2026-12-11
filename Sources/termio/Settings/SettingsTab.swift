@@ -152,6 +152,23 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The SF Symbol on the sidebar's icon tile, filled where a fill exists, as
+    /// System Settings draws its own panes.
+    var symbol: String {
+        switch self {
+        case .server: return "server.rack"
+        case .general: return "gearshape.fill"
+        case .interface: return "circle.lefthalf.filled"
+        case .themes: return "paintpalette.fill"
+        case .terminal: return "apple.terminal.fill"
+        case .keyboard: return "keyboard.fill"
+        case .agents: return "cpu.fill"
+        case .notifications: return "bell.badge.fill"
+        case .remoteHosts: return "globe"
+        case .community: return "bubble.left.and.bubble.right.fill"
+        }
+    }
+
     /// The sidebar glyph, drawn from the app's Hugeicons set so the settings
     /// window matches the main sidebar's line-icon style instead of SF Symbols.
     var icon: HugeIcon {

@@ -87,7 +87,7 @@ struct ThemeStrip: View {
                     .padding(metrics.ringGap)
                     .overlay(
                         RoundedRectangle(cornerRadius: metrics.cornerRadius + metrics.ringGap, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(selected ? 0.85 : 0), lineWidth: 2)
+                            .strokeBorder(Color.accentColor.opacity(selected ? 1 : 0), lineWidth: 2.5)
                     )
                 Text(display)
                     .font(.system(size: 12))
