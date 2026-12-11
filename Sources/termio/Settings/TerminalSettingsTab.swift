@@ -142,6 +142,25 @@ struct TerminalSettingsTab: View {
             } header: {
                 SectionHeaderLabel(title: localized("Selection"))
             }
+            Section {
+                LabeledContent {
+                    TextField(
+                        "",
+                        text: $settings.terminalStartupCommand,
+                        prompt: Text(localized("Login shell"))
+                    )
+                    .multilineTextAlignment(.trailing)
+                    .labelsHidden()
+                    .frame(minWidth: 180)
+                } label: {
+                    SettingsLabel(
+                        title: localized("Startup command"),
+                        subtext: localized("Executable and arguments run in new local terminal tabs. Leave empty for your login shell.")
+                    )
+                }
+            } header: {
+                SectionHeaderLabel(title: localized("Shell"))
+            }
         }
         .formStyle(.grouped)
         .navigationDestination(for: TerminalFontRoute.self) { _ in

@@ -212,12 +212,15 @@ extension TermioStore {
         // session control. Agent sessions hand their unwrapped base command to
         // `termiod` (`argv = []`) so the host folds in resume flags and wraps
         // the line in its own login shell; plain shells and SSH tabs keep argv.
+        let startupCommand: String? = (session.agent == .terminal && session.termiodRemoteHost == nil)
+            ? settings.resolvedTerminalStartupCommand
+            : nil
         let argv: [String] = if let sshCommand {
             Self.launchArgv(command: sshCommand)
         } else if baseAgentCommand != nil {
             []
         } else {
-            Self.launchArgv(command: nil)
+            Self.launchArgv(command: startupCommand)
         }
         var env = Self.sanitizedEnvironment()
         // Stamp the session id so any agent hook running inside can echo it back,

@@ -200,7 +200,7 @@ final class AppSettings: ObservableObject {
         Key.appearanceMode, Key.lightThemeName, Key.darkThemeName,
         Key.cursorStyle, Key.cursorBlink, Key.windowPadding,
         Key.backgroundOpacity, Key.backgroundBlur,
-        Key.scrollbackMegabytes, Key.copyOnSelect,
+        Key.scrollbackMegabytes, Key.copyOnSelect, Key.terminalStartupCommand,
         Key.interfaceFontFamily, Key.interfaceFontSize, Key.interfaceRowPadding,
         Key.agentCommands, Key.devices,
         Key.bypassPermissionAgents, Key.agentArguments, Key.disabledAgents,
@@ -254,6 +254,7 @@ final class AppSettings: ObservableObject {
         static let backgroundBlur = "appearance.backgroundBlur"
         static let scrollbackMegabytes = "terminal.scrollbackMegabytes"
         static let copyOnSelect = "terminal.copyOnSelect"
+        static let terminalStartupCommand = "terminal.startupCommand"
         static let interfaceFontFamily = "interface.fontFamily"
         static let interfaceFontSize = "interface.fontSize"
         static let interfaceRowPadding = "interface.rowPadding"
@@ -596,6 +597,22 @@ final class AppSettings: ObservableObject {
         didSet { store.set(copyOnSelect, forKey: Key.copyOnSelect) }
     }
 
+    /// Executable and arguments run in new local plain terminal tabs. Empty
+    /// hands the tab back to the default login shell.
+    @Published var terminalStartupCommand: String {
+        didSet {
+            let trimmed = terminalStartupCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+            store.set(trimmed.isEmpty ? nil : trimmed, forKey: Key.terminalStartupCommand)
+        }
+    }
+
+    /// Trimmed startup command for new local plain terminal tabs, or `nil` for
+    /// the default login shell.
+    var resolvedTerminalStartupCommand: String? {
+        let trimmed = terminalStartupCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     // MARK: Interface
 
     /// Font family for the app's own chrome (the project/session sidebar). Empty
@@ -849,6 +866,7 @@ final class AppSettings: ObservableObject {
             Key.dimIgnoredFiles: true,
             Key.diffSplitView: false,
             Key.copyOnSelect: false,
+            Key.terminalStartupCommand: "",
             Key.interfaceFontFamily: "",
             Key.interfaceFontSize: 13.0,
             Key.interfaceRowPadding: 2.0,
@@ -925,6 +943,7 @@ final class AppSettings: ObservableObject {
         backgroundBlur = store.integer(Key.backgroundBlur)
         scrollbackMegabytes = store.integer(Key.scrollbackMegabytes)
         copyOnSelect = store.bool(Key.copyOnSelect)
+        terminalStartupCommand = store.string(Key.terminalStartupCommand) ?? ""
         interfaceFontFamily = store.string(Key.interfaceFontFamily) ?? ""
         interfaceFontSize = store.double(Key.interfaceFontSize)
         interfaceRowPadding = store.double(Key.interfaceRowPadding)

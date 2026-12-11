@@ -735,6 +735,12 @@ enum SettingsSearchCatalog {
             detail: localized("Configure scrollback memory limit and auto-copy selection."),
             keywords: "history buffer megabytes clipboard copy on select"
         ),
+        SettingsSearchItem(
+            id: "terminal.shell", tab: .terminal,
+            title: localized("Startup command"),
+            detail: localized("Executable and arguments run in new local terminal tabs."),
+            keywords: "shell startup command login fish zsh bash nu"
+        ),
         // Agents & Notifications
         SettingsSearchItem(
             id: "agents.hooks", tab: .agents,

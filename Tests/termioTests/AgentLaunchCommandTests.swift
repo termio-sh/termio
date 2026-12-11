@@ -77,4 +77,19 @@ final class AgentLaunchCommandTests: XCTestCase {
         settings.setBypassPermissions(.opencode, enabled: true)
         XCTAssertEqual(settings.command(for: .opencode), "opencode --auto")
     }
+
+    func testTerminalStartupCommandTrimsAndClears() {
+        let settings = settings()
+        XCTAssertNil(settings.resolvedTerminalStartupCommand)
+
+        settings.terminalStartupCommand = "  fish -l  "
+        XCTAssertEqual(settings.resolvedTerminalStartupCommand, "fish -l")
+        let argv = TermioStore.launchArgv(command: settings.resolvedTerminalStartupCommand)
+        XCTAssertEqual(argv.suffix(2), ["-ilc", "fish -l"])
+
+        settings.terminalStartupCommand = "   "
+        XCTAssertNil(settings.resolvedTerminalStartupCommand)
+        let defaultArgv = TermioStore.launchArgv(command: settings.resolvedTerminalStartupCommand)
+        XCTAssertEqual(defaultArgv.last, "-il")
+    }
 }
