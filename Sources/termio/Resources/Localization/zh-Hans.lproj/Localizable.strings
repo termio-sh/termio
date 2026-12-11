@@ -1050,6 +1050,10 @@
 	<string>新建模拟器</string>
 	<key>New Terminal</key>
 	<string>新建终端</string>
+	<key>New Terminal Here</key>
+	<string>在此新建终端</string>
+	<key>New Terminal on %@</key>
+	<string>在 %@ 上新建终端</string>
 	<key>New Terminal on Host</key>
 	<string>在主机上新建终端</string>
 	<key>New Window</key>

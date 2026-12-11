@@ -342,22 +342,24 @@ struct ChromeIconButton: View {
     }
 }
 
-/// An SF Symbol by name. `globe.badge.plus`, which Rex draws and macOS does not ship, is built
-/// from `globe` and the system's plus badge, placed where `rectangle.stack.badge.plus` has it, so
+/// An SF Symbol by name. `globe.badge.plus` and `apple.terminal.badge.plus`, which macOS does not
+/// ship, are built from their base symbol and the system's plus badge, placed where `rectangle.stack.badge.plus` has it, so
 /// the two sit side by side as one family.
 struct SymbolGlyph: View {
     static let globeBadgePlus = "globe.badge.plus"
+    static let terminalBadgePlus = "apple.terminal.badge.plus"
+    private static let composed = [globeBadgePlus: "globe", terminalBadgePlus: "apple.terminal"]
     let name: String
     let size: CGFloat
     let color: Color
 
     var body: some View {
-        if name == Self.globeBadgePlus {
+        if let base = Self.composed[name] {
             let badge = size * 0.6
-            // The ring cut out of the globe around the badge, as SF cuts it.
+            // The ring cut out of the base symbol around the badge, as SF cuts it.
             let cut = badge + size * 0.13
             let shift = cut * 0.18
-            Image(systemName: "globe")
+            Image(systemName: base)
                 .font(.system(size: size))
                 .foregroundStyle(color)
                 .mask {
@@ -417,7 +419,7 @@ struct ChromeMenuButton: View {
 }
 
 /// The sidebar's own controls, in the titlebar strip above its list: the navigator toggle beside
-/// the traffic lights, the machine switcher once there is a second machine, then `+` at the
+/// the traffic lights, the machine switcher, then `+` at the
 /// trailing edge.
 struct SidebarControlRow: View {
     @EnvironmentObject var window: WindowContext
@@ -426,15 +428,14 @@ struct SidebarControlRow: View {
     var body: some View {
         HStack(spacing: 2) {
             NavigatorToggleButton.slot
-            if store.workspaces.count > 1 {
-                SidebarHostSwitcher()
-                    .padding(.leading, 4)
-            }
+            // Shown with one machine too: its menu is where a second one is added.
+            SidebarHostSwitcher()
+                .padding(.leading, 4)
             Spacer(minLength: 4)
             // As in Rex: a new terminal in the session you are in — its project, its
             // directory, its machine — the same verb as ⌘T. The other ways in — a
             // chat, an SSH host, a project — are in the File menu and the host bar.
-            ChromeIconButton(icon: .add, help: localized("New Terminal"), prominence: .glass) {
+            ChromeIconButton(icon: .add, help: localized("New Terminal Here"), prominence: .glass) {
                 (NSApp.delegate as? AppDelegate)?.newTerminalHere(nil)
             }
         }
