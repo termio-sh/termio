@@ -1050,6 +1050,10 @@
 	<string>New Simulator</string>
 	<key>New Terminal</key>
 	<string>New Terminal</string>
+	<key>New Terminal Here</key>
+	<string>New Terminal Here</string>
+	<key>New Terminal on %@</key>
+	<string>New Terminal on %@</string>
 	<key>New Terminal on Host</key>
 	<string>New Terminal on Host</string>
 	<key>New Window</key>

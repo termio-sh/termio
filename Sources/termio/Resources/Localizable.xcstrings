@@ -4619,6 +4619,28 @@
         }
       }
     },
+    "New Terminal Here": {
+      "comment": "Titlebar + button: a terminal in the current tab's project and machine.",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此新建终端"
+          }
+        }
+      }
+    },
+    "New Terminal on %@": {
+      "comment": "Sidebar footer button; %@ is the machine name.",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 上新建终端"
+          }
+        }
+      }
+    },
     "New Workspace on %@": {
       "localizations": {
         "zh-Hans": {
