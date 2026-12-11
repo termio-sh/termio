@@ -371,11 +371,13 @@ extension AppSettings {
     }
 
     /// Character spacing in points: device pixels as Ghostty counts them, or a
-    /// share of the font's own advance.
+    /// share of the cell's advance. The cell is an "M", not `maximumAdvancement`,
+    /// which a wide glyph in the font can make twice the cell.
     func terminalTracking(for font: NSFont) -> CGFloat {
         let spacing = CGFloat(characterSpacing)
         if characterSpacingUnit == .percent {
-            return font.maximumAdvancement.width * spacing / 100
+            let cell = ("M" as NSString).size(withAttributes: [.font: font]).width
+            return cell * spacing / 100
         }
         return spacing / (NSScreen.main?.backingScaleFactor ?? 2)
     }
