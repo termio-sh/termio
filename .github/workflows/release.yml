@@ -280,6 +280,7 @@ jobs:
           cp "$APPCAST_DIR/appcast.xml" "$RUNNER_TEMP/appcast.xml"
 
       - name: Upload DMG + appcast to R2
+        id: upload
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -361,20 +362,42 @@ jobs:
       # Artifacts live on R2 (the private repo's own assets aren't public), so the
       # download link leads the body — GitHub renders release titles as plain text,
       # so a URL there is unclickable.
+      #
+      # By this point the DMG and appcast are already live, so a GitHub API blip
+      # (v0.82.0 died here on an HTTP 500) must not fail the release. Retried, and
+      # a release that already exists — a re-run, or a 500 that went through
+      # anyway — counts as done.
       - name: Record GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
-          gh release create "v${VERSION}" \
-            --title "${APP_NAME} v${VERSION}" \
-            --notes "[Download ${APP_NAME} ${VERSION} for macOS]($DOWNLOAD_BASE_URL/v${VERSION}/${APP_NAME}.dmg)" \
-            --generate-notes
+          for attempt in 1 2 3 4; do
+            if gh release view "v${VERSION}" >/dev/null 2>&1; then
+              echo "Release v${VERSION} exists."
+              exit 0
+            fi
+            if gh release create "v${VERSION}" \
+                --title "${APP_NAME} v${VERSION}" \
+                --notes "[Download ${APP_NAME} ${VERSION} for macOS]($DOWNLOAD_BASE_URL/v${VERSION}/${APP_NAME}.dmg)" \
+                --generate-notes; then
+              exit 0
+            fi
+            echo "::warning::gh release create failed (attempt ${attempt}); retrying"
+            sleep $((attempt * 15))
+          done
+          gh release view "v${VERSION}" >/dev/null 2>&1 && exit 0
+          echo "::error::Could not create GitHub Release v${VERSION}"
+          exit 1
 
       # Point the Homebrew tap (termio-sh/homebrew-tap) at this release so
       # `brew install --cask termio-sh/tap/termio` serves it. Auth is a write
       # deploy key on the tap repo. No-ops (with a notice) until the secret is set.
+      # Runs once the DMG is uploaded even if the GitHub Release step failed: the
+      # cask points at R2, not at the release, and skipping it left v0.82.0's
+      # Homebrew users on 0.81.0.
       - name: Bump Homebrew cask
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' }}
         env:
           TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
         run: |
@@ -396,6 +419,11 @@ jobs:
             -e "s/^  version .*/  version \"${VERSION}\"/" \
             -e "s/^  sha256 .*/  sha256 \"${SHA256}\"/" \
             Casks/termio.rb
+          # A re-run after the cask was already bumped has nothing to commit.
+          if git diff --quiet; then
+            echo "Cask already at ${VERSION}."
+            exit 0
+          fi
           git -c user.name="termio-release" -c user.email="release@termio.sh" \
             commit -am "termio ${VERSION}"
           git push
