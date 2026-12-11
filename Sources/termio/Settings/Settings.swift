@@ -209,6 +209,7 @@ final class AppSettings: ObservableObject {
         Key.notifyTaskCompletion, Key.notificationSound,
         Key.analyticsEnabled,
         Key.tabLayout, Key.dimIgnoredFiles,
+        Key.autobalanceSplits, Key.focusFollowsMouse,
         Key.diffSplitView,
     ]
 
@@ -284,6 +285,8 @@ final class AppSettings: ObservableObject {
         static let dimIgnoredFiles = "files.dimIgnoredFiles"
         static let diffSplitView = "diff.splitView"
         static let tabLayout = "sidebar.tabLayout"
+        static let autobalanceSplits = "panes.autobalanceSplits"
+        static let focusFollowsMouse = "panes.focusFollowsMouse"
         static let recentProjects = "welcome.recentProjects"
         static let setupFinished = "setup.finished"
         static let currentDevice = "devices.current"
@@ -466,6 +469,17 @@ final class AppSettings: ObservableObject {
     /// Where a group's sessions are listed (see `TabLayout`).
     @Published var tabLayout: TabLayout {
         didSet { store.set(tabLayout.rawValue, forKey: Key.tabLayout) }
+    }
+
+    /// Whether opening or closing a split pane evens out the remaining panes in
+    /// the same run. Dragged dividers stay pinned either way.
+    @Published var autobalanceSplits: Bool {
+        didSet { store.set(autobalanceSplits, forKey: Key.autobalanceSplits) }
+    }
+
+    /// Whether moving the pointer over a split pane focuses it without clicking.
+    @Published var focusFollowsMouse: Bool {
+        didSet { store.set(focusFollowsMouse, forKey: Key.focusFollowsMouse) }
     }
 
     /// Folders the user has opened, most-recent first, so the welcome page's
@@ -877,6 +891,8 @@ final class AppSettings: ObservableObject {
             // with a GitHub remote, so there is nothing to opt into until then.
             Key.githubIntegrationEnabled: true,
             Key.tabLayout: "vertical",
+            Key.autobalanceSplits: true,
+            Key.focusFollowsMouse: false,
             // Notifications ship on (macOS's own permission prompt is the real
             // gate); the sound stays opt-in so a finishing agent is never noisy
             // by default.
@@ -961,6 +977,8 @@ final class AppSettings: ObservableObject {
         notificationSoundEnabled = store.bool(Key.notificationSound)
         analyticsEnabled = store.bool(Key.analyticsEnabled)
         tabLayout = store.string(Key.tabLayout).flatMap(TabLayout.init) ?? .vertical
+        autobalanceSplits = store.bool(Key.autobalanceSplits)
+        focusFollowsMouse = store.bool(Key.focusFollowsMouse)
         recentProjects = defaults.data(forKey: Key.recentProjects)
             .flatMap { try? JSONDecoder().decode([RecentProject].self, from: $0) } ?? []
         setupFinished = defaults.bool(forKey: Key.setupFinished)

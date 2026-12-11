@@ -75,6 +75,24 @@ struct AppearanceSettingsTab: View {
                 SectionHeaderLabel(title: localized("Layout"))
             }
             Section {
+                Toggle(isOn: $settings.autobalanceSplits) {
+                    SettingsLabel(
+                        title: localized("Autobalance splits"),
+                        subtext: localized("Evens out panes when one opens or closes. Dragged dividers stay put.")
+                    )
+                }
+                .toggleStyle(.switch)
+                Toggle(isOn: $settings.focusFollowsMouse) {
+                    SettingsLabel(
+                        title: localized("Focus follows mouse"),
+                        subtext: localized("Focuses a pane when you move the pointer over it, without clicking.")
+                    )
+                }
+                .toggleStyle(.switch)
+            } header: {
+                SectionHeaderLabel(title: localized("Panes"))
+            }
+            Section {
                 Toggle(isOn: $settings.dimIgnoredFiles) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(localized("Dim ignored files"))

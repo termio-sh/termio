@@ -675,6 +675,18 @@ enum SettingsSearchCatalog {
             keywords: "interface font size row padding compact roomy density"
         ),
         SettingsSearchItem(
+            id: "appearance.autobalanceSplits", tab: .appearance,
+            title: localized("Autobalance splits"),
+            detail: localized("Even out panes when one opens or closes."),
+            keywords: "panes split equalize balance resize divider"
+        ),
+        SettingsSearchItem(
+            id: "appearance.focusFollowsMouse", tab: .appearance,
+            title: localized("Focus follows mouse"),
+            detail: localized("Focus a pane when you move the pointer over it."),
+            keywords: "panes hover pointer cursor focus mouse"
+        ),
+        SettingsSearchItem(
             id: "appearance.dimIgnored", tab: .appearance,
             title: localized("Dim ignored files"),
             detail: localized("Show Git-ignored files and folders in a muted color."),
