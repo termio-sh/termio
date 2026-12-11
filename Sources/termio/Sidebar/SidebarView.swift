@@ -470,10 +470,9 @@ private struct ProjectHeader: View {
             // The header's padding, so the controls stay centred on the title.
             .padding(.top, isFirstRow ? 0 : Self.titleGap)
             .padding(.bottom, Self.titleGap)
-            // In the tabs' close-button column: inside the scroller's clearance, out past the
-            // content's edge by the close button's outset, so the chevron ends where a tab's
-            // close button does.
-            .padding(.trailing, sidebarTrailingClearance - Self.closeButtonOutset)
+            // In the tabs' close-button column: out past the content's edge by the close
+            // button's outset, so the chevron ends where a tab's close button does.
+            .padding(.trailing, -Self.closeButtonOutset)
         }
         .onHover { isHovering = $0 }
         // Right-click mirrors the hover controls, so every action is reachable both
