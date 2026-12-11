@@ -177,7 +177,15 @@ struct SettingsView: View {
             detailColumn
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background(Color(nsColor: settings.terminalBackgroundColor).ignoresSafeArea())
+        .background {
+            // Light, the page sits a step below the sidebar card, as in Rex: the card
+            // reads as lifted and the grouped rows get a ground to stand off. On one
+            // shared white the sidebar, page and rows ran together. Dark already has
+            // the step in its panel colour.
+            Color(nsColor: settings.terminalBackgroundColor)
+                .overlay(Color.black.opacity(colorScheme == .dark ? 0 : 0.03))
+                .ignoresSafeArea()
+        }
         .glassTileTheme(settings)
         .labeledContentStyle(.settingsCentered)
         .onChange(of: controller.path) { _, newPath in
@@ -257,6 +265,7 @@ struct SettingsView: View {
         .overlay(
             cardShape.strokeBorder(Color.black.opacity(dark ? 0.38 : 0.08), lineWidth: 0.5)
         )
+        .shadow(color: .black.opacity(dark ? 0 : 0.06), radius: 10, y: 2)
         .padding(.leading, 8)
         .padding(.vertical, 8)
     }

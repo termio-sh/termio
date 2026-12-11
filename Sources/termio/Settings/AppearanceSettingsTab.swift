@@ -157,10 +157,11 @@ struct AppearanceSettingsTab: View {
 }
 
 private extension View {
-    /// One width for every segmented row, so their edges line up down the page
-    /// with the other controls instead of stretching to fill what the label leaves.
+    /// Hugs its segments, as in Rex, so it ends on the card's trailing edge with
+    /// every other control. A fixed frame wider than the segments centred them
+    /// in it and left a gap on the right.
     func segmentedChoice() -> some View {
-        labelsHidden().pickerStyle(.segmented).frame(width: 240)
+        labelsHidden().pickerStyle(.segmented).fixedSize()
     }
 }
 
