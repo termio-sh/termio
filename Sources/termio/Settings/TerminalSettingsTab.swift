@@ -355,21 +355,6 @@ private struct TerminalFontFaces {
             as String?
     }
 
-    /// The regular face with the chosen style and weight.
-    func regular(face: String, weight: Double, size: CGFloat) -> NSFont {
-        var font = NSFont(name: family, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        if !face.isEmpty, styles.contains(face),
-           let named = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: family, .face: face]), size: size) {
-            font = named
-        }
-        if weight > 0, weightAxis != nil {
-            let descriptor = font.fontDescriptor.addingAttributes(
-                [NSFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [0x7767_6874: weight]])
-            font = NSFont(descriptor: descriptor, size: size) ?? font
-        }
-        return font
-    }
-
     /// The face a style draws in: the named one when the family has it, else the
     /// system's pick for the trait, else a slanted regular when synthetic styles
     /// are on, else regular, the order the renderers use.
@@ -400,7 +385,7 @@ private struct TerminalFontPreview: View {
     var body: some View {
         let size = CGFloat(min(max(settings.fontSize, 9), 22))
         let styles = settings.fontStyles
-        let regular = faces.regular(face: settings.fontFace, weight: settings.fontWeight, size: size)
+        let regular = settings.resolvedTerminalFont(size: size)
         let bold = faces.font(
             face: settings.boldFace, traits: .boldFontMask, drawn: styles.drawsBold,
             synthetic: settings.syntheticStyles, regular: regular)
@@ -425,9 +410,9 @@ private struct TerminalFontPreview: View {
             for (index, line) in lines.enumerated() {
                 for (string, font, faux) in line {
                     var attributes: [NSAttributedString.Key: Any] = [
-                        .font: settings.ligatures ? font : Self.withoutLigatures(font),
+                        .font: settings.withTerminalFontFeatures(font),
                         .foregroundColor: ink,
-                        .kern: tracking(font),
+                        .kern: settings.terminalTracking(for: font),
                         .paragraphStyle: paragraph,
                         .ligature: settings.ligatures ? 1 : 0,
                     ]
@@ -445,25 +430,6 @@ private struct TerminalFontPreview: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color(nsColor: settings.terminalBackgroundColor))
         )
-    }
-
-    /// Character spacing in points: device pixels as Ghostty counts them, or a
-    /// share of the font's own advance.
-    private func tracking(_ font: NSFont) -> CGFloat {
-        let spacing = CGFloat(settings.characterSpacing)
-        if settings.characterSpacingUnit == .percent {
-            return font.maximumAdvancement.width * spacing / 100
-        }
-        return spacing / (NSScreen.main?.backingScaleFactor ?? 2)
-    }
-
-    private static func withoutLigatures(_ font: NSFont) -> NSFont {
-        let features: [[NSFontDescriptor.FeatureKey: Any]] = ["calt", "liga", "dlig"].map {
-            [.init(rawValue: kCTFontOpenTypeFeatureTag as String): $0,
-             .init(rawValue: kCTFontOpenTypeFeatureValue as String): 0]
-        }
-        let descriptor = font.fontDescriptor.addingAttributes([.featureSettings: features])
-        return NSFont(descriptor: descriptor, size: font.pointSize) ?? font
     }
 }
 

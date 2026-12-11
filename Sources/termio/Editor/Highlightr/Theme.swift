@@ -43,6 +43,9 @@ open class Theme {
     /// termio addition: travels with `codeParagraphStyle` — its fixed line height bottom-aligns
     /// glyphs, and this lifts them back to the line's vertical center.
     open var codeBaselineOffset : CGFloat = 0
+    /// termio addition: the terminal's Character spacing, stamped on every run for the same
+    /// reason as `codeParagraphStyle`.
+    open var codeKern : CGFloat = 0
     
     private var themeDict : RPThemeDict!
     private var strippedTheme : RPThemeStringDict!
@@ -129,6 +132,19 @@ open class Theme {
             boldCodeFont = font
         }
 
+        #if os(macOS)
+        // termio addition: the styled faces keep the code font's feature settings (ligatures
+        // off) and fallback cascade, which the family-and-face descriptors above drop.
+        let carried = font.fontDescriptor.fontAttributes.filter { $0.key == .featureSettings || $0.key == .cascadeList }
+        if !carried.isEmpty {
+            func carry(_ styled: RPFont) -> RPFont {
+                RPFont(descriptor: styled.fontDescriptor.addingAttributes(carried), size: styled.pointSize) ?? styled
+            }
+            boldCodeFont = carry(boldCodeFont)
+            italicCodeFont = carry(italicCodeFont)
+        }
+        #endif
+
         if(themeDict != nil)
         {
             themeDict = strippedThemeToTheme(strippedTheme)
@@ -148,6 +164,9 @@ open class Theme {
             }
             if codeBaselineOffset != 0 {
                 attrs[.baselineOffset] = codeBaselineOffset
+            }
+            if codeKern != 0 {
+                attrs[.kern] = codeKern
             }
             for style in styleList
             {
@@ -180,6 +199,9 @@ open class Theme {
             }
             if codeBaselineOffset != 0 {
                 attrs[.baselineOffset] = codeBaselineOffset
+            }
+            if codeKern != 0 {
+                attrs[.kern] = codeKern
             }
             returnString = NSAttributedString(string: string, attributes: attrs)
         }
