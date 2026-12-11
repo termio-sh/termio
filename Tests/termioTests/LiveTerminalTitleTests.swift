@@ -66,6 +66,11 @@ final class LiveTerminalTitleTests: XCTestCase {
             AgentSessionTitle.automatic(
                 native: nil, promptFallback: nil, placeholder: "Codex"),
             "Codex")
+        XCTAssertEqual(
+            AgentSessionTitle.automatic(
+                native: "Native title", promptFallback: "Prompt title",
+                placeholder: "Codex", allowAgentTitle: false),
+            "Codex")
     }
 
     /// The remote regression: a label Termio composed for a row on another machine

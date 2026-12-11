@@ -132,6 +132,18 @@ struct AgentSettingsTab: View {
             }
 
             Section {
+                Toggle(isOn: $settings.letAgentsNameTabs) {
+                    SettingsLabel(
+                        title: localized("Let agents name tabs"),
+                        subtext: localized("Shows the task title an agent reports instead of its default name.")
+                    )
+                }
+                .toggleStyle(.switch)
+            } header: {
+                SectionHeaderLabel(title: localized("Tab Titles"))
+            }
+
+            Section {
                 Toggle(isOn: $settings.notifyOnTaskCompletion) {
                     SettingsLabel(
                         title: localized("Task completion"),

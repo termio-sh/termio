@@ -1589,12 +1589,18 @@ final class TermioStore: ObservableObject {
         // `objectWillChange` fires *before* the new value lands, so we hop to the
         // next main-loop tick to read the updated values (same deferral the
         // menu-bar controller uses).
+        var lastLetAgentsNameTabs = settings.letAgentsNameTabs
         settingsObserver = settings.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] in
-                self?.applyAppearanceToOpenSurfaces()
-                self?.syncHooksInstallationIfNeeded()
-                self?.syncSessionControlInstallationIfNeeded()
+                guard let self else { return }
+                self.applyAppearanceToOpenSurfaces()
+                self.syncHooksInstallationIfNeeded()
+                self.syncSessionControlInstallationIfNeeded()
+                if lastLetAgentsNameTabs != self.settings.letAgentsNameTabs {
+                    lastLetAgentsNameTabs = self.settings.letAgentsNameTabs
+                    self.objectWillChange.send()
+                }
             }
 
         // A branch label changing is not a change to the persisted tree, so the
@@ -1985,7 +1991,8 @@ final class TermioStore: ObservableObject {
             return AgentSessionTitle.automatic(
                 native: runtimes[session.id]?.liveTitle ?? session.liveTitle,
                 promptFallback: session.promptTitle,
-                placeholder: session.title)
+                placeholder: session.title,
+                allowAgentTitle: settings.letAgentsNameTabs)
         }
         // A loose terminal is labeled by its live cwd's basename (`~` at home):
         // the session owns its path, so `cd ~/code/foo` renames the row to `foo`
@@ -2307,8 +2314,10 @@ enum AgentSessionTitle {
     /// native title speaks first, the first prompt stands in when it says nothing,
     /// and the composed placeholder shows only when neither has anything to say.
     static func automatic(
-        native: String?, promptFallback: String?, placeholder: String
+        native: String?, promptFallback: String?, placeholder: String,
+        allowAgentTitle: Bool = true
     ) -> String {
-        native ?? promptFallback ?? placeholder
+        guard allowAgentTitle else { return placeholder }
+        return native ?? promptFallback ?? placeholder
     }
 }

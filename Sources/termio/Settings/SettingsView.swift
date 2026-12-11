@@ -749,6 +749,12 @@ enum SettingsSearchCatalog {
             keywords: "skill cli sibling tabs sessions coordination control"
         ),
         SettingsSearchItem(
+            id: "agents.nameTabs", tab: .agents,
+            title: localized("Let agents name tabs"),
+            detail: localized("Show the task title an agent reports instead of its default name."),
+            keywords: "tab title name label agent automatic osc"
+        ),
+        SettingsSearchItem(
             id: "agents.notifications", tab: .agents,
             title: localized("Task completion notifications"),
             detail: localized("macOS alerts and sound when an agent finishes or needs input."),

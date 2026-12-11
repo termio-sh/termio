@@ -205,7 +205,7 @@ final class AppSettings: ObservableObject {
         Key.agentCommands, Key.devices,
         Key.bypassPermissionAgents, Key.agentArguments, Key.disabledAgents,
         Key.addedAgents, Key.agentOrder, Key.agentHooksEnabled,
-        Key.sessionControlEnabled, Key.githubIntegrationEnabled,
+        Key.sessionControlEnabled, Key.letAgentsNameTabs, Key.githubIntegrationEnabled,
         Key.notifyTaskCompletion, Key.notificationSound,
         Key.analyticsEnabled,
         Key.tabLayout, Key.dimIgnoredFiles,
@@ -275,6 +275,7 @@ final class AppSettings: ObservableObject {
         static let agentHooksEnabled = "agents.hooksEnabled"
         static let sessionControlEnabled = "agents.sessionControlEnabled"
         static let sessionControlPrompted = "agents.sessionControlPrompted"
+        static let letAgentsNameTabs = "agents.nameTabs"
         static let githubIntegrationEnabled = "github.integrationEnabled"
         static let notifyTaskCompletion = "notifications.taskCompletion"
         static let notificationSound = "notifications.sound"
@@ -699,6 +700,13 @@ final class AppSettings: ObservableObject {
         set { defaults.set(newValue, forKey: Key.sessionControlPrompted) }
     }
 
+    /// Whether agent tabs adopt the task title an agent reports (via OSC 0/2,
+    /// `termio agent report --title`, or its first prompt). When off, agent tabs
+    /// keep their default name unless renamed by the user.
+    @Published var letAgentsNameTabs: Bool {
+        didSet { store.set(letAgentsNameTabs, forKey: Key.letAgentsNameTabs) }
+    }
+
     /// Gates the GitHub side of the app — today the inspector's Issues pane. The
     /// pane additionally only appears for projects whose origin remote points at
     /// github.com, so this switch is for opting out of GitHub entirely.
@@ -846,6 +854,7 @@ final class AppSettings: ObservableObject {
             Key.interfaceRowPadding: 2.0,
             Key.agentHooksEnabled: false,
             Key.sessionControlEnabled: false,
+            Key.letAgentsNameTabs: true,
             // On by default: the pane is read-only and only appears for projects
             // with a GitHub remote, so there is nothing to opt into until then.
             Key.githubIntegrationEnabled: true,
@@ -927,6 +936,7 @@ final class AppSettings: ObservableObject {
         agentOrder = store.stringArray(Key.agentOrder) ?? []
         agentHooksEnabled = store.bool(Key.agentHooksEnabled)
         sessionControlEnabled = store.bool(Key.sessionControlEnabled)
+        letAgentsNameTabs = store.bool(Key.letAgentsNameTabs)
         githubIntegrationEnabled = store.bool(Key.githubIntegrationEnabled)
         notifyOnTaskCompletion = store.bool(Key.notifyTaskCompletion)
         notificationSoundEnabled = store.bool(Key.notificationSound)
