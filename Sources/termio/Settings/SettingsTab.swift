@@ -76,8 +76,11 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// connects to it — but seven undifferentiated rows is the flat sidebar §D8
     /// set out to fix, and finding Agents among seven is worse than finding it
     /// among two. The gaps are cheap; the chunking is not.
+    ///
+    /// Remote Hosts joins Agents rather than standing alone: a group of one beside
+    /// another group of one read as stray rows, not as chunks (2026-12-11).
     var startsGroup: Bool {
-        self == .general || self == .agents || self == .remoteHosts || self == .community
+        self == .general || self == .agents || self == .community
     }
 
     /// `allCases` cut into the sidebar's groups, which System Settings separates
@@ -108,6 +111,22 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .keyboard: return localized("Keyboard")
         case .agents: return localized("Agents")
         case .community: return localized("Community")
+        }
+    }
+
+    /// The fill of the sidebar's icon tile, in System Settings' own colours where a
+    /// pane has a counterpart there (General and Keyboard grey, Appearance near
+    /// black). Colour here is navigation, found before the label is read, not
+    /// brand chrome: selection still marks itself in grey.
+    var tint: Color {
+        switch self {
+        case .server: return Color(nsColor: .systemIndigo)
+        case .general, .keyboard: return Color(nsColor: .systemGray)
+        case .appearance: return Color(red: 0.24, green: 0.24, blue: 0.26)
+        case .terminal: return Color(red: 0.11, green: 0.11, blue: 0.12)
+        case .agents: return Color(nsColor: .systemPurple)
+        case .remoteHosts: return Color(nsColor: .systemBlue)
+        case .community: return Color(nsColor: .systemGreen)
         }
     }
 

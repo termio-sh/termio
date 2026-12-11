@@ -240,7 +240,7 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        .padding(.top, index > 0 ? 12 : 0)
+                        .padding(.top, index > 0 ? 10 : 0)
                     }
                 }
                 .padding(.horizontal, 8)
@@ -249,7 +249,16 @@ struct SettingsView: View {
         }
         .frame(width: 214)
         .frame(maxHeight: .infinity)
-        .background(Color(nsColor: settings.panelBackgroundColor))
+        .background {
+            // Light, the system sidebar material, as System Settings draws it: a
+            // translucent white the desktop shows through. Dark keeps the theme's
+            // panel, which is what ties Settings to the terminal it configures.
+            if dark {
+                Color(nsColor: settings.panelBackgroundColor)
+            } else {
+                SidebarMaterial()
+            }
+        }
         .clipShape(cardShape)
         .overlay(
             cardShape.strokeBorder(
@@ -450,9 +459,7 @@ private struct SettingsSidebarRow: View {
         let pill = RoundedRectangle(cornerRadius: 8, style: .continuous)
         Button(action: action) {
             HStack(spacing: isServer ? 9 : 8) {
-                HugeIconView(icon: tab.icon, size: isServer ? 15 : 12, color: .primary)
-                    .frame(width: isServer ? 28 : 20, height: isServer ? 28 : 20)
-                    .background(GlassTile(cornerRadius: isServer ? 8 : 6))
+                SettingsIconTile(tab: tab, size: isServer ? 28 : 20)
 
                 if isServer {
                     VStack(alignment: .leading, spacing: 1) {
@@ -464,16 +471,16 @@ private struct SettingsSidebarRow: View {
                     }
                 } else {
                     Text(tab.title)
-                        .font(.system(size: 13, weight: isSelected ? .medium : .regular))
-                        .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.88))
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
                 }
 
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, isServer ? 6 : 5)
-            .frame(maxWidth: .infinity, minHeight: isServer ? 40 : 30, alignment: .leading)
+            .padding(.vertical, isServer ? 6 : 4)
+            .frame(maxWidth: .infinity, minHeight: isServer ? 40 : 28, alignment: .leading)
             .background {
                 if isSelected {
                     pill.fill(Color.primary.opacity(dark ? 0.11 : 0.085))
@@ -867,9 +874,7 @@ private struct SettingsSearchResultsView: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button { onSelect(item) } label: {
             HStack(spacing: 11) {
-                HugeIconView(icon: item.tab.icon, size: 12, color: .primary)
-                    .frame(width: 24, height: 24)
-                    .background(GlassTile(cornerRadius: 6))
+                SettingsIconTile(tab: item.tab, size: 24)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
@@ -919,4 +924,38 @@ private struct SettingsSearchResultsView: View {
 private struct SettingsPage: Equatable {
     let tab: SettingsTab
     let path: NavigationPath
+}
+
+/// A pane's icon as System Settings draws it: a white glyph on a filled tile of
+/// the pane's own colour, lit a little from the top. Shared by the sidebar and
+/// the search results so a pane is the same picture wherever it is listed.
+struct SettingsIconTile: View {
+    let tab: SettingsTab
+    let size: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+        HugeIconView(icon: tab.icon, size: size * 0.6, color: .white)
+            .frame(width: size, height: size)
+            .background {
+                shape.fill(tab.tint)
+                    .overlay(shape.fill(LinearGradient(
+                        colors: [.white.opacity(0.18), .white.opacity(0)],
+                        startPoint: .top, endPoint: .bottom)))
+                    .overlay(shape.strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
+            }
+    }
+}
+
+/// The system sidebar material behind the Settings sidebar in light mode.
+private struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
