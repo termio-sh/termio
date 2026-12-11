@@ -49,16 +49,23 @@ private struct SidebarHostBar: View {
                                  symbol: "rectangle.stack.badge.plus", symbolSize: ChromeGlyph.sidebarSymbolSize) {
                     (NSApp.delegate as? AppDelegate)?.openProject(nil)
                 }
-                // Adds a machine, as Rex's globe ＋ does. A terminal on a host you already have
-                // opens from the host switcher, the menu bar, or the command palette.
-                ChromeIconButton(icon: .network, help: localized("Add Host…"), prominence: .glass,
-                                 symbol: SymbolGlyph.globeBadgePlus,
+                // A plain shell on the machine the sidebar shows, outside any project. The
+                // titlebar's `+` is the other verb: a terminal where the current tab is.
+                let host = store.shownHost(selection: window.selectedSessionID, emptyHost: window.emptyHostID)
+                ChromeIconButton(icon: .add,
+                                 help: localized("New Terminal on \(host.device.displayName)"),
+                                 prominence: .glass,
+                                 symbol: SymbolGlyph.terminalBadgePlus,
                                  symbolSize: ChromeGlyph.sidebarSymbolSize) {
-                    (NSApp.delegate as? AppDelegate)?.addSSHHost(nil)
+                    if let alias = host.deviceAlias {
+                        store.addRemoteTerminal(host: alias)
+                    } else {
+                        store.addScratchSession()
+                    }
                 }
             }
         }
-        // The filter sits on the rows' icon column, the globe under the titlebar's `+`.
+        // The filter sits on the rows' icon column, the terminal under the titlebar's `+`.
         .padding(.leading, 13)
         .padding(.trailing, 8)
         .frame(height: WindowChrome.rowHeight + 4)
@@ -86,7 +93,7 @@ private struct SidebarHostBar: View {
 }
 
 /// The machine the sidebar shows, in the titlebar row beside the sidebar toggle: machine, then
-/// its projects, then their tabs. Its menu switches to another machine, carries the shown machine's own verbs, and
+/// its projects, then their tabs. Its menu switches to another machine, adds a new one, and
 /// marks a machine with a tab that needs you — so switching away never hides a blocked agent.
 struct SidebarHostSwitcher: View {
     @EnvironmentObject var store: TermioStore
@@ -163,11 +170,10 @@ struct SidebarHostSwitcher: View {
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        let verbs = sidebarMenu(hostMenuItems(store: store, workspace: current.id))
-        for item in verbs.items {
-            verbs.removeItem(item)
-            menu.addItem(item)
-        }
+        // The switcher picks a machine or adds one. Verbs on a machine live in the footer.
+        menu.addItem(ClosureMenuItem(title: localized("Add Host…")) {
+            (NSApp.delegate as? AppDelegate)?.addSSHHost(nil)
+        })
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
     }
 

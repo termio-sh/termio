@@ -190,18 +190,24 @@ enum ChromeGlyph {
 
 /// The glass of whatever is "this one": the selected tab, a selected session row, the row in your
 /// hand and the row a drag is held over. A face a step lighter than the ground, a hairline, and
-/// `GlassRim`. Light adds Rex's tab-selection lift, a 10% ink edge and a soft 1.5pt drop: a light
-/// ground is the terminal background, often white, and a white face has nothing to stand off.
+/// `GlassRim`. Light draws Rex's tab-selection lift instead: a 1pt ink edge at Rex's
+/// `border-strong` contrast and a soft 1.5pt drop, with no rim. A light ground is the terminal
+/// background, often white, and a white face has nothing to stand off; the rim's white stroke
+/// lay over the edge and washed it out.
 struct SelectionGlass<S: InsettableShape>: View {
     let shape: S
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let dark = colorScheme == .dark
-        shape.fill(Color.white.opacity(dark ? 0.09 : 0.55))
-            .shadow(color: .black.opacity(dark ? 0 : 0.1), radius: 1.75, y: 1.5)
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5))
-            .overlay(GlassRim(shape: shape))
+        if colorScheme == .dark {
+            shape.fill(Color.white.opacity(0.09))
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5))
+                .overlay(GlassRim(shape: shape))
+        } else {
+            shape.fill(Color.white.opacity(0.55))
+                .shadow(color: .black.opacity(0.1), radius: 1.75, y: 1.5)
+                .overlay(shape.strokeBorder(Color.black.opacity(0.14), lineWidth: 1))
+        }
     }
 }
 
@@ -336,22 +342,24 @@ struct ChromeIconButton: View {
     }
 }
 
-/// An SF Symbol by name. `globe.badge.plus`, which Rex draws and macOS does not ship, is built
-/// from `globe` and the system's plus badge, placed where `rectangle.stack.badge.plus` has it, so
+/// An SF Symbol by name. `globe.badge.plus` and `apple.terminal.badge.plus`, which macOS does not
+/// ship, are built from their base symbol and the system's plus badge, placed where `rectangle.stack.badge.plus` has it, so
 /// the two sit side by side as one family.
 struct SymbolGlyph: View {
     static let globeBadgePlus = "globe.badge.plus"
+    static let terminalBadgePlus = "apple.terminal.badge.plus"
+    private static let composed = [globeBadgePlus: "globe", terminalBadgePlus: "apple.terminal"]
     let name: String
     let size: CGFloat
     let color: Color
 
     var body: some View {
-        if name == Self.globeBadgePlus {
+        if let base = Self.composed[name] {
             let badge = size * 0.6
-            // The ring cut out of the globe around the badge, as SF cuts it.
+            // The ring cut out of the base symbol around the badge, as SF cuts it.
             let cut = badge + size * 0.13
             let shift = cut * 0.18
-            Image(systemName: "globe")
+            Image(systemName: base)
                 .font(.system(size: size))
                 .foregroundStyle(color)
                 .mask {
@@ -411,7 +419,7 @@ struct ChromeMenuButton: View {
 }
 
 /// The sidebar's own controls, in the titlebar strip above its list: the navigator toggle beside
-/// the traffic lights, the machine switcher once there is a second machine, then `+` at the
+/// the traffic lights, the machine switcher, then `+` at the
 /// trailing edge.
 struct SidebarControlRow: View {
     @EnvironmentObject var window: WindowContext
@@ -420,15 +428,14 @@ struct SidebarControlRow: View {
     var body: some View {
         HStack(spacing: 2) {
             NavigatorToggleButton.slot
-            if store.workspaces.count > 1 {
-                SidebarHostSwitcher()
-                    .padding(.leading, 4)
-            }
+            // Shown with one machine too: its menu is where a second one is added.
+            SidebarHostSwitcher()
+                .padding(.leading, 4)
             Spacer(minLength: 4)
             // As in Rex: a new terminal in the session you are in — its project, its
             // directory, its machine — the same verb as ⌘T. The other ways in — a
             // chat, an SSH host, a project — are in the File menu and the host bar.
-            ChromeIconButton(icon: .add, help: localized("New Terminal"), prominence: .glass) {
+            ChromeIconButton(icon: .add, help: localized("New Terminal Here"), prominence: .glass) {
                 (NSApp.delegate as? AppDelegate)?.newTerminalHere(nil)
             }
         }
