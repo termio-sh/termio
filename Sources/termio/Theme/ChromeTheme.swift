@@ -329,8 +329,8 @@ extension AppSettings {
     /// stop shrinking with the terminal it is supposed to match.
     ///
     /// It carries the Advanced Font Settings a text view can draw: the style, the
-    /// weight, ligatures, and the fallback fonts. Character spacing is an attribute,
-    /// not a font, so callers add `terminalTracking(for:)` themselves.
+    /// weight, ligatures, and the fallback fonts. Character spacing is left out: it
+    /// widens Ghostty's cell grid, and a text view has no grid to widen.
     func resolvedTerminalFont(size: CGFloat? = nil) -> NSFont {
         let size = size ?? fontSize
         guard !fontFamily.isEmpty, var font = NSFont(name: fontFamily, size: size) else {
@@ -368,18 +368,6 @@ extension AppSettings {
         }
         guard !attributes.isEmpty else { return font }
         return NSFont(descriptor: font.fontDescriptor.addingAttributes(attributes), size: font.pointSize) ?? font
-    }
-
-    /// Character spacing in points: device pixels as Ghostty counts them, or a
-    /// share of the cell's advance. The cell is an "M", not `maximumAdvancement`,
-    /// which a wide glyph in the font can make twice the cell.
-    /// Negative spacing stops where the terminal does, at a cell one pixel wide.
-    func terminalTracking(for font: NSFont) -> CGFloat {
-        let spacing = CGFloat(characterSpacing)
-        let pixel = 1 / (NSScreen.main?.backingScaleFactor ?? 2)
-        let cell = ("M" as NSString).size(withAttributes: [.font: font]).width
-        let tracking = characterSpacingUnit == .percent ? cell * spacing / 100 : spacing * pixel
-        return max(tracking, pixel - cell)
     }
 
     private static func hasWeightAxis(_ font: NSFont) -> Bool {

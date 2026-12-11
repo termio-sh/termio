@@ -420,7 +420,7 @@ private struct TerminalFontPreview: View {
                     var attributes: [NSAttributedString.Key: Any] = [
                         .font: settings.withTerminalFontFeatures(font),
                         .foregroundColor: ink,
-                        .kern: settings.terminalTracking(for: font),
+                        .kern: tracking(font),
                         .paragraphStyle: paragraph,
                         .ligature: settings.ligatures ? 1 : 0,
                     ]
@@ -438,6 +438,18 @@ private struct TerminalFontPreview: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color(nsColor: settings.terminalBackgroundColor))
         )
+    }
+
+    /// Character spacing in points: device pixels as Ghostty counts them, or a
+    /// share of the cell's advance. The cell is an "M", not `maximumAdvancement`,
+    /// which a wide glyph in the font can make twice the cell.
+    /// Negative spacing stops where the terminal does, at a cell one pixel wide.
+    private func tracking(_ font: NSFont) -> CGFloat {
+        let spacing = CGFloat(settings.characterSpacing)
+        let pixel = 1 / (NSScreen.main?.backingScaleFactor ?? 2)
+        let cell = ("M" as NSString).size(withAttributes: [.font: font]).width
+        let tracking = settings.characterSpacingUnit == .percent ? cell * spacing / 100 : spacing * pixel
+        return max(tracking, pixel - cell)
     }
 }
 
