@@ -1785,8 +1785,6 @@ enum PaneCard {
     /// One device pixel on a Retina display: the light outline's width, and the inset that keeps
     /// the terminal inside it.
     static let borderWidth: CGFloat = 0.5
-    /// Rex's default inactive-pane content and surface opacity.
-    static let inactivePaneOpacity: Double = 0.7
 
     /// Whether a card holds the pane area's top-left corner. That card carries the navigator
     /// toggle while the sidebar is collapsed, beside the traffic lights.
