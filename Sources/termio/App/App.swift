@@ -510,7 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func showSettings(_ sender: Any?) {
         // "mobile" was a tab of its own; its controls now live in Server.
         let remembered = UserDefaults.standard.string(forKey: SettingsTab.lastOpenKey)
-            .flatMap { $0 == "mobile" ? .server : SettingsTab(rawValue: $0) }
+            .flatMap(SettingsTab.fromStored)
         openSettings(initialTab: remembered ?? .general)
     }
 

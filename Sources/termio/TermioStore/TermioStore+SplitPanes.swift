@@ -15,10 +15,60 @@ enum PaneMotion {
     // Ease-in-out held still for its first frames, which read as a slow, late response.
     static let curve = (x1: 0.23, y1: 1.0, x2: 0.32, y2: 1.0)
 
-    /// `nil` under Reduce Motion: the layout changes in one frame.
-    static var animation: Animation? {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
-        return .timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: duration)
+    /// Current animation style mirrored from `AppSettings.animationStyle`.
+    @MainActor static var style: AnimationStyle = .snappy
+
+    /// Effective style, honouring macOS Reduce Motion.
+    @MainActor static var effectiveStyle: AnimationStyle {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .off : style
+    }
+
+    /// `nil` when Off or under Reduce Motion: the layout changes in one frame.
+    @MainActor static var animation: Animation? {
+        switch effectiveStyle {
+        case .snappy:
+            return .timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: duration)
+        case .natural:
+            return .spring(duration: 0.36, bounce: 0.16)
+        case .off:
+            return nil
+        }
+    }
+
+    /// AppKit timing parameters for the sidebar collapse/expand slide, or `nil` when Off.
+    @MainActor static var sidebarTiming: (duration: TimeInterval, curve: (x1: Double, y1: Double, x2: Double, y2: Double))? {
+        switch effectiveStyle {
+        case .snappy:
+            return (duration, curve)
+        case .natural:
+            return (0.34, (x1: 0.22, y1: 1.12, x2: 0.36, y2: 1.0))
+        case .off:
+            return nil
+        }
+    }
+
+    /// Reflow curve for dragged sidebar rows and horizontal tabs.
+    @MainActor static var reflow: Animation? {
+        switch effectiveStyle {
+        case .snappy:
+            return .smooth(duration: 0.2)
+        case .natural:
+            return .spring(duration: 0.28, bounce: 0.16)
+        case .off:
+            return nil
+        }
+    }
+
+    /// Drop-slot highlight glide during pane and sidebar drags.
+    @MainActor static var dropSlot: Animation? {
+        switch effectiveStyle {
+        case .snappy:
+            return .timingCurve(0.2, 0.9, 0.3, 1.0, duration: 0.16)
+        case .natural:
+            return .spring(duration: 0.22, bounce: 0.15)
+        case .off:
+            return nil
+        }
     }
 
     /// Motions still moving: pane changes and the sidebar slide, which can overlap. Only the last
@@ -124,9 +174,8 @@ extension TermioStore {
             insertSession(newSession, at: home.atSession(slot == .first ? sessionIndex : sessionIndex + 1))
 
             if let group = groupIndex(containing: focusedID) {
-                splitGroups[group] = splitGroups[group]
-                    .splitting(leaf: focusedID, direction: direction, adding: newSession.id, slot: slot)
-                    .equalized()
+                splitGroups[group] = balancedIfEnabled(
+                    splitGroups[group].splitting(leaf: focusedID, direction: direction, adding: newSession.id, slot: slot))
             } else {
                 splitGroups.append(.split(SplitBranch(
                     direction: direction, ratio: 0.5,
@@ -242,7 +291,7 @@ extension TermioStore {
                     .splitting(leaf: anchorID, direction: .horizontal, adding: newSession.id,
                                newShare: ratio)
             }
-            splitGroups[group] = splitGroups[group].equalized()
+            splitGroups[group] = balancedIfEnabled(splitGroups[group])
         } else {
             splitGroups.append(.split(SplitBranch(direction: direction ?? .horizontal,
                                                   adding: .leaf(newSession.id), at: .second,
@@ -300,9 +349,8 @@ extension TermioStore {
         }
         insertSession(tool, at: home.atSession(home.sessionIndex + 1))
         if let group = groupIndex(containing: anchorID) {
-            splitGroups[group] = splitGroups[group]
-                .splitting(leaf: anchorID, direction: .horizontal, adding: tool.id, slot: .second)
-                .equalized()
+            splitGroups[group] = balancedIfEnabled(
+                splitGroups[group].splitting(leaf: anchorID, direction: .horizontal, adding: tool.id, slot: .second))
         } else {
             splitGroups.append(.split(SplitBranch(
                 direction: .horizontal, ratio: 0.5,
@@ -483,9 +531,8 @@ extension TermioStore {
             axis = .horizontal
         }
         if let group = anchorGroup {
-            splitGroups[group] = splitGroups[group]
-                .splitting(leaf: anchor, direction: axis, adding: moved, slot: slot)
-                .equalized()
+            splitGroups[group] = balancedIfEnabled(
+                splitGroups[group].splitting(leaf: anchor, direction: axis, adding: moved, slot: slot))
         } else {
             splitGroups.append(.split(SplitBranch(
                 direction: axis, ratio: 0.5,
@@ -557,9 +604,8 @@ extension TermioStore {
                   group == groupIndex(containing: target) else { return }
             if let direction = zone.splitDirection {
                 guard let vacated = splitGroups[group].removing(leaf: source) else { return }
-                splitGroups[group] = vacated.splitting(leaf: target, direction: direction,
-                                                       adding: source, slot: zone.slot)
-                                            .equalized()
+                splitGroups[group] = balancedIfEnabled(
+                    vacated.splitting(leaf: target, direction: direction, adding: source, slot: zone.slot))
             } else {
                 splitGroups[group] = splitGroups[group].swapping(source, and: target)
             }
@@ -613,7 +659,7 @@ extension TermioStore {
             for id in removed { pruned = pruned?.removing(leaf: id) }
             // A group needs two panes to mean anything; a lone survivor is just
             // an ungrouped session again.
-            if let pruned, case .split = pruned { return pruned.equalized() }
+            if let pruned, case .split = pruned { return balancedIfEnabled(pruned) }
             return nil
         }
         if let preferred { selectedSessionID = preferred }
@@ -646,13 +692,17 @@ extension TermioStore {
 
     /// Installs a mutated group, dissolving it when fewer than two panes remain
     /// (absence of a group *is* the single-pane state). Surviving groups come
-    /// back equalized: a pane leaving a run hands its share back to the run.
+    /// back equalized when Autobalance splits is on.
     private func setGroup(at index: Int, to tree: SplitNode?) {
         if let tree, case .split = tree {
-            splitGroups[index] = tree.equalized()
+            splitGroups[index] = balancedIfEnabled(tree)
         } else {
             splitGroups.remove(at: index)
         }
+    }
+
+    private func balancedIfEnabled(_ tree: SplitNode) -> SplitNode {
+        settings.autobalanceSplits ? tree.equalized() : tree
     }
 
     /// The leaf adjacent to `id` in visual order — where focus lands when that

@@ -17,6 +17,30 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.84.0",
+    date: "2026-12-11",
+    title: "Settings rebuilt, with pane and notification controls",
+    changes: {
+      new: [
+        "Settings: new Interface, Themes and Notifications pages, with picture cards for Auto, Light and Dark.",
+        "Panes: autobalance splits, focus follows mouse, a highlight on the active pane, and dimming for the others.",
+        "Notifications: choose a tab badge, banner, Dock badge and sound for each agent state.",
+        "Terminal: a startup command for new terminal tabs.",
+        "Agents: choose whether agents name their tabs.",
+        "Interface: pick Snappy, Natural or Off for how panes and the sidebar move.",
+        "Hosts: add a host from the host switcher, and open a new terminal from the sidebar footer.",
+      ],
+      improved: [
+        "Settings: the sidebar uses colour icons and the system accent, as System Settings does.",
+        "Editor: the file editor follows the terminal's advanced font settings.",
+        "Sidebar: the selected tab has a clear edge in light themes.",
+      ],
+      fixed: [
+        "Settings: segmented controls line up with the other controls on their row.",
+      ],
+    },
+  },
+  {
     version: "0.83.1",
     date: "2026-12-11",
     title: "The microphone works in Termio",

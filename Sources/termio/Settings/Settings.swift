@@ -141,7 +141,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .system: return localized("System")
+        case .system: return localized("Auto")
         case .light: return localized("Light")
         case .dark: return localized("Dark")
         }
@@ -163,6 +163,110 @@ enum TabLayout: String, CaseIterable, Identifiable {
         case .vertical: return localized("Vertical")
         case .horizontal: return localized("Horizontal")
         }
+    }
+}
+
+/// How panes, the sidebar, and dragged rows animate.
+enum AnimationStyle: String, CaseIterable, Identifiable {
+    case snappy
+    case natural
+    case off
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .snappy: return localized("Snappy")
+        case .natural: return localized("Natural")
+        case .off: return localized("Off")
+        }
+    }
+}
+
+/// The four live states an agent tab can report, each with its own notification
+/// channels. Raw values persist in `settings.json`.
+enum AgentNotificationState: String, CaseIterable, Identifiable, Codable, Hashable {
+    case working
+    case needsYou
+    case error
+    case done
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .working: return localized("Working")
+        case .needsYou: return localized("Needs you")
+        case .error: return localized("Error")
+        case .done: return localized("Done")
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .working: return localized("An agent is actively running a turn.")
+        case .needsYou: return localized("An agent stopped to ask for approval or input.")
+        case .error: return localized("An agent run failed.")
+        case .done: return localized("An agent finished its turn.")
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .working: return "arrow.trianglehead.2.clockwise"
+        case .needsYou: return "hand.raised"
+        case .error: return "exclamationmark.triangle"
+        case .done: return "checkmark.circle"
+        }
+    }
+}
+
+/// Which channels an agent state uses: sidebar/tab indicator, macOS banner,
+/// Dock icon count, and system alert sound.
+struct AgentNotificationChannels: Equatable, Hashable, Codable {
+    var tabBadge: Bool
+    var macOSNotification: Bool
+    var dockBadge: Bool
+    var sound: Bool
+
+    static func defaults(for state: AgentNotificationState) -> AgentNotificationChannels {
+        switch state {
+        case .working:
+            return AgentNotificationChannels(
+                tabBadge: true, macOSNotification: false, dockBadge: false, sound: false)
+        case .needsYou:
+            return AgentNotificationChannels(
+                tabBadge: true, macOSNotification: true, dockBadge: true, sound: true)
+        case .error:
+            return AgentNotificationChannels(
+                tabBadge: true, macOSNotification: true, dockBadge: true, sound: true)
+        case .done:
+            return AgentNotificationChannels(
+                tabBadge: true, macOSNotification: true, dockBadge: false, sound: true)
+        }
+    }
+
+    var jsonObject: [String: Bool] {
+        [
+            "tabBadge": tabBadge,
+            "macOSNotification": macOSNotification,
+            "dockBadge": dockBadge,
+            "sound": sound,
+        ]
+    }
+
+    init(tabBadge: Bool, macOSNotification: Bool, dockBadge: Bool, sound: Bool) {
+        self.tabBadge = tabBadge
+        self.macOSNotification = macOSNotification
+        self.dockBadge = dockBadge
+        self.sound = sound
+    }
+
+    init(jsonObject: [String: Any], fallback: AgentNotificationChannels) {
+        tabBadge = jsonObject["tabBadge"] as? Bool ?? fallback.tabBadge
+        macOSNotification = jsonObject["macOSNotification"] as? Bool ?? fallback.macOSNotification
+        dockBadge = jsonObject["dockBadge"] as? Bool ?? fallback.dockBadge
+        sound = jsonObject["sound"] as? Bool ?? fallback.sound
     }
 }
 
@@ -200,15 +304,18 @@ final class AppSettings: ObservableObject {
         Key.appearanceMode, Key.lightThemeName, Key.darkThemeName,
         Key.cursorStyle, Key.cursorBlink, Key.windowPadding,
         Key.backgroundOpacity, Key.backgroundBlur,
-        Key.scrollbackMegabytes, Key.copyOnSelect,
+        Key.scrollbackMegabytes, Key.copyOnSelect, Key.terminalStartupCommand,
         Key.interfaceFontFamily, Key.interfaceFontSize, Key.interfaceRowPadding,
         Key.agentCommands, Key.devices,
         Key.bypassPermissionAgents, Key.agentArguments, Key.disabledAgents,
         Key.addedAgents, Key.agentOrder, Key.agentHooksEnabled,
-        Key.sessionControlEnabled, Key.githubIntegrationEnabled,
-        Key.notifyTaskCompletion, Key.notificationSound,
+        Key.sessionControlEnabled, Key.letAgentsNameTabs, Key.githubIntegrationEnabled,
+        Key.notifyTaskCompletion, Key.notificationSound, Key.notificationStates,
         Key.analyticsEnabled,
         Key.tabLayout, Key.dimIgnoredFiles,
+        Key.autobalanceSplits, Key.focusFollowsMouse,
+        Key.highlightActivePane, Key.inactivePaneOpacity,
+        Key.animationStyle,
         Key.diffSplitView,
     ]
 
@@ -254,6 +361,7 @@ final class AppSettings: ObservableObject {
         static let backgroundBlur = "appearance.backgroundBlur"
         static let scrollbackMegabytes = "terminal.scrollbackMegabytes"
         static let copyOnSelect = "terminal.copyOnSelect"
+        static let terminalStartupCommand = "terminal.startupCommand"
         static let interfaceFontFamily = "interface.fontFamily"
         static let interfaceFontSize = "interface.fontSize"
         static let interfaceRowPadding = "interface.rowPadding"
@@ -275,13 +383,20 @@ final class AppSettings: ObservableObject {
         static let agentHooksEnabled = "agents.hooksEnabled"
         static let sessionControlEnabled = "agents.sessionControlEnabled"
         static let sessionControlPrompted = "agents.sessionControlPrompted"
+        static let letAgentsNameTabs = "agents.nameTabs"
         static let githubIntegrationEnabled = "github.integrationEnabled"
         static let notifyTaskCompletion = "notifications.taskCompletion"
         static let notificationSound = "notifications.sound"
+        static let notificationStates = "notifications.states"
         static let analyticsEnabled = "privacy.analyticsEnabled"
         static let dimIgnoredFiles = "files.dimIgnoredFiles"
         static let diffSplitView = "diff.splitView"
         static let tabLayout = "sidebar.tabLayout"
+        static let autobalanceSplits = "panes.autobalanceSplits"
+        static let focusFollowsMouse = "panes.focusFollowsMouse"
+        static let highlightActivePane = "panes.highlightActive"
+        static let inactivePaneOpacity = "panes.inactiveOpacity"
+        static let animationStyle = "appearance.animationStyle"
         static let recentProjects = "welcome.recentProjects"
         static let setupFinished = "setup.finished"
         static let currentDevice = "devices.current"
@@ -466,6 +581,43 @@ final class AppSettings: ObservableObject {
         didSet { store.set(tabLayout.rawValue, forKey: Key.tabLayout) }
     }
 
+    /// Whether opening or closing a split pane evens out the remaining panes in
+    /// the same run. Dragged dividers stay pinned either way.
+    @Published var autobalanceSplits: Bool {
+        didSet { store.set(autobalanceSplits, forKey: Key.autobalanceSplits) }
+    }
+
+    /// Whether moving the pointer over a split pane focuses it without clicking.
+    @Published var focusFollowsMouse: Bool {
+        didSet { store.set(focusFollowsMouse, forKey: Key.focusFollowsMouse) }
+    }
+
+    /// Whether the focused pane in a split draws a stronger monochrome border.
+    @Published var highlightActivePane: Bool {
+        didSet { store.set(highlightActivePane, forKey: Key.highlightActivePane) }
+    }
+
+    /// Content opacity (0.3–1.0) applied to unfocused panes in a split.
+    @Published var inactivePaneOpacity: Double {
+        didSet {
+            let clamped = Self.clampedInactivePaneOpacity(inactivePaneOpacity)
+            if clamped != inactivePaneOpacity { inactivePaneOpacity = clamped; return }
+            store.set(inactivePaneOpacity, forKey: Key.inactivePaneOpacity)
+        }
+    }
+
+    static func clampedInactivePaneOpacity(_ value: Double) -> Double {
+        min(1.0, max(0.3, value))
+    }
+
+    /// How panes, the sidebar, and dragged rows move. Mirrored onto `PaneMotion.style`.
+    @Published var animationStyle: AnimationStyle {
+        didSet {
+            store.set(animationStyle.rawValue, forKey: Key.animationStyle)
+            PaneMotion.style = animationStyle
+        }
+    }
+
     /// Folders the user has opened, most-recent first, so the welcome page's
     /// "Recent" column reopens with one click. Persisted as JSON so it survives the
     /// fully-empty state (every project closed), which is precisely when the welcome
@@ -595,6 +747,22 @@ final class AppSettings: ObservableObject {
         didSet { store.set(copyOnSelect, forKey: Key.copyOnSelect) }
     }
 
+    /// Executable and arguments run in new local plain terminal tabs. Empty
+    /// hands the tab back to the default login shell.
+    @Published var terminalStartupCommand: String {
+        didSet {
+            let trimmed = terminalStartupCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+            store.set(trimmed.isEmpty ? nil : trimmed, forKey: Key.terminalStartupCommand)
+        }
+    }
+
+    /// Trimmed startup command for new local plain terminal tabs, or `nil` for
+    /// the default login shell.
+    var resolvedTerminalStartupCommand: String? {
+        let trimmed = terminalStartupCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     // MARK: Interface
 
     /// Font family for the app's own chrome (the project/session sidebar). Empty
@@ -699,6 +867,13 @@ final class AppSettings: ObservableObject {
         set { defaults.set(newValue, forKey: Key.sessionControlPrompted) }
     }
 
+    /// Whether agent tabs adopt the task title an agent reports (via OSC 0/2,
+    /// `termio agent report --title`, or its first prompt). When off, agent tabs
+    /// keep their default name unless renamed by the user.
+    @Published var letAgentsNameTabs: Bool {
+        didSet { store.set(letAgentsNameTabs, forKey: Key.letAgentsNameTabs) }
+    }
+
     /// Gates the GitHub side of the app — today the inspector's Issues pane. The
     /// pane additionally only appears for projects whose origin remote points at
     /// github.com, so this switch is for opting out of GitHub entirely.
@@ -720,6 +895,56 @@ final class AppSettings: ObservableObject {
     /// Whether those notifications also play the system alert sound.
     @Published var notificationSoundEnabled: Bool {
         didSet { store.set(notificationSoundEnabled, forKey: Key.notificationSound) }
+    }
+
+    /// Per-state channel overrides (`Working`, `Needs you`, `Error`, `Done`).
+    /// Only states differing from defaults are written to `settings.json`.
+    @Published var notificationStates: [AgentNotificationState: AgentNotificationChannels] {
+        didSet {
+            var encoded: [String: [String: Bool]] = [:]
+            for state in AgentNotificationState.allCases {
+                let value = notificationStates[state] ?? .defaults(for: state)
+                if value != .defaults(for: state) {
+                    encoded[state.rawValue] = value.jsonObject
+                }
+            }
+            store.set(encoded.isEmpty ? nil : encoded, forKey: Key.notificationStates)
+        }
+    }
+
+    func channels(for state: AgentNotificationState) -> AgentNotificationChannels {
+        notificationStates[state] ?? .defaults(for: state)
+    }
+
+    func setChannels(_ channels: AgentNotificationChannels, for state: AgentNotificationState) {
+        var updated = notificationStates
+        updated[state] = channels
+        if updated != notificationStates { notificationStates = updated }
+    }
+
+    func showsTabBadge(for state: AgentNotificationState) -> Bool {
+        channels(for: state).tabBadge
+    }
+
+    func shouldPostNotification(for state: AgentNotificationState) -> Bool {
+        notifyOnTaskCompletion && channels(for: state).macOSNotification
+    }
+
+    func countsInDockBadge(for state: AgentNotificationState) -> Bool {
+        channels(for: state).dockBadge
+    }
+
+    func shouldPlaySound(for state: AgentNotificationState) -> Bool {
+        notificationSoundEnabled && channels(for: state).sound
+    }
+
+    func notificationSummary(for state: AgentNotificationState) -> String {
+        var active: [String] = []
+        if showsTabBadge(for: state) { active.append(localized("Tab badge")) }
+        if shouldPostNotification(for: state) { active.append(localized("Notification")) }
+        if countsInDockBadge(for: state) { active.append(localized("Dock")) }
+        if shouldPlaySound(for: state) { active.append(localized("Sound")) }
+        return active.isEmpty ? localized("Off") : active.joined(separator: ", ")
     }
 
     // MARK: Privacy
@@ -841,15 +1066,22 @@ final class AppSettings: ObservableObject {
             Key.dimIgnoredFiles: true,
             Key.diffSplitView: false,
             Key.copyOnSelect: false,
+            Key.terminalStartupCommand: "",
             Key.interfaceFontFamily: "",
             Key.interfaceFontSize: 13.0,
             Key.interfaceRowPadding: 2.0,
             Key.agentHooksEnabled: false,
             Key.sessionControlEnabled: false,
+            Key.letAgentsNameTabs: true,
             // On by default: the pane is read-only and only appears for projects
             // with a GitHub remote, so there is nothing to opt into until then.
             Key.githubIntegrationEnabled: true,
             Key.tabLayout: "vertical",
+            Key.autobalanceSplits: true,
+            Key.focusFollowsMouse: false,
+            Key.highlightActivePane: false,
+            Key.inactivePaneOpacity: 0.7,
+            Key.animationStyle: AnimationStyle.snappy.rawValue,
             // Notifications ship on (macOS's own permission prompt is the real
             // gate); the sound stays opt-in so a finishing agent is never noisy
             // by default.
@@ -916,6 +1148,7 @@ final class AppSettings: ObservableObject {
         backgroundBlur = store.integer(Key.backgroundBlur)
         scrollbackMegabytes = store.integer(Key.scrollbackMegabytes)
         copyOnSelect = store.bool(Key.copyOnSelect)
+        terminalStartupCommand = store.string(Key.terminalStartupCommand) ?? ""
         interfaceFontFamily = store.string(Key.interfaceFontFamily) ?? ""
         interfaceFontSize = store.double(Key.interfaceFontSize)
         interfaceRowPadding = store.double(Key.interfaceRowPadding)
@@ -927,17 +1160,35 @@ final class AppSettings: ObservableObject {
         agentOrder = store.stringArray(Key.agentOrder) ?? []
         agentHooksEnabled = store.bool(Key.agentHooksEnabled)
         sessionControlEnabled = store.bool(Key.sessionControlEnabled)
+        letAgentsNameTabs = store.bool(Key.letAgentsNameTabs)
         githubIntegrationEnabled = store.bool(Key.githubIntegrationEnabled)
         notifyOnTaskCompletion = store.bool(Key.notifyTaskCompletion)
         notificationSoundEnabled = store.bool(Key.notificationSound)
+        var loadedStates: [AgentNotificationState: AgentNotificationChannels] = [:]
+        let rawStates = store.object(Key.notificationStates) ?? [:]
+        for state in AgentNotificationState.allCases {
+            let defaults = AgentNotificationChannels.defaults(for: state)
+            if let dict = rawStates[state.rawValue] as? [String: Any] {
+                loadedStates[state] = AgentNotificationChannels(jsonObject: dict, fallback: defaults)
+            } else {
+                loadedStates[state] = defaults
+            }
+        }
+        notificationStates = loadedStates
         analyticsEnabled = store.bool(Key.analyticsEnabled)
         tabLayout = store.string(Key.tabLayout).flatMap(TabLayout.init) ?? .vertical
+        autobalanceSplits = store.bool(Key.autobalanceSplits)
+        focusFollowsMouse = store.bool(Key.focusFollowsMouse)
+        highlightActivePane = store.bool(Key.highlightActivePane)
+        inactivePaneOpacity = Self.clampedInactivePaneOpacity(store.double(Key.inactivePaneOpacity))
+        animationStyle = store.string(Key.animationStyle).flatMap(AnimationStyle.init) ?? .snappy
         recentProjects = defaults.data(forKey: Key.recentProjects)
             .flatMap { try? JSONDecoder().decode([RecentProject].self, from: $0) } ?? []
         setupFinished = defaults.bool(forKey: Key.setupFinished)
         currentDeviceAlias = defaults.string(forKey: Key.currentDevice)
         currentWorkspaceID = defaults.string(forKey: Key.currentWorkspace).flatMap(UUID.init)
 
+        PaneMotion.style = animationStyle
         pruneRedundantThemeCopies()
         migrateCommandOverridesToThisMac()
     }

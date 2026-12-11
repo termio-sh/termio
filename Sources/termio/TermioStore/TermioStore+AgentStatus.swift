@@ -150,6 +150,7 @@ extension TermioStore {
         lastHookReportAt[id] = nil
         agentExitStreaks[id] = nil
         blockingAttention.remove(id)
+        failedAttention.remove(id)
     }
 
     /// Light the "blocked on you" dot from a genuine, observable blocking condition
@@ -162,6 +163,7 @@ extension TermioStore {
     /// showing gets *upgraded* to blocking when the real signal arrives.
     func flagBlockingAttention(for id: Session.ID) {
         guard !isViewing(id) else { return }
+        failedAttention.remove(id)
         blockingAttention.insert(id)
         setStatus(.needsAttention, for: id)
     }

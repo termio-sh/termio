@@ -150,6 +150,8 @@
 	<string>Add SSH Host</string>
 	<key>Add a host you reach over SSH and Termio can run sessions on it, with agents that keep working after you disconnect.</key>
 	<string>Add a host you reach over SSH and Termio can run sessions on it, with agents that keep working after you disconnect.</string>
+	<key>Add a host you reach over SSH and Termio can run tabs on it, with agents that keep working after you disconnect.</key>
+	<string>Add a host you reach over SSH and Termio can run tabs on it, with agents that keep working after you disconnect.</string>
 	<key>Add a machine</key>
 	<string>Add a machine</string>
 	<key>Add to Chat</key>
@@ -168,8 +170,12 @@
 	<string>Advanced Font Settings</string>
 	<key>Agent</key>
 	<string>Agent</string>
+	<key>Agent States</key>
+	<string>Agent States</string>
 	<key>Agent Unavailable</key>
 	<string>Agent Unavailable</string>
+	<key>Agent notifications</key>
+	<string>Agent notifications</string>
 	<key>Agent skill</key>
 	<string>Agent skill</string>
 	<key>Agents</key>
@@ -208,8 +214,22 @@
 	<string>Allow Paired Devices</string>
 	<key>Allow agents to use %@?</key>
 	<string>Allow agents to use %@?</string>
+	<key>An agent finished its turn.</key>
+	<string>An agent finished its turn.</string>
+	<key>An agent is actively running a turn.</key>
+	<string>An agent is actively running a turn.</string>
+	<key>An agent run failed.</key>
+	<string>An agent run failed.</string>
+	<key>An agent stopped to ask for approval or input.</key>
+	<string>An agent stopped to ask for approval or input.</string>
 	<key>An older install points at %@. Update it to this version of Termio.</key>
 	<string>An older install points at %@. Update it to this version of Termio.</string>
+	<key>Animation</key>
+	<string>Animation</string>
+	<key>Animation style</key>
+	<string>Animation style</string>
+	<key>Animations are turned off by Reduce Motion in System Settings.</key>
+	<string>Animations are turned off by Reduce Motion in System Settings.</string>
 	<key>Annotate</key>
 	<string>Annotate</string>
 	<key>Anyone</key>
@@ -248,10 +268,18 @@
 	<string>Assignee</string>
 	<key>Auth failed</key>
 	<string>Auth failed</string>
+	<key>Auto</key>
+	<string>Auto</string>
+	<key>Autobalance evens out panes when one opens or closes, leaving dragged dividers put. Focus follows mouse focuses any pane under the pointer.</key>
+	<string>Autobalance evens out panes when one opens or closes, leaving dragged dividers put. Focus follows mouse focuses any pane under the pointer.</string>
+	<key>Autobalance splits</key>
+	<string>Autobalance splits</string>
 	<key>Automatic</key>
 	<string>Automatic</string>
 	<key>Automatic (%@)</key>
 	<string>Automatic (%@)</string>
+	<key>Automatically copies selected terminal text to the clipboard.</key>
+	<string>Automatically copies selected terminal text to the clipboard.</string>
 	<key>Available when Termio runs from the built app bundle.</key>
 	<string>Available when Termio runs from the built app bundle.</string>
 	<key>Back</key>
@@ -360,6 +388,8 @@
 	<string>Checking…</string>
 	<key>Choose Block, Bar, or Underline and how fast the cursor blinks.</key>
 	<string>Choose Block, Bar, or Underline and how fast the cursor blinks.</string>
+	<key>Choose Snappy, Natural, or Off for pane and sidebar motion.</key>
+	<string>Choose Snappy, Natural, or Off for pane and sidebar motion.</string>
 	<key>Choose Xcode</key>
 	<string>Choose Xcode</string>
 	<key>Choose a Simulator</key>
@@ -378,6 +408,10 @@
 	<string>Choose another branch to compare with.</string>
 	<key>Choose the display language for Termio.</key>
 	<string>Choose the display language for Termio.</string>
+	<key>Choose whether Option types special characters or sends an Escape prefix.</key>
+	<string>Choose whether Option types special characters or sends an Escape prefix.</string>
+	<key>Choose which indicators each agent state uses.</key>
+	<string>Choose which indicators each agent state uses.</string>
 	<key>Choose which repository’s issues to show</key>
 	<string>Choose which repository’s issues to show</string>
 	<key>Choose…</key>
@@ -428,6 +462,8 @@
 	<string>Collapse All</string>
 	<key>Collapse Results</key>
 	<string>Collapse Results</string>
+	<key>Color Schemes</key>
+	<string>Color Schemes</string>
 	<key>Colors</key>
 	<string>Colors</string>
 	<key>Command</key>
@@ -452,10 +488,14 @@
 	<string>Compare this branch with the branch it would merge into.</string>
 	<key>Compare to branch</key>
 	<string>Compare to branch</string>
+	<key>Config File</key>
+	<string>Config File</string>
 	<key>Config file</key>
 	<string>Config file</string>
 	<key>Configure scrollback memory limit and auto-copy selection.</key>
 	<string>Configure scrollback memory limit and auto-copy selection.</string>
+	<key>Configure tab badges, macOS alerts, Dock badge, and sound per agent state.</key>
+	<string>Configure tab badges, macOS alerts, Dock badge, and sound per agent state.</string>
 	<key>Connect</key>
 	<string>Connect</string>
 	<key>Connect GitHub</key>
@@ -482,6 +522,8 @@
 	<string>Contents</string>
 	<key>Continue</key>
 	<string>Continue</string>
+	<key>Controls how much of the desktop shows through the terminal and how strongly it blurs.</key>
+	<string>Controls how much of the desktop shows through the terminal and how strongly it blurs.</string>
 	<key>Conversation</key>
 	<string>Conversation</string>
 	<key>Copied</key>
@@ -576,6 +618,14 @@
 	<string>Custom Agent…</string>
 	<key>Custom themes</key>
 	<string>Custom themes</string>
+	<key>Customize Panes</key>
+	<string>Customize Panes</string>
+	<key>Customize Panes…</key>
+	<string>Customize Panes…</string>
+	<key>Customize Sidebar</key>
+	<string>Customize Sidebar</string>
+	<key>Customize Sidebar…</key>
+	<string>Customize Sidebar…</string>
 	<key>Custom…</key>
 	<string>Custom…</string>
 	<key>Cut</key>
@@ -600,6 +650,8 @@
 	<string>Deletes the custom agent’s manifest from this Mac.</string>
 	<key>Delete…</key>
 	<string>Delete…</string>
+	<key>Delivery</key>
+	<string>Delivery</string>
 	<key>Deploy</key>
 	<string>Deploy</string>
 	<key>Deploys `termiod`, looks for your agent CLIs, then installs Termio’s hooks and skill.</key>
@@ -612,6 +664,8 @@
 	<string>Devices</string>
 	<key>Dim ignored files</key>
 	<string>Dim ignored files</string>
+	<key>Dim panes without focus in a split.</key>
+	<string>Dim panes without focus in a split.</string>
 	<key>Discard %lld Files…</key>
 	<string>Discard %lld Files…</string>
 	<key>Discard Changes</key>
@@ -624,6 +678,10 @@
 	<string>Disconnect GitHub</string>
 	<key>Discord</key>
 	<string>Discord</string>
+	<key>Dock</key>
+	<string>Dock</string>
+	<key>Dock badge</key>
+	<string>Dock badge</string>
 	<key>Done</key>
 	<string>Done</string>
 	<key>Don’t Allow</key>
@@ -642,10 +700,14 @@
 	<string>Drag an agent onto another to reorder. Readiness covers every machine you work on.</string>
 	<key>Drag the list to change the order agents appear in.</key>
 	<string>Drag the list to change the order agents appear in.</string>
+	<key>Draw a stronger border around the focused pane in a split.</key>
+	<string>Draw a stronger border around the focused pane in a split.</string>
 	<key>Draws a faux bold or italic where this font has no such face.</key>
 	<string>Draws a faux bold or italic where this font has no such face.</string>
 	<key>Draws a program’s own RGB and 256 colors in the nearest theme color.</key>
 	<string>Draws a program’s own RGB and 256 colors in the nearest theme color.</string>
+	<key>Drop a Ghostty theme file into the Themes folder to add your own, or right-click a theme above to duplicate it.</key>
+	<string>Drop a Ghostty theme file into the Themes folder to add your own, or right-click a theme above to duplicate it.</string>
 	<key>Drop a Ghostty theme file into the Themes folder to add your own.</key>
 	<string>Drop a Ghostty theme file into the Themes folder to add your own.</string>
 	<key>Duplicate to Themes Folder</key>
@@ -684,10 +746,18 @@
 	<string>Erase All Content and Settings…</string>
 	<key>Erase all content and settings on %@?</key>
 	<string>Erase all content and settings on %@?</string>
+	<key>Error</key>
+	<string>Error</string>
+	<key>Even out panes when one opens or closes.</key>
+	<string>Even out panes when one opens or closes.</string>
 	<key>Every iPhone paired with %@ is signed out and must re-scan the new QR to reconnect.</key>
 	<string>Every iPhone paired with %@ is signed out and must re-scan the new QR to reconnect.</string>
 	<key>Every paired iPhone is signed out and must re-scan the new QR to reconnect.</key>
 	<string>Every paired iPhone is signed out and must re-scan the new QR to reconnect.</string>
+	<key>Executable and arguments run in new local terminal tabs.</key>
+	<string>Executable and arguments run in new local terminal tabs.</string>
+	<key>Executable and arguments run in new local terminal tabs. Leave empty for your login shell.</key>
+	<string>Executable and arguments run in new local terminal tabs. Leave empty for your login shell.</string>
 	<key>Exited with status %lld.</key>
 	<string>Exited with status %lld.</string>
 	<key>Expand Results</key>
@@ -736,8 +806,14 @@
 	<string>Focus Pane Right</string>
 	<key>Focus Pane Up</key>
 	<string>Focus Pane Up</string>
+	<key>Focus a pane when you move the pointer over it.</key>
+	<string>Focus a pane when you move the pointer over it.</string>
+	<key>Focus follows mouse</key>
+	<string>Focus follows mouse</string>
 	<key>Folders</key>
 	<string>Folders</string>
+	<key>Follow Auto, or pin Termio to Light or Dark mode.</key>
+	<string>Follow Auto, or pin Termio to Light or Dark mode.</string>
 	<key>Follow System, or pin Termio to Light or Dark mode.</key>
 	<string>Follow System, or pin Termio to Light or Dark mode.</string>
 	<key>Font</key>
@@ -760,6 +836,8 @@
 	<string>From your current key bindings. Change them in Settings ▸ Keyboard.</string>
 	<key>From your session history</key>
 	<string>From your session history</string>
+	<key>From your tab history</key>
+	<string>From your tab history</string>
 	<key>General</key>
 	<string>General</string>
 	<key>Get %@</key>
@@ -800,6 +878,12 @@
 	<string>Hide or show the inspector</string>
 	<key>Hide or show the navigator</key>
 	<string>Hide or show the navigator</string>
+	<key>Hide the list</key>
+	<string>Hide the list</string>
+	<key>Highlight active pane</key>
+	<string>Highlight active pane</string>
+	<key>Highlight the focused pane or dim unfocused panes when viewing a split.</key>
+	<string>Highlight the focused pane or dim unfocused panes when viewing a split.</string>
 	<key>Highlights</key>
 	<string>Highlights</string>
 	<key>History</key>
@@ -842,6 +926,8 @@
 	<string>Ignore File (Add to .gitignore)</string>
 	<key>Improve text contrast</key>
 	<string>Improve text contrast</string>
+	<key>Inactive pane opacity</key>
+	<string>Inactive pane opacity</string>
 	<key>Increase Font Size</key>
 	<string>Increase Font Size</string>
 	<key>Info</key>
@@ -926,10 +1012,14 @@
 	<string>Left Option sends Alt</string>
 	<key>Let agents inspect and drive sibling tabs via the termio tab command.</key>
 	<string>Let agents inspect and drive sibling tabs via the termio tab command.</string>
+	<key>Let agents name tabs</key>
+	<string>Let agents name tabs</string>
 	<key>Let your agents coordinate?</key>
 	<string>Let your agents coordinate?</string>
 	<key>Let your agents report to Termio</key>
 	<string>Let your agents report to Termio</string>
+	<key>Lets an agent inspect and drive sibling tabs in this project via the termio tab command.</key>
+	<string>Lets an agent inspect and drive sibling tabs in this project via the termio tab command.</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</key>
 	<string>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</key>
@@ -1012,16 +1102,22 @@
 	<string>Name</string>
 	<key>Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.</key>
 	<string>Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.</string>
+	<key>Natural</key>
+	<string>Natural</string>
 	<key>Navigation</key>
 	<string>Navigation</string>
 	<key>Navigator</key>
 	<string>Navigator</string>
 	<key>Needs Live agent status above: without it, nothing tells Termio an agent finished.</key>
 	<string>Needs Live agent status above: without it, nothing tells Termio an agent finished.</string>
+	<key>Needs Live agent status under Agents: without it, nothing tells Termio when an agent finishes.</key>
+	<string>Needs Live agent status under Agents: without it, nothing tells Termio when an agent finishes.</string>
 	<key>Needs You</key>
 	<string>Needs You</string>
 	<key>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</key>
 	<string>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</string>
+	<key>Needs you</key>
+	<string>Needs you</string>
 	<key>Neither</key>
 	<string>Neither</string>
 	<key>Network</key>
@@ -1196,6 +1292,8 @@
 	<string>Nothing to reach — this is the machine you’re on.</string>
 	<key>Nothing was selected to copy.</key>
 	<string>Nothing was selected to copy.</string>
+	<key>Notification</key>
+	<string>Notification</string>
 	<key>Notifications</key>
 	<string>Notifications</string>
 	<key>Notifications for Termio are turned off in System Settings.</key>
@@ -1230,6 +1328,8 @@
 	<string>Only the first %lld items are shown — update termio on this device to list them all.</string>
 	<key>Opacity</key>
 	<string>Opacity</string>
+	<key>Opaque</key>
+	<string>Opaque</string>
 	<key>Open</key>
 	<string>Open</string>
 	<key>Open Beside</key>
@@ -1314,6 +1414,8 @@
 	<string>Pairing</string>
 	<key>Pairing Token</key>
 	<string>Pairing Token</string>
+	<key>Pane padding</key>
+	<string>Pane padding</string>
 	<key>Panel</key>
 	<string>Panel</string>
 	<key>Panes</key>
@@ -1334,6 +1436,8 @@
 	<string>Physical Size</string>
 	<key>Pick a file on the left to see its changes.</key>
 	<string>Pick a file on the left to see its changes.</string>
+	<key>Pick built-in or custom Ghostty color themes with a live preview.</key>
+	<string>Pick built-in or custom Ghostty color themes with a live preview.</string>
 	<key>Pick built-in or custom Ghostty color themes.</key>
 	<string>Pick built-in or custom Ghostty color themes.</string>
 	<key>Pick how %@ is reached from outside. Termio runs it there over SSH and reads the address back — you never type one.</key>
@@ -1352,6 +1456,8 @@
 	<string>Port</string>
 	<key>Posts a notification when an agent finishes or needs you while Termio is in the background.</key>
 	<string>Posts a notification when an agent finishes or needs you while Termio is in the background.</string>
+	<key>Posts macOS banners and alert sounds for enabled states while Termio is in the background.</key>
+	<string>Posts macOS banners and alert sounds for enabled states while Termio is in the background.</string>
 	<key>Press Shortcut…</key>
 	<string>Press Shortcut…</string>
 	<key>Preview</key>
@@ -1368,6 +1474,8 @@
 	<string>Project</string>
 	<key>Project Files</key>
 	<string>Project Files</string>
+	<key>Public Keys</key>
+	<string>Public Keys</string>
 	<key>Public address</key>
 	<string>Public address</string>
 	<key>Public keys</key>
@@ -1386,6 +1494,8 @@
 	<string>Push the current branch to the repository’s remote first, then try again. (The remote also needs to be a forge Termio recognizes: GitHub, GitLab, Bitbucket, or Gitea.)</string>
 	<key>Quit Termio</key>
 	<string>Quit Termio</string>
+	<key>Raises low-contrast text, maps program RGB and 256 colors to your theme, or uses Display P3.</key>
+	<string>Raises low-contrast text, maps program RGB and 256 colors to your theme, or uses Display P3.</string>
 	<key>Raises text that nearly disappears against its background.</key>
 	<string>Raises text that nearly disappears against its background.</string>
 	<key>Reachable</key>
@@ -1614,12 +1724,16 @@
 	<string>Set up this device</string>
 	<key>Set up this host</key>
 	<string>Set up this host</string>
+	<key>Sets how panes and the sidebar move — quickly without bounce, with a light spring, or at once.</key>
+	<string>Sets how panes and the sidebar move — quickly without bounce, with a light spring, or at once.</string>
 	<key>Settings</key>
 	<string>Settings</string>
 	<key>Settings…</key>
 	<string>Settings…</string>
 	<key>Shake</key>
 	<string>Shake</string>
+	<key>Shell</key>
+	<string>Shell</string>
 	<key>Shortcuts must include ⌘ so they can’t shadow a key an agent or the shell needs. While recording, press ⌫ to remove a shortcut, or esc to cancel.</key>
 	<string>Shortcuts must include ⌘ so they can’t shadow a key an agent or the shell needs. While recording, press ⌫ to remove a shortcut, or esc to cancel.</string>
 	<key>Show</key>
@@ -1648,6 +1762,8 @@
 	<string>Show one column (inline diff)</string>
 	<key>Show the Issues pane in the inspector for GitHub repos.</key>
 	<string>Show the Issues pane in the inspector for GitHub repos.</string>
+	<key>Show the task title an agent reports instead of its default name.</key>
+	<string>Show the task title an agent reports instead of its default name.</string>
 	<key>Show two columns (side-by-side diff)</key>
 	<string>Show two columns (side-by-side diff)</string>
 	<key>Showing in another window</key>
@@ -1656,6 +1772,8 @@
 	<string>Shows files and folders ignored by Git in a muted color.</string>
 	<key>Shows the Issues pane in the inspector for projects whose remote is on GitHub.</key>
 	<string>Shows the Issues pane in the inspector for projects whose remote is on GitHub.</string>
+	<key>Shows the task title an agent reports instead of its default name.</key>
+	<string>Shows the task title an agent reports instead of its default name.</string>
 	<key>Shows when an agent is working or waiting on you — the sidebar spinner and menu-bar pulse.</key>
 	<string>Shows when an agent is working or waiting on you — the sidebar spinner and menu-bar pulse.</string>
 	<key>Shows when an agent is working or waiting on you — the sidebar spinner and menu-bar pulse. Installs Termio’s hooks into each agent’s config.</key>
@@ -1670,6 +1788,8 @@
 	<string>Sidebar font</string>
 	<key>Sidebar font &amp; spacing</key>
 	<string>Sidebar font &amp; spacing</string>
+	<key>Sidebar font, text size, row spacing, Git-ignored files, and editor line height.</key>
+	<string>Sidebar font, text size, row spacing, Git-ignored files, and editor line height.</string>
 	<key>Sidebar row spacing</key>
 	<string>Sidebar row spacing</string>
 	<key>Sidebar text size</key>
@@ -1712,6 +1832,8 @@
 	<string>Slow Animations</string>
 	<key>Smoothing strength</key>
 	<string>Smoothing strength</string>
+	<key>Snappy</key>
+	<string>Snappy</string>
 	<key>Somebody else wrote this file after you opened it. Overwriting replaces their version.</key>
 	<string>Somebody else wrote this file after you opened it. Overwriting replaces their version.</string>
 	<key>Something else already owns %@.</key>
@@ -1720,8 +1842,12 @@
 	<string>Something went wrong loading this repository. Try again in a moment.</string>
 	<key>Sort</key>
 	<string>Sort</string>
+	<key>Sound</key>
+	<string>Sound</string>
 	<key>Space between the terminal text and the edge of its pane.</key>
 	<string>Space between the terminal text and the edge of its pane.</string>
+	<key>Spacing</key>
+	<string>Spacing</string>
 	<key>Special files can’t be previewed</key>
 	<string>Special files can’t be previewed</string>
 	<key>Split Down</key>
@@ -1732,6 +1858,8 @@
 	<string>Split Right</string>
 	<key>Split Up</key>
 	<string>Split Up</string>
+	<key>Splits &amp; Focus</key>
+	<string>Splits &amp; Focus</string>
 	<key>Staged — the next git commit takes this file</key>
 	<string>Staged — the next git commit takes this file</string>
 	<key>Start an agent in a project.</key>
@@ -1742,6 +1870,8 @@
 	<string>Starting tunnel…</string>
 	<key>Starting…</key>
 	<string>Starting…</string>
+	<key>Startup command</key>
+	<string>Startup command</string>
 	<key>State</key>
 	<string>State</string>
 	<key>Status</key>
@@ -1758,6 +1888,8 @@
 	<string>Style</string>
 	<key>Supervise from your iPhone</key>
 	<string>Supervise from your iPhone</string>
+	<key>Swap</key>
+	<string>Swap</string>
 	<key>Switch</key>
 	<string>Switch</string>
 	<key>Switch Host</key>
@@ -1776,6 +1908,10 @@
 	<string>System monospace</string>
 	<key>Tab</key>
 	<string>Tab</string>
+	<key>Tab Titles</key>
+	<string>Tab Titles</string>
+	<key>Tab badge</key>
+	<string>Tab badge</string>
 	<key>Tab control</key>
 	<string>Tab control</string>
 	<key>Tab layout</key>
@@ -1784,6 +1920,8 @@
 	<string>Tab name</string>
 	<key>Tabs</key>
 	<string>Tabs</string>
+	<key>Tabs &amp; Sidebar</key>
+	<string>Tabs &amp; Sidebar</string>
 	<key>Tailscale Account</key>
 	<string>Tailscale Account</string>
 	<key>Tailscale isn’t connected on this Mac. Connect it, then reopen this pane.</key>
@@ -1818,6 +1956,10 @@
 	<string>Termio notifies you about the agents above, wherever they run.</string>
 	<key>Termio server</key>
 	<string>Termio server</string>
+	<key>Termio switches between the light and dark schemes automatically when Appearance is set to Auto.</key>
+	<string>Termio switches between the light and dark schemes automatically when Appearance is set to Auto.</string>
+	<key>Termio will close and reopen. You can relaunch later instead.</key>
+	<string>Termio will close and reopen. You can relaunch later instead.</string>
 	<key>Test</key>
 	<string>Test</string>
 	<key>Test Connection</key>
@@ -2066,6 +2208,8 @@
 	<string>Version %@ on %@. Sessions keep running there after you disconnect.</string>
 	<key>Vertical</key>
 	<string>Vertical</string>
+	<key>Vertical lists tabs in the sidebar. Horizontal places each project’s tabs above the panes.</key>
+	<string>Vertical lists tabs in the sidebar. Horizontal places each project’s tabs above the panes.</string>
 	<key>View</key>
 	<string>View</string>
 	<key>View on %@</key>
@@ -2106,12 +2250,16 @@
 	<string>Window</string>
 	<key>Window Background</key>
 	<string>Window Background</string>
+	<key>Window background</key>
+	<string>Window background</string>
 	<key>Window transparency</key>
 	<string>Window transparency</string>
 	<key>Window transparency &amp; blur</key>
 	<string>Window transparency &amp; blur</string>
 	<key>Window transparency and blur.</key>
 	<string>Window transparency and blur.</string>
+	<key>Working</key>
+	<string>Working</string>
 	<key>Working Directory</key>
 	<string>Working Directory</string>
 	<key>Works from any network while Tailscale is connected on both devices. Traffic stays on your tailnet.</key>
@@ -2168,6 +2316,8 @@
 	<string>macOS alerts and sound when an agent finishes or needs input.</string>
 	<key>macOS hasn’t been asked to allow Termio’s notifications yet.</key>
 	<string>macOS hasn’t been asked to allow Termio’s notifications yet.</string>
+	<key>macOS notification</key>
+	<string>macOS notification</string>
 	<key>machines</key>
 	<string>machines</string>
 	<key>nothing</key>

@@ -177,7 +177,15 @@ struct SettingsView: View {
             detailColumn
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background(Color(nsColor: settings.terminalBackgroundColor).ignoresSafeArea())
+        .background {
+            // Light, the page sits a step below the sidebar card, as in Rex: the card
+            // reads as lifted and the grouped rows get a ground to stand off. On one
+            // shared white the sidebar, page and rows ran together. Dark already has
+            // the step in its panel colour.
+            Color(nsColor: settings.terminalBackgroundColor)
+                .overlay(Color.black.opacity(colorScheme == .dark ? 0 : 0.03))
+                .ignoresSafeArea()
+        }
         .glassTileTheme(settings)
         .labeledContentStyle(.settingsCentered)
         .onChange(of: controller.path) { _, newPath in
@@ -232,7 +240,7 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        .padding(.top, index > 0 ? 12 : 0)
+                        .padding(.top, index > 0 ? 10 : 0)
                     }
                 }
                 .padding(.horizontal, 8)
@@ -241,7 +249,16 @@ struct SettingsView: View {
         }
         .frame(width: 214)
         .frame(maxHeight: .infinity)
-        .background(Color(nsColor: settings.panelBackgroundColor))
+        .background {
+            // Light, the system sidebar material, as System Settings draws it: a
+            // translucent white the desktop shows through. Dark keeps the theme's
+            // panel, which is what ties Settings to the terminal it configures.
+            if dark {
+                Color(nsColor: settings.panelBackgroundColor)
+            } else {
+                SidebarMaterial()
+            }
+        }
         .clipShape(cardShape)
         .overlay(
             cardShape.strokeBorder(
@@ -257,6 +274,7 @@ struct SettingsView: View {
         .overlay(
             cardShape.strokeBorder(Color.black.opacity(dark ? 0.38 : 0.08), lineWidth: 0.5)
         )
+        .shadow(color: .black.opacity(dark ? 0 : 0.06), radius: 10, y: 2)
         .padding(.leading, 8)
         .padding(.vertical, 8)
     }
@@ -407,7 +425,8 @@ struct SettingsView: View {
     private var detail: some View {
         switch controller.selection {
         case .general: GeneralSettingsTab(settings: settings)
-        case .appearance: AppearanceSettingsTab(settings: settings)
+        case .interface: AppearanceSettingsTab(settings: settings)
+        case .themes: ThemesSettingsTab(settings: settings)
         case .terminal: TerminalSettingsTab(settings: settings)
         case .server: ServerSettingsTab(settings: settings)
         case .remoteHosts:
@@ -418,6 +437,7 @@ struct SettingsView: View {
         case .keyboard: KeybindingsSettingsTab(query: $controller.keyboardFilterQuery)
         case .agents:
             AgentSettingsTab(settings: settings, store: store, onOpenMachine: controller.open(machine:))
+        case .notifications: NotificationsSettingsTab(settings: settings)
         case .community: CommunitySettingsTab()
         }
     }
@@ -433,46 +453,46 @@ private struct SettingsSidebarRow: View {
 
     @State private var isHovering = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.controlActiveState) private var activeState
 
     private var isServer: Bool { tab == .server }
+
+    /// System Settings' selection: the accent fill with white text while the
+    /// window is key, a quiet grey when it is not.
+    private var showsAccent: Bool { isSelected && activeState == .key }
 
     var body: some View {
         let dark = colorScheme == .dark
         let pill = RoundedRectangle(cornerRadius: 8, style: .continuous)
         Button(action: action) {
             HStack(spacing: isServer ? 9 : 8) {
-                HugeIconView(icon: tab.icon, size: isServer ? 15 : 12, color: .primary)
-                    .frame(width: isServer ? 28 : 20, height: isServer ? 28 : 20)
-                    .background(GlassTile(cornerRadius: isServer ? 8 : 6))
+                SettingsIconTile(tab: tab, size: isServer ? 28 : 20)
 
                 if isServer {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(tab.title)
-                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(.primary)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(showsAccent ? Color.white : Color.primary)
                             .lineLimit(1)
                         serverStatusLine
                     }
                 } else {
                     Text(tab.title)
-                        .font(.system(size: 13, weight: isSelected ? .medium : .regular))
-                        .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.88))
+                        .font(.system(size: 13))
+                        .foregroundStyle(showsAccent ? Color.white : Color.primary)
                         .lineLimit(1)
                 }
 
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, isServer ? 6 : 5)
-            .frame(maxWidth: .infinity, minHeight: isServer ? 40 : 30, alignment: .leading)
+            .padding(.vertical, isServer ? 6 : 4)
+            .frame(maxWidth: .infinity, minHeight: isServer ? 40 : 28, alignment: .leading)
             .background {
-                if isSelected {
+                if showsAccent {
+                    pill.fill(Color.accentColor)
+                } else if isSelected {
                     pill.fill(Color.primary.opacity(dark ? 0.11 : 0.085))
-                        .overlay(
-                            pill.strokeBorder(
-                                Color.white.opacity(dark ? 0.09 : 0.55),
-                                lineWidth: 0.5)
-                        )
                 } else if isHovering {
                     pill.fill(Color.primary.opacity(dark ? 0.055 : 0.045))
                 }
@@ -493,12 +513,12 @@ private struct SettingsSidebarRow: View {
                     .frame(width: 5.5, height: 5.5)
                 Text(running ? localized("Running") : localized("Stopped"))
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(showsAccent ? Color.white.opacity(0.85) : Color.secondary)
                     .lineLimit(1)
             } else {
                 Text(localized("This Mac"))
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(showsAccent ? Color.white.opacity(0.85) : Color.secondary)
                     .lineLimit(1)
             }
         }
@@ -640,48 +660,73 @@ enum SettingsSearchCatalog {
             detail: localized("Opt in or out of anonymous daily install counts."),
             keywords: "privacy analytics telemetry"
         ),
-        // Appearance
+        // Interface
         SettingsSearchItem(
-            id: "appearance.mode", tab: .appearance,
-            title: localized("Appearance mode"),
-            detail: localized("Follow System, or pin Termio to Light or Dark mode."),
-            keywords: "light dark system night mode theme color scheme"
+            id: "interface.mode", tab: .interface,
+            title: localized("Appearance"),
+            detail: localized("Follow Auto, or pin Termio to Light or Dark mode."),
+            keywords: "light dark auto system night mode appearance color scheme"
         ),
         SettingsSearchItem(
-            id: "appearance.themes", tab: .appearance,
-            title: localized("Light & Dark themes"),
-            detail: localized("Pick built-in or custom Ghostty color themes."),
-            keywords: "palette colors ghostty custom themes folder"
-        ),
-        SettingsSearchItem(
-            id: "appearance.tabs", tab: .appearance,
-            title: localized("Tab layout"),
+            id: "interface.tabs", tab: .interface,
+            title: localized("Tabs"),
             detail: localized("Switch between vertical sidebar list and horizontal tabs."),
             keywords: "vertical horizontal tabs layout strip"
         ),
         SettingsSearchItem(
-            id: "appearance.sidebarFont", tab: .appearance,
-            title: localized("Sidebar font & spacing"),
-            detail: localized("Adjust interface font family, text size, and row density."),
-            keywords: "interface font size row padding compact roomy density"
+            id: "interface.sidebarFont", tab: .interface,
+            title: localized("Customize Sidebar"),
+            detail: localized("Sidebar font, text size, row spacing, Git-ignored files, and editor line height."),
+            keywords: "interface sidebar font size row padding compact roomy density dim ignored gitignore editor diff line height"
         ),
         SettingsSearchItem(
-            id: "appearance.dimIgnored", tab: .appearance,
-            title: localized("Dim ignored files"),
-            detail: localized("Show Git-ignored files and folders in a muted color."),
-            keywords: "file tree gitignore muted"
+            id: "interface.highlightActivePane", tab: .interface,
+            title: localized("Highlight active pane"),
+            detail: localized("Draw a stronger border around the focused pane in a split."),
+            keywords: "panes active focused border highlight edge"
         ),
         SettingsSearchItem(
-            id: "appearance.window", tab: .appearance,
-            title: localized("Window transparency & blur"),
+            id: "interface.inactivePaneOpacity", tab: .interface,
+            title: localized("Inactive pane opacity"),
+            detail: localized("Dim panes without focus in a split."),
+            keywords: "panes inactive dim dimming fade opacity content"
+        ),
+        SettingsSearchItem(
+            id: "interface.autobalanceSplits", tab: .interface,
+            title: localized("Autobalance splits"),
+            detail: localized("Even out panes when one opens or closes."),
+            keywords: "panes split equalize balance resize divider customize"
+        ),
+        SettingsSearchItem(
+            id: "interface.focusFollowsMouse", tab: .interface,
+            title: localized("Focus follows mouse"),
+            detail: localized("Focus a pane when you move the pointer over it."),
+            keywords: "panes hover pointer cursor focus mouse customize"
+        ),
+        SettingsSearchItem(
+            id: "interface.padding", tab: .interface,
+            title: localized("Pane padding"),
+            detail: localized("Space between the terminal text and the edge of its pane."),
+            keywords: "padding margin inset pane spacing customize"
+        ),
+        SettingsSearchItem(
+            id: "interface.window", tab: .interface,
+            title: localized("Window Background"),
             detail: localized("How much of the desktop shows through, and how strongly it blurs."),
             keywords: "transparency translucent background opacity blur advanced customization"
         ),
         SettingsSearchItem(
-            id: "appearance.editor", tab: .appearance,
-            title: localized("Editor line height"),
-            detail: localized("Line spacing in the file editor and diffs."),
-            keywords: "editor diff line height spacing code"
+            id: "interface.animationStyle", tab: .interface,
+            title: localized("Animation style"),
+            detail: localized("Choose Snappy, Natural, or Off for pane and sidebar motion."),
+            keywords: "animation motion snappy natural off spring reduce motion"
+        ),
+        // Themes
+        SettingsSearchItem(
+            id: "themes.schemes", tab: .themes,
+            title: localized("Light & Dark themes"),
+            detail: localized("Pick built-in or custom Ghostty color themes with a live preview."),
+            keywords: "palette colors ghostty custom themes folder preview scheme"
         ),
         // Terminal
         SettingsSearchItem(
@@ -715,16 +760,16 @@ enum SettingsSearchCatalog {
             keywords: "option alt meta escape keyboard macos-option-as-alt"
         ),
         SettingsSearchItem(
-            id: "terminal.window", tab: .terminal,
-            title: localized("Padding"),
-            detail: localized("Space between the terminal text and the edge of its pane."),
-            keywords: "padding margin inset"
-        ),
-        SettingsSearchItem(
             id: "terminal.behavior", tab: .terminal,
             title: localized("Scrollback & copy on select"),
             detail: localized("Configure scrollback memory limit and auto-copy selection."),
             keywords: "history buffer megabytes clipboard copy on select"
+        ),
+        SettingsSearchItem(
+            id: "terminal.shell", tab: .terminal,
+            title: localized("Startup command"),
+            detail: localized("Executable and arguments run in new local terminal tabs."),
+            keywords: "shell startup command login fish zsh bash nu"
         ),
         // Agents & Notifications
         SettingsSearchItem(
@@ -740,10 +785,17 @@ enum SettingsSearchCatalog {
             keywords: "skill cli sibling tabs sessions coordination control"
         ),
         SettingsSearchItem(
-            id: "agents.notifications", tab: .agents,
-            title: localized("Task completion notifications"),
-            detail: localized("macOS alerts and sound when an agent finishes or needs input."),
-            keywords: "notification alert banner sound chime permission system settings"
+            id: "agents.nameTabs", tab: .agents,
+            title: localized("Let agents name tabs"),
+            detail: localized("Show the task title an agent reports instead of its default name."),
+            keywords: "tab title name label agent automatic osc"
+        ),
+        // Notifications
+        SettingsSearchItem(
+            id: "notifications.delivery", tab: .notifications,
+            title: localized("Agent notifications"),
+            detail: localized("Configure tab badges, macOS alerts, Dock badge, and sound per agent state."),
+            keywords: "notification alert banner sound chime dock badge tab badge working needs you blocked error done permission system settings"
         ),
         SettingsSearchItem(
             id: "agents.roster", tab: .agents,
@@ -816,9 +868,7 @@ private struct SettingsSearchResultsView: View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button { onSelect(item) } label: {
             HStack(spacing: 11) {
-                HugeIconView(icon: item.tab.icon, size: 12, color: .primary)
-                    .frame(width: 24, height: 24)
-                    .background(GlassTile(cornerRadius: 6))
+                SettingsIconTile(tab: item.tab, size: 24)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
@@ -868,4 +918,53 @@ private struct SettingsSearchResultsView: View {
 private struct SettingsPage: Equatable {
     let tab: SettingsTab
     let path: NavigationPath
+}
+
+/// A pane's icon as System Settings draws it: a white glyph on a filled tile of
+/// the pane's own colour, lit a little from the top. Shared by the sidebar and
+/// the search results so a pane is the same picture wherever it is listed.
+struct SettingsIconTile: View {
+    let tab: SettingsTab
+    let size: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        // Rex's glass tile: a vertical gradient, a lit rim that fades down the
+        // sides into a faint dark lip, and a hairline drop shadow. The glyph
+        // carries its own small shadow so it sits on the glass, not in it.
+        let style = tab.tile(dark: colorScheme == .dark)
+        let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+        let fill: AnyShapeStyle = style.fill.count > 2
+            ? AnyShapeStyle(LinearGradient(colors: style.fill, startPoint: .topLeading, endPoint: .bottomTrailing))
+            : AnyShapeStyle(LinearGradient(colors: style.fill, startPoint: .top, endPoint: .bottom))
+        Image(systemName: tab.symbol)
+            .font(.system(size: size * 0.52, weight: .semibold))
+            .foregroundStyle(style.glyph)
+            .shadow(color: .black.opacity(0.18), radius: 0.5, y: 0.5)
+            .frame(width: size, height: size)
+            .background {
+                shape.fill(fill)
+                    .overlay(shape.strokeBorder(LinearGradient(
+                        stops: [
+                            .init(color: .white.opacity(0.55), location: 0),
+                            .init(color: .white.opacity(0.08), location: 0.45),
+                            .init(color: .black.opacity(0.14), location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
+                    .shadow(color: .black.opacity(0.22), radius: 0.6, y: 0.6)
+            }
+    }
+}
+
+/// The system sidebar material behind the Settings sidebar in light mode.
+private struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }

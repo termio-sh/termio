@@ -99,6 +99,15 @@ extension TermioStore {
         return .idle
     }
 
+    /// Same precedence as `combinedStatus`, filtered by per-state Tab badge settings.
+    func combinedTabBadgeStatus(of ids: [Session.ID]) -> SessionStatus {
+        let statuses = ids.map(tabBadgeStatus(for:))
+        if statuses.contains(.needsAttention) { return .needsAttention }
+        if statuses.contains(.working) { return .working }
+        if statuses.contains(.done) { return .done }
+        return .idle
+    }
+
     /// Opens a group the way a browser opens a tab group: back on the session last selected in
     /// it, else its first. A project with no sessions gets a terminal.
     func open(_ group: TabGroup) {

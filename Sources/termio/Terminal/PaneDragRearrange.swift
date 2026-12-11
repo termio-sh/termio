@@ -67,8 +67,9 @@ final class PaneDragRearrange {
         monitor(.leftMouseDragged) { [weak self] in self?.moved($0) ?? false }
         monitor(.leftMouseUp) { [weak self] _ in self?.ended() ?? false }
         monitor(.keyDown) { [weak self] in self?.pressedKey($0) ?? false }
-        monitor(.mouseMoved) { [weak self] _ in
+        monitor(.mouseMoved) { [weak self] event in
             self?.clearStrandedDropCue()
+            self?.focusPaneUnderPointerIfNeeded(event)
             return false
         }
         // Cancel any in-flight drag if the window or app loses focus so floating
@@ -95,6 +96,36 @@ final class PaneDragRearrange {
         else { return }
         store.sessionDropTarget = nil
         withAnimation(TermioStore.rowReflow) { store.endSessionRowDrag() }
+    }
+
+    /// Moves focus to whichever split pane the pointer enters when Focus
+    /// follows mouse is on. Suppressed during drags, pane motion, sheets,
+    /// palettes, and over non-terminal panels.
+    private func focusPaneUnderPointerIfNeeded(_ event: NSEvent) {
+        guard let store, store.settings.focusFollowsMouse,
+              store.splitRoot != nil, !store.isPaneZoomed,
+              !(store.isDetailPresented && store.inspectorMaximized),
+              !dragging, pending == nil,
+              NSEvent.pressedMouseButtons == 0,
+              store.paletteMode == nil,
+              !GeometryDragTracker.shared.isActive,
+              !PaneMotion.isActive,
+              let window = event.window, window.isKeyWindow,
+              window.attachedSheet == nil,
+              MainWindowController.isMain(window)
+        else { return }
+        let point = event.locationInWindow
+        if InspectorPanelHost.shared.contains(point, in: window, store: store) { return }
+        let geometry = PaneCardGeometry.shared
+        for id in store.visiblePaneIDs {
+            guard let card = geometry.cardFrame(for: id, in: window),
+                  card.contains(point) else { continue }
+            if geometry.panelCovers(id), point.y < card.maxY - PaneCard.headerHeight { return }
+            if store.selectedSessionID != id {
+                store.selectedSessionID = id
+            }
+            return
+        }
     }
 
     // MARK: - Drag lifecycle
@@ -563,10 +594,9 @@ private final class PaneDropIndicatorPanel {
 /// Shared visual tokens for the rounded drop-slot highlight used by both pane
 /// rearrange (`PaneDropIndicatorOverlay`) and sidebar-to-pane drops (`PaneDropWash`).
 enum PaneDropSlotStyle {
-    /// Rex's fast ease-out curve for drop-slot glides (`cubic-bezier(0.2, 0.9, 0.3, 1.0)`, 160 ms).
-    static var motion: Animation? {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
-        return .timingCurve(0.2, 0.9, 0.3, 1.0, duration: 0.16)
+    /// Drop-slot glide driven by the app's Animation style.
+    @MainActor static var motion: Animation? {
+        PaneMotion.dropSlot
     }
 
     static func fillColor(for scheme: ColorScheme) -> Color {

@@ -150,6 +150,8 @@
 	<string>添加 SSH 主机</string>
 	<key>Add a host you reach over SSH and Termio can run sessions on it, with agents that keep working after you disconnect.</key>
 	<string>添加一台你用 SSH 连接的主机，Termio 就能在上面运行会话；断开连接后 Agent 仍会继续工作。</string>
+	<key>Add a host you reach over SSH and Termio can run tabs on it, with agents that keep working after you disconnect.</key>
+	<string>添加一台通过 SSH 访问的主机，Termio 就能在上面运行标签页，断开连接后 Agent 仍会继续工作。</string>
 	<key>Add a machine</key>
 	<string>添加设备</string>
 	<key>Add to Chat</key>
@@ -168,8 +170,12 @@
 	<string>高级字体设置</string>
 	<key>Agent</key>
 	<string>Agent</string>
+	<key>Agent States</key>
+	<string>Agent 状态</string>
 	<key>Agent Unavailable</key>
 	<string>该助手不可用</string>
+	<key>Agent notifications</key>
+	<string>Agent 通知</string>
 	<key>Agent skill</key>
 	<string>Agent 技能</string>
 	<key>Agents</key>
@@ -208,8 +214,22 @@
 	<string>允许已配对设备</string>
 	<key>Allow agents to use %@?</key>
 	<string>允许 Agent 使用“%@”吗？</string>
+	<key>An agent finished its turn.</key>
+	<string>Agent 完成了这一轮。</string>
+	<key>An agent is actively running a turn.</key>
+	<string>Agent 正在运行这一轮。</string>
+	<key>An agent run failed.</key>
+	<string>Agent 运行失败。</string>
+	<key>An agent stopped to ask for approval or input.</key>
+	<string>Agent 停下来等待批准或输入。</string>
 	<key>An older install points at %@. Update it to this version of Termio.</key>
 	<string>旧的安装指向 %@。请将其更新到此版本的 Termio。</string>
+	<key>Animation</key>
+	<string>动画</string>
+	<key>Animation style</key>
+	<string>动画风格</string>
+	<key>Animations are turned off by Reduce Motion in System Settings.</key>
+	<string>系统设置中的“减弱动态效果”已关闭动画。</string>
 	<key>Annotate</key>
 	<string>标注</string>
 	<key>Anyone</key>
@@ -248,10 +268,18 @@
 	<string>指派人</string>
 	<key>Auth failed</key>
 	<string>认证失败</string>
+	<key>Auto</key>
+	<string>自动</string>
+	<key>Autobalance evens out panes when one opens or closes, leaving dragged dividers put. Focus follows mouse focuses any pane under the pointer.</key>
+	<string>自动均分会在窗格打开或关闭时均分窗格，拖动过的分隔线保持不动。焦点跟随鼠标会聚焦指针下的窗格。</string>
+	<key>Autobalance splits</key>
+	<string>自动均分窗格</string>
 	<key>Automatic</key>
 	<string>自动</string>
 	<key>Automatic (%@)</key>
 	<string>自动（%@）</string>
+	<key>Automatically copies selected terminal text to the clipboard.</key>
+	<string>自动把选中的终端文字拷贝到剪贴板。</string>
 	<key>Available when Termio runs from the built app bundle.</key>
 	<string>仅当 Termio 从构建的应用包运行时可用。</string>
 	<key>Back</key>
@@ -360,6 +388,8 @@
 	<string>检查中…</string>
 	<key>Choose Block, Bar, or Underline and how fast the cursor blinks.</key>
 	<string>选择方块、竖线或下划线，以及光标闪烁快慢。</string>
+	<key>Choose Snappy, Natural, or Off for pane and sidebar motion.</key>
+	<string>为窗格和侧栏的动画选择利落、自然或关闭。</string>
 	<key>Choose Xcode</key>
 	<string>选择 Xcode</string>
 	<key>Choose a Simulator</key>
@@ -378,6 +408,10 @@
 	<string>请另选一个用于对比的分支。</string>
 	<key>Choose the display language for Termio.</key>
 	<string>选择 Termio 的显示语言。</string>
+	<key>Choose whether Option types special characters or sends an Escape prefix.</key>
+	<string>选择 Option 键输入特殊字符，还是发送 Escape 前缀。</string>
+	<key>Choose which indicators each agent state uses.</key>
+	<string>选择每种 Agent 状态使用哪些提示。</string>
 	<key>Choose which repository’s issues to show</key>
 	<string>选择显示哪个仓库的 issue</string>
 	<key>Choose…</key>
@@ -428,6 +462,8 @@
 	<string>全部折叠</string>
 	<key>Collapse Results</key>
 	<string>折叠结果</string>
+	<key>Color Schemes</key>
+	<string>配色方案</string>
 	<key>Colors</key>
 	<string>颜色</string>
 	<key>Command</key>
@@ -452,10 +488,14 @@
 	<string>把当前分支与它将要合入的分支做对比。</string>
 	<key>Compare to branch</key>
 	<string>对比分支</string>
+	<key>Config File</key>
+	<string>配置文件</string>
 	<key>Config file</key>
 	<string>配置文件</string>
 	<key>Configure scrollback memory limit and auto-copy selection.</key>
 	<string>设置回滚内存上限和选中即复制。</string>
+	<key>Configure tab badges, macOS alerts, Dock badge, and sound per agent state.</key>
+	<string>按 Agent 状态设置标签页标记、macOS 通知、Dock 标记和声音。</string>
 	<key>Connect</key>
 	<string>连接</string>
 	<key>Connect GitHub</key>
@@ -482,6 +522,8 @@
 	<string>目录</string>
 	<key>Continue</key>
 	<string>继续</string>
+	<key>Controls how much of the desktop shows through the terminal and how strongly it blurs.</key>
+	<string>控制终端透出多少桌面，以及模糊的强度。</string>
 	<key>Conversation</key>
 	<string>对话</string>
 	<key>Copied</key>
@@ -576,6 +618,14 @@
 	<string>自定义 Agent…</string>
 	<key>Custom themes</key>
 	<string>自定义主题</string>
+	<key>Customize Panes</key>
+	<string>自定窗格</string>
+	<key>Customize Panes…</key>
+	<string>自定窗格…</string>
+	<key>Customize Sidebar</key>
+	<string>自定侧栏</string>
+	<key>Customize Sidebar…</key>
+	<string>自定侧栏…</string>
 	<key>Custom…</key>
 	<string>自定…</string>
 	<key>Cut</key>
@@ -600,6 +650,8 @@
 	<string>从这台 Mac 上删除该自定义 Agent 的 manifest。</string>
 	<key>Delete…</key>
 	<string>删除…</string>
+	<key>Delivery</key>
+	<string>推送方式</string>
 	<key>Deploy</key>
 	<string>部署</string>
 	<key>Deploys `termiod`, looks for your agent CLIs, then installs Termio’s hooks and skill.</key>
@@ -612,6 +664,8 @@
 	<string>设备</string>
 	<key>Dim ignored files</key>
 	<string>淡化已忽略的文件</string>
+	<key>Dim panes without focus in a split.</key>
+	<string>在分屏中调暗没有焦点的窗格。</string>
 	<key>Discard %lld Files…</key>
 	<string>放弃 %lld 个文件的更改…</string>
 	<key>Discard Changes</key>
@@ -624,6 +678,10 @@
 	<string>断开 GitHub 连接</string>
 	<key>Discord</key>
 	<string>Discord</string>
+	<key>Dock</key>
+	<string>Dock</string>
+	<key>Dock badge</key>
+	<string>Dock 标记</string>
 	<key>Done</key>
 	<string>完成</string>
 	<key>Don’t Allow</key>
@@ -642,10 +700,14 @@
 	<string>把一个 Agent 拖到另一个上可重新排序。就绪状态涵盖你使用的每台设备。</string>
 	<key>Drag the list to change the order agents appear in.</key>
 	<string>拖动列表可以调整 Agent 出现的顺序。</string>
+	<key>Draw a stronger border around the focused pane in a split.</key>
+	<string>在分屏中给有焦点的窗格画更明显的边框。</string>
 	<key>Draws a faux bold or italic where this font has no such face.</key>
 	<string>字体缺少粗体或斜体字型时，模拟绘制。</string>
 	<key>Draws a program’s own RGB and 256 colors in the nearest theme color.</key>
 	<string>把程序自带的 RGB 和 256 色换成最接近的主题颜色。</string>
+	<key>Drop a Ghostty theme file into the Themes folder to add your own, or right-click a theme above to duplicate it.</key>
+	<string>把 Ghostty 主题文件放进 Themes 文件夹即可添加，或右键点按上方的主题来复制它。</string>
 	<key>Drop a Ghostty theme file into the Themes folder to add your own.</key>
 	<string>把 Ghostty 格式的主题文件放进主题文件夹，即可添加自己的主题。</string>
 	<key>Duplicate to Themes Folder</key>
@@ -684,10 +746,18 @@
 	<string>抹掉所有内容和设置…</string>
 	<key>Erase all content and settings on %@?</key>
 	<string>要抹掉“%@”上的所有内容和设置吗？</string>
+	<key>Error</key>
+	<string>出错</string>
+	<key>Even out panes when one opens or closes.</key>
+	<string>窗格打开或关闭时均分窗格。</string>
 	<key>Every iPhone paired with %@ is signed out and must re-scan the new QR to reconnect.</key>
 	<string>所有与 %@ 配对的 iPhone 都会退出登录，需重新扫描新的二维码才能重新连接。</string>
 	<key>Every paired iPhone is signed out and must re-scan the new QR to reconnect.</key>
 	<string>所有已配对的 iPhone 都会退出登录，需重新扫描新的二维码才能重新连接。</string>
+	<key>Executable and arguments run in new local terminal tabs.</key>
+	<string>在新的本地终端标签页中运行的可执行文件和参数。</string>
+	<key>Executable and arguments run in new local terminal tabs. Leave empty for your login shell.</key>
+	<string>在新的本地终端标签页中运行的可执行文件和参数。留空则使用登录 shell。</string>
 	<key>Exited with status %lld.</key>
 	<string>退出状态 %lld。</string>
 	<key>Expand Results</key>
@@ -736,8 +806,14 @@
 	<string>聚焦右侧窗格</string>
 	<key>Focus Pane Up</key>
 	<string>聚焦上方窗格</string>
+	<key>Focus a pane when you move the pointer over it.</key>
+	<string>指针移到窗格上时聚焦该窗格。</string>
+	<key>Focus follows mouse</key>
+	<string>焦点跟随鼠标</string>
 	<key>Folders</key>
 	<string>文件夹</string>
+	<key>Follow Auto, or pin Termio to Light or Dark mode.</key>
+	<string>跟随自动，或把 Termio 固定为浅色或深色模式。</string>
 	<key>Follow System, or pin Termio to Light or Dark mode.</key>
 	<string>跟随系统，或把 Termio 固定为浅色或深色。</string>
 	<key>Font</key>
@@ -760,6 +836,8 @@
 	<string>来自你当前的快捷键设置。可在“设置 ▸ 键盘”中修改。</string>
 	<key>From your session history</key>
 	<string>来自你的会话历史</string>
+	<key>From your tab history</key>
+	<string>来自你的标签页历史</string>
 	<key>General</key>
 	<string>通用</string>
 	<key>Get %@</key>
@@ -800,6 +878,12 @@
 	<string>隐藏或显示检查器</string>
 	<key>Hide or show the navigator</key>
 	<string>隐藏或显示导航器</string>
+	<key>Hide the list</key>
+	<string>隐藏列表</string>
+	<key>Highlight active pane</key>
+	<string>高亮活跃窗格</string>
+	<key>Highlight the focused pane or dim unfocused panes when viewing a split.</key>
+	<string>查看分屏时，高亮有焦点的窗格或调暗其他窗格。</string>
 	<key>Highlights</key>
 	<string>标注</string>
 	<key>History</key>
@@ -842,6 +926,8 @@
 	<string>忽略文件（添加到 .gitignore）</string>
 	<key>Improve text contrast</key>
 	<string>提高文字对比度</string>
+	<key>Inactive pane opacity</key>
+	<string>非活跃窗格不透明度</string>
 	<key>Increase Font Size</key>
 	<string>增大字体</string>
 	<key>Info</key>
@@ -926,10 +1012,14 @@
 	<string>左 Option 发送 Alt</string>
 	<key>Let agents inspect and drive sibling tabs via the termio tab command.</key>
 	<string>让 Agent 通过 termio tab 命令查看和操控同项目的其他标签页。</string>
+	<key>Let agents name tabs</key>
+	<string>让 Agent 命名标签页</string>
 	<key>Let your agents coordinate?</key>
 	<string>让你的 Agent 相互协作？</string>
 	<key>Let your agents report to Termio</key>
 	<string>让你的 Agent 向 Termio 报告状态</string>
+	<key>Lets an agent inspect and drive sibling tabs in this project via the termio tab command.</key>
+	<string>让 Agent 通过 termio tab 命令查看并操作本项目中的其他标签页。</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.</key>
 	<string>让 Agent 通过 `termio tab` 命令查看并驱动本项目中的同级标签页。</string>
 	<key>Lets an agent see and drive its sibling tabs in this project via the `termio tab` command. Installs the termio skill into each agent's skills folder.</key>
@@ -1012,16 +1102,22 @@
 	<string>名称</string>
 	<key>Name the workspace. It starts empty; tabs and projects you open on %@ from now on are filed under it.</key>
 	<string>为工作区取个名字。它一开始是空的，此后你在 %@ 上打开的标签页和项目都归入其中。</string>
+	<key>Natural</key>
+	<string>自然</string>
 	<key>Navigation</key>
 	<string>导航</string>
 	<key>Navigator</key>
 	<string>导航器</string>
 	<key>Needs Live agent status above: without it, nothing tells Termio an agent finished.</key>
 	<string>需要上面的“实时 Agent 状态”：没有它，就没有东西告诉 Termio 一个 Agent 完成了。</string>
+	<key>Needs Live agent status under Agents: without it, nothing tells Termio when an agent finishes.</key>
+	<string>需要开启 Agent 页面中的“Agent 实时状态”：否则 Termio 无法得知 Agent 何时完成。</string>
 	<key>Needs You</key>
 	<string>需要你</string>
 	<key>Needs `ngrok config add-authtoken` on that machine first. The free address changes on every restart.</key>
 	<string>需要先在那台机器上运行 `ngrok config add-authtoken`。免费版的地址每次重启都会变。</string>
+	<key>Needs you</key>
+	<string>需要你</string>
 	<key>Neither</key>
 	<string>都不</string>
 	<key>Network</key>
@@ -1196,6 +1292,8 @@
 	<string>无需连接 — 这就是你正在使用的设备。</string>
 	<key>Nothing was selected to copy.</key>
 	<string>没有选中可拷贝的内容。</string>
+	<key>Notification</key>
+	<string>通知</string>
 	<key>Notifications</key>
 	<string>通知</string>
 	<key>Notifications for Termio are turned off in System Settings.</key>
@@ -1230,6 +1328,8 @@
 	<string>仅显示前 %lld 项——请更新此设备上的 termio 以列出全部。</string>
 	<key>Opacity</key>
 	<string>不透明度</string>
+	<key>Opaque</key>
+	<string>不透明</string>
 	<key>Open</key>
 	<string>打开</string>
 	<key>Open Beside</key>
@@ -1314,6 +1414,8 @@
 	<string>配对</string>
 	<key>Pairing Token</key>
 	<string>配对 Token</string>
+	<key>Pane padding</key>
+	<string>窗格边距</string>
 	<key>Panel</key>
 	<string>面板</string>
 	<key>Panes</key>
@@ -1334,6 +1436,8 @@
 	<string>物理尺寸</string>
 	<key>Pick a file on the left to see its changes.</key>
 	<string>在左侧选择一个文件以查看其更改。</string>
+	<key>Pick built-in or custom Ghostty color themes with a live preview.</key>
+	<string>带实时预览，选择内置或自定的 Ghostty 配色主题。</string>
 	<key>Pick built-in or custom Ghostty color themes.</key>
 	<string>选择内置或自定义的 Ghostty 配色主题。</string>
 	<key>Pick how %@ is reached from outside. Termio runs it there over SSH and reads the address back — you never type one.</key>
@@ -1352,6 +1456,8 @@
 	<string>端口</string>
 	<key>Posts a notification when an agent finishes or needs you while Termio is in the background.</key>
 	<string>当 Termio 在后台时，Agent 完成任务或需要你时发送通知。</string>
+	<key>Posts macOS banners and alert sounds for enabled states while Termio is in the background.</key>
+	<string>Termio 在后台时，为已开启的状态推送 macOS 横幅和提示音。</string>
 	<key>Press Shortcut…</key>
 	<string>按下快捷键…</string>
 	<key>Preview</key>
@@ -1368,6 +1474,8 @@
 	<string>项目</string>
 	<key>Project Files</key>
 	<string>项目文件</string>
+	<key>Public Keys</key>
+	<string>公钥</string>
 	<key>Public address</key>
 	<string>公网地址</string>
 	<key>Public keys</key>
@@ -1386,6 +1494,8 @@
 	<string>请先将当前分支推送到仓库的远程，然后重试。（远程还需是 Termio 能识别的代码托管平台：GitHub、GitLab、Bitbucket 或 Gitea。）</string>
 	<key>Quit Termio</key>
 	<string>退出 Termio</string>
+	<key>Raises low-contrast text, maps program RGB and 256 colors to your theme, or uses Display P3.</key>
+	<string>提高低对比度文字，把程序的 RGB 和 256 色映射到你的主题，或使用 Display P3。</string>
 	<key>Raises text that nearly disappears against its background.</key>
 	<string>提亮在背景上几乎看不见的文字。</string>
 	<key>Reachable</key>
@@ -1614,12 +1724,16 @@
 	<string>设置此设备</string>
 	<key>Set up this host</key>
 	<string>设置这台主机</string>
+	<key>Sets how panes and the sidebar move — quickly without bounce, with a light spring, or at once.</key>
+	<string>设置窗格和侧栏的动画：快速且不回弹、带轻微弹性，或立即完成。</string>
 	<key>Settings</key>
 	<string>设置</string>
 	<key>Settings…</key>
 	<string>设置…</string>
 	<key>Shake</key>
 	<string>摇动</string>
+	<key>Shell</key>
+	<string>Shell</string>
 	<key>Shortcuts must include ⌘ so they can’t shadow a key an agent or the shell needs. While recording, press ⌫ to remove a shortcut, or esc to cancel.</key>
 	<string>快捷键必须包含 ⌘，以免遮蔽 Agent 或 shell 所需的按键。录制时按 ⌫ 可移除快捷键，按 esc 取消。</string>
 	<key>Show</key>
@@ -1648,6 +1762,8 @@
 	<string>显示单栏（行内差异）</string>
 	<key>Show the Issues pane in the inspector for GitHub repos.</key>
 	<string>在 GitHub 仓库的检查器中显示 Issues 面板。</string>
+	<key>Show the task title an agent reports instead of its default name.</key>
+	<string>显示 Agent 报告的任务标题，而不是默认名称。</string>
 	<key>Show two columns (side-by-side diff)</key>
 	<string>显示双栏（并排差异）</string>
 	<key>Showing in another window</key>
@@ -1656,6 +1772,8 @@
 	<string>以较淡的颜色显示 Git 忽略的文件和文件夹。</string>
 	<key>Shows the Issues pane in the inspector for projects whose remote is on GitHub.</key>
 	<string>为远程仓库位于 GitHub 的项目在检查器中显示 Issues 窗格。</string>
+	<key>Shows the task title an agent reports instead of its default name.</key>
+	<string>显示 Agent 报告的任务标题，而不是默认名称。</string>
 	<key>Shows when an agent is working or waiting on you — the sidebar spinner and menu-bar pulse.</key>
 	<string>显示 Agent 正在工作还是在等你 — 侧栏的转圈和菜单栏的脉冲。</string>
 	<key>Shows when an agent is working or waiting on you — the sidebar spinner and menu-bar pulse. Installs Termio’s hooks into each agent’s config.</key>
@@ -1670,6 +1788,8 @@
 	<string>侧栏字体</string>
 	<key>Sidebar font &amp; spacing</key>
 	<string>侧栏字体与间距</string>
+	<key>Sidebar font, text size, row spacing, Git-ignored files, and editor line height.</key>
+	<string>侧栏字体、文字大小、行间距、Git 忽略的文件和编辑器行高。</string>
 	<key>Sidebar row spacing</key>
 	<string>侧栏行距</string>
 	<key>Sidebar text size</key>
@@ -1712,6 +1832,8 @@
 	<string>慢速动画</string>
 	<key>Smoothing strength</key>
 	<string>平滑强度</string>
+	<key>Snappy</key>
+	<string>利落</string>
 	<key>Somebody else wrote this file after you opened it. Overwriting replaces their version.</key>
 	<string>在你打开之后，有人写入了这个文件。覆盖会替换掉对方的版本。</string>
 	<key>Something else already owns %@.</key>
@@ -1720,8 +1842,12 @@
 	<string>载入该仓库时出错。请稍后重试。</string>
 	<key>Sort</key>
 	<string>排序</string>
+	<key>Sound</key>
+	<string>声音</string>
 	<key>Space between the terminal text and the edge of its pane.</key>
 	<string>终端文字与面板边缘之间的空白。</string>
+	<key>Spacing</key>
+	<string>间距</string>
 	<key>Special files can’t be previewed</key>
 	<string>特殊文件无法预览</string>
 	<key>Split Down</key>
@@ -1732,6 +1858,8 @@
 	<string>向右拆分</string>
 	<key>Split Up</key>
 	<string>向上拆分</string>
+	<key>Splits &amp; Focus</key>
+	<string>分屏与焦点</string>
 	<key>Staged — the next git commit takes this file</key>
 	<string>已暂存：下一次 git 提交将包含此文件</string>
 	<key>Start an agent in a project.</key>
@@ -1742,6 +1870,8 @@
 	<string>正在启动隧道…</string>
 	<key>Starting…</key>
 	<string>正在启动…</string>
+	<key>Startup command</key>
+	<string>启动命令</string>
 	<key>State</key>
 	<string>状态</string>
 	<key>Status</key>
@@ -1758,6 +1888,8 @@
 	<string>样式</string>
 	<key>Supervise from your iPhone</key>
 	<string>在 iPhone 上照看</string>
+	<key>Swap</key>
+	<string>交换</string>
 	<key>Switch</key>
 	<string>切换</string>
 	<key>Switch Host</key>
@@ -1776,6 +1908,10 @@
 	<string>系统等宽字体</string>
 	<key>Tab</key>
 	<string>标签页</string>
+	<key>Tab Titles</key>
+	<string>标签页标题</string>
+	<key>Tab badge</key>
+	<string>标签页标记</string>
 	<key>Tab control</key>
 	<string>标签页控制</string>
 	<key>Tab layout</key>
@@ -1784,6 +1920,8 @@
 	<string>标签页名称</string>
 	<key>Tabs</key>
 	<string>标签页</string>
+	<key>Tabs &amp; Sidebar</key>
+	<string>标签页与侧栏</string>
 	<key>Tailscale Account</key>
 	<string>Tailscale 账号</string>
 	<key>Tailscale isn’t connected on this Mac. Connect it, then reopen this pane.</key>
@@ -1818,6 +1956,10 @@
 	<string>无论上面的 Agent 在哪里运行，Termio 都会通知你。</string>
 	<key>Termio server</key>
 	<string>Termio server</string>
+	<key>Termio switches between the light and dark schemes automatically when Appearance is set to Auto.</key>
+	<string>外观设为自动时，Termio 会在浅色和深色配色之间自动切换。</string>
+	<key>Termio will close and reopen. You can relaunch later instead.</key>
+	<string>Termio 将关闭并重新打开。你也可以稍后再重新启动。</string>
 	<key>Test</key>
 	<string>测试</string>
 	<key>Test Connection</key>
@@ -2066,6 +2208,8 @@
 	<string>%@ 上的版本 %@。断开连接后，会话仍在那里继续运行。</string>
 	<key>Vertical</key>
 	<string>纵向</string>
+	<key>Vertical lists tabs in the sidebar. Horizontal places each project’s tabs above the panes.</key>
+	<string>纵向在侧栏中列出标签页。横向把每个项目的标签页放在窗格上方。</string>
 	<key>View</key>
 	<string>显示</string>
 	<key>View on %@</key>
@@ -2106,12 +2250,16 @@
 	<string>窗口</string>
 	<key>Window Background</key>
 	<string>窗口背景</string>
+	<key>Window background</key>
+	<string>窗口背景</string>
 	<key>Window transparency</key>
 	<string>窗口透明度</string>
 	<key>Window transparency &amp; blur</key>
 	<string>窗口透明度与模糊</string>
 	<key>Window transparency and blur.</key>
 	<string>窗口透明度和模糊。</string>
+	<key>Working</key>
+	<string>工作中</string>
 	<key>Working Directory</key>
 	<string>工作目录</string>
 	<key>Works from any network while Tailscale is connected on both devices. Traffic stays on your tailnet.</key>
@@ -2168,6 +2316,8 @@
 	<string>Agent 完成或需要你回应时，弹出 macOS 提醒并发出声音。</string>
 	<key>macOS hasn’t been asked to allow Termio’s notifications yet.</key>
 	<string>macOS 尚未请求允许 Termio 发送通知。</string>
+	<key>macOS notification</key>
+	<string>macOS 通知</string>
 	<key>machines</key>
 	<string>台设备</string>
 	<key>nothing</key>

@@ -360,9 +360,8 @@ extension TermioStore {
         sidebarDrag.liftedGrab = nil
     }
 
-    /// How fast rows make room for a dragged one: short, with no overshoot, the
-    /// tab strip's `reflow`.
-    static let rowReflow = Animation.smooth(duration: 0.2)
+    /// How fast rows make room for a dragged one, driven by Animation style.
+    static var rowReflow: Animation? { PaneMotion.reflow }
     /// How long a dragged row has to rest on another before a release groups them.
     static let groupDwell: TimeInterval = 0.3
 

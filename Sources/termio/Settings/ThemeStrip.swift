@@ -58,9 +58,9 @@ struct ThemeStrip: View {
                     LazyHStack(alignment: .top, spacing: ThemeTileMetrics.spacing) {
                         ForEach(items) { tile($0) }
                     }
-                    // Room for the overlay scroller, which otherwise draws across the labels.
-                    .padding(.bottom, 10)
+                    .padding(.vertical, 2)
                 }
+                .scrollIndicators(.hidden)
                 .onAppear { proxy.scrollTo(selection, anchor: .center) }
             }
         }
@@ -87,7 +87,7 @@ struct ThemeStrip: View {
                     .padding(metrics.ringGap)
                     .overlay(
                         RoundedRectangle(cornerRadius: metrics.cornerRadius + metrics.ringGap, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(selected ? 0.85 : 0), lineWidth: 2)
+                            .strokeBorder(Color.accentColor.opacity(selected ? 1 : 0), lineWidth: 2.5)
                     )
                 Text(display)
                     .font(.system(size: 12))

@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UserNotifications
 
 /// The Agents tab as a drill-down, the shape System Settings ▸ Notifications has:
 /// one pane holding a grouped roster of agents, each row carrying its mark, its
@@ -82,7 +81,7 @@ struct AgentSettingsTab: View {
                 Toggle(isOn: $settings.sessionControlEnabled) {
                     SettingsLabel(
                         title: localized("Tab control"),
-                        subtext: localized("Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.")
+                        subtext: localized("Lets an agent inspect and drive sibling tabs in this project via the termio tab command.")
                     )
                 }
                 .toggleStyle(.switch)
@@ -132,31 +131,6 @@ struct AgentSettingsTab: View {
             }
 
             Section {
-                Toggle(isOn: $settings.notifyOnTaskCompletion) {
-                    SettingsLabel(
-                        title: localized("Task completion"),
-                        subtext: localized("Posts a notification when an agent finishes or needs you while Termio is in the background.")
-                    )
-                }
-                .toggleStyle(.switch)
-                if settings.notifyOnTaskCompletion {
-                    Toggle(localized("Play sound"), isOn: $settings.notificationSoundEnabled)
-                    NotificationPermissionRow()
-                }
-            } header: {
-                SectionHeaderLabel(title: localized("Notifications"))
-            } footer: {
-                // The dependency, said once. A banner with the hooks off is a
-                // switch that does nothing, and General — where this lived —
-                // had no way to say so from another tab.
-                Text(settings.notifyOnTaskCompletion && !settings.agentHooksEnabled
-                    ? localized("Needs Live agent status above: without it, nothing tells Termio an agent finished.")
-                    : localized("Termio notifies you about the agents above, wherever they run."))
-                    .font(.settingsDetail)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
                 ForEach(listedAgents) { preset in
                     NavigationLink(value: AgentRoute(id: preset.id)) {
                         AgentListRow(settings: settings, preset: preset, devices: devices)
@@ -192,10 +166,23 @@ struct AgentSettingsTab: View {
                     .font(.settingsDetail)
                     .foregroundStyle(.secondary)
             }
+
+            Section {
+                Toggle(localized("Let agents name tabs"), isOn: $settings.letAgentsNameTabs)
+                    .toggleStyle(.switch)
+            } header: {
+                SectionHeaderLabel(title: localized("Tab Titles"))
+            } footer: {
+                Text(localized("Shows the task title an agent reports instead of its default name."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .navigationDestination(for: AgentRoute.self) { route in
-            detail(for: route.id).navigationBarBackButtonHidden()
+            detail(for: route.id)
+                .navigationBarBackButtonHidden()
+                .settingsPageTitle(listedAgents.first { $0.id == route.id }?.displayName ?? localized("Agent"))
         }
         .task(id: integrationKey) { await refreshIntegrationGap() }
         // Custom agents are edited in their manifest, in another app. Re-reading
@@ -795,59 +782,6 @@ private struct MissingAgentPane: View {
             Text(localized("Agent Unavailable"))
         } description: {
             Text(localized("This agent is no longer on your list."))
-        }
-    }
-}
-
-/// Surfaces the macOS-side notification authorization under the toggle. An app
-/// cannot grant itself notification permission — only the system prompt or
-/// System Settings can — so this row offers whichever of the two applies:
-/// "Request Permission" while macOS has never been asked, a System Settings
-/// deep link once the user has denied. Silent when already authorized (or when
-/// running unbundled, where the framework is untouchable). Re-audits whenever
-/// the app comes back to front, so returning from System Settings updates it.
-private struct NotificationPermissionRow: View {
-    @State private var status: UNAuthorizationStatus?
-
-    var body: some View {
-        Group {
-            switch status {
-            case .notDetermined:
-                HStack(spacing: 10) {
-                    Text(localized("macOS hasn’t been asked to allow Termio’s notifications yet."))
-                        .font(.settingsDetail)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(localized("Request Permission")) {
-                        Task {
-                            _ = await TaskNotificationCenter.requestPermission()
-                            status = await TaskNotificationCenter.authorizationStatus()
-                        }
-                    }
-                }
-            case .denied:
-                HStack(spacing: 10) {
-                    Text(localized("Notifications for Termio are turned off in System Settings."))
-                        .font(.settingsDetail)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(localized("Open System Settings")) {
-                        let id = Bundle.main.bundleIdentifier ?? ""
-                        if let url = URL(string:
-                            "x-apple.systempreferences:com.apple.preference.notifications?id=\(id)") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }
-                }
-            default:
-                EmptyView()
-            }
-        }
-        .task { status = await TaskNotificationCenter.authorizationStatus() }
-        .onReceive(NotificationCenter.default.publisher(
-            for: NSApplication.didBecomeActiveNotification)
-        ) { _ in
-            Task { status = await TaskNotificationCenter.authorizationStatus() }
         }
     }
 }

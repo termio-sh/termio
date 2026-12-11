@@ -63,27 +63,16 @@ struct TerminalSettingsTab: View {
                 }
             }
             Section {
-                Toggle(isOn: $settings.improveContrast) {
-                    SettingsLabel(
-                        title: localized("Improve text contrast"),
-                        subtext: localized("Raises text that nearly disappears against its background."))
-                }
-                Toggle(isOn: $settings.forceThemePalette) {
-                    SettingsLabel(
-                        title: localized("Force theme palette for text"),
-                        subtext: localized("Draws a program’s own RGB and 256 colors in the nearest theme color."))
-                }
-                Toggle(isOn: $settings.displayP3) {
-                    SettingsLabel(
-                        title: localized("Use Display P3 color space"),
-                        subtext: localized("Reads theme and program colors as Display P3, for wider color."))
-                }
+                Toggle(localized("Improve text contrast"), isOn: $settings.improveContrast)
+                    .toggleStyle(.switch)
+                Toggle(localized("Force theme palette for text"), isOn: $settings.forceThemePalette)
+                    .toggleStyle(.switch)
+                Toggle(localized("Use Display P3 color space"), isOn: $settings.displayP3)
+                    .toggleStyle(.switch)
             } header: {
                 SectionHeaderLabel(title: localized("Colors"))
             } footer: {
-                // The embedded surface has no Ghostty key for it, and draws a
-                // pane only where the host's server cannot stream the terminal.
-                Text(localized("Force theme palette has no effect on a host running an older Termio server."))
+                Text(localized("Raises low-contrast text, maps program RGB and 256 colors to your theme, or uses Display P3."))
                     .font(.settingsDetail)
                     .foregroundStyle(.secondary)
             }
@@ -105,10 +94,6 @@ struct TerminalSettingsTab: View {
                 }
             } header: {
                 SectionHeaderLabel(title: localized("Cursor"))
-            } footer: {
-                Text(localized("On a host running an older Termio server, the cursor blinks at Normal speed."))
-                    .font(.settingsDetail)
-                    .foregroundStyle(.secondary)
             }
             Section {
                 Picker(localized("Option key"), selection: $settings.optionAsAlt) {
@@ -119,16 +104,9 @@ struct TerminalSettingsTab: View {
             } header: {
                 SectionHeaderLabel(title: localized("Keyboard"))
             } footer: {
-                Text(localized("On a host running an older Termio server, Option types special characters."))
+                Text(localized("Choose whether Option types special characters or sends an Escape prefix."))
                     .font(.settingsDetail)
                     .foregroundStyle(.secondary)
-            }
-            Section {
-                SettingsStepper(
-                    title: localized("Padding"), value: $settings.windowPadding, range: 0...40, step: 2,
-                    display: localized("\(settings.windowPadding) pt"))
-            } header: {
-                SectionHeaderLabel(title: localized("Window"))
             }
             Section {
                 SettingsStepper(
@@ -139,13 +117,38 @@ struct TerminalSettingsTab: View {
             }
             Section {
                 Toggle(localized("Copy on select"), isOn: $settings.copyOnSelect)
+                    .toggleStyle(.switch)
             } header: {
                 SectionHeaderLabel(title: localized("Selection"))
+            } footer: {
+                Text(localized("Automatically copies selected terminal text to the clipboard."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent(localized("Startup command")) {
+                    TextField(
+                        "",
+                        text: $settings.terminalStartupCommand,
+                        prompt: Text(localized("Login shell"))
+                    )
+                    .multilineTextAlignment(.trailing)
+                    .labelsHidden()
+                    .frame(minWidth: 180)
+                }
+            } header: {
+                SectionHeaderLabel(title: localized("Shell"))
+            } footer: {
+                Text(localized("Executable and arguments run in new local terminal tabs. Leave empty for your login shell."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .navigationDestination(for: TerminalFontRoute.self) { _ in
-            TerminalFontPane(settings: settings).navigationBarBackButtonHidden()
+            TerminalFontPane(settings: settings)
+                .navigationBarBackButtonHidden()
+                .settingsPageTitle(localized("Advanced Font Settings"))
         }
     }
 
@@ -397,10 +400,15 @@ private struct TerminalFontPreview: View {
         let ink = settings.editorInk(for: colorScheme)
         let fauxBold = settings.syntheticStyles && styles.drawsBold && settings.boldFace.isEmpty
             && !faces.has(.boldFontMask)
-        PreviewText(text: {
+        let cursorChar: String = switch settings.cursorStyle {
+        case .block: "█"
+        case .bar: "▏"
+        case .underline: "▁"
+        }
+        return PreviewText(text: {
             let text = NSMutableAttributedString()
             let lines: [[(String, NSFont, Bool)]] = [
-                [("~/termio main $ swift build && swift test", regular, false)],
+                [("~/termio main $ swift build && swift test ", regular, false), (cursorChar, regular, false)],
                 [("main.swift:4: warning: 'run() -> Bool' is deprecated", regular, false)],
                 [("Build complete! ", bold, fauxBold), ("(1.24 sec)", italic, false)],
             ]

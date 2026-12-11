@@ -447,7 +447,12 @@ extension TermioStore {
             // has no resolving transition, so its dot should clear when the user
             // looks at the row, which is what a plain `.needsAttention` does.
             clearWorking(id)
-            setStatus(isViewing(id) ? .idle : .needsAttention, for: id)
+            if isViewing(id) {
+                setStatus(.idle, for: id)
+            } else {
+                failedAttention.insert(id)
+                setStatus(.needsAttention, for: id)
+            }
         default:
             // `unknown` is the daemon's default for a session nobody has
             // reported on. Writing it would overwrite what the local signals

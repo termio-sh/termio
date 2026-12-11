@@ -62,23 +62,22 @@ struct RemoteHostsSettingsTab: View {
                 }
             } footer: {
                 Text(machines.isEmpty
-                     ? localized("Add a host you reach over SSH and Termio can run sessions on it, with agents that keep working after you disconnect.")
+                     ? localized("Add a host you reach over SSH and Termio can run tabs on it, with agents that keep working after you disconnect.")
                      : localized("Open one to see how it is reached and what it runs."))
                     .font(.settingsDetail)
                     .foregroundStyle(.secondary)
             }
 
             Section {
-                LabeledContent {
+                LabeledContent("~/.ssh/config") {
                     Button(localized("Edit")) { presentEditor(for: nil) }
-                } label: {
-                    SettingsLabel(
-                        title: "~/.ssh/config",
-                        subtext: localized("Reads ~/.ssh/config directly — Termio keeps no separate host list.")
-                    )
                 }
             } header: {
-                SectionHeaderLabel(title: localized("Config file"))
+                SectionHeaderLabel(title: localized("Config File"))
+            } footer: {
+                Text(localized("Reads ~/.ssh/config directly — Termio keeps no separate host list."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
             }
 
             if !publicKeys.isEmpty {
@@ -99,7 +98,7 @@ struct RemoteHostsSettingsTab: View {
                         }
                     }
                 } header: {
-                    SectionHeaderLabel(title: localized("Public keys"))
+                    SectionHeaderLabel(title: localized("Public Keys"))
                 } footer: {
                     Text(localized("The public keys in ~/.ssh. Copy one to paste into a server’s authorized_keys — private keys are never read."))
                         .font(.settingsDetail)
@@ -217,7 +216,7 @@ private struct RemoteHostListRow: View {
     /// than one line and a gap. Apple's rows put the *fact* in the subtitle ("65
     /// apps", "Off"); here the fact is where this host is and what signs in.
     private var detail: String {
-        guard let host else { return localized("From your session history") }
+        guard let host else { return localized("From your tab history") }
         guard let identityFile = host.identityFile else { return host.destinationLabel }
         return "\(host.destinationLabel) · \((identityFile as NSString).lastPathComponent)"
     }
