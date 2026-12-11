@@ -2018,7 +2018,7 @@ async fn verify_client<N: Node>(node: &N, want: Version) -> ClientVerdict {
     // dropped connection during the probe had the loop delete the very client it
     // had just correctly installed.
     let deadline = Instant::now() + SETTLE;
-    let mut unreachable = String::new();
+    let mut unreachable;
     loop {
         match node.run(&format!("{client} --version")).await {
             Ok(run) if run.code != 0 => {
