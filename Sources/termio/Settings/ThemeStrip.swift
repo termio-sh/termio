@@ -58,9 +58,9 @@ struct ThemeStrip: View {
                     LazyHStack(alignment: .top, spacing: ThemeTileMetrics.spacing) {
                         ForEach(items) { tile($0) }
                     }
-                    // Room for the overlay scroller, which otherwise draws across the labels.
-                    .padding(.bottom, 10)
+                    .padding(.vertical, 2)
                 }
+                .scrollIndicators(.hidden)
                 .onAppear { proxy.scrollTo(selection, anchor: .center) }
             }
         }

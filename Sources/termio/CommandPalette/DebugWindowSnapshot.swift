@@ -29,7 +29,7 @@ enum DebugWindowSnapshot {
             DebugWindowSnapshot.stem = "/tmp/termio\(AppChannel.suffix)" + (pid.map { "-\($0)" } ?? "")
             // `inactive` captures a main window other than the active one, without raising it.
             let inactive = note.userInfo?["inactive"] != nil
-            let tab = (note.userInfo?["settings"] as? String).flatMap(SettingsTab.init(rawValue:))
+            let tab = (note.userInfo?["settings"] as? String).flatMap(SettingsTab.fromStored)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     // `settings: <tab>` opens that tab first, from inside the

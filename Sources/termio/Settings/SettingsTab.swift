@@ -35,10 +35,14 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// preference.
     case server
     case general
-    case appearance
+    /// Keeps the persisted raw value `"appearance"` so upgrades from the old
+    /// combined Appearance tab reopen directly on Interface.
+    case interface = "appearance"
+    case themes
     case terminal
     case keyboard
     case agents
+    case notifications
     /// Every other machine sessions can run on, one row apiece, drilling into how
     /// that machine is reached, what it runs, and how a phone pairs with it.
     ///
@@ -79,8 +83,12 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     ///
     /// Remote Hosts joins Agents rather than standing alone: a group of one beside
     /// another group of one read as stray rows, not as chunks (2026-12-11).
+    /// Opens a new sidebar group:
+    /// Server | General | Interface, Themes | Terminal, Keyboard |
+    /// Agents, Notifications, Remote Hosts | Community.
     var startsGroup: Bool {
-        self == .general || self == .agents || self == .community
+        self == .general || self == .interface || self == .terminal
+            || self == .agents || self == .community
     }
 
     /// `allCases` cut into the sidebar's groups, which System Settings separates
@@ -101,30 +109,44 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// reopens where they left off (see `AppDelegate.showSettings`).
     static let lastOpenKey = "settings.lastTab"
 
+    /// Decodes a persisted or deep-linked tab token, preserving legacy names
+    /// (`"mobile"` -> Server, `"appearance"` / `"interface"` -> Interface).
+    static func fromStored(_ raw: String) -> SettingsTab? {
+        switch raw {
+        case "mobile": return .server
+        case "interface": return .interface
+        default: return SettingsTab(rawValue: raw)
+        }
+    }
+
     var title: String {
         switch self {
         case .general: return localized("General")
-        case .appearance: return localized("Appearance")
+        case .interface: return localized("Interface")
+        case .themes: return localized("Themes")
         case .terminal: return localized("Terminal")
         case .server: return localized("Server")
         case .remoteHosts: return localized("Remote Hosts")
         case .keyboard: return localized("Keyboard")
         case .agents: return localized("Agents")
+        case .notifications: return localized("Notifications")
         case .community: return localized("Community")
         }
     }
 
     /// The fill of the sidebar's icon tile, in System Settings' own colours where a
-    /// pane has a counterpart there (General and Keyboard grey, Appearance near
-    /// black). Colour here is navigation, found before the label is read, not
-    /// brand chrome: selection still marks itself in grey.
+    /// pane has a counterpart there (General and Keyboard grey, Interface near
+    /// black, Notifications red). Colour here is navigation, found before the label
+    /// is read, not brand chrome: selection, toggles, and buttons stay grey.
     var tint: Color {
         switch self {
         case .server: return Color(nsColor: .systemIndigo)
         case .general, .keyboard: return Color(nsColor: .systemGray)
-        case .appearance: return Color(red: 0.24, green: 0.24, blue: 0.26)
+        case .interface: return Color(red: 0.24, green: 0.24, blue: 0.26)
+        case .themes: return Color(nsColor: .systemPink)
         case .terminal: return Color(red: 0.11, green: 0.11, blue: 0.12)
         case .agents: return Color(nsColor: .systemPurple)
+        case .notifications: return Color(nsColor: .systemRed)
         case .remoteHosts: return Color(nsColor: .systemBlue)
         case .community: return Color(nsColor: .systemGreen)
         }
@@ -135,12 +157,14 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var icon: HugeIcon {
         switch self {
         case .general: return .settings
-        case .appearance: return .paintBoard
+        case .interface: return .layoutColumns
+        case .themes: return .paintBoard
         case .terminal: return .terminal
         case .server: return .serverStack
         case .remoteHosts: return .network
         case .keyboard: return .keyboard
         case .agents: return .bot
+        case .notifications: return .bell
         case .community: return .bubbleChat
         }
     }

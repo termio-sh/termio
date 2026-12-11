@@ -463,6 +463,7 @@ extension HugeIcon {
         case .smartPhone: "iphone"
         case .home: "house"
         case .laptop: "laptopcomputer"
+        case .bell: "bell"
         case .dashboardSquareAdd: "plus.rectangle.on.rectangle"
         }
     }

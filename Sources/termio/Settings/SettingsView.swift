@@ -371,6 +371,9 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Switches, sliders, and controls stay monochrome grey; only the
+        // sidebar's System Settings icon tiles carry colour.
+        .tint(colorScheme == .dark ? Color(white: 0.56) : Color(white: 0.34))
     }
 
     private var headerBar: some View {
@@ -425,7 +428,8 @@ struct SettingsView: View {
     private var detail: some View {
         switch controller.selection {
         case .general: GeneralSettingsTab(settings: settings)
-        case .appearance: AppearanceSettingsTab(settings: settings)
+        case .interface: AppearanceSettingsTab(settings: settings)
+        case .themes: ThemesSettingsTab(settings: settings)
         case .terminal: TerminalSettingsTab(settings: settings)
         case .server: ServerSettingsTab(settings: settings)
         case .remoteHosts:
@@ -436,6 +440,7 @@ struct SettingsView: View {
         case .keyboard: KeybindingsSettingsTab(query: $controller.keyboardFilterQuery)
         case .agents:
             AgentSettingsTab(settings: settings, store: store, onOpenMachine: controller.open(machine:))
+        case .notifications: NotificationsSettingsTab(settings: settings)
         case .community: CommunitySettingsTab()
         }
     }
@@ -656,78 +661,67 @@ enum SettingsSearchCatalog {
             detail: localized("Opt in or out of anonymous daily install counts."),
             keywords: "privacy analytics telemetry"
         ),
-        // Appearance
+        // Interface
         SettingsSearchItem(
-            id: "appearance.mode", tab: .appearance,
-            title: localized("Appearance mode"),
-            detail: localized("Follow System, or pin Termio to Light or Dark mode."),
-            keywords: "light dark system night mode theme color scheme"
+            id: "interface.mode", tab: .interface,
+            title: localized("Appearance"),
+            detail: localized("Follow Auto, or pin Termio to Light or Dark mode."),
+            keywords: "light dark auto system night mode appearance color scheme"
         ),
         SettingsSearchItem(
-            id: "appearance.themes", tab: .appearance,
-            title: localized("Light & Dark themes"),
-            detail: localized("Pick built-in or custom Ghostty color themes."),
-            keywords: "palette colors ghostty custom themes folder"
-        ),
-        SettingsSearchItem(
-            id: "appearance.tabs", tab: .appearance,
-            title: localized("Tab layout"),
+            id: "interface.tabs", tab: .interface,
+            title: localized("Tabs"),
             detail: localized("Switch between vertical sidebar list and horizontal tabs."),
             keywords: "vertical horizontal tabs layout strip"
         ),
         SettingsSearchItem(
-            id: "appearance.sidebarFont", tab: .appearance,
-            title: localized("Sidebar font & spacing"),
-            detail: localized("Adjust interface font family, text size, and row density."),
-            keywords: "interface font size row padding compact roomy density"
+            id: "interface.sidebarFont", tab: .interface,
+            title: localized("Customize Sidebar"),
+            detail: localized("Sidebar font, text size, row spacing, Git-ignored files, and editor line height."),
+            keywords: "interface sidebar font size row padding compact roomy density dim ignored gitignore editor diff line height"
         ),
         SettingsSearchItem(
-            id: "appearance.highlightActivePane", tab: .appearance,
+            id: "interface.highlightActivePane", tab: .interface,
             title: localized("Highlight active pane"),
             detail: localized("Draw a stronger border around the focused pane in a split."),
             keywords: "panes active focused border highlight edge"
         ),
         SettingsSearchItem(
-            id: "appearance.inactivePaneOpacity", tab: .appearance,
+            id: "interface.inactivePaneOpacity", tab: .interface,
             title: localized("Inactive pane opacity"),
             detail: localized("Dim panes without focus in a split."),
             keywords: "panes inactive dim dimming fade opacity content"
         ),
         SettingsSearchItem(
-            id: "appearance.autobalanceSplits", tab: .appearance,
+            id: "interface.autobalanceSplits", tab: .interface,
             title: localized("Autobalance splits"),
             detail: localized("Even out panes when one opens or closes."),
-            keywords: "panes split equalize balance resize divider"
+            keywords: "panes split equalize balance resize divider customize"
         ),
         SettingsSearchItem(
-            id: "appearance.focusFollowsMouse", tab: .appearance,
+            id: "interface.focusFollowsMouse", tab: .interface,
             title: localized("Focus follows mouse"),
             detail: localized("Focus a pane when you move the pointer over it."),
-            keywords: "panes hover pointer cursor focus mouse"
+            keywords: "panes hover pointer cursor focus mouse customize"
         ),
         SettingsSearchItem(
-            id: "appearance.dimIgnored", tab: .appearance,
-            title: localized("Dim ignored files"),
-            detail: localized("Show Git-ignored files and folders in a muted color."),
-            keywords: "file tree gitignore muted"
-        ),
-        SettingsSearchItem(
-            id: "appearance.window", tab: .appearance,
-            title: localized("Window transparency & blur"),
+            id: "interface.window", tab: .interface,
+            title: localized("Window Background"),
             detail: localized("How much of the desktop shows through, and how strongly it blurs."),
             keywords: "transparency translucent background opacity blur advanced customization"
         ),
         SettingsSearchItem(
-            id: "appearance.editor", tab: .appearance,
-            title: localized("Editor line height"),
-            detail: localized("Line spacing in the file editor and diffs."),
-            keywords: "editor diff line height spacing code"
-        ),
-        SettingsSearchItem(
-            id: "appearance.animationStyle", tab: .appearance,
+            id: "interface.animationStyle", tab: .interface,
             title: localized("Animation style"),
             detail: localized("Choose Snappy, Natural, or Off for pane and sidebar motion."),
             keywords: "animation motion snappy natural off spring reduce motion"
+        ),
+        // Themes
+        SettingsSearchItem(
+            id: "themes.schemes", tab: .themes,
+            title: localized("Light & Dark themes"),
+            detail: localized("Pick built-in or custom Ghostty color themes with a live preview."),
+            keywords: "palette colors ghostty custom themes folder preview scheme"
         ),
         // Terminal
         SettingsSearchItem(
@@ -797,8 +791,9 @@ enum SettingsSearchCatalog {
             detail: localized("Show the task title an agent reports instead of its default name."),
             keywords: "tab title name label agent automatic osc"
         ),
+        // Notifications
         SettingsSearchItem(
-            id: "agents.notifications", tab: .agents,
+            id: "notifications.delivery", tab: .notifications,
             title: localized("Agent notifications"),
             detail: localized("Configure tab badges, macOS alerts, Dock badge, and sound per agent state."),
             keywords: "notification alert banner sound chime dock badge tab badge working needs you blocked error done permission system settings"

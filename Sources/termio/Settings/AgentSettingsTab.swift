@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UserNotifications
 
 /// The Agents tab as a drill-down, the shape System Settings ▸ Notifications has:
 /// one pane holding a grouped roster of agents, each row carrying its mark, its
@@ -132,56 +131,6 @@ struct AgentSettingsTab: View {
             }
 
             Section {
-                Toggle(isOn: $settings.letAgentsNameTabs) {
-                    SettingsLabel(
-                        title: localized("Let agents name tabs"),
-                        subtext: localized("Shows the task title an agent reports instead of its default name.")
-                    )
-                }
-                .toggleStyle(.switch)
-            } header: {
-                SectionHeaderLabel(title: localized("Tab Titles"))
-            }
-
-            Section {
-                Toggle(isOn: $settings.notifyOnTaskCompletion) {
-                    SettingsLabel(
-                        title: localized("Task completion"),
-                        subtext: localized("Posts macOS notifications for enabled agent states while Termio is in the background.")
-                    )
-                }
-                .toggleStyle(.switch)
-                Toggle(localized("Play sound"), isOn: $settings.notificationSoundEnabled)
-                if settings.notifyOnTaskCompletion {
-                    NotificationPermissionRow()
-                }
-                ForEach(AgentNotificationState.allCases) { state in
-                    NavigationLink(value: NotificationStateRoute(state: state)) {
-                        HStack(spacing: 10) {
-                            IconBadge(.symbol(state.symbolName))
-                            Text(state.displayName)
-                            Spacer(minLength: 8)
-                            Text(settings.notificationSummary(for: state))
-                                .font(.settingsDetail)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-            } header: {
-                SectionHeaderLabel(title: localized("Notifications"))
-            } footer: {
-                // The dependency, said once. A banner with the hooks off is a
-                // switch that does nothing, and General — where this lived —
-                // had no way to say so from another tab.
-                Text(settings.notifyOnTaskCompletion && !settings.agentHooksEnabled
-                    ? localized("Needs Live agent status above: without it, nothing tells Termio an agent finished.")
-                    : localized("Termio notifies you about the agents above, wherever they run."))
-                    .font(.settingsDetail)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
                 ForEach(listedAgents) { preset in
                     NavigationLink(value: AgentRoute(id: preset.id)) {
                         AgentListRow(settings: settings, preset: preset, devices: devices)
@@ -217,14 +166,23 @@ struct AgentSettingsTab: View {
                     .font(.settingsDetail)
                     .foregroundStyle(.secondary)
             }
+
+            Section {
+                Toggle(localized("Let agents name tabs"), isOn: $settings.letAgentsNameTabs)
+                    .toggleStyle(.switch)
+            } header: {
+                SectionHeaderLabel(title: localized("Tab Titles"))
+            } footer: {
+                Text(localized("Shows the task title an agent reports instead of its default name."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .navigationDestination(for: AgentRoute.self) { route in
-            detail(for: route.id).navigationBarBackButtonHidden()
-        }
-        .navigationDestination(for: NotificationStateRoute.self) { route in
-            NotificationStatePane(settings: settings, state: route.state)
+            detail(for: route.id)
                 .navigationBarBackButtonHidden()
+                .settingsPageTitle(listedAgents.first { $0.id == route.id }?.displayName ?? localized("Agent"))
         }
         .task(id: integrationKey) { await refreshIntegrationGap() }
         // Custom agents are edited in their manifest, in another app. Re-reading
@@ -405,87 +363,6 @@ struct AgentSettingsTab: View {
 /// string destination.
 private struct AgentRoute: Hashable {
     let id: String
-}
-
-/// What a per-state notification row pushes onto the Agents navigation stack.
-private struct NotificationStateRoute: Hashable {
-    let state: AgentNotificationState
-}
-
-/// Per-state notification channels (tab badge, macOS notification, Dock badge,
-/// sound) for one agent state.
-private struct NotificationStatePane: View {
-    @ObservedObject var settings: AppSettings
-    let state: AgentNotificationState
-
-    var body: some View {
-        Form {
-            Section {
-                Toggle(isOn: binding(\.tabBadge)) {
-                    SettingsLabel(
-                        title: localized("Tab badge"),
-                        subtext: localized("Shows a status mark on tabs in the sidebar and tab strip.")
-                    )
-                }
-                .toggleStyle(.switch)
-                Toggle(isOn: binding(\.macOSNotification)) {
-                    SettingsLabel(
-                        title: localized("macOS notification"),
-                        subtext: localized("Posts a macOS banner while Termio is in the background.")
-                    )
-                }
-                .toggleStyle(.switch)
-                .disabled(!settings.notifyOnTaskCompletion)
-                Toggle(isOn: binding(\.dockBadge)) {
-                    SettingsLabel(
-                        title: localized("Dock badge"),
-                        subtext: localized("Counts tabs in this state on the Termio Dock icon.")
-                    )
-                }
-                .toggleStyle(.switch)
-                Toggle(isOn: binding(\.sound)) {
-                    SettingsLabel(
-                        title: localized("Sound"),
-                        subtext: localized("Plays the system alert sound when an agent enters this state.")
-                    )
-                }
-                .toggleStyle(.switch)
-                .disabled(!settings.notificationSoundEnabled)
-            } header: {
-                SectionHeaderLabel(title: state.displayName)
-            } footer: {
-                Text(footerText)
-                    .font(.settingsDetail)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .navigationTitle(state.displayName)
-    }
-
-    private func binding(_ keyPath: WritableKeyPath<AgentNotificationChannels, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { settings.channels(for: state)[keyPath: keyPath] },
-            set: { newValue in
-                var updated = settings.channels(for: state)
-                updated[keyPath: keyPath] = newValue
-                settings.setChannels(updated, for: state)
-            }
-        )
-    }
-
-    private var footerText: String {
-        switch (!settings.notifyOnTaskCompletion, !settings.notificationSoundEnabled) {
-        case (true, true):
-            return localized("\(state.description) Turn on Task completion or Play sound under Notifications to use banners or sound.")
-        case (true, false):
-            return localized("\(state.description) Turn on Task completion under Notifications to post macOS banners.")
-        case (false, true):
-            return localized("\(state.description) Turn on Play sound under Notifications to hear sounds.")
-        case (false, false):
-            return state.description
-        }
-    }
 }
 
 /// One machine that is not carrying this build's hooks and skill, and why —
@@ -905,59 +782,6 @@ private struct MissingAgentPane: View {
             Text(localized("Agent Unavailable"))
         } description: {
             Text(localized("This agent is no longer on your list."))
-        }
-    }
-}
-
-/// Surfaces the macOS-side notification authorization under the toggle. An app
-/// cannot grant itself notification permission — only the system prompt or
-/// System Settings can — so this row offers whichever of the two applies:
-/// "Request Permission" while macOS has never been asked, a System Settings
-/// deep link once the user has denied. Silent when already authorized (or when
-/// running unbundled, where the framework is untouchable). Re-audits whenever
-/// the app comes back to front, so returning from System Settings updates it.
-private struct NotificationPermissionRow: View {
-    @State private var status: UNAuthorizationStatus?
-
-    var body: some View {
-        Group {
-            switch status {
-            case .notDetermined:
-                HStack(spacing: 10) {
-                    Text(localized("macOS hasn’t been asked to allow Termio’s notifications yet."))
-                        .font(.settingsDetail)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(localized("Request Permission")) {
-                        Task {
-                            _ = await TaskNotificationCenter.requestPermission()
-                            status = await TaskNotificationCenter.authorizationStatus()
-                        }
-                    }
-                }
-            case .denied:
-                HStack(spacing: 10) {
-                    Text(localized("Notifications for Termio are turned off in System Settings."))
-                        .font(.settingsDetail)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(localized("Open System Settings")) {
-                        let id = Bundle.main.bundleIdentifier ?? ""
-                        if let url = URL(string:
-                            "x-apple.systempreferences:com.apple.preference.notifications?id=\(id)") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }
-                }
-            default:
-                EmptyView()
-            }
-        }
-        .task { status = await TaskNotificationCenter.authorizationStatus() }
-        .onReceive(NotificationCenter.default.publisher(
-            for: NSApplication.didBecomeActiveNotification)
-        ) { _ in
-            Task { status = await TaskNotificationCenter.authorizationStatus() }
         }
     }
 }
