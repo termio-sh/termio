@@ -38,29 +38,11 @@ private struct SidebarLeadingTrimKey: EnvironmentKey {
     static let defaultValue: CGFloat = 12.5
 }
 
-/// The room a row leaves on its trailing edge for the list's scroller. With a mouse attached macOS
-/// shows the legacy scroller, which keeps its track on screen and draws over the rows' trailing
-/// edge: the highlight's rounded end, the status mark and the close button sat under it. The
-/// overlay scroller only shows while scrolling, so it needs no room.
-private struct SidebarTrailingClearanceKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 0
-}
-
 private extension EnvironmentValues {
     var sidebarLeadingTrim: CGFloat {
         get { self[SidebarLeadingTrimKey.self] }
         set { self[SidebarLeadingTrimKey.self] = newValue }
     }
-
-    var sidebarTrailingClearance: CGFloat {
-        get { self[SidebarTrailingClearanceKey.self] }
-        set { self[SidebarTrailingClearanceKey.self] = newValue }
-    }
-}
-
-private func sidebarScrollerClearance() -> CGFloat {
-    let style = NSScroller.preferredScrollerStyle
-    return style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0
 }
 
 private extension CGFloat {
@@ -99,8 +81,6 @@ struct SidebarView: View {
     @State private var collapsedProjects: Set<Project.ID> = []
     /// Where this sidebar's project headers are, for a dragged section to find its gap.
     @State private var projectGeometry = ProjectDropGeometry()
-    /// Follows System Settings ▸ Show scroll bars, and a mouse plugged in or out.
-    @State private var scrollerClearance = sidebarScrollerClearance()
 
     // Chrome colors borrowed from the selected terminal theme; `nil` keeps the
     // default system look untouched.
@@ -169,11 +149,6 @@ struct SidebarView: View {
         }
         .environment(\.sidebarLeadingTrim,
                      window.isFullScreen ? .sidebarLeadingTrimFullScreen : SidebarLeadingTrimKey.defaultValue)
-        .environment(\.sidebarTrailingClearance, scrollerClearance)
-        .onReceive(NotificationCenter.default.publisher(
-            for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
-            scrollerClearance = sidebarScrollerClearance()
-        }
         .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
     }
 
@@ -363,7 +338,6 @@ private struct SplitLinkGlyph: View {
 /// hover treatment, and context menu.
 private struct ProjectHeader: View {
     @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
-    @Environment(\.sidebarTrailingClearance) private var sidebarTrailingClearance
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject var settings: AppSettings
     let project: Project
@@ -468,7 +442,6 @@ private struct ProjectHeader: View {
         .padding(.top, isFirstRow ? 0 : Self.titleGap)
         .padding(.bottom, Self.titleGap)
         .padding(.leading, leadingIndent - sidebarLeadingTrim)
-        .padding(.trailing, sidebarTrailingClearance)
         .contentShape(Rectangle())
         // Simultaneous, as the session rows' selection is: an exclusive tap swallows
         // the mouse-down and the header could never be dragged (`ProjectHeaderDrag`).
@@ -515,7 +488,6 @@ private struct ProjectHeader: View {
         .background(OutlineViewFixups())
         .listRowBackground(
             SidebarRowHighlight(isSelected: false, isHovering: isMenuOpen, chrome: chrome)
-                .padding(.trailing, sidebarTrailingClearance)
                 .animation(.easeInOut(duration: 0.12), value: isMenuOpen)
         )
         // Hover snaps (see the session row): the quick-add cluster and the label
@@ -904,7 +876,6 @@ struct FadingTitle: View {
 
 private struct SessionRow: View {
     @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
-    @Environment(\.sidebarTrailingClearance) private var sidebarTrailingClearance
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject private var window: WindowContext
     @EnvironmentObject var settings: AppSettings
@@ -1153,7 +1124,6 @@ private struct SessionRow: View {
         // standard macOS source-list look where children inset but the lift spans
         // the row.
         .padding(.leading, leadingIndent - sidebarLeadingTrim)
-        .padding(.trailing, sidebarTrailingClearance)
         // The row in your hand leaves its slot empty, but not its bracket: the slot is
         // where it lands, and the bracket there is the group a release makes.
         .opacity(isLiftedOut ? 0 : 1)
@@ -1214,7 +1184,6 @@ private struct SessionRow: View {
             SidebarRowHighlight(isSelected: (isSelected && !isLiftedOut) || isDropTarget,
                                 isHovering: isHovering && !isLiftedOut,
                                 chrome: chrome, isGlass: true, isArming: isArming)
-                .padding(.trailing, sidebarTrailingClearance)
                 // The row background spans the whole row, inset included: what the
                 // bracket has to reach.
                 .onGeometryChange(for: CGFloat.self) { proxy in
@@ -1249,7 +1218,6 @@ private struct SessionRow: View {
 /// which is what the user means by clicking a row that used to work.
 private struct EndedSessionRow: View {
     @Environment(\.sidebarLeadingTrim) private var sidebarLeadingTrim
-    @Environment(\.sidebarTrailingClearance) private var sidebarTrailingClearance
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject private var window: WindowContext
     @EnvironmentObject var settings: AppSettings
@@ -1306,7 +1274,6 @@ private struct EndedSessionRow: View {
         }
         .padding(.vertical, settings.interfaceRowPadding)
         .padding(.leading, leadingIndent - sidebarLeadingTrim)
-        .padding(.trailing, sidebarTrailingClearance)
         .opacity(isLiftedOut ? 0 : 1)
         .modifier(SessionRowDragAndDrop(session: session,
                                          leading: leadingIndent - sidebarLeadingTrim))
@@ -1319,7 +1286,6 @@ private struct EndedSessionRow: View {
             SidebarRowHighlight(isSelected: (isSelected && !isLiftedOut) || isDropTarget,
                                 isHovering: isHovering && !isLiftedOut, chrome: chrome, isGlass: true,
                                 isArming: isArming)
-                .padding(.trailing, sidebarTrailingClearance)
                 .animation(nil, value: isHovering)
                 // No animation on the drop cue: it must snap off the instant the
                 // drag leaves or commits, as on the live row.

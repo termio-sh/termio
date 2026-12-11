@@ -190,18 +190,24 @@ enum ChromeGlyph {
 
 /// The glass of whatever is "this one": the selected tab, a selected session row, the row in your
 /// hand and the row a drag is held over. A face a step lighter than the ground, a hairline, and
-/// `GlassRim`. Light adds Rex's tab-selection lift, a 10% ink edge and a soft 1.5pt drop: a light
-/// ground is the terminal background, often white, and a white face has nothing to stand off.
+/// `GlassRim`. Light draws Rex's tab-selection lift instead: a 1pt ink edge at Rex's
+/// `border-strong` contrast and a soft 1.5pt drop, with no rim. A light ground is the terminal
+/// background, often white, and a white face has nothing to stand off; the rim's white stroke
+/// lay over the edge and washed it out.
 struct SelectionGlass<S: InsettableShape>: View {
     let shape: S
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let dark = colorScheme == .dark
-        shape.fill(Color.white.opacity(dark ? 0.09 : 0.55))
-            .shadow(color: .black.opacity(dark ? 0 : 0.1), radius: 1.75, y: 1.5)
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5))
-            .overlay(GlassRim(shape: shape))
+        if colorScheme == .dark {
+            shape.fill(Color.white.opacity(0.09))
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5))
+                .overlay(GlassRim(shape: shape))
+        } else {
+            shape.fill(Color.white.opacity(0.55))
+                .shadow(color: .black.opacity(0.1), radius: 1.75, y: 1.5)
+                .overlay(shape.strokeBorder(Color.black.opacity(0.14), lineWidth: 1))
+        }
     }
 }
 
