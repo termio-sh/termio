@@ -373,13 +373,13 @@ extension AppSettings {
     /// Character spacing in points: device pixels as Ghostty counts them, or a
     /// share of the cell's advance. The cell is an "M", not `maximumAdvancement`,
     /// which a wide glyph in the font can make twice the cell.
+    /// Negative spacing stops where the terminal does, at a cell one pixel wide.
     func terminalTracking(for font: NSFont) -> CGFloat {
         let spacing = CGFloat(characterSpacing)
-        if characterSpacingUnit == .percent {
-            let cell = ("M" as NSString).size(withAttributes: [.font: font]).width
-            return cell * spacing / 100
-        }
-        return spacing / (NSScreen.main?.backingScaleFactor ?? 2)
+        let pixel = 1 / (NSScreen.main?.backingScaleFactor ?? 2)
+        let cell = ("M" as NSString).size(withAttributes: [.font: font]).width
+        let tracking = characterSpacingUnit == .percent ? cell * spacing / 100 : spacing * pixel
+        return max(tracking, pixel - cell)
     }
 
     private static func hasWeightAxis(_ font: NSFont) -> Bool {
