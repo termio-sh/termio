@@ -75,6 +75,28 @@ struct AppearanceSettingsTab: View {
                 SectionHeaderLabel(title: localized("Layout"))
             }
             Section {
+                Toggle(isOn: $settings.highlightActivePane) {
+                    SettingsLabel(
+                        title: localized("Highlight active pane"),
+                        subtext: localized("Draws a stronger border around the focused pane in a split.")
+                    )
+                }
+                .toggleStyle(.switch)
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        Slider(value: $settings.inactivePaneOpacity, in: 0.3...1.0, step: 0.05)
+                            .frame(width: 160)
+                        Text(settings.inactivePaneOpacity.formatted(.percent.precision(.fractionLength(0))))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, alignment: .trailing)
+                    }
+                } label: {
+                    SettingsLabel(
+                        title: localized("Inactive pane opacity"),
+                        subtext: localized("How opaque panes without focus draw. Set to 100% to turn dimming off.")
+                    )
+                }
                 Toggle(isOn: $settings.autobalanceSplits) {
                     SettingsLabel(
                         title: localized("Autobalance splits"),

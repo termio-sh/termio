@@ -675,6 +675,18 @@ enum SettingsSearchCatalog {
             keywords: "interface font size row padding compact roomy density"
         ),
         SettingsSearchItem(
+            id: "appearance.highlightActivePane", tab: .appearance,
+            title: localized("Highlight active pane"),
+            detail: localized("Draw a stronger border around the focused pane in a split."),
+            keywords: "panes active focused border highlight edge"
+        ),
+        SettingsSearchItem(
+            id: "appearance.inactivePaneOpacity", tab: .appearance,
+            title: localized("Inactive pane opacity"),
+            detail: localized("Dim panes without focus in a split."),
+            keywords: "panes inactive dim dimming fade opacity content"
+        ),
+        SettingsSearchItem(
             id: "appearance.autobalanceSplits", tab: .appearance,
             title: localized("Autobalance splits"),
             detail: localized("Even out panes when one opens or closes."),

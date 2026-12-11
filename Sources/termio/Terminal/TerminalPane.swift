@@ -204,7 +204,7 @@ struct TerminalPane: View {
                 // Rex's inactive-pane fade, mode "both": a card without focus draws its surface
                 // and its content each at this opacity, so the focused card stands out. A lifted
                 // card dims further so it reads as vacated while in hand.
-                let baseFade = isSelected || store.splitRoot == nil ? 1 : PaneCard.inactivePaneOpacity
+                let baseFade = isSelected || store.splitRoot == nil ? 1 : settings.inactivePaneOpacity
                 let fade = isDraggedSource ? PaneCard.liftedSourceOpacity : baseFade
                 let isVisible = zoomed ? isSelected : visibleIDs.contains(id)
                 // Zoom is a real geometry change, so the zoomed pane does take the
@@ -368,7 +368,10 @@ struct TerminalPane: View {
                 }
                 // Over the surface, not behind it: the surface is square-cornered, so
                 // a border drawn underneath would lose its rounded bottom corners.
-                PaneCardBorder(isDraggedSource: isDraggedSource)
+                PaneCardBorder(
+                    isDraggedSource: isDraggedSource,
+                    isHighlighted: settings.highlightActivePane && isSelected && store.splitRoot != nil && !zoomed
+                )
                     .frame(width: card.width, height: card.height)
                     .position(x: card.midX, y: card.midY)
                     .opacity(isVisible ? 1 : 0)
@@ -948,7 +951,7 @@ private struct InactiveWindowPane: View {
                     ForEach(Array(frames.keys), id: \.self) { id in
                         if let session = store.session(id), let card = frames[id] {
                             cardView(session, frame: card, bounds: bounds, shownLive: shownLive.contains(id),
-                                     fade: frames.count > 1 && id != selection ? PaneCard.inactivePaneOpacity : 1)
+                                     fade: frames.count > 1 && id != selection ? settings.inactivePaneOpacity : 1)
                         }
                     }
                 } else {
@@ -2281,6 +2284,7 @@ private struct PaneCardProbeView: NSViewRepresentable {
 /// Rex draws 0.7 pt, which a Retina display smears across two pixels.
 private struct PaneCardBorder: View {
     var isDraggedSource = false
+    var isHighlighted = false
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
 
@@ -2289,6 +2293,11 @@ private struct PaneCardBorder: View {
         if isDraggedSource {
             shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.22),
                                style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        } else if isHighlighted {
+            shape.strokeBorder(
+                Color.primary.opacity(colorScheme == .dark ? 0.55 : 0.45),
+                lineWidth: 1.5
+            )
         } else if colorScheme == .dark {
             shape.strokeBorder(Color.white.opacity(0.15), lineWidth: 0.8)
                 .blendMode(.plusLighter)

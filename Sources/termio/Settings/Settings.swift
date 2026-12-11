@@ -210,6 +210,7 @@ final class AppSettings: ObservableObject {
         Key.analyticsEnabled,
         Key.tabLayout, Key.dimIgnoredFiles,
         Key.autobalanceSplits, Key.focusFollowsMouse,
+        Key.highlightActivePane, Key.inactivePaneOpacity,
         Key.diffSplitView,
     ]
 
@@ -287,6 +288,8 @@ final class AppSettings: ObservableObject {
         static let tabLayout = "sidebar.tabLayout"
         static let autobalanceSplits = "panes.autobalanceSplits"
         static let focusFollowsMouse = "panes.focusFollowsMouse"
+        static let highlightActivePane = "panes.highlightActive"
+        static let inactivePaneOpacity = "panes.inactiveOpacity"
         static let recentProjects = "welcome.recentProjects"
         static let setupFinished = "setup.finished"
         static let currentDevice = "devices.current"
@@ -480,6 +483,24 @@ final class AppSettings: ObservableObject {
     /// Whether moving the pointer over a split pane focuses it without clicking.
     @Published var focusFollowsMouse: Bool {
         didSet { store.set(focusFollowsMouse, forKey: Key.focusFollowsMouse) }
+    }
+
+    /// Whether the focused pane in a split draws a stronger monochrome border.
+    @Published var highlightActivePane: Bool {
+        didSet { store.set(highlightActivePane, forKey: Key.highlightActivePane) }
+    }
+
+    /// Content opacity (0.3–1.0) applied to unfocused panes in a split.
+    @Published var inactivePaneOpacity: Double {
+        didSet {
+            let clamped = Self.clampedInactivePaneOpacity(inactivePaneOpacity)
+            if clamped != inactivePaneOpacity { inactivePaneOpacity = clamped; return }
+            store.set(inactivePaneOpacity, forKey: Key.inactivePaneOpacity)
+        }
+    }
+
+    static func clampedInactivePaneOpacity(_ value: Double) -> Double {
+        min(1.0, max(0.3, value))
     }
 
     /// Folders the user has opened, most-recent first, so the welcome page's
@@ -893,6 +914,8 @@ final class AppSettings: ObservableObject {
             Key.tabLayout: "vertical",
             Key.autobalanceSplits: true,
             Key.focusFollowsMouse: false,
+            Key.highlightActivePane: false,
+            Key.inactivePaneOpacity: 0.7,
             // Notifications ship on (macOS's own permission prompt is the real
             // gate); the sound stays opt-in so a finishing agent is never noisy
             // by default.
@@ -979,6 +1002,8 @@ final class AppSettings: ObservableObject {
         tabLayout = store.string(Key.tabLayout).flatMap(TabLayout.init) ?? .vertical
         autobalanceSplits = store.bool(Key.autobalanceSplits)
         focusFollowsMouse = store.bool(Key.focusFollowsMouse)
+        highlightActivePane = store.bool(Key.highlightActivePane)
+        inactivePaneOpacity = Self.clampedInactivePaneOpacity(store.double(Key.inactivePaneOpacity))
         recentProjects = defaults.data(forKey: Key.recentProjects)
             .flatMap { try? JSONDecoder().decode([RecentProject].self, from: $0) } ?? []
         setupFinished = defaults.bool(forKey: Key.setupFinished)
