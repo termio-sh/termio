@@ -17,6 +17,20 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.83.1",
+    date: "2026-12-11",
+    title: "The microphone works in Termio",
+    changes: {
+      improved: [
+        "Agents start inside a project. Chats and the ~/.termio/chats folder are gone, and a loose row is a shell.",
+      ],
+      fixed: [
+        "Programs in Termio, such as voice input for an agent, can use the microphone.",
+        "An agent resumes in the folder it ran in.",
+      ],
+    },
+  },
+  {
     version: "0.83.0",
     date: "2026-12-10",
     title: "Tabs that survive a reboot, and a sidebar that moves like Rex",
