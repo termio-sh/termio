@@ -132,6 +132,19 @@ open class Theme {
             boldCodeFont = font
         }
 
+        #if os(macOS)
+        // termio addition: the styled faces keep the code font's feature settings (ligatures
+        // off) and fallback cascade, which the family-and-face descriptors above drop.
+        let carried = font.fontDescriptor.fontAttributes.filter { $0.key == .featureSettings || $0.key == .cascadeList }
+        if !carried.isEmpty {
+            func carry(_ styled: RPFont) -> RPFont {
+                RPFont(descriptor: styled.fontDescriptor.addingAttributes(carried), size: styled.pointSize) ?? styled
+            }
+            boldCodeFont = carry(boldCodeFont)
+            italicCodeFont = carry(italicCodeFont)
+        }
+        #endif
+
         if(themeDict != nil)
         {
             themeDict = strippedThemeToTheme(strippedTheme)
