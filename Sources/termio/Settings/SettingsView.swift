@@ -926,17 +926,32 @@ private struct SettingsPage: Equatable {
 struct SettingsIconTile: View {
     let tab: SettingsTab
     let size: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        // Apple's recipe: a filled SF Symbol on a flat tile with only a faint top
-        // light, no rim. A line glyph, a shine and a hairline read as plastic.
-        let shape = RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+        // Rex's glass tile: a vertical gradient, a lit rim that fades down the
+        // sides into a faint dark lip, and a hairline drop shadow. The glyph
+        // carries its own small shadow so it sits on the glass, not in it.
+        let style = tab.tile(dark: colorScheme == .dark)
+        let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+        let fill: AnyShapeStyle = style.fill.count > 2
+            ? AnyShapeStyle(LinearGradient(colors: style.fill, startPoint: .topLeading, endPoint: .bottomTrailing))
+            : AnyShapeStyle(LinearGradient(colors: style.fill, startPoint: .top, endPoint: .bottom))
         Image(systemName: tab.symbol)
-            .font(.system(size: size * 0.55, weight: .medium))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.52, weight: .semibold))
+            .foregroundStyle(style.glyph)
+            .shadow(color: .black.opacity(0.18), radius: 0.5, y: 0.5)
             .frame(width: size, height: size)
             .background {
-                shape.fill(tab.tint.gradient)
+                shape.fill(fill)
+                    .overlay(shape.strokeBorder(LinearGradient(
+                        stops: [
+                            .init(color: .white.opacity(0.55), location: 0),
+                            .init(color: .white.opacity(0.08), location: 0.45),
+                            .init(color: .black.opacity(0.14), location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
+                    .shadow(color: .black.opacity(0.22), radius: 0.6, y: 0.6)
             }
     }
 }

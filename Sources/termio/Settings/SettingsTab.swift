@@ -134,21 +134,28 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The fill of the sidebar's icon tile, in System Settings' own colours where a
-    /// pane has a counterpart there (General and Keyboard grey, Interface near
-    /// black, Notifications red). Colour here is navigation, found before the label
-    /// is read, not brand chrome: selection, toggles, and buttons stay grey.
-    var tint: Color {
+    /// The icon tile's fill, top to bottom, and its glyph colour. Rex's tokens:
+    /// a gradient about 10% lighter at the top than the bottom, white glyphs on
+    /// saturated tiles, grey glyphs on the neutral light tiles, which turn dark
+    /// in dark mode, and a green prompt on Terminal's near-black tile.
+    func tile(dark: Bool) -> (fill: [Color], glyph: Color) {
+        func hex(_ value: UInt32) -> Color {
+            Color(.sRGB, red: Double((value >> 16) & 0xff) / 255,
+                  green: Double((value >> 8) & 0xff) / 255, blue: Double(value & 0xff) / 255)
+        }
         switch self {
-        case .server: return Color(nsColor: .systemIndigo)
-        case .general, .keyboard: return Color(nsColor: .systemGray)
-        case .interface: return Color(red: 0.24, green: 0.24, blue: 0.26)
-        case .themes: return Color(nsColor: .systemPink)
-        case .terminal: return Color(red: 0.11, green: 0.11, blue: 0.12)
-        case .agents: return Color(nsColor: .systemPurple)
-        case .notifications: return Color(nsColor: .systemRed)
-        case .remoteHosts: return Color(nsColor: .systemBlue)
-        case .community: return Color(nsColor: .systemGreen)
+        case .server: return ([hex(0x8F9BFF), hex(0x5A5CE6)], .white)
+        case .general: return ([hex(0xBFC5CB), hex(0x9DA3AC)], .white)
+        case .interface, .keyboard:
+            return dark
+                ? ([hex(0x5A5C5E), hex(0x3A3C3E)], hex(0xE4E6E8))
+                : ([hex(0xF6F8FA), hex(0xDDE0E3)], hex(0x6E737A))
+        case .themes: return ([hex(0x00C8FF), hex(0x7DE202), hex(0xF8CC00), hex(0xFF6A3D)], .white)
+        case .terminal: return ([hex(0x485D48), hex(0x1A2813)], hex(0x7DF28C))
+        case .agents: return ([hex(0xB79BFF), hex(0x7B4DFF)], .white)
+        case .notifications: return ([hex(0xFF9E7A), hex(0xFF6024)], .white)
+        case .remoteHosts: return ([hex(0xE886FF), hex(0xC34EFE)], .white)
+        case .community: return ([hex(0x7EE38E), hex(0x2FBF55)], .white)
         }
     }
 
@@ -158,7 +165,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .server: return "server.rack"
         case .general: return "gearshape.fill"
-        case .interface: return "circle.lefthalf.filled"
+        case .interface: return "macwindow"
         case .themes: return "paintpalette.fill"
         case .terminal: return "apple.terminal.fill"
         case .keyboard: return "keyboard.fill"

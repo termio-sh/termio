@@ -31,7 +31,15 @@ struct AppearanceSettingsTab: View {
             }
 
             Section {
-                TabLayoutCards(selection: $settings.tabLayout)
+                LabeledContent(localized("Tab layout")) {
+                    IconSegmentedControl(
+                        options: [
+                            .init(title: TabLayout.vertical.displayName, systemImage: "sidebar.left", value: .vertical),
+                            .init(title: TabLayout.horizontal.displayName, systemImage: "rectangle.topthird.inset.filled", value: .horizontal),
+                        ],
+                        selection: $settings.tabLayout)
+                    .fixedSize()
+                }
                 NavigationLink(value: SidebarCustomizationRoute()) {
                     Text(localized("Customize Sidebar…"))
                 }
@@ -48,7 +56,7 @@ struct AppearanceSettingsTab: View {
                     .toggleStyle(.switch)
                 LabeledContent(localized("Inactive pane opacity")) {
                     HStack(spacing: 8) {
-                        Slider(value: $settings.inactivePaneOpacity, in: 0.3...1.0, step: 0.05)
+                        Slider(value: $settings.inactivePaneOpacity, in: 0.3...1.0)
                             .frame(width: 160)
                         Text(settings.inactivePaneOpacity.formatted(.percent.precision(.fractionLength(0))))
                             .monospacedDigit()
@@ -114,50 +122,31 @@ private extension View {
 
 // MARK: - Picture Cards
 
-/// Three schematic window cards for Auto, Light, and Dark appearance.
+/// Auto, Light and Dark as Rex and System Settings show them: a small window
+/// on a desktop, so the choice is seen rather than read.
 private struct AppearanceModeCards: View {
     @Binding var selection: AppearanceMode
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 18) {
             ForEach(AppearanceMode.allCases) { mode in
                 SettingsPictureCard(
                     title: mode.displayName,
                     isSelected: selection == mode,
                     action: { selection = mode }
                 ) {
-                    AppearanceCardArtwork(mode: mode)
+                    AppearancePictogram(mode: mode)
                 }
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
     }
 }
 
-/// Two schematic window cards for Vertical and Horizontal tab layouts.
-private struct TabLayoutCards: View {
-    @Binding var selection: TabLayout
-
-    var body: some View {
-        HStack(spacing: 14) {
-            ForEach(TabLayout.allCases) { layout in
-                SettingsPictureCard(
-                    title: layout.displayName,
-                    isSelected: selection == layout,
-                    action: { selection = layout }
-                ) {
-                    TabLayoutCardArtwork(layout: layout)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-    }
-}
-
-/// Clickable schematic option card using the same neutral ink selection ring as
-/// `ThemeStrip` — never accent blue.
+/// A selectable picture: artwork on a desktop backdrop, its name under it, and
+/// when chosen an accent ring set off from the card by a gap, the shape System
+/// Settings uses for wallpapers and appearances.
 private struct SettingsPictureCard<Artwork: View>: View {
     let title: String
     let isSelected: Bool
@@ -166,28 +155,29 @@ private struct SettingsPictureCard<Artwork: View>: View {
 
     @State private var isHovering = false
 
-    private let cornerRadius: CGFloat = 12
-    private let ringGap: CGFloat = 2
+    private let cornerRadius: CGFloat = 13
+    private let ringGap: CGFloat = 3
+    private let ringWidth: CGFloat = 3
 
     var body: some View {
+        let card = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Button(action: action) {
-            VStack(spacing: 6) {
-                artwork()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 78)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(isHovering ? InkStyle.strongStroke : InkStyle.stroke, lineWidth: 1)
-                    )
-                    .padding(ringGap)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius + ringGap, style: .continuous)
-                            .strokeBorder(Color.accentColor.opacity(isSelected ? 1 : 0), lineWidth: 2.5)
-                    )
+            VStack(spacing: 7) {
+                ZStack {
+                    DesktopBackdrop()
+                    artwork()
+                }
+                .frame(width: 112, height: 84)
+                .clipShape(card)
+                .overlay(card.strokeBorder(Color.black.opacity(0.10), lineWidth: 0.5))
+                .padding(ringGap + ringWidth)
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius + ringGap + ringWidth, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: ringWidth)
+                        .opacity(isSelected ? 1 : 0)
+                )
                 Text(title)
-                    .font(.system(size: 12))
-                    .fontWeight(isSelected ? .semibold : .regular)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected || isHovering ? .primary : .secondary)
                     .lineLimit(1)
             }
@@ -200,207 +190,146 @@ private struct SettingsPictureCard<Artwork: View>: View {
     }
 }
 
-/// Clean schematic mini-window for Auto, Light, or Dark — drawn directly on a
-/// neutral desk ground without a loud wallpaper.
-private struct AppearanceCardArtwork: View {
-    let mode: AppearanceMode
-
+/// A blue desktop for the picture cards: a deep diagonal gradient crossed by a
+/// few soft light bands, drawn here so no wallpaper ships in the bundle.
+private struct DesktopBackdrop: View {
     var body: some View {
-        switch mode {
-        case .light:
-            window(dark: false)
-        case .dark:
-            window(dark: true)
-        case .system:
-            GeometryReader { geo in
-                ZStack {
-                    window(dark: false)
-                        .mask(alignment: .leading) {
-                            Rectangle().frame(width: geo.size.width / 2)
-                        }
-                    window(dark: true)
-                        .mask(alignment: .trailing) {
-                            Rectangle().frame(width: geo.size.width / 2)
-                        }
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.18))
-                        .frame(width: 0.5)
-                }
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                LinearGradient(
+                    colors: [Color(red: 0.05, green: 0.62, blue: 1.0), Color(red: 0.0, green: 0.36, blue: 0.86)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing)
+                Ellipse()
+                    .fill(Color(red: 0.35, green: 0.85, blue: 1.0).opacity(0.28))
+                    .frame(width: w * 1.1, height: h * 0.9)
+                    .rotationEffect(.degrees(-28))
+                    .offset(x: w * 0.42, y: h * 0.55)
+                Ellipse()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(width: w * 0.55, height: h * 1.6)
+                    .rotationEffect(.degrees(24))
+                    .offset(x: -w * 0.30, y: -h * 0.10)
+                Ellipse()
+                    .fill(Color(red: 0.0, green: 0.25, blue: 0.75).opacity(0.30))
+                    .frame(width: w * 0.9, height: h * 0.7)
+                    .rotationEffect(.degrees(-18))
+                    .offset(x: -w * 0.25, y: h * 0.62)
             }
-        }
-    }
-
-    private func window(dark: Bool) -> some View {
-        let desk = dark ? Color(white: 0.14) : Color(white: 0.91)
-        let sidebar = dark ? Color(white: 0.20) : Color(white: 0.96)
-        let canvas = dark ? Color(white: 0.09) : Color(white: 1.0)
-        let ink = dark ? Color.white : Color.black
-        let border = dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10)
-
-        return ZStack {
-            desk
-            HStack(spacing: 4) {
-                // Miniature sidebar
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 2.5) {
-                        ForEach(0..<3, id: \.self) { _ in
-                            Circle().fill(ink.opacity(0.22)).frame(width: 4, height: 4)
-                        }
-                    }
-                    .padding(.bottom, 2)
-                    Capsule().fill(ink.opacity(0.16)).frame(height: 5)
-                    Capsule().fill(ink.opacity(0.08)).frame(width: 24, height: 4)
-                    Capsule().fill(ink.opacity(0.08)).frame(width: 20, height: 4)
-                    Spacer(minLength: 0)
-                }
-                .padding(5)
-                .frame(width: 36)
-                .background(sidebar)
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(border, lineWidth: 0.5)
-                )
-
-                // Miniature terminal card
-                VStack(alignment: .leading, spacing: 4.5) {
-                    Capsule().fill(ink.opacity(0.22)).frame(width: 26, height: 3.5)
-                    Divider().opacity(0.25)
-                    HStack(spacing: 3) {
-                        Capsule().fill(ink.opacity(0.55)).frame(width: 18, height: 3)
-                        Capsule().fill(ink.opacity(0.25)).frame(width: 26, height: 3)
-                    }
-                    Capsule().fill(ink.opacity(0.32)).frame(width: 40, height: 3)
-                    HStack(spacing: 2) {
-                        Capsule().fill(ink.opacity(0.45)).frame(width: 12, height: 3)
-                        RoundedRectangle(cornerRadius: 1).fill(ink.opacity(0.75)).frame(width: 4, height: 6)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(canvas)
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(border, lineWidth: 0.5)
-                )
-            }
-            .padding(8)
         }
         .accessibilityHidden(true)
     }
 }
 
-/// Clean schematic mini-window contrasting Vertical sidebar tabs against a
-/// Horizontal top tab strip.
-private struct TabLayoutCardArtwork: View {
-    let layout: TabLayout
-    @Environment(\.colorScheme) private var colorScheme
+/// A miniature window: traffic lights, a wide pane over two small ones. Auto
+/// splits it on the diagonal into its light and dark halves.
+private struct AppearancePictogram: View {
+    let mode: AppearanceMode
 
     var body: some View {
-        let dark = colorScheme == .dark
-        let desk = dark ? Color(white: 0.14) : Color(white: 0.91)
-        let sidebar = dark ? Color(white: 0.20) : Color(white: 0.96)
-        let canvas = dark ? Color(white: 0.09) : Color(white: 1.0)
-        let ink = dark ? Color.white : Color.black
-        let border = dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10)
-
-        ZStack {
-            desk
-            HStack(spacing: 5) {
-                if layout == .vertical {
-                    // Wide sidebar listing tabs vertically
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 2.5) {
-                            ForEach(0..<3, id: \.self) { _ in
-                                Circle().fill(ink.opacity(0.22)).frame(width: 4, height: 4)
-                            }
-                        }
-                        .padding(.bottom, 2)
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(ink.opacity(0.20))
-                            .frame(height: 8)
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(ink.opacity(0.08))
-                            .frame(height: 7)
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(ink.opacity(0.08))
-                            .frame(height: 7)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(5)
-                    .frame(width: 52)
-                    .background(sidebar)
-                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(border, lineWidth: 0.5)
-                    )
-
-                    terminalPane(canvas: canvas, ink: ink, border: border)
-                } else {
-                    // Compact project rail + horizontal tab strip above the pane
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 2.5) {
-                            ForEach(0..<3, id: \.self) { _ in
-                                Circle().fill(ink.opacity(0.22)).frame(width: 4, height: 4)
-                            }
-                        }
-                        .padding(.bottom, 2)
-                        Capsule().fill(ink.opacity(0.18)).frame(height: 6)
-                        Capsule().fill(ink.opacity(0.08)).frame(height: 5)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(5)
-                    .frame(width: 34)
-                    .background(sidebar)
-                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(border, lineWidth: 0.5)
-                    )
-
-                    VStack(spacing: 4) {
-                        HStack(spacing: 4) {
-                            Capsule()
-                                .fill(canvas)
-                                .overlay(Capsule().strokeBorder(border, lineWidth: 0.5))
-                                .frame(height: 10)
-                            Capsule()
-                                .fill(ink.opacity(0.09))
-                                .frame(height: 10)
-                            Capsule()
-                                .fill(ink.opacity(0.09))
-                                .frame(height: 10)
-                        }
-                        terminalPane(canvas: canvas, ink: ink, border: border)
-                    }
+        Group {
+            switch mode {
+            case .light: window(dark: false)
+            case .dark: window(dark: true)
+            case .system:
+                ZStack {
+                    window(dark: true)
+                    window(dark: false)
+                        .mask(DiagonalHalf())
                 }
             }
-            .padding(8)
         }
+        .frame(width: 46, height: 42)
+        .shadow(color: .black.opacity(0.28), radius: 3, y: 1.5)
         .accessibilityHidden(true)
     }
 
-    private func terminalPane(canvas: Color, ink: Color, border: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 3) {
-                Capsule().fill(ink.opacity(0.50)).frame(width: 20, height: 3)
-                Capsule().fill(ink.opacity(0.22)).frame(width: 30, height: 3)
+    private func window(dark: Bool) -> some View {
+        let frame = dark ? Color(red: 0.11, green: 0.12, blue: 0.15) : Color(white: 0.97)
+        let panel = dark ? Color(red: 0.17, green: 0.19, blue: 0.24) : Color.white
+        let edge = dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10)
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 2) {
+                Circle().fill(Color(red: 1.0, green: 0.37, blue: 0.34))
+                Circle().fill(Color(red: 1.0, green: 0.74, blue: 0.18))
+                Circle().fill(Color(red: 0.16, green: 0.78, blue: 0.25))
             }
-            Capsule().fill(ink.opacity(0.28)).frame(width: 44, height: 3)
-            Capsule().fill(ink.opacity(0.18)).frame(width: 32, height: 3)
-            Spacer(minLength: 0)
+            .frame(width: 14, height: 4)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(panel)
+                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(edge, lineWidth: 0.5))
+            HStack(spacing: 3) {
+                ForEach(0..<2, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(panel)
+                        .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(edge, lineWidth: 0.5))
+                }
+            }
+            .frame(height: 11)
         }
-        .padding(7)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(canvas)
-        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(border, lineWidth: 0.5)
-        )
+        .padding(4)
+        .background(shape.fill(frame))
+        .overlay(shape.strokeBorder(edge, lineWidth: 0.5))
+    }
+}
+
+/// The top-left half of a rectangle, cut on the diagonal.
+private struct DiagonalHalf: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX * 0.62, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX * 0.38, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// An AppKit segmented control with an SF Symbol beside each label, Rex's
+/// Toolbar layout control. SwiftUI's segmented picker shows text or an image,
+/// never both, on macOS.
+struct IconSegmentedControl<Value: Hashable>: NSViewRepresentable {
+    struct Option {
+        let title: String
+        let systemImage: String
+        let value: Value
+    }
+
+    let options: [Option]
+    @Binding var selection: Value
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl()
+        control.segmentCount = options.count
+        control.trackingMode = .selectOne
+        control.target = context.coordinator
+        control.action = #selector(Coordinator.changed(_:))
+        for (index, option) in options.enumerated() {
+            control.setLabel(option.title, forSegment: index)
+            control.setImage(NSImage(systemSymbolName: option.systemImage, accessibilityDescription: nil), forSegment: index)
+            control.setImageScaling(.scaleProportionallyDown, forSegment: index)
+        }
+        control.setContentHuggingPriority(.required, for: .horizontal)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.parent = self
+        control.selectedSegment = options.firstIndex { $0.value == selection } ?? -1
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    final class Coordinator: NSObject {
+        var parent: IconSegmentedControl
+        init(parent: IconSegmentedControl) { self.parent = parent }
+
+        @MainActor @objc func changed(_ control: NSSegmentedControl) {
+            guard parent.options.indices.contains(control.selectedSegment) else { return }
+            parent.selection = parent.options[control.selectedSegment].value
+        }
     }
 }
 
