@@ -638,4 +638,48 @@ final class TermiodStatusTests: XCTestCase {
         store.noteWorkingDirectory("/tmp", for: session.id)
         XCTAssertEqual(store.session(session.id)?.lastWorkingDirectory, "/tmp")
     }
+
+    func testPerStateNotificationChannelsControlTabBadgesAndDockCount() {
+        let s1 = Session(title: "Claude Code", agent: .claudeCode)
+        let s2 = Session(title: "Codex", agent: .codex)
+        let workspace = Workspace(name: "Sessions")
+        let project = Project(workspaceID: workspace.id, name: "termio", path: "/code/termio",
+                              branch: "main", sessions: [s1, s2])
+        let suite = "termiod-notif-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(suite).json")
+        let settings = AppSettings(
+            defaults: defaults,
+            settingsStore: SettingsStore(defaults: defaults, fileURL: file, domainName: nil))
+        let store = TermioStore(workspaces: [workspace], projects: [project], settings: settings)
+
+        store.applyTermiodStatus(status("failed"), for: s1.id)
+        store.applyTermiodStatus(status("done"), for: s2.id)
+
+        XCTAssertEqual(store.notificationState(for: s1.id), .error)
+        XCTAssertEqual(store.notificationState(for: s2.id), .done)
+        // Default: Error counts in Dock badge; Done does not.
+        XCTAssertEqual(store.dockBadgeCount(), 1)
+        XCTAssertEqual(store.tabBadgeStatus(for: s1.id), .needsAttention)
+        XCTAssertEqual(store.tabBadgeStatus(for: s2.id), .done)
+
+        // Turn off Tab badge for Error and turn on Dock badge for Done.
+        var errorChannels = settings.channels(for: .error)
+        errorChannels.tabBadge = false
+        settings.setChannels(errorChannels, for: .error)
+
+        var doneChannels = settings.channels(for: .done)
+        doneChannels.dockBadge = true
+        settings.setChannels(doneChannels, for: .done)
+
+        XCTAssertEqual(store.tabBadgeStatus(for: s1.id), .idle)
+        XCTAssertEqual(store.dockBadgeCount(), 2)
+
+        // Reloading from disk preserves overrides.
+        let reloaded = AppSettings(
+            defaults: defaults,
+            settingsStore: SettingsStore(defaults: defaults, fileURL: file, domainName: nil))
+        XCTAssertFalse(reloaded.channels(for: .error).tabBadge)
+        XCTAssertTrue(reloaded.channels(for: .done).dockBadge)
+    }
 }

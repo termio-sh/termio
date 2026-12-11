@@ -60,6 +60,7 @@ final class TaskNotificationCenter: NSObject {
     /// any notification is clicked — including one whose click launches the app.
     func activate(store: TermioStore) {
         self.store = store
+        store.syncDockBadge()
         guard AppChannel.isTermioAppBundle else { return }
         UNUserNotificationCenter.current().delegate = self
         // Ask for authorization eagerly, at launch, when the feature is on.
@@ -98,13 +99,16 @@ final class TaskNotificationCenter: NSObject {
         states[id]?.toolCapable = true
     }
 
-    /// A session's status settled on a "your turn" state. Called from the status
-    /// choke point (`TermioStore.setStatus`) on genuine transitions only, which
-    /// is what keeps one completion to one notification.
-    func sessionDidSettle(_ id: Session.ID, status: SessionStatus) {
+    /// A session entered a live agent state. Called from the status choke point
+    /// (`TermioStore.setStatus`) on genuine transitions only, which is what keeps
+    /// one transition to one notification or sound.
+    func sessionDidEnterState(_ id: Session.ID, state: AgentNotificationState) {
         let turn = states[id]
-        states[id]?.workingSince = nil
-        guard AppChannel.isTermioAppBundle, let store, store.settings.notifyOnTaskCompletion else { return }
+        if state != .working { states[id]?.workingSince = nil }
+        guard AppChannel.isTermioAppBundle, let store else { return }
+        let wantsBanner = store.settings.shouldPostNotification(for: state)
+        let wantsSound = store.settings.shouldPlaySound(for: state)
+        guard wantsBanner || wantsSound else { return }
         guard let session = store.session(id) else { return }
         let agent = store.effectiveAgent(for: session)
         // Only real agent turns notify; a plain terminal's bell/OSC noise doesn't.
@@ -117,8 +121,8 @@ final class TaskNotificationCenter: NSObject {
             Log.app.debug("notification suppressed for \(id, privacy: .public): termio is frontmost")
             return
         }
-        if status == .done {
-            // A quick reply isn't worth an interruption; a blocked agent always is.
+        if state == .done {
+            // A quick reply isn't worth an interruption; a blocked or failed agent always is.
             if let since = turn?.workingSince,
                Date().timeIntervalSince(since) < Self.minimumTurnDuration {
                 Log.app.debug("notification suppressed for \(id, privacy: .public): turn shorter than \(Self.minimumTurnDuration, privacy: .public)s")
@@ -132,16 +136,28 @@ final class TaskNotificationCenter: NSObject {
             }
         }
 
+        guard wantsBanner else {
+            if wantsSound { NSSound.beep() }
+            return
+        }
+
         let content = UNMutableNotificationContent()
-        content.title = status == .needsAttention
-            ? "\(agent.displayName) needs your input"
-            : "\(agent.displayName) finished"
+        switch state {
+        case .working:
+            content.title = "\(agent.displayName) started working"
+        case .needsYou:
+            content.title = "\(agent.displayName) needs your input"
+        case .error:
+            content.title = "\(agent.displayName) failed"
+        case .done:
+            content.title = "\(agent.displayName) finished"
+        }
         if let project = store.project(for: id) { content.subtitle = project.name }
         content.body = store.displayTitle(for: session)
-        if store.settings.notificationSoundEnabled { content.sound = .default }
+        if wantsSound { content.sound = .default }
         content.userInfo = [Self.sessionKey: id.uuidString]
 
-        // One identifier per session: a follow-up settle *replaces* the delivered
+        // One identifier per session: a follow-up transition *replaces* the delivered
         // banner rather than stacking, so a session never shows two at once.
         let generation = states[id, default: TurnState()].generation
         deliver(content, identifier: Self.identifier(for: id), agent: agent) { [weak self] in
@@ -151,7 +167,7 @@ final class TaskNotificationCenter: NSObject {
             guard let self else { return false }
             return self.states[id]?.generation == generation
                 && self.store?.session(id) != nil
-                && self.store?.settings.notifyOnTaskCompletion == true
+                && self.store?.settings.shouldPostNotification(for: state) == true
         }
     }
 

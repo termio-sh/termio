@@ -786,9 +786,9 @@ enum SettingsSearchCatalog {
         ),
         SettingsSearchItem(
             id: "agents.notifications", tab: .agents,
-            title: localized("Task completion notifications"),
-            detail: localized("macOS alerts and sound when an agent finishes or needs input."),
-            keywords: "notification alert banner sound chime permission system settings"
+            title: localized("Agent notifications"),
+            detail: localized("Configure tab badges, macOS alerts, Dock badge, and sound per agent state."),
+            keywords: "notification alert banner sound chime dock badge tab badge working needs you blocked error done permission system settings"
         ),
         SettingsSearchItem(
             id: "agents.roster", tab: .agents,

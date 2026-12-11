@@ -318,7 +318,7 @@ struct TabIconStack: View {
     /// How many sessions behind the front card need you.
     private var waitingBehind: Int {
         ids.dropFirst().prefix(Self.depthScale.count - 1)
-            .filter { store.status(for: $0) == .needsAttention }.count
+            .filter { store.tabBadgeStatus(for: $0) == .needsAttention }.count
     }
 
     var body: some View {
@@ -480,7 +480,7 @@ private struct SessionTab: View {
         // one an × meant would be a guess.
         let closable = ids.count == 1 ? lead : nil
         HStack(spacing: 8) {
-            TabIconStack(ids: ids, status: store.combinedStatus(of: ids))
+            TabIconStack(ids: ids, status: store.combinedTabBadgeStatus(of: ids))
             Text(title)
                 .font(.system(size: 13, weight: isActive ? .medium : .regular))
                 .foregroundStyle(isActive ? .primary : .secondary)

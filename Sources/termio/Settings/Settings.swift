@@ -166,6 +166,93 @@ enum TabLayout: String, CaseIterable, Identifiable {
     }
 }
 
+/// The four live states an agent tab can report, each with its own notification
+/// channels. Raw values persist in `settings.json`.
+enum AgentNotificationState: String, CaseIterable, Identifiable, Codable, Hashable {
+    case working
+    case needsYou
+    case error
+    case done
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .working: return localized("Working")
+        case .needsYou: return localized("Needs you")
+        case .error: return localized("Error")
+        case .done: return localized("Done")
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .working: return localized("An agent is actively running a turn.")
+        case .needsYou: return localized("An agent stopped to ask for approval or input.")
+        case .error: return localized("An agent run failed.")
+        case .done: return localized("An agent finished its turn.")
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .working: return "arrow.trianglehead.2.clockwise"
+        case .needsYou: return "hand.raised"
+        case .error: return "exclamationmark.triangle"
+        case .done: return "checkmark.circle"
+        }
+    }
+}
+
+/// Which channels an agent state uses: sidebar/tab indicator, macOS banner,
+/// Dock icon count, and system alert sound.
+struct AgentNotificationChannels: Equatable, Hashable, Codable {
+    var tabBadge: Bool
+    var macOSNotification: Bool
+    var dockBadge: Bool
+    var sound: Bool
+
+    static func defaults(for state: AgentNotificationState) -> AgentNotificationChannels {
+        switch state {
+        case .working:
+            return AgentNotificationChannels(
+                tabBadge: true, macOSNotification: false, dockBadge: false, sound: false)
+        case .needsYou:
+            return AgentNotificationChannels(
+                tabBadge: true, macOSNotification: true, dockBadge: true, sound: true)
+        case .error:
+            return AgentNotificationChannels(
+                tabBadge: true, macOSNotification: true, dockBadge: true, sound: true)
+        case .done:
+            return AgentNotificationChannels(
+                tabBadge: true, macOSNotification: true, dockBadge: false, sound: true)
+        }
+    }
+
+    var jsonObject: [String: Bool] {
+        [
+            "tabBadge": tabBadge,
+            "macOSNotification": macOSNotification,
+            "dockBadge": dockBadge,
+            "sound": sound,
+        ]
+    }
+
+    init(tabBadge: Bool, macOSNotification: Bool, dockBadge: Bool, sound: Bool) {
+        self.tabBadge = tabBadge
+        self.macOSNotification = macOSNotification
+        self.dockBadge = dockBadge
+        self.sound = sound
+    }
+
+    init(jsonObject: [String: Any], fallback: AgentNotificationChannels) {
+        tabBadge = jsonObject["tabBadge"] as? Bool ?? fallback.tabBadge
+        macOSNotification = jsonObject["macOSNotification"] as? Bool ?? fallback.macOSNotification
+        dockBadge = jsonObject["dockBadge"] as? Bool ?? fallback.dockBadge
+        sound = jsonObject["sound"] as? Bool ?? fallback.sound
+    }
+}
+
 /// App-wide, persisted preferences. Plain values only — the translation into
 /// libghostty configuration lives in `TermioStore`, so this type stays free of
 /// terminal-core types and is trivial to read, test, and persist.
@@ -206,7 +293,7 @@ final class AppSettings: ObservableObject {
         Key.bypassPermissionAgents, Key.agentArguments, Key.disabledAgents,
         Key.addedAgents, Key.agentOrder, Key.agentHooksEnabled,
         Key.sessionControlEnabled, Key.letAgentsNameTabs, Key.githubIntegrationEnabled,
-        Key.notifyTaskCompletion, Key.notificationSound,
+        Key.notifyTaskCompletion, Key.notificationSound, Key.notificationStates,
         Key.analyticsEnabled,
         Key.tabLayout, Key.dimIgnoredFiles,
         Key.autobalanceSplits, Key.focusFollowsMouse,
@@ -282,6 +369,7 @@ final class AppSettings: ObservableObject {
         static let githubIntegrationEnabled = "github.integrationEnabled"
         static let notifyTaskCompletion = "notifications.taskCompletion"
         static let notificationSound = "notifications.sound"
+        static let notificationStates = "notifications.states"
         static let analyticsEnabled = "privacy.analyticsEnabled"
         static let dimIgnoredFiles = "files.dimIgnoredFiles"
         static let diffSplitView = "diff.splitView"
@@ -782,6 +870,56 @@ final class AppSettings: ObservableObject {
         didSet { store.set(notificationSoundEnabled, forKey: Key.notificationSound) }
     }
 
+    /// Per-state channel overrides (`Working`, `Needs you`, `Error`, `Done`).
+    /// Only states differing from defaults are written to `settings.json`.
+    @Published var notificationStates: [AgentNotificationState: AgentNotificationChannels] {
+        didSet {
+            var encoded: [String: [String: Bool]] = [:]
+            for state in AgentNotificationState.allCases {
+                let value = notificationStates[state] ?? .defaults(for: state)
+                if value != .defaults(for: state) {
+                    encoded[state.rawValue] = value.jsonObject
+                }
+            }
+            store.set(encoded.isEmpty ? nil : encoded, forKey: Key.notificationStates)
+        }
+    }
+
+    func channels(for state: AgentNotificationState) -> AgentNotificationChannels {
+        notificationStates[state] ?? .defaults(for: state)
+    }
+
+    func setChannels(_ channels: AgentNotificationChannels, for state: AgentNotificationState) {
+        var updated = notificationStates
+        updated[state] = channels
+        if updated != notificationStates { notificationStates = updated }
+    }
+
+    func showsTabBadge(for state: AgentNotificationState) -> Bool {
+        channels(for: state).tabBadge
+    }
+
+    func shouldPostNotification(for state: AgentNotificationState) -> Bool {
+        notifyOnTaskCompletion && channels(for: state).macOSNotification
+    }
+
+    func countsInDockBadge(for state: AgentNotificationState) -> Bool {
+        channels(for: state).dockBadge
+    }
+
+    func shouldPlaySound(for state: AgentNotificationState) -> Bool {
+        notificationSoundEnabled && channels(for: state).sound
+    }
+
+    func notificationSummary(for state: AgentNotificationState) -> String {
+        var active: [String] = []
+        if showsTabBadge(for: state) { active.append(localized("Tab badge")) }
+        if shouldPostNotification(for: state) { active.append(localized("Notification")) }
+        if countsInDockBadge(for: state) { active.append(localized("Dock")) }
+        if shouldPlaySound(for: state) { active.append(localized("Sound")) }
+        return active.isEmpty ? localized("Off") : active.joined(separator: ", ")
+    }
+
     // MARK: Privacy
 
     /// Whether termio reports one anonymous "active today" event per day, so the
@@ -998,6 +1136,17 @@ final class AppSettings: ObservableObject {
         githubIntegrationEnabled = store.bool(Key.githubIntegrationEnabled)
         notifyOnTaskCompletion = store.bool(Key.notifyTaskCompletion)
         notificationSoundEnabled = store.bool(Key.notificationSound)
+        var loadedStates: [AgentNotificationState: AgentNotificationChannels] = [:]
+        let rawStates = store.object(Key.notificationStates) ?? [:]
+        for state in AgentNotificationState.allCases {
+            let defaults = AgentNotificationChannels.defaults(for: state)
+            if let dict = rawStates[state.rawValue] as? [String: Any] {
+                loadedStates[state] = AgentNotificationChannels(jsonObject: dict, fallback: defaults)
+            } else {
+                loadedStates[state] = defaults
+            }
+        }
+        notificationStates = loadedStates
         analyticsEnabled = store.bool(Key.analyticsEnabled)
         tabLayout = store.string(Key.tabLayout).flatMap(TabLayout.init) ?? .vertical
         autobalanceSplits = store.bool(Key.autobalanceSplits)

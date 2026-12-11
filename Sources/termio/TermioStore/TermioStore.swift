@@ -1183,6 +1183,9 @@ final class TermioStore: ObservableObject {
         for id in panelSnapshots.keys where !live.contains(id) { panelSnapshots.removeValue(forKey: id) }
         // A tool tab removed with its project, not through Close Tab, lets go of its file too.
         for id in toolDetails.keys where !live.contains(id) { forgetTool(id) }
+        blockingAttention.formIntersection(live)
+        failedAttention.formIntersection(live)
+        syncDockBadge()
     }
 
     /// Sets a session's status, no-op-guarded so a redundant same-value write (the hook
@@ -1197,9 +1200,13 @@ final class TermioStore: ObservableObject {
         // A blocked session's dot survives a click (see `markSeen`); any genuine
         // transition off `.needsAttention` — the agent proceeded, or the condition
         // otherwise cleared — retires the "still blocking" flag that kept it lit.
-        if status != .needsAttention { blockingAttention.remove(id) }
+        if status != .needsAttention {
+            blockingAttention.remove(id)
+            failedAttention.remove(id)
+        }
         // The tray and window title present status, so a real change pings them.
         sessionRuntimeDidChange.send()
+        syncDockBadge()
         // Push the genuine transition to any `termio tab watch` clients scoped
         // to this session's project. The hub does the socket writes off the main
         // thread, so a watcher never slows the agent tick that produced the event.
@@ -1223,8 +1230,12 @@ final class TermioStore: ObservableObject {
         // The working transition starts the turn clock those gates measure against.
         if status == .working {
             TaskNotificationCenter.shared.sessionDidStartWorking(id)
-        } else if status == .done || status == .needsAttention {
-            TaskNotificationCenter.shared.sessionDidSettle(id, status: status)
+            TaskNotificationCenter.shared.sessionDidEnterState(id, state: .working)
+        } else if status == .done {
+            TaskNotificationCenter.shared.sessionDidEnterState(id, state: .done)
+        } else if status == .needsAttention {
+            let state: AgentNotificationState = failedAttention.contains(id) ? .error : .needsYou
+            TaskNotificationCenter.shared.sessionDidEnterState(id, state: state)
         }
         return true
     }
@@ -1511,6 +1522,10 @@ final class TermioStore: ObservableObject {
     /// one-shot bell/notification attention — which has no "resolved" event to wait
     /// for — is deliberately *not* recorded here, so it still dismisses on view.
     var blockingAttention: Set<Session.ID> = []
+    /// Sessions whose `.needsAttention` status came from a `"failed"` report, so
+    /// per-state notifications distinguish `Error` from `Needs you` without
+    /// changing `SessionStatus`.
+    var failedAttention: Set<Session.ID> = []
     /// When a session's hooks last applied any state, so the screen-driven
     /// device's screen channels can defer to live hooks: a session whose hooks
     /// just spoke doesn't need the screen to guess for them. The rule runs on
@@ -1590,6 +1605,7 @@ final class TermioStore: ObservableObject {
         // next main-loop tick to read the updated values (same deferral the
         // menu-bar controller uses).
         var lastLetAgentsNameTabs = settings.letAgentsNameTabs
+        var lastNotificationStates = settings.notificationStates
         settingsObserver = settings.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] in
@@ -1597,8 +1613,17 @@ final class TermioStore: ObservableObject {
                 self.applyAppearanceToOpenSurfaces()
                 self.syncHooksInstallationIfNeeded()
                 self.syncSessionControlInstallationIfNeeded()
+                var needsRefresh = false
                 if lastLetAgentsNameTabs != self.settings.letAgentsNameTabs {
                     lastLetAgentsNameTabs = self.settings.letAgentsNameTabs
+                    needsRefresh = true
+                }
+                if lastNotificationStates != self.settings.notificationStates {
+                    lastNotificationStates = self.settings.notificationStates
+                    self.syncDockBadge()
+                    needsRefresh = true
+                }
+                if needsRefresh {
                     self.objectWillChange.send()
                 }
             }
@@ -1850,6 +1875,43 @@ final class TermioStore: ObservableObject {
 
     func status(for sessionID: Session.ID) -> SessionStatus {
         runtimes[sessionID]?.status ?? .idle
+    }
+
+    /// Maps a session's live status to one of the four configurable notification states.
+    func notificationState(for sessionID: Session.ID) -> AgentNotificationState? {
+        switch status(for: sessionID) {
+        case .idle: return nil
+        case .working: return .working
+        case .done: return .done
+        case .needsAttention:
+            return failedAttention.contains(sessionID) ? .error : .needsYou
+        }
+    }
+
+    /// The status shown as a badge on a sidebar row or horizontal tab, honoring
+    /// the per-state Tab badge setting.
+    func tabBadgeStatus(for sessionID: Session.ID) -> SessionStatus {
+        guard let state = notificationState(for: sessionID),
+              settings.showsTabBadge(for: state) else { return .idle }
+        return status(for: sessionID)
+    }
+
+    /// Count of live tabs whose state has Dock badge enabled.
+    func dockBadgeCount() -> Int {
+        var count = 0
+        for session in allSessions {
+            guard let state = notificationState(for: session.id),
+                  settings.countsInDockBadge(for: state) else { continue }
+            count += 1
+        }
+        return count
+    }
+
+    /// Updates the macOS Dock icon badge count to match live tab states.
+    func syncDockBadge() {
+        guard AppChannel.isTermioAppBundle else { return }
+        let count = dockBadgeCount()
+        NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
     }
 
     /// The icon of the program in front of a plain terminal, if one is known.

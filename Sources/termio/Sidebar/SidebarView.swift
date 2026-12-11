@@ -937,8 +937,8 @@ private struct SessionRow: View {
     /// The status the row shows: a group's most urgent member's, so a pane that needs
     /// you is never hidden behind the one in focus.
     private func rowStatus() -> SessionStatus {
-        guard isGroup else { return store.status(for: session.id) }
-        let all = groupMembers.map { store.status(for: $0.id) }
+        guard isGroup else { return store.tabBadgeStatus(for: session.id) }
+        let all = groupMembers.map { store.tabBadgeStatus(for: $0.id) }
         for status in [SessionStatus.needsAttention, .working, .done] where all.contains(status) {
             return status
         }
