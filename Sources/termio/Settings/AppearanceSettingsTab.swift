@@ -138,6 +138,27 @@ struct AppearanceSettingsTab: View {
                     .foregroundStyle(.secondary)
             }
             Section {
+                LabeledContent {
+                    Picker(localized("Animation style"), selection: $settings.animationStyle) {
+                        ForEach(AnimationStyle.allCases) { Text($0.displayName).tag($0) }
+                    }
+                    .segmentedChoice()
+                } label: {
+                    SettingsLabel(
+                        title: localized("Animation style"),
+                        subtext: localized("Sets how panes and the sidebar move — quickly without bounce, with a light spring, or at once.")
+                    )
+                }
+            } header: {
+                SectionHeaderLabel(title: localized("Animation"))
+            } footer: {
+                if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    Text(localized("Animations are turned off by Reduce Motion in System Settings."))
+                        .font(.settingsDetail)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Section {
                 NavigationLink(value: AdvancedAppearanceRoute()) {
                     SettingsLabel(
                         title: localized("Advanced Customization"),

@@ -64,9 +64,6 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private var navigatorAnimating = false
     private var navigatorToggle: NavigatorToggleOverlay?
     private let navigatorGeometry = NavigatorGeometry()
-    // The panes' own motion (`PaneMotion`): the slide and a split move cards on one clock.
-    private static let navigatorDuration = PaneMotion.duration
-    private static let navigatorCurve = PaneMotion.curve
     // KVO on the window's effective appearance, so a *system-driven* light↔dark flip (macOS auto
     // day/night, Control Center) re-resolves the window background. In `.system` appearance mode
     // nothing else re-runs `applyWindowTransparency` on an OS flip — the settings never change —
@@ -661,7 +658,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     @objc func toggleNavigator(_ sender: Any?) {
         guard let item = sidebarSplitItem, !navigatorAnimating else { return }
         let collapsing = !item.isCollapsed
-        let duration = Self.navigatorDuration
+        guard let timing = PaneMotion.sidebarTiming else {
+            item.isCollapsed = collapsing
+            setSidebarVisible(!collapsing)
+            DispatchQueue.main.async { self.store.flushViewports() }
+            return
+        }
+        let duration = timing.duration
         navigatorAnimating = true
         PaneMotion.begin()
         sidebarSlide?.holdsWidth = true
@@ -670,7 +673,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         navigatorGeometry.slide = .init(from: navigatorGeometry.paneMinX, to: collapsing ? 0 : openPaneMinX)
         // Both ways on the slide's own clock, not after it: the content's leading inset clears
         // the traffic lights while the sidebar leaves, so nothing slides in under them.
-        let curve = Self.navigatorCurve
+        let curve = timing.curve
         withAnimation(.timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: duration)) {
             setSidebarVisible(!collapsing)
         }

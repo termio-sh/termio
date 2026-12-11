@@ -594,10 +594,9 @@ private final class PaneDropIndicatorPanel {
 /// Shared visual tokens for the rounded drop-slot highlight used by both pane
 /// rearrange (`PaneDropIndicatorOverlay`) and sidebar-to-pane drops (`PaneDropWash`).
 enum PaneDropSlotStyle {
-    /// Rex's fast ease-out curve for drop-slot glides (`cubic-bezier(0.2, 0.9, 0.3, 1.0)`, 160 ms).
-    static var motion: Animation? {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
-        return .timingCurve(0.2, 0.9, 0.3, 1.0, duration: 0.16)
+    /// Drop-slot glide driven by the app's Animation style.
+    @MainActor static var motion: Animation? {
+        PaneMotion.dropSlot
     }
 
     static func fillColor(for scheme: ColorScheme) -> Color {

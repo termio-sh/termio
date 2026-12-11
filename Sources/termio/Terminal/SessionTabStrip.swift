@@ -38,7 +38,7 @@ struct SessionTabStrip: View {
 
     /// How fast the other tabs make room, and the dropped tab settles: Safari's is short and
     /// does not overshoot, so neither does this.
-    private static let reflow = Animation.smooth(duration: 0.2)
+    private static var reflow: Animation? { PaneMotion.reflow }
 
     var body: some View {
         let group = store.selectedSessionID.flatMap(store.group(of:))

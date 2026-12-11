@@ -166,6 +166,23 @@ enum TabLayout: String, CaseIterable, Identifiable {
     }
 }
 
+/// How panes, the sidebar, and dragged rows animate.
+enum AnimationStyle: String, CaseIterable, Identifiable {
+    case snappy
+    case natural
+    case off
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .snappy: return localized("Snappy")
+        case .natural: return localized("Natural")
+        case .off: return localized("Off")
+        }
+    }
+}
+
 /// The four live states an agent tab can report, each with its own notification
 /// channels. Raw values persist in `settings.json`.
 enum AgentNotificationState: String, CaseIterable, Identifiable, Codable, Hashable {
@@ -298,6 +315,7 @@ final class AppSettings: ObservableObject {
         Key.tabLayout, Key.dimIgnoredFiles,
         Key.autobalanceSplits, Key.focusFollowsMouse,
         Key.highlightActivePane, Key.inactivePaneOpacity,
+        Key.animationStyle,
         Key.diffSplitView,
     ]
 
@@ -378,6 +396,7 @@ final class AppSettings: ObservableObject {
         static let focusFollowsMouse = "panes.focusFollowsMouse"
         static let highlightActivePane = "panes.highlightActive"
         static let inactivePaneOpacity = "panes.inactiveOpacity"
+        static let animationStyle = "appearance.animationStyle"
         static let recentProjects = "welcome.recentProjects"
         static let setupFinished = "setup.finished"
         static let currentDevice = "devices.current"
@@ -589,6 +608,14 @@ final class AppSettings: ObservableObject {
 
     static func clampedInactivePaneOpacity(_ value: Double) -> Double {
         min(1.0, max(0.3, value))
+    }
+
+    /// How panes, the sidebar, and dragged rows move. Mirrored onto `PaneMotion.style`.
+    @Published var animationStyle: AnimationStyle {
+        didSet {
+            store.set(animationStyle.rawValue, forKey: Key.animationStyle)
+            PaneMotion.style = animationStyle
+        }
     }
 
     /// Folders the user has opened, most-recent first, so the welcome page's
@@ -1054,6 +1081,7 @@ final class AppSettings: ObservableObject {
             Key.focusFollowsMouse: false,
             Key.highlightActivePane: false,
             Key.inactivePaneOpacity: 0.7,
+            Key.animationStyle: AnimationStyle.snappy.rawValue,
             // Notifications ship on (macOS's own permission prompt is the real
             // gate); the sound stays opt-in so a finishing agent is never noisy
             // by default.
@@ -1153,12 +1181,14 @@ final class AppSettings: ObservableObject {
         focusFollowsMouse = store.bool(Key.focusFollowsMouse)
         highlightActivePane = store.bool(Key.highlightActivePane)
         inactivePaneOpacity = Self.clampedInactivePaneOpacity(store.double(Key.inactivePaneOpacity))
+        animationStyle = store.string(Key.animationStyle).flatMap(AnimationStyle.init) ?? .snappy
         recentProjects = defaults.data(forKey: Key.recentProjects)
             .flatMap { try? JSONDecoder().decode([RecentProject].self, from: $0) } ?? []
         setupFinished = defaults.bool(forKey: Key.setupFinished)
         currentDeviceAlias = defaults.string(forKey: Key.currentDevice)
         currentWorkspaceID = defaults.string(forKey: Key.currentWorkspace).flatMap(UUID.init)
 
+        PaneMotion.style = animationStyle
         pruneRedundantThemeCopies()
         migrateCommandOverridesToThisMac()
     }

@@ -716,6 +716,12 @@ enum SettingsSearchCatalog {
             detail: localized("Line spacing in the file editor and diffs."),
             keywords: "editor diff line height spacing code"
         ),
+        SettingsSearchItem(
+            id: "appearance.animationStyle", tab: .appearance,
+            title: localized("Animation style"),
+            detail: localized("Choose Snappy, Natural, or Off for pane and sidebar motion."),
+            keywords: "animation motion snappy natural off spring reduce motion"
+        ),
         // Terminal
         SettingsSearchItem(
             id: "terminal.font", tab: .terminal,
