@@ -36,6 +36,7 @@ struct Daemon {
 impl Drop for Daemon {
     fn drop(&mut self) {
         let _ = self.child.kill();
+        let _ = self.child.wait();
         let _ = std::fs::remove_file(&self.socket);
     }
 }
@@ -143,6 +144,7 @@ fn framed_protocol_is_byte_identical_over_the_stdio_bridge() {
     }
 
     let _ = bridge.kill();
+    let _ = bridge.wait();
     assert!(saw_attached, "no attached frame over the bridge");
     assert!(saw_snapshot, "no S snapshot over the bridge");
     assert!(saw_ready, "no ready event over the bridge");
