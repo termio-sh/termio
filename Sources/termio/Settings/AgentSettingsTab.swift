@@ -81,7 +81,7 @@ struct AgentSettingsTab: View {
                 Toggle(isOn: $settings.sessionControlEnabled) {
                     SettingsLabel(
                         title: localized("Tab control"),
-                        subtext: localized("Lets an agent see and drive its sibling tabs in this project via the `termio tab` command.")
+                        subtext: localized("Lets an agent inspect and drive sibling tabs in this project via the termio tab command.")
                     )
                 }
                 .toggleStyle(.switch)

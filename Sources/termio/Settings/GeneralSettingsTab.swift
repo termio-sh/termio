@@ -25,28 +25,30 @@ struct GeneralSettingsTab: View {
                 LanguageRow()
             } header: {
                 SectionHeaderLabel(title: localized("Language"))
+            } footer: {
+                Text(localized("Takes effect after Termio relaunches."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
             }
             Section {
-                Toggle(isOn: $settings.githubIntegrationEnabled) {
-                    SettingsLabel(
-                        title: localized("GitHub"),
-                        subtext: localized("Shows the Issues pane in the inspector for projects whose remote is on GitHub.")
-                    )
-                }
-                .toggleStyle(.switch)
+                Toggle(localized("GitHub"), isOn: $settings.githubIntegrationEnabled)
+                    .toggleStyle(.switch)
             } header: {
                 SectionHeaderLabel(title: localized("Integrations"))
+            } footer: {
+                Text(localized("Shows the Issues pane in the inspector for projects whose remote is on GitHub."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
             }
             Section {
-                Toggle(isOn: $settings.analyticsEnabled) {
-                    SettingsLabel(
-                        title: localized("Usage statistics"),
-                        subtext: localized("Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account.")
-                    )
-                }
-                .toggleStyle(.switch)
+                Toggle(localized("Usage statistics"), isOn: $settings.analyticsEnabled)
+                    .toggleStyle(.switch)
             } header: {
                 SectionHeaderLabel(title: localized("Privacy"))
+            } footer: {
+                Text(localized("Sends one anonymous event a day so the project can count active installs. No project paths, no terminal contents, no account."))
+                    .font(.settingsDetail)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

@@ -252,4 +252,21 @@ final class AppSettingsFileBackingTests: XCTestCase {
 
         XCTAssertNil(try fileContents()["welcome.recentProjects"])
     }
+
+    /// Legacy `settings.lastTab` tokens continue to resolve after the
+    /// Appearance → Interface / Themes and Agents → Notifications splits.
+    func testStoredSettingsTabsDecodeLegacyRawValues() {
+        XCTAssertEqual(SettingsTab.fromStored("appearance"), .interface)
+        XCTAssertEqual(SettingsTab.fromStored("interface"), .interface)
+        XCTAssertEqual(SettingsTab.fromStored("themes"), .themes)
+        XCTAssertEqual(SettingsTab.fromStored("notifications"), .notifications)
+        XCTAssertEqual(SettingsTab.fromStored("mobile"), .server)
+        XCTAssertEqual(SettingsTab.fromStored("ssh"), .remoteHosts)
+
+        // Every top-level tab with settings is reachable from SettingsSearchCatalog.
+        XCTAssertTrue(SettingsSearchCatalog.search("themes").contains { $0.tab == .themes })
+        XCTAssertTrue(SettingsSearchCatalog.search("dock badge").contains { $0.tab == .notifications })
+        XCTAssertTrue(SettingsSearchCatalog.search("padding").contains { $0.tab == .interface })
+        XCTAssertTrue(SettingsSearchCatalog.search("startup command").contains { $0.tab == .terminal })
+    }
 }

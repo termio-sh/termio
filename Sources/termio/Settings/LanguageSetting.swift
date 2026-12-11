@@ -96,18 +96,13 @@ struct LanguageRow: View {
     @State private var confirmingRelaunch = false
 
     var body: some View {
-        Picker(selection: $selection) {
+        Picker(localized("App language"), selection: $selection) {
             Text(localized("System (\(LanguageOverride.endonym(for: LanguageOverride.systemResolved)))"))
                 .tag("")
             Divider()
             ForEach(LanguageOverride.available, id: \.self) { code in
                 Text(LanguageOverride.endonym(for: code)).tag(code)
             }
-        } label: {
-            SettingsLabel(
-                title: localized("App language"),
-                subtext: localized("Takes effect after Termio relaunches.")
-            )
         }
         .onChange(of: selection) { _, newValue in
             LanguageOverride.apply(newValue.isEmpty ? nil : newValue)
@@ -124,7 +119,7 @@ struct LanguageRow: View {
                 LanguageOverride.relaunch()
             }
         } message: {
-            Text(localized("Running terminal sessions will end. You can relaunch later instead."))
+            Text(localized("Termio will close and reopen. You can relaunch later instead."))
         }
     }
 }
