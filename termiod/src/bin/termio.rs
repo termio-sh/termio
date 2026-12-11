@@ -1334,7 +1334,7 @@ async fn sessions(channel: &Channel, verb: SessionVerb) -> Result<()> {
             // stream reaching EOF means the *app* closed it — 2, "termio
             // died", the case to escalate.
             unsafe {
-                libc::signal(libc::SIGINT, watch_interrupted as usize);
+                libc::signal(libc::SIGINT, watch_interrupted as *const () as usize);
             }
             app_socket::require_socket(channel);
             let snapshot = if args.no_snapshot {
