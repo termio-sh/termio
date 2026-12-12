@@ -164,6 +164,8 @@ struct SidebarView: View {
         let projects = store.sidebarProjects(inWorkspace: host.id).filter {
             !sessionsShown(in: $0).isEmpty || projectMatches($0)
         }
+        // Not observed: only a section drag reads it.
+        let _ = projectGeometry.shown = Set(projects.map(\.id))
         ForEach(projects) { project in
             projectBlock(project, in: host,
                          isFirstRow: startsList && loose.isEmpty && project.id == projects.first?.id)

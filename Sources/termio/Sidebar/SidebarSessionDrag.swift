@@ -181,10 +181,8 @@ struct ProjectHeaderDrag: ViewModifier {
             let grab = sidebarDrag.liftedGrab ?? 0
             // The lowest thing drawn, row or header: with every section folded there are no rows,
             // and the list's bottom would make the last section reach the foot of the column.
-            // Never past this column, as the row frames come from every window.
-            let contentBottom = min((store.sessionRowFrames.values.map(\.maxY)
-                + geometry.headers.values.map(\.frame.maxY)).max() ?? geometry.list.maxY,
-                                    geometry.list.maxY)
+            let contentBottom = (store.sessionRowFrames.values.map(\.maxY)
+                + geometry.headers.values.map(\.frame.maxY)).max() ?? geometry.list.maxY
             store.previewProjectDrop(cardTop: pointer.y - grab, headers: geometry, contentBottom: contentBottom)
         }
         tracker.start(at: start, moved: move, ended: { pointer in
