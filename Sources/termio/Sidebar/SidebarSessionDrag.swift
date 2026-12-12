@@ -130,6 +130,9 @@ struct ProjectHeaderDrag: ViewModifier {
     let leading: CGFloat
     @State private var place = UUID()
     @State private var tracker = ProjectDragTracker()
+    /// True from the first movement of a gesture until it ends, so one press lifts once:
+    /// a drag cancelled with Escape does not start again while the button is still held.
+    @GestureState private var liftedThisPress = false
 
     func body(content: Content) -> some View {
         content
@@ -137,9 +140,10 @@ struct ProjectHeaderDrag: ViewModifier {
             // itself so the tap that ends it does not fold (`suppressesHeaderTap`).
             .simultaneousGesture(
                 DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                    .onChanged { value in
-                        guard !tracker.isTracking else { return }
-                        lift(at: value.location)
+                    .updating($liftedThisPress) { value, lifted, _ in
+                        guard !lifted else { return }
+                        lifted = true
+                        lift(from: value.startLocation, at: value.location)
                     }
             )
             .onGeometryChange(for: CGRect.self) { proxy in
@@ -153,85 +157,121 @@ struct ProjectHeaderDrag: ViewModifier {
     /// The gesture only notices the drag start. The rest of the drag runs off the window's
     /// mouse events, because the header's row moves through the List as the gap moves and
     /// SwiftUI may drop a gesture whose row it re-lays out.
-    private func lift(at start: CGPoint) {
+    private func lift(from press: CGPoint, at start: CGPoint) {
+        guard !tracker.isTracking else { return }
         store.beginProjectDrag(project.id)
         sidebarDrag.suppressesHeaderTap = true
         if let header = geometry.headers[place]?.frame {
             sidebarDrag.liftedSection = .init(header: header, rows: rows, leading: leading)
+            // Taken once, from where the button went down: the card stays where it was
+            // grabbed however fast the pointer moves before the card is first drawn.
+            sidebarDrag.liftedGrab = press.y - header.minY
         }
         let store = store
         let sidebarDrag = sidebarDrag
         let geometry = geometry
+        // Over the cards, or above or below the column, a release moves nothing.
+        func inColumn(_ pointer: CGPoint) -> Bool { geometry.list.contains(pointer) }
         func move(to pointer: CGPoint) {
             guard sidebarDrag.movingProject != nil else { return }
-            guard (geometry.list.minX...geometry.list.maxX).contains(pointer.x) else {
+            guard inColumn(pointer) else {
                 store.withdrawProjectDrop()
                 return
             }
-            let grab = sidebarDrag.liftedGrab
-                ?? sidebarDrag.liftedSection.map { pointer.y - $0.header.minY } ?? 0
+            let grab = sidebarDrag.liftedGrab ?? 0
             let contentBottom = store.sessionRowFrames.values.map(\.maxY).max() ?? geometry.list.maxY
             store.previewProjectDrop(cardTop: pointer.y - grab, headers: geometry, contentBottom: contentBottom)
         }
-        tracker.start(at: start, moved: move) { pointer, cancelled in
-            if !cancelled, let pointer, (geometry.list.minX...geometry.list.maxX).contains(pointer.x) {
+        tracker.start(at: start, moved: move, ended: { pointer in
+            if let pointer, inColumn(pointer) {
                 _ = store.commitProjectDrop()
             } else {
                 withAnimation(TermioStore.rowReflow) { store.endProjectDrag() }
             }
-            // The mouse-up still reaches the header after this, and its tap would fold it.
+        }, released: {
+            // The mouse-up still reaches the header after the monitor, and its tap would fold it.
             DispatchQueue.main.async { sidebarDrag.suppressesHeaderTap = false }
-        }
+        })
         move(to: start)
     }
 }
 
 /// Follows the mouse for a section drag from the window's own events, in SwiftUI's global
-/// space. A local monitor sees every drag and mouse-up while the button is held, even
-/// outside the window, so the drag always ends.
+/// space, until the button comes up.
+///
+/// The monitor holds the tracker, not the view: a window closed mid-drag still ends the
+/// drag on the mouse-up. A mouse-up a nested tracking loop swallows (a menu, say) never
+/// reaches the monitor, so a timer ends the drag once the button has been up for two ticks.
 @MainActor
 final class ProjectDragTracker {
     private var monitor: Any?
+    private var watch: Timer?
+    private var ended: ((CGPoint?) -> Void)?
+    private var released: (() -> Void)?
     var isTracking: Bool { monitor != nil }
 
     /// `start` is the pointer in global space when the drag began. Later positions are
     /// that point moved by the mouse's travel in the window, which keeps them in the same
     /// space as the header frames without converting between AppKit and SwiftUI.
+    ///
+    /// `ended` runs once: on the mouse-up with where it happened, or with nil when the drag
+    /// was cancelled. `released` runs when the button is up, after `ended`.
     func start(at start: CGPoint, moved: @escaping (CGPoint) -> Void,
-               ended: @escaping (_ pointer: CGPoint?, _ cancelled: Bool) -> Void) {
-        stop()
-        guard let origin = NSApp.currentEvent?.locationInWindow else {
-            ended(nil, true)
+               ended: @escaping (CGPoint?) -> Void, released: @escaping () -> Void) {
+        finish(at: nil)
+        guard let event = NSApp.currentEvent, let window = event.window else {
+            ended(nil)
+            released()
             return
         }
+        let origin = event.locationInWindow
+        self.ended = ended
+        self.released = released
         func global(_ event: NSEvent) -> CGPoint {
             CGPoint(x: start.x + event.locationInWindow.x - origin.x,
                     y: start.y - (event.locationInWindow.y - origin.y))
         }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp, .keyDown]) {
-            [weak self] event in
+            event in
             switch event.type {
-            case .leftMouseDragged:
-                moved(global(event))
+            case .leftMouseDragged where event.window === window:
+                if self.ended != nil { moved(global(event)) }
                 return event
             case .leftMouseUp:
-                self?.stop()
-                ended(global(event), false)
+                self.finish(at: event.window === window ? global(event) : nil)
                 return event
-            case .keyDown where event.keyCode == 53:
-                // Escape puts the section back.
-                self?.stop()
-                ended(nil, true)
+            case .keyDown where event.keyCode == 53 && self.ended != nil:
+                // Escape puts the section back; the press still runs until the mouse-up.
+                self.end(at: nil)
                 return nil
             default:
                 return event
             }
         }
+        var upTicks = 0
+        watch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                upTicks = NSEvent.pressedMouseButtons & 1 == 0 ? upTicks + 1 : 0
+                if upTicks >= 2 { self.finish(at: nil) }
+            }
+        }
     }
 
-    func stop() {
+    private func end(at pointer: CGPoint?) {
+        let ended = self.ended
+        self.ended = nil
+        ended?(pointer)
+    }
+
+    private func finish(at pointer: CGPoint?) {
+        end(at: pointer)
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        watch?.invalidate()
+        watch = nil
+        let released = self.released
+        self.released = nil
+        released?()
     }
 }
 
@@ -477,8 +517,7 @@ struct SidebarDragOverlay: View {
             let header = section.header.offsetBy(dx: -frame.minX, dy: -frame.minY)
             let rowHeight = Self.rowPitch(store.sessionRowFrames.values) ?? header.height
             let height = header.height + rowHeight * CGFloat(section.rows.count) + Self.sectionCardInset
-            let grab = pointer.grab(for: project.id, default: location.y - header.minY)
-            let _ = { sidebarDrag.liftedGrab = grab }()
+            let grab = pointer.grab(for: project.id, default: sidebarDrag.liftedGrab ?? location.y - header.minY)
             let settling = sidebarDrag.settlingProject == project.id
             let top = sectionSettleTop
                 ?? min(max(location.y - grab, 0), max(frame.height - height, 0))
