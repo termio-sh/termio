@@ -144,7 +144,7 @@ fn serve_from_helper(arguments: &[OsString]) {
     if !cfg!(target_os = "macos") {
         return;
     }
-    let Ok(own) = std::env::current_exe() else {
+    let Some(own) = std::env::current_exe().ok().and_then(|own| own.canonicalize().ok()) else {
         return;
     };
     let (Some(parent), Some(name)) = (own.parent(), own.file_name()) else {
