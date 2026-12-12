@@ -898,13 +898,22 @@ mod tests {
                 Ok(Ok(count)) => collected.extend_from_slice(&buffer[..count]),
             }
         }
+        // `login` forks, and the child is still `login` until it execs the shell:
+        // on a loaded machine the greeting can land in between. Wait for the exec,
+        // not only for the fork.
+        let base = std::path::Path::new(&shell).file_name().and_then(|name| name.to_str()).unwrap_or("sh");
+        let login_name = format!("-{base}");
         let mut shell_pid = pty.shell_pid();
-        while shell_pid == pty.pid && tokio::time::Instant::now() < deadline {
+        let mut shell_argv = crate::proc::process_arguments(shell_pid);
+        while (shell_pid == pty.pid
+            || shell_argv.as_ref().and_then(|argv| argv.first()) != Some(&login_name))
+            && tokio::time::Instant::now() < deadline
+        {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             shell_pid = pty.shell_pid();
+            shell_argv = crate::proc::process_arguments(shell_pid);
         }
         let child_path = crate::proc::executable_identity(pty.pid).map(|identity| identity.path);
-        let shell_argv = crate::proc::process_arguments(shell_pid);
         unsafe {
             libc::kill(-shell_pid, libc::SIGKILL);
         }
@@ -914,10 +923,9 @@ mod tests {
         assert!(greeted(&collected), "no greeting: {:?}", String::from_utf8_lossy(&collected));
         assert_eq!(child_path.as_deref(), Some(LOGIN));
         assert_ne!(shell_pid, pty.pid, "the shell is the process login forked");
-        let base = std::path::Path::new(&shell).file_name().and_then(|name| name.to_str()).unwrap_or("sh");
         assert_eq!(
             shell_argv.and_then(|argv| argv.first().cloned()),
-            Some(format!("-{base}")),
+            Some(login_name),
             "the shell runs as a login shell"
         );
     }
