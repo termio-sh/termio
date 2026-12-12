@@ -239,6 +239,7 @@ struct CommandPaletteView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .frame(width: 18)
+                    .accessibilityHidden(true)
             }
             TextField(placeholder, text: Binding(
                 get: { query },
@@ -1218,6 +1219,8 @@ private struct PaletteRow: View {
         .padding(.horizontal, 10)
         .frame(height: item.subtitle == nil ? 28 : 42)
         .contentShape(Rectangle())
+        // The row the arrow keys and Return act on.
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     }
 
     @ViewBuilder

@@ -276,6 +276,7 @@ struct ChromeSymbolButton: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
         .onHover { isHovering = $0 }
     }
 
@@ -333,6 +334,7 @@ struct ChromeIconButton: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
         .onHover { isHovering = $0 }
     }
 
@@ -377,10 +379,13 @@ struct SymbolGlyph: View {
                         .foregroundStyle(color)
                         .offset(x: -shift + (cut - badge) / 2, y: shift - (cut - badge) / 2)
                 }
+                // Decoration, as every glyph here: its control carries the label.
+                .accessibilityHidden(true)
         } else {
             Image(systemName: name)
                 .font(.system(size: size))
                 .foregroundStyle(color)
+                .accessibilityHidden(true)
         }
     }
 }

@@ -291,15 +291,23 @@ struct PDFSidebarSwitch: View {
             .frame(width: 24, height: 17)
             .matchedGeometryEffect(id: tab, in: pillNamespace)
             .contentShape(.capsule)
-            .onTapGesture {
-                if model.showsSidebar, model.sidebar == tab {
-                    model.showsSidebar = false
-                } else {
-                    model.sidebar = tab
-                    model.showsSidebar = true
-                }
-            }
+            .onTapGesture { toggle(tab) }
             .help(help)
+            // A tap gesture on a glyph is no control to accessibility: name it, mark the
+            // open rail, and give it the press a click makes.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(help)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { toggle(tab) }
+    }
+
+    private func toggle(_ tab: PDFReaderModel.Sidebar) {
+        if model.showsSidebar, model.sidebar == tab {
+            model.showsSidebar = false
+        } else {
+            model.sidebar = tab
+            model.showsSidebar = true
+        }
     }
 
     @ViewBuilder
@@ -455,6 +463,10 @@ struct PDFReaderSidebar: View {
                         PDFThumbnailCell(model: model, index: index, current: index == model.currentPage)
                             .id(index)
                             .onTapGesture { model.go(toPage: index) }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(localized("Page \(index + 1)"))
+                            .accessibilityAddTraits(index == model.currentPage ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction { model.go(toPage: index) }
                     }
                 }
                 .padding(.vertical, 12)
@@ -515,6 +527,16 @@ private struct PDFOutlineRow: View {
         }
         .onTapGesture(perform: activate)
         .onHover { hovering = $0 }
+        // One element per heading: its name, your place, and the chevron's fold as an action.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(node.label)
+        .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { activate() }
+        .accessibilityActions {
+            if !node.children.isEmpty {
+                Button(expanded ? localized("Collapse") : localized("Expand"), action: toggle)
+            }
+        }
     }
 
     /// The file tree's disclosure chevron, at its size and weight: one disclosure symbol

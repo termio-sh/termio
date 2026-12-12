@@ -453,6 +453,16 @@ private struct ProjectHeader: View {
         // the mouse-down and the header could never be dragged (`ProjectHeaderDrag`).
         // Above the overlay, so a click on its ＋ opens the menu without folding.
         .simultaneousGesture(TapGesture().onEnded { toggleCollapsed() })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(project.name)
+        .accessibilityValue(isCollapsed ? localized("Collapsed") : localized("Expanded"))
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityAction { toggleCollapsed() }
+        .accessibilityActions {
+            ForEach(headerPresets, id: \.id) { preset in
+                Button(localized("New \(preset.displayName) Tab")) { addSession(preset) }
+            }
+        }
         // As in Rex: one ＋ that opens a menu of what the project can start, then the
         // fold chevron. They sit in an overlay so they reserve no width while hidden.
         // A folded project keeps its chevron at rest, so the fold stays visible.
@@ -804,6 +814,7 @@ private struct ProjectAddButton: View {
         .onHover { isHovering = $0 }
         .background(MenuAnchorView(anchor: anchor))
         .help(localized("New Agent Tab"))
+        .accessibilityLabel(localized("New Agent Tab"))
     }
 }
 
@@ -827,6 +838,7 @@ private struct SessionRowCloseButton: View {
         .buttonStyle(PressShrinkStyle())
         .onHover { isHovering = $0 }
         .help(help)
+        .accessibilityLabel(help)
     }
 }
 
@@ -1013,6 +1025,25 @@ private struct SessionRow: View {
         sessionMenuItems(store: store, session: session)
     }
 
+    private func select() {
+        // Re-tapping the row you're already on returns to its terminal, closing its
+        // open file editor. Tapping a *different* session must NOT clear here: the
+        // selection didSet captures the outgoing session's inspector layout first
+        // (issue #160), so clearing pre-capture would drop its open file.
+        if window.selectedSessionID == session.id {
+            store.openFileURL = nil
+        }
+        store.selectedSessionID = session.id
+        // Re-tapping the row you're already on still clears a resting
+        // done/attention dot (the selection didSet only reacts to a change).
+        store.markSeen(session.id)
+    }
+
+    /// The status a group's row shows belongs to one member; its words come from that member.
+    private func statusSource(for status: SessionStatus) -> Session.ID {
+        groupMembers.first { store.tabBadgeStatus(for: $0.id) == status }?.id ?? session.id
+    }
+
     var body: some View {
         // A session whose process the device buried reads as what it is — a spent
         // row with the reason it ended — in its own place in the tree, rather than
@@ -1031,6 +1062,7 @@ private struct SessionRow: View {
         // Read once: the glyph, the ring and the tooltip all present the same
         // status, and reading it three times is three lookups for one fact.
         let status = rowStatus()
+        let title = store.displayTitle(for: session)
         return HStack(spacing: 6) {
             // The leading mark is always the row's identity: the vendor's brand mark in
             // its own color, or the server glyph for an SSH terminal. The working
@@ -1055,7 +1087,6 @@ private struct SessionRow: View {
             // A device mark ends the flow on a remote row, and the cluster covers the mark, not the title.
             let clearance: CGFloat = (isHovering || status.showsTrailingMark) && remoteDevice == nil
                 ? Self.closeButtonReserve : 0
-            let title = store.displayTitle(for: session)
             VStack(alignment: .leading, spacing: 0) {
                 FadingTitle(
                     text: Text(title)
@@ -1167,19 +1198,7 @@ private struct SessionRow: View {
         // can't carry the click instead — with `.onDrag` mounted, NSTableView's
         // click-to-select doesn't commit for seconds (the drag machinery swallows
         // the mouseDown), which shipped as v0.19.0's dead sidebar clicks.
-        .simultaneousGesture(TapGesture().onEnded {
-            // Re-tapping the row you're already on returns to its terminal, closing its
-            // open file editor. Tapping a *different* session must NOT clear here: the
-            // selection didSet captures the outgoing session's inspector layout first
-            // (issue #160), so clearing pre-capture would drop its open file.
-            if window.selectedSessionID == session.id {
-                store.openFileURL = nil
-            }
-            store.selectedSessionID = session.id
-            // Re-tapping the row you're already on still clears a resting
-            // done/attention dot (the selection didSet only reacts to a change).
-            store.markSeen(session.id)
-        })
+        .simultaneousGesture(TapGesture().onEnded { select() })
         // NSMenu rather than SwiftUI's `.contextMenu` so right-click leaves no blue
         // accent ring on the row (see `SidebarRowContextMenu`).
         .background(SidebarRowContextMenu(items: { menuItems }))
@@ -1211,6 +1230,18 @@ private struct SessionRow: View {
         // tree (#466). Scrolling moves rows under a still pointer, so a 120ms fade
         // left a trail of half-lit rows behind the scroll.
         .animation(nil, value: isHovering)
+        // One element per tab, as a person reads the row: its name, its status, whether
+        // it is selected. The status mark and the close button show only on hover or in
+        // colour, so they are the row's value and action instead. The identifier is the
+        // id `termio tab list` prints, so an agent driving the window finds the row it means.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([title, store.connectionNotice(for: session.id) ?? store.agentExitNotice(for: session.id)]
+            .compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(store.statusDescription(for: statusSource(for: status)))
+        .accessibilityIdentifier(TabID.encode(session.id))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction { select() }
+        .accessibilityAction(named: localized("Close Tab")) { store.requestCloseSession(session.id) }
     }
 }
 
@@ -1295,6 +1326,13 @@ private struct EndedSessionRow: View {
                 // No animation on the drop cue: it must snap off the instant the
                 // drag leaves or commits, as on the live row.
                 .animation(nil, value: isDropTarget))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(store.displayTitle(for: session))
+        .accessibilityValue(reason)
+        .accessibilityIdentifier(TabID.encode(session.id))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction { store.selectedSessionID = session.id }
+        .accessibilityAction(named: localized("Close Tab")) { store.requestCloseSession(session.id) }
     }
 }
 

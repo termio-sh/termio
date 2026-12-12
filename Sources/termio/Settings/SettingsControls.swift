@@ -375,6 +375,23 @@ struct SettingsCenteredLabeledContentStyle: LabeledContentStyle {
     }
 }
 
+/// The system switch, named by its label. In a grouped form macOS draws a toggle's label
+/// as text beside an unnamed switch, so an agent or VoiceOver reading the window finds a
+/// switch with no name. Folding the label in is safe for a toggle, whose row holds only
+/// the label and the switch; a whole `LabeledContent` row is not, since it can hold
+/// several controls.
+struct SettingsSwitchToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration)
+            .toggleStyle(.switch)
+            .accessibilityElement(children: .combine)
+    }
+}
+
+extension ToggleStyle where Self == SettingsSwitchToggleStyle {
+    static var settingsSwitch: SettingsSwitchToggleStyle { SettingsSwitchToggleStyle() }
+}
+
 extension LabeledContentStyle where Self == SettingsCenteredLabeledContentStyle {
     static var settingsCentered: SettingsCenteredLabeledContentStyle {
         SettingsCenteredLabeledContentStyle()

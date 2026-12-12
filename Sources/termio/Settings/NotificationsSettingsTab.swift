@@ -11,9 +11,9 @@ struct NotificationsSettingsTab: View {
         Form {
             Section {
                 Toggle(localized("Task completion"), isOn: $settings.notifyOnTaskCompletion)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                 Toggle(localized("Play sound"), isOn: $settings.notificationSoundEnabled)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                 if settings.notifyOnTaskCompletion {
                     NotificationPermissionRow()
                 }
@@ -73,14 +73,14 @@ private struct NotificationStatePane: View {
         Form {
             Section {
                 Toggle(localized("Tab badge"), isOn: binding(\.tabBadge))
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                 Toggle(localized("macOS notification"), isOn: binding(\.macOSNotification))
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                     .disabled(!settings.notifyOnTaskCompletion)
                 Toggle(localized("Dock badge"), isOn: binding(\.dockBadge))
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                 Toggle(localized("Sound"), isOn: binding(\.sound))
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                     .disabled(!settings.notificationSoundEnabled)
             } header: {
                 SectionHeaderLabel(title: state.displayName)

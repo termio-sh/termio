@@ -299,7 +299,8 @@ struct TerminalPane: View {
                             copyOnSelect: settings.copyOnSelect,
                             onViewport: { grid in store.reportViewport(grid, for: id) },
                             onFocused: { selectFocusedSurface(id) },
-                            onBackgroundColor: { color in store.runtime(for: id).streamBackgroundColor = color }
+                            onBackgroundColor: { color in store.runtime(for: id).streamBackgroundColor = color },
+                            accessibilityTitle: store.session(id).map(store.displayTitle) ?? ""
                         )
                         // One view per link: a relaunch attaches a new one.
                         .id(ObjectIdentifier(link))
@@ -341,6 +342,13 @@ struct TerminalPane: View {
                             requestTerminalFocus(for: id, reason: reason)
                         }
                     )
+                    .overlay {
+                        TerminalAccessibilityOverlay(
+                            title: store.session(id).map(store.displayTitle) ?? "",
+                            isFocused: isSelected,
+                            isVisible: isVisible,
+                            text: { store.viewportText(for: id) ?? "" })
+                    }
                 }
                 .frame(width: rect.width, height: rect.height)
                 // The card's corners are round and the surface is not: clip the corners it
@@ -1003,7 +1011,8 @@ private struct InactiveWindowPane: View {
                     // drops the panel, tabs and zoom, and two such windows would fight.
                     onViewport: { _ in },
                     onFocused: {},
-                    onBackgroundColor: { color in store.runtime(for: id).streamBackgroundColor = color }
+                    onBackgroundColor: { color in store.runtime(for: id).streamBackgroundColor = color },
+                    accessibilityTitle: store.session(id).map(store.displayTitle) ?? ""
                 )
                 .id(ObjectIdentifier(link))
                 .onAppear { store.reportRendering(true, for: id, viewer: viewer) }
@@ -1201,6 +1210,41 @@ private func terminalView(
         }
     }
     return nil
+}
+
+/// The embedded surface's view belongs to libghostty-swift and says nothing to
+/// accessibility, so a pane would be absent from the tree. This sits over it as the
+/// terminal's text area, the role the stream pane's own view takes, and passes every
+/// click through. The text is read only when a client asks.
+private struct TerminalAccessibilityOverlay: NSViewRepresentable {
+    let title: String
+    let isFocused: Bool
+    let isVisible: Bool
+    let text: @MainActor () -> String
+
+    func makeNSView(context _: Context) -> ProxyView { ProxyView() }
+
+    func updateNSView(_ view: ProxyView, context _: Context) {
+        view.title = title
+        view.focused = isFocused
+        view.text = text
+        // The surface stays mounted at zero opacity while another pane shows.
+        view.isHidden = !isVisible
+    }
+
+    final class ProxyView: NSView {
+        var title = ""
+        var focused = false
+        var text: @MainActor () -> String = { "" }
+
+        override func hitTest(_: NSPoint) -> NSView? { nil }
+        override func isAccessibilityElement() -> Bool { true }
+        override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
+        override func accessibilityRoleDescription() -> String? { localized("Terminal") }
+        override func accessibilityLabel() -> String? { title }
+        override func accessibilityValue() -> Any? { text() }
+        override func isAccessibilityFocused() -> Bool { focused }
+    }
 }
 
 private struct TerminalFocusRepairProbe: NSViewRepresentable {

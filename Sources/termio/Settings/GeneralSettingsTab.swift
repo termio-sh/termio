@@ -32,7 +32,7 @@ struct GeneralSettingsTab: View {
             }
             Section {
                 Toggle(localized("GitHub"), isOn: $settings.githubIntegrationEnabled)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
             } header: {
                 SectionHeaderLabel(title: localized("Integrations"))
             } footer: {
@@ -42,7 +42,7 @@ struct GeneralSettingsTab: View {
             }
             Section {
                 Toggle(localized("Usage statistics"), isOn: $settings.analyticsEnabled)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
             } header: {
                 SectionHeaderLabel(title: localized("Privacy"))
             } footer: {

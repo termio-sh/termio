@@ -850,6 +850,8 @@ private struct CapsuleSwitch<Value: Hashable>: View {
                     .matchedGeometryEffect(id: seg.value, in: pillNamespace)
                     .contentShape(.capsule)
                     .onTapGesture { selection = seg.value }
+                    .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { selection = seg.value }
             }
         }
         .background { selectionPill }

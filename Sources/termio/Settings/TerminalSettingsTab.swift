@@ -40,6 +40,7 @@ struct TerminalSettingsTab: View {
                         HStack(spacing: 8) {
                             Slider(value: weight(default: axis.defaultValue), in: axis.minimum...axis.maximum)
                                 .frame(width: 160)
+                                .accessibilityLabel(localized("Weight"))
                             Text("\(Int(settings.fontWeight > 0 ? settings.fontWeight : axis.defaultValue))")
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
@@ -64,11 +65,11 @@ struct TerminalSettingsTab: View {
             }
             Section {
                 Toggle(localized("Improve text contrast"), isOn: $settings.improveContrast)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                 Toggle(localized("Force theme palette for text"), isOn: $settings.forceThemePalette)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                 Toggle(localized("Use Display P3 color space"), isOn: $settings.displayP3)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
             } header: {
                 SectionHeaderLabel(title: localized("Colors"))
             } footer: {
@@ -117,7 +118,7 @@ struct TerminalSettingsTab: View {
             }
             Section {
                 Toggle(localized("Copy on select"), isOn: $settings.copyOnSelect)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
             } header: {
                 SectionHeaderLabel(title: localized("Selection"))
             } footer: {
@@ -229,6 +230,7 @@ private struct TerminalFontPane: View {
                     HStack(spacing: 8) {
                         Slider(value: smoothingStrength, in: 0...255)
                             .frame(width: 160)
+                            .accessibilityLabel(localized("Smoothing strength"))
                         Text("\(settings.smoothingStrength)")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)

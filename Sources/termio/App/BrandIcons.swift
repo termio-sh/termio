@@ -379,16 +379,22 @@ struct SymbolIconView: View {
     }
 
     var body: some View {
-        if let name = icon.systemSymbolName {
-            // A symbol's ink at point size P is about P wide; a Hugeicons glyph inked
-            // three quarters of its box, so 0.8 keeps every call site's box and visual size.
-            Image(systemName: name)
-                .font(.system(size: size * 0.8, weight: weight))
-                .foregroundStyle(color)
-                .frame(width: size, height: size)
-        } else {
-            TermioShared.HugeIconView(icon: icon, size: size, color: color, lineWidthOverride: lineWidthOverride)
+        Group {
+            if let name = icon.systemSymbolName {
+                // A symbol's ink at point size P is about P wide; a Hugeicons glyph inked
+                // three quarters of its box, so 0.8 keeps every call site's box and visual size.
+                Image(systemName: name)
+                    .font(.system(size: size * 0.8, weight: weight))
+                    .foregroundStyle(color)
+                    .frame(width: size, height: size)
+            } else {
+                TermioShared.HugeIconView(icon: icon, size: size, color: color, lineWidthOverride: lineWidthOverride)
+            }
         }
+        // Decoration: a symbol speaks its own catalog name ("folder" reads as "Move"),
+        // which is never what the glyph means here. A button that is only this glyph
+        // carries its own label.
+        .accessibilityHidden(true)
     }
 
     private var weight: Font.Weight {
@@ -542,6 +548,8 @@ struct TabIconTile: View {
             LinearGradient(colors: [.white.opacity(0.32), .white.opacity(0.10)],
                            startPoint: .top, endPoint: .bottom),
             lineWidth: 0.5))
+        // The tab's title always sits beside the tile and says what it names.
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder

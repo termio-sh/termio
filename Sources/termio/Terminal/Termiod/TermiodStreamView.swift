@@ -153,6 +153,29 @@ final class TermiodStreamView: NSView {
     /// Metal or the shaders could not be set up, so this view can draw nothing.
     var hasRenderer: Bool { renderer != nil }
 
+    /// The tab's title, which names the pane to accessibility clients.
+    var accessibilityTitle = ""
+
+    // A terminal is a text area, as Ghostty's and Terminal's are: without this the pane
+    // is an empty scroll area, and an agent driving the window cannot tell which tab a
+    // pane shows or read what is on it. The text is formatted only when a client asks,
+    // never per frame.
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
+    override func accessibilityRoleDescription() -> String? { localized("Terminal") }
+    override func accessibilityLabel() -> String? { accessibilityTitle }
+    override func accessibilityValue() -> Any? {
+        guard let terminal = terminal() else { return "" }
+        do {
+            return try terminal.activeText()
+        } catch {
+            Log.termiod.error("terminal text for accessibility failed: \(String(describing: error), privacy: .public)")
+            return ""
+        }
+    }
+    override func accessibilitySelectedText() -> String? { terminal()?.selectedText }
+    override func isAccessibilityFocused() -> Bool { window?.firstResponder === self }
+
     private static func colorSpace(_ appearance: TermiodStreamRenderer.Appearance) -> CGColorSpace? {
         CGColorSpace(name: appearance.displayP3 ? CGColorSpace.displayP3 : CGColorSpace.sRGB)
     }
@@ -1163,6 +1186,7 @@ struct TermiodStreamPane: NSViewRepresentable {
     let onViewport: (TerminalGrid) -> Void
     let onFocused: () -> Void
     let onBackgroundColor: (NSColor) -> Void
+    var accessibilityTitle = ""
 
     func makeNSView(context: Context) -> TermiodStreamView {
         let view = TermiodStreamView(appearance: appearance)
@@ -1191,6 +1215,7 @@ struct TermiodStreamPane: NSViewRepresentable {
         view.hostEncodesOptionAsAlt = { link.encodesOptionAsAlt }
         view.copyOnSelect = copyOnSelect
         view.sessionID = sessionID
+        view.accessibilityTitle = accessibilityTitle
         view.onViewport = onViewport
         let onBackgroundColor = onBackgroundColor
         view.onBackgroundColor = { onBackgroundColor($0) }

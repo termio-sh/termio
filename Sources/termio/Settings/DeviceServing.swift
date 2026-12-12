@@ -421,7 +421,7 @@ struct DeviceServingSection: View {
                     subtext: localized("Turn off to disconnect your iPhone; pairing is kept.")
                 )
             }
-            .toggleStyle(.switch)
+            .toggleStyle(.settingsSwitch)
             // Turning this off takes built-in Tailscale off the tailnet too, and
             // its rows go with it, so a failure to do that is said here.
             if !(mobile.isEnabled && pairing.servesTailnet && !onTunnel), let failure = builtIn.failure {
@@ -578,7 +578,7 @@ struct DeviceServingSection: View {
                 subtext: builtInSubtext
             )
         }
-        .toggleStyle(.switch)
+        .toggleStyle(.settingsSwitch)
         .disabled(builtIn.busy || !builtIn.available)
 
         if builtIn.enabled { builtInStatusRow }

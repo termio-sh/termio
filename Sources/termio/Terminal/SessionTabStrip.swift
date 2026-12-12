@@ -511,6 +511,7 @@ private struct SessionTab: View {
                 .buttonStyle(.plain)
                 .onHover { isOverClose = $0 }
                 .help(localized("Close Tab"))
+                .accessibilityLabel(localized("Close Tab"))
                 .opacity(isHovering ? 1 : 0)
                 .padding(.trailing, 6)
             }

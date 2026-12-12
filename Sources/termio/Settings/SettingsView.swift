@@ -188,6 +188,7 @@ struct SettingsView: View {
         }
         .glassTileTheme(settings)
         .labeledContentStyle(.settingsCentered)
+        .toggleStyle(.settingsSwitch)
         .onChange(of: controller.path) { _, newPath in
             if newPath.isEmpty { pushedTitle = "" }
             controller.recordPage()

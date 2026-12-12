@@ -456,10 +456,14 @@
 	<string>Closed</string>
 	<key>Closing it stops %lld tab(s). The folders on disk are left alone.</key>
 	<string>Closing it stops %lld tab(s). The folders on disk are left alone.</string>
+	<key>Collapse</key>
+	<string>Collapse</string>
 	<key>Collapse All</key>
 	<string>Collapse All</string>
 	<key>Collapse Results</key>
 	<string>Collapse Results</string>
+	<key>Collapsed</key>
+	<string>Collapsed</string>
 	<key>Color Schemes</key>
 	<string>Color Schemes</string>
 	<key>Colors</key>
@@ -758,8 +762,12 @@
 	<string>Executable and arguments run in new local terminal tabs. Leave empty for your login shell.</string>
 	<key>Exited with status %lld.</key>
 	<string>Exited with status %lld.</string>
+	<key>Expand</key>
+	<string>Expand</string>
 	<key>Expand Results</key>
 	<string>Expand Results</string>
+	<key>Expanded</key>
+	<string>Expanded</string>
 	<key>FPS: %lld</key>
 	<string>FPS: %lld</string>
 	<key>FPS: idle</key>
@@ -1394,6 +1402,8 @@
 	<string>Overwrite</string>
 	<key>Padding</key>
 	<string>Padding</string>
+	<key>Page %lld</key>
+	<string>Page %lld</string>
 	<key>Pages</key>
 	<string>Pages</string>
 	<key>Pair</key>
