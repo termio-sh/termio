@@ -23,8 +23,8 @@ final class SidebarDragState: ObservableObject {
     /// What the section in your hand looked like when it was picked up, for the card the
     /// sidebar draws under the pointer (`SidebarDragOverlay`).
     @Published var liftedSection: LiftedSection?
-    /// Where in the lifted card the pointer holds it, from the card's top. Set by the card
-    /// once it is drawn; not published, because the drop delegate only reads it.
+    /// Where in the lifted card the pointer holds it, from the card's top. Set when the header
+    /// lifts and kept through the settle; not published, because the card redraws every frame.
     var liftedGrab: CGFloat?
     /// The section just dropped, while its card eases into the slot it landed in. Its rows
     /// stay hidden until the card arrives, as Rex settles a dropped session.
@@ -332,10 +332,12 @@ extension TermioStore {
         let drop = sidebarDrag.projectDrop
         // Kept for the card: it eases from under the pointer into the slot (`SidebarDragOverlay`).
         let section = sidebarDrag.liftedSection
+        let grab = sidebarDrag.liftedGrab
         endProjectDrag()
         if let drop { moveProject(moved, before: drop.before) }
         if let section {
             sidebarDrag.liftedSection = section
+            sidebarDrag.liftedGrab = grab
             sidebarDrag.settlingProject = moved
         }
         return true

@@ -231,14 +231,26 @@ final class ProjectDragTracker {
             CGPoint(x: start.x + event.locationInWindow.x - origin.x,
                     y: start.y - (event.locationInWindow.y - origin.y))
         }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp, .keyDown]) {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp, .leftMouseDown, .keyDown]) {
             event in
             switch event.type {
             case .leftMouseDragged where event.window === window:
                 if self.ended != nil { moved(global(event)) }
                 return event
             case .leftMouseUp:
-                self.finish(at: event.window === window ? global(event) : nil)
+                guard event.window === window else {
+                    self.finish(at: nil)
+                    return event
+                }
+                // The gap goes where the button came up, not where the last drag event left it.
+                let pointer = global(event)
+                if self.ended != nil { moved(pointer) }
+                self.finish(at: pointer)
+                return event
+            case .leftMouseDown:
+                // A new press while this one runs: its mouse-up went to a nested tracking
+                // loop, which a local monitor never sees. That drag is over.
+                self.finish(at: nil)
                 return event
             case .keyDown where event.keyCode == 53 && self.ended != nil:
                 // Escape puts the section back; the press still runs until the mouse-up.
@@ -442,6 +454,7 @@ struct SidebarDragOverlay: View {
                     guard sidebarDrag.settlingProject == settling else { return }
                     sidebarDrag.settlingProject = nil
                     sidebarDrag.liftedSection = nil
+                    sidebarDrag.liftedGrab = nil
                 }
                 guard let slot = projectGeometry.frame(of: settling) else {
                     finish()
@@ -517,7 +530,8 @@ struct SidebarDragOverlay: View {
             let header = section.header.offsetBy(dx: -frame.minX, dy: -frame.minY)
             let rowHeight = Self.rowPitch(store.sessionRowFrames.values) ?? header.height
             let height = header.height + rowHeight * CGFloat(section.rows.count) + Self.sectionCardInset
-            let grab = pointer.grab(for: project.id, default: sidebarDrag.liftedGrab ?? location.y - header.minY)
+            // The header takes the grab when it lifts and keeps it through the settle.
+            let grab = sidebarDrag.liftedGrab ?? location.y - header.minY
             let settling = sidebarDrag.settlingProject == project.id
             let top = sectionSettleTop
                 ?? min(max(location.y - grab, 0), max(frame.height - height, 0))
