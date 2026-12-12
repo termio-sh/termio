@@ -290,31 +290,42 @@ extension TermioStore {
     /// sections move around the gap, and the gap does not jump back and forth.
     func previewProjectDrop(cardTop: CGFloat, headers: ProjectDropGeometry, contentBottom: CGFloat) {
         guard let moved = sidebarDrag.movingProject,
-              let project = projects.first(where: { $0.id == moved }),
-              let own = headers.frame(of: moved) else { return }
+              let project = projects.first(where: { $0.id == moved }) else { return }
+        // A header the List scrolled away has no frame. The drag moves nothing on screen up
+        // past the top, so the lifted one can only have gone below the bottom: every section
+        // shown sits above its gap.
+        let own = headers.frame(of: moved) ?? CGRect(x: 0, y: CGFloat.greatestFiniteMagnitude / 4, width: 0, height: 0)
         // Every header on screen, top to bottom: a section runs from its header to the next.
         let tops = headers.headers.values.map(\.frame.minY).sorted()
         func bottom(of frame: CGRect) -> CGFloat {
             tops.first { $0 > frame.minY + 0.5 } ?? max(contentBottom, frame.maxY)
         }
         let gapHeight = bottom(of: own) - own.minY
-        let peers = projects(inWorkspace: project.workspaceID).filter { $0.id != moved }
+        let all = projects(inWorkspace: project.workspaceID)
+        let peers = all.filter { $0.id != moved }
+        // Where the section sits now: under which shown section, and before which project. A
+        // slot under that same shown section is its own place, and keeps the order a filter
+        // hides, rather than moving it past a section nobody can see.
+        let home = all.firstIndex { $0.id == moved }
+        let homeAbove = home.flatMap { index in all[..<index].last { headers.frame(of: $0.id) != nil }?.id }
+        let homeBefore = home.flatMap { index in all.dropFirst(index + 1).first?.id }
+        func before(_ next: Project.ID?, under above: Project.ID?) -> Project.ID? {
+            above == homeAbove ? homeBefore : next
+        }
         // (slot top with the dragged section out, the project the slot sits before)
         var slots: [(top: CGFloat, before: Project.ID?)] = []
-        var lastBottom: CGFloat?
+        var lastShown: (id: Project.ID, bottom: CGFloat)?
         for peer in peers {
             guard let frame = headers.frame(of: peer.id) else { continue }
             let shift = frame.minY > own.minY ? gapHeight : 0
-            slots.append((frame.minY - shift, peer.id))
-            lastBottom = bottom(of: frame) - shift
+            slots.append((frame.minY - shift, before(peer.id, under: lastShown?.id)))
+            lastShown = (peer.id, bottom(of: frame) - shift)
         }
-        guard !slots.isEmpty else { return }
+        guard let lastShown else { return }
         // After the last section shown: before the next one, which a filter may hide, or at
         // the end.
-        if let lastBottom, let lastShown = slots.last?.before,
-           let index = peers.firstIndex(where: { $0.id == lastShown }) {
-            slots.append((lastBottom, peers.dropFirst(index + 1).first?.id))
-        }
+        let index = peers.firstIndex { $0.id == lastShown.id } ?? peers.endIndex
+        slots.append((lastShown.bottom, before(peers.dropFirst(index + 1).first?.id, under: lastShown.id)))
         guard let nearest = slots.min(by: { abs($0.top - cardTop) < abs($1.top - cardTop) }) else { return }
         let drop = ProjectDrop(before: nearest.before)
         guard sidebarDrag.projectDrop != drop else { return }
