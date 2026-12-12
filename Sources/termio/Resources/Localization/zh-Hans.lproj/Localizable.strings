@@ -308,8 +308,6 @@
 	<string>闪烁速度</string>
 	<key>Block</key>
 	<string>方块</string>
-	<key>Blue</key>
-	<string>蓝色</string>
 	<key>Blur</key>
 	<string>模糊</string>
 	<key>Bold face</key>
@@ -860,8 +858,6 @@
 	<string>前往文件夹</string>
 	<key>Grant Org Access…</key>
 	<string>授予组织访问权限…</string>
-	<key>Green</key>
-	<string>绿色</string>
 	<key>Group with</key>
 	<string>编组到</string>
 	<key>Groups</key>
@@ -1440,8 +1436,6 @@
 	<string>选择从外部访问 %@ 的方式。Termio 会通过 SSH 在那台机器上运行它，并把地址读回来——你不需要手输任何地址。</string>
 	<key>Pick the branch this one would merge into.</key>
 	<string>选择这个分支将要合入的分支。</string>
-	<key>Pink</key>
-	<string>粉色</string>
 	<key>Placeholder: %@</key>
 	<string>占位符：%@</string>
 	<key>Play sound</key>
@@ -1484,8 +1478,6 @@
 	<string>发布会重启 %@ 上的 termiod</string>
 	<key>Pull Requests</key>
 	<string>PR</string>
-	<key>Purple</key>
-	<string>紫色</string>
 	<key>Push the current branch to the repository’s remote first, then try again. (The remote also needs to be a forge Termio recognizes: GitHub, GitLab, Bitbucket, or Gitea.)</key>
 	<string>请先将当前分支推送到仓库的远程，然后重试。（远程还需是 Termio 能识别的代码托管平台：GitHub、GitLab、Bitbucket 或 Gitea。）</string>
 	<key>Quit Termio</key>
@@ -2260,8 +2252,6 @@
 	<string>Xcode 尚未装完组件。请打开 Xcode 一次，或在终端中完成。</string>
 	<key>Xcode needs its license accepted before the simulator runs. Open Xcode, or accept it in Terminal.</key>
 	<string>需要先接受 Xcode 许可协议，模拟器才能运行。请打开 Xcode，或在终端中接受。</string>
-	<key>Yellow</key>
-	<string>黄色</string>
 	<key>You can restore it from the Trash.</key>
 	<string>可以从废纸篓恢复它。</string>
 	<key>Your Host entries from ~/.ssh/config — the same aliases `ssh` resolves. Right-click a host to connect.</key>

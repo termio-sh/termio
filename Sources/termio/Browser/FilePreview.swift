@@ -46,8 +46,8 @@ struct FilePreviewView: View {
     private var isDocument: Bool { url.pathExtension.lowercased() == "pdf" }
 
     var body: some View {
-        // A PDF is read, not glanced at: it gets its own reader (contents, pages,
-        // highlights) rather than this view's single-shot preview chrome.
+        // A PDF is read, not glanced at: it gets its own reader (contents, pages)
+        // rather than this view's single-shot preview chrome.
         if isDocument {
             PDFReaderView(url: url, settings: settings, displayName: displayName,
                           addToChat: addToChat, canAddToChat: canAddToChat, onClose: onClose)

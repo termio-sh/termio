@@ -1877,16 +1877,6 @@
         }
       }
     },
-    "Blue": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "蓝色"
-          }
-        }
-      }
-    },
     "Blur": {
       "localizations": {
         "zh-Hans": {
@@ -3625,16 +3615,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "授予组织访问权限…"
-          }
-        }
-      }
-    },
-    "Green": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "绿色"
           }
         }
       }
@@ -5562,16 +5542,6 @@
         }
       }
     },
-    "Pink": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "粉色"
-          }
-        }
-      }
-    },
     "Placeholder: %@": {
       "localizations": {
         "zh-Hans": {
@@ -5758,16 +5728,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "PR"
-          }
-        }
-      }
-    },
-    "Purple": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "紫色"
           }
         }
       }
@@ -8181,16 +8141,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "两台设备都连接 Tailscale 时，可在任意网络使用。流量只经过你的 tailnet。"
-          }
-        }
-      }
-    },
-    "Yellow": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "黄色"
           }
         }
       }
