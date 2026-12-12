@@ -309,9 +309,11 @@ extension TermioStore {
             lastBottom = bottom(of: frame) - shift
         }
         guard !slots.isEmpty else { return }
+        // After the last section shown: before the next one, which a filter may hide, or at
+        // the end.
         if let lastBottom, let lastShown = slots.last?.before,
-           peers.last?.id == lastShown {
-            slots.append((lastBottom, nil))
+           let index = peers.firstIndex(where: { $0.id == lastShown }) {
+            slots.append((lastBottom, peers.dropFirst(index + 1).first?.id))
         }
         guard let nearest = slots.min(by: { abs($0.top - cardTop) < abs($1.top - cardTop) }) else { return }
         let drop = ProjectDrop(before: nearest.before)

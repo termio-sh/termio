@@ -179,7 +179,10 @@ struct ProjectHeaderDrag: ViewModifier {
                 return
             }
             let grab = sidebarDrag.liftedGrab ?? 0
-            let contentBottom = store.sessionRowFrames.values.map(\.maxY).max() ?? geometry.list.maxY
+            // The lowest thing drawn, row or header: with every section folded there are no rows,
+            // and the list's bottom would make the last section reach the foot of the column.
+            let contentBottom = (store.sessionRowFrames.values.map(\.maxY)
+                + geometry.headers.values.map(\.frame.maxY)).max() ?? geometry.list.maxY
             store.previewProjectDrop(cardTop: pointer.y - grab, headers: geometry, contentBottom: contentBottom)
         }
         tracker.start(at: start, moved: move, ended: { pointer in
@@ -242,10 +245,9 @@ final class ProjectDragTracker {
                     self.finish(at: nil)
                     return event
                 }
-                // The gap goes where the button came up, not where the last drag event left it.
-                let pointer = global(event)
-                if self.ended != nil { moved(pointer) }
-                self.finish(at: pointer)
+                // The drop lands in the gap on screen; moving it now would reflow the slots
+                // under a pointer that did not move.
+                self.finish(at: global(event))
                 return event
             case .leftMouseDown:
                 // A new press while this one runs: its mouse-up went to a nested tracking
