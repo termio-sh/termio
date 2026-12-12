@@ -1877,16 +1877,6 @@
         }
       }
     },
-    "Blue": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "蓝色"
-          }
-        }
-      }
-    },
     "Blur": {
       "localizations": {
         "zh-Hans": {
@@ -3629,16 +3619,6 @@
         }
       }
     },
-    "Green": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "绿色"
-          }
-        }
-      }
-    },
     "Group with": {
       "localizations": {
         "zh-Hans": {
@@ -3705,16 +3685,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐藏或显示导航器"
-          }
-        }
-      }
-    },
-    "Highlights": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标注"
           }
         }
       }
@@ -4761,16 +4731,6 @@
         }
       }
     },
-    "No highlights": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有标注"
-          }
-        }
-      }
-    },
     "No History": {
       "localizations": {
         "zh-Hans": {
@@ -5582,16 +5542,6 @@
         }
       }
     },
-    "Pink": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "粉色"
-          }
-        }
-      }
-    },
     "Placeholder: %@": {
       "localizations": {
         "zh-Hans": {
@@ -5778,16 +5728,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "PR"
-          }
-        }
-      }
-    },
-    "Purple": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "紫色"
           }
         }
       }
@@ -6038,16 +5978,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除"
-          }
-        }
-      }
-    },
-    "Remove Highlight": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除标注"
           }
         }
       }
@@ -6349,26 +6279,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "以 `%@` 运行。Agent 在编辑文件或运行命令前将不再询问。"
-          }
-        }
-      }
-    },
-    "Save Highlights into PDF": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将标注存入 PDF"
-          }
-        }
-      }
-    },
-    "Select text in the document, then choose Highlight.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在文稿中选中文本，然后从右键菜单中选取标注颜色。"
           }
         }
       }
@@ -8231,16 +8141,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "两台设备都连接 Tailscale 时，可在任意网络使用。流量只经过你的 tailnet。"
-          }
-        }
-      }
-    },
-    "Yellow": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "黄色"
           }
         }
       }

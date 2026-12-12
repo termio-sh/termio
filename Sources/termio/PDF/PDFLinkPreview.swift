@@ -93,10 +93,8 @@ enum PDFLinkPreview {
     }
 }
 
-/// Where you were in each document, so a book reopens on the page you left it at.
-///
-/// Kept in the app's defaults and not in the marks sidecar: the sidecar is a repo file that
-/// reads well in a diff, and a line that changes every time you scroll would bury the marks.
+/// Where you were in each document, so a book reopens on the page you left it at. Kept in
+/// the app's defaults, never beside the document.
 enum PDFReadingPosition {
     struct Place: Equatable {
         /// Zero-based page at the top of the view.

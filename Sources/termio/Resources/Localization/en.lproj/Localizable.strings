@@ -308,8 +308,6 @@
 	<string>Blink speed</string>
 	<key>Block</key>
 	<string>Block</string>
-	<key>Blue</key>
-	<string>Blue</string>
 	<key>Blur</key>
 	<string>Blur</string>
 	<key>Bold face</key>
@@ -860,8 +858,6 @@
 	<string>Go to Folder</string>
 	<key>Grant Org Access…</key>
 	<string>Grant Org Access…</string>
-	<key>Green</key>
-	<string>Green</string>
 	<key>Group with</key>
 	<string>Group with</string>
 	<key>Groups</key>
@@ -884,8 +880,6 @@
 	<string>Highlight active pane</string>
 	<key>Highlight the focused pane or dim unfocused panes when viewing a split.</key>
 	<string>Highlight the focused pane or dim unfocused panes when viewing a split.</string>
-	<key>Highlights</key>
-	<string>Highlights</string>
 	<key>History</key>
 	<string>History</string>
 	<key>Home</key>
@@ -1214,8 +1208,6 @@
 	<string>No element there.</string>
 	<key>No file changes</key>
 	<string>No file changes</string>
-	<key>No highlights</key>
-	<string>No highlights</string>
 	<key>No hosts in ~/.ssh/config yet.</key>
 	<string>No hosts in ~/.ssh/config yet.</string>
 	<key>No hosts yet — add one, or write a Host block in ~/.ssh/config.</key>
@@ -1444,8 +1436,6 @@
 	<string>Pick how %@ is reached from outside. Termio runs it there over SSH and reads the address back — you never type one.</string>
 	<key>Pick the branch this one would merge into.</key>
 	<string>Pick the branch this one would merge into.</string>
-	<key>Pink</key>
-	<string>Pink</string>
 	<key>Placeholder: %@</key>
 	<string>Placeholder: %@</string>
 	<key>Play sound</key>
@@ -1488,8 +1478,6 @@
 	<string>Publishing restarts termiod on %@</string>
 	<key>Pull Requests</key>
 	<string>Pull Requests</string>
-	<key>Purple</key>
-	<string>Purple</string>
 	<key>Push the current branch to the repository’s remote first, then try again. (The remote also needs to be a forge Termio recognizes: GitHub, GitLab, Bitbucket, or Gitea.)</key>
 	<string>Push the current branch to the repository’s remote first, then try again. (The remote also needs to be a forge Termio recognizes: GitHub, GitLab, Bitbucket, or Gitea.)</string>
 	<key>Quit Termio</key>
@@ -1560,8 +1548,6 @@
 	<string>Remote hosts &amp; SSH</string>
 	<key>Remove</key>
 	<string>Remove</string>
-	<key>Remove Highlight</key>
-	<string>Remove Highlight</string>
 	<key>Remove Project</key>
 	<string>Remove Project</string>
 	<key>Remove from List</key>
@@ -1646,8 +1632,6 @@
 	<string>SF Symbol name</string>
 	<key>Save</key>
 	<string>Save</string>
-	<key>Save Highlights into PDF</key>
-	<string>Save Highlights into PDF</string>
 	<key>Save Screenshot</key>
 	<string>Save Screenshot</string>
 	<key>Save Screenshot to Desktop</key>
@@ -1696,8 +1680,6 @@
 	<string>Select a tab to browse its files.</string>
 	<key>Select a tab to see its info.</key>
 	<string>Select a tab to see its info.</string>
-	<key>Select text in the document, then choose Highlight.</key>
-	<string>Select text in the document, then choose Highlight.</string>
 	<key>Selection</key>
 	<string>Selection</string>
 	<key>Send Alt with the left, right, or both Option keys.</key>
@@ -2270,8 +2252,6 @@
 	<string>Xcode hasn’t finished installing its components. Open Xcode once, or finish in Terminal.</string>
 	<key>Xcode needs its license accepted before the simulator runs. Open Xcode, or accept it in Terminal.</key>
 	<string>Xcode needs its license accepted before the simulator runs. Open Xcode, or accept it in Terminal.</string>
-	<key>Yellow</key>
-	<string>Yellow</string>
 	<key>You can restore it from the Trash.</key>
 	<string>You can restore it from the Trash.</string>
 	<key>Your Host entries from ~/.ssh/config — the same aliases `ssh` resolves. Right-click a host to connect.</key>

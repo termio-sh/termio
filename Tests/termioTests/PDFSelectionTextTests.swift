@@ -62,53 +62,6 @@ final class PDFSelectionTextTests: XCTestCase {
         XCTAssertEqual(PDFSelectionText.unwrapped("one    two\n   three  "), "one two three")
     }
 
-    /// Two renderings of one sentence — different line breaks, a hyphen in a different
-    /// place — have to compare equal, or a mark can never recognise its own words in a
-    /// re-typeset page.
-    func testSquashedIgnoresLayout() {
-        XCTAssertEqual(
-            PDFSelectionText.squashed("The session lives on the\nbox, not in the con-\nnection."),
-            PDFSelectionText.squashed("The session lives\non the box, not in\nthe connection."))
-        XCTAssertNotEqual(PDFSelectionText.squashed("the process"),
-                          PDFSelectionText.squashed("the processes"))
-    }
-
-    /// The lookup a re-anchor runs: find the passage in a page whose text breaks lines and
-    /// hyphenates words in places the quote knows nothing about.
-    func testLocateFindsAPassageAcrossLineBreaksAndHyphens() throws {
-        let page = """
-        4 The Abstraction: The Process
-        In this chapter we discuss the abstrac-
-        tion the OS provides to users: the process.
-        """
-        let range = try XCTUnwrap(PDFSelectionText.locate(
-            "we discuss the abstraction the OS provides", in: page))
-        let found = (page as NSString).substring(with: range)
-        XCTAssertEqual(PDFSelectionText.squashed(found),
-                       PDFSelectionText.squashed("we discuss the abstraction the OS provides"))
-    }
-
-    /// Page text is not ASCII. A combining accent or an emoji before the passage used to
-    /// shift the answer by a character or lose it outright, because the squashed side was
-    /// counted in Swift Characters and the source side in UTF-16 units.
-    func testLocateIsExactAroundCombiningMarksAndEmoji() throws {
-        let accented = "e\u{301} target here"
-        let range = try XCTUnwrap(PDFSelectionText.locate("target", in: accented))
-        XCTAssertEqual((accented as NSString).substring(with: range), "target")
-
-        let withEmoji = "hello 😀 target world"
-        let afterEmoji = try XCTUnwrap(PDFSelectionText.locate("target", in: withEmoji))
-        XCTAssertEqual((withEmoji as NSString).substring(with: afterEmoji), "target")
-
-        let emojiItself = "hello 😀 world"
-        let emoji = try XCTUnwrap(PDFSelectionText.locate("😀", in: emojiItself))
-        XCTAssertEqual((emojiItself as NSString).substring(with: emoji), "😀")
-    }
-
-    func testLocateMissesWhenThePassageIsNotThere() {
-        XCTAssertNil(PDFSelectionText.locate("a passage that never appears", in: "some other page"))
-    }
-
     func testEmptySelectionStaysEmpty() {
         XCTAssertEqual(PDFSelectionText.unwrapped("   \n\n "), "")
     }
