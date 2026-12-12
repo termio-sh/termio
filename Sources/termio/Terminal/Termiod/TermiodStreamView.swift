@@ -167,13 +167,12 @@ final class TermiodStreamView: NSView {
     override func accessibilityValue() -> Any? {
         guard let terminal = terminal() else { return "" }
         do {
-            return try terminal.activeText()
+            return try terminal.viewportText()
         } catch {
             Log.termiod.error("terminal text for accessibility failed: \(String(describing: error), privacy: .public)")
             return ""
         }
     }
-    override func accessibilitySelectedText() -> String? { terminal()?.selectedText }
     override func isAccessibilityFocused() -> Bool { window?.firstResponder === self }
 
     private static func colorSpace(_ appearance: TermiodStreamRenderer.Appearance) -> CGColorSpace? {

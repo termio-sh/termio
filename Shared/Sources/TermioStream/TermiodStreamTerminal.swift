@@ -963,6 +963,16 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
     /// The active screen as plain text, one line per row, whatever part of
     /// scrollback the view shows: what `termio tab read` reports.
     public func activeText() throws -> String {
+        try screenText(GHOSTTY_POINT_TAG_ACTIVE)
+    }
+
+    /// The rows the view shows, scrolled back or not: what a pane reads as to
+    /// accessibility.
+    public func viewportText() throws -> String {
+        try screenText(GHOSTTY_POINT_TAG_VIEWPORT)
+    }
+
+    private func screenText(_ tag: GhosttyPointTag) throws -> String {
         try locked {
             var rows: UInt16 = 0
             var cols: UInt16 = 0
@@ -971,7 +981,7 @@ public final class TermiodStreamTerminal: @unchecked Sendable {
             guard rows > 0, cols > 0 else { return "" }
             func reference(_ x: UInt16, _ y: UInt16) throws -> GhosttyGridRef {
                 var point = GhosttyPoint()
-                point.tag = GHOSTTY_POINT_TAG_ACTIVE
+                point.tag = tag
                 point.value.coordinate = GhosttyPointCoordinate(x: x, y: UInt32(y))
                 var reference = GhosttyGridRef()
                 try Self.check(ghostty_terminal_grid_ref(terminal, point, &reference), "ghostty_terminal_grid_ref")

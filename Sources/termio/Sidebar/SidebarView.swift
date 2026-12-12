@@ -183,6 +183,7 @@ struct SidebarView: View {
         ProjectHeader(
             project: project,
             isCollapsed: collapsedProjects.contains(project.id),
+            showsRows: !folded,
             toggleCollapsed: {
                 // The mouse-up that drops a dragged section is a tap too.
                 guard !sidebarDrag.suppressesHeaderTap else { return }
@@ -348,6 +349,8 @@ private struct ProjectHeader: View {
     @EnvironmentObject var settings: AppSettings
     let project: Project
     let isCollapsed: Bool
+    /// Whether the rows under it show: a filter opens a folded project.
+    let showsRows: Bool
     let toggleCollapsed: () -> Void
     let chrome: ChromeTheme?
     var leadingIndent: CGFloat = 0
@@ -455,7 +458,7 @@ private struct ProjectHeader: View {
         .simultaneousGesture(TapGesture().onEnded { toggleCollapsed() })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(project.name)
-        .accessibilityValue(isCollapsed ? localized("Collapsed") : localized("Expanded"))
+        .accessibilityValue(showsRows ? localized("Expanded") : localized("Collapsed"))
         .accessibilityAddTraits(.isHeader)
         .accessibilityAction { toggleCollapsed() }
         .accessibilityActions {
@@ -820,6 +823,17 @@ private struct ProjectAddButton: View {
 
 /// The inline close action on a session row: a plain ✕ in the row's ink that lifts a faint disc
 /// under the pointer (`CloseHoverChip`), and shrinks a step on a press so the click registers.
+/// A click makes the row's window key before it selects, and the selection belongs to the
+/// active window. An accessibility press comes from outside, often while the app is in the
+/// background, where becoming key waits for the app to activate: so the row's window is
+/// made the active one directly.
+@MainActor
+private func activateWindow(of view: NSView?) {
+    guard let window = view?.window else { return }
+    window.makeKeyAndOrderFront(nil)
+    MainWindowController.all.first { $0.window === window }?.activate()
+}
+
 private struct SessionRowCloseButton: View {
     let help: String
     let chrome: ChromeTheme?
@@ -1240,7 +1254,10 @@ private struct SessionRow: View {
         .accessibilityValue(store.statusDescription(for: statusSource(for: status)))
         .accessibilityIdentifier(TabID.encode(session.id))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityAction { select() }
+        .accessibilityAction {
+            activateWindow(of: membersAnchor.view)
+            select()
+        }
         .accessibilityAction(named: localized("Close Tab")) { store.requestCloseSession(session.id) }
     }
 }
@@ -1263,6 +1280,7 @@ private struct EndedSessionRow: View {
     let chrome: ChromeTheme?
     var leadingIndent: CGFloat = 16
     @State private var isHovering = false
+    @State private var anchor = MenuAnchor()
 
     private var isSelected: Bool { window.selectedSessionID == session.id }
 
@@ -1331,7 +1349,11 @@ private struct EndedSessionRow: View {
         .accessibilityValue(reason)
         .accessibilityIdentifier(TabID.encode(session.id))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityAction { store.selectedSessionID = session.id }
+        .background(MenuAnchorView(anchor: anchor))
+        .accessibilityAction {
+            activateWindow(of: anchor.view)
+            store.selectedSessionID = session.id
+        }
         .accessibilityAction(named: localized("Close Tab")) { store.requestCloseSession(session.id) }
     }
 }

@@ -530,6 +530,7 @@ private struct PDFOutlineRow: View {
         // One element per heading: its name, your place, and the chevron's fold as an action.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(node.label)
+        .accessibilityValue(node.page.map { localized("Page \($0 + 1)") } ?? "")
         .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { activate() }
         .accessibilityActions {

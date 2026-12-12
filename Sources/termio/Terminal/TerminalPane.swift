@@ -345,7 +345,6 @@ struct TerminalPane: View {
                     .overlay {
                         TerminalAccessibilityOverlay(
                             title: store.session(id).map(store.displayTitle) ?? "",
-                            isFocused: isSelected,
                             isVisible: isVisible,
                             text: { store.viewportText(for: id) ?? "" })
                     }
@@ -1218,7 +1217,6 @@ private func terminalView(
 /// click through. The text is read only when a client asks.
 private struct TerminalAccessibilityOverlay: NSViewRepresentable {
     let title: String
-    let isFocused: Bool
     let isVisible: Bool
     let text: @MainActor () -> String
 
@@ -1226,7 +1224,6 @@ private struct TerminalAccessibilityOverlay: NSViewRepresentable {
 
     func updateNSView(_ view: ProxyView, context _: Context) {
         view.title = title
-        view.focused = isFocused
         view.text = text
         // The surface stays mounted at zero opacity while another pane shows.
         view.isHidden = !isVisible
@@ -1234,7 +1231,6 @@ private struct TerminalAccessibilityOverlay: NSViewRepresentable {
 
     final class ProxyView: NSView {
         var title = ""
-        var focused = false
         var text: @MainActor () -> String = { "" }
 
         override func hitTest(_: NSPoint) -> NSView? { nil }
@@ -1243,7 +1239,6 @@ private struct TerminalAccessibilityOverlay: NSViewRepresentable {
         override func accessibilityRoleDescription() -> String? { localized("Terminal") }
         override func accessibilityLabel() -> String? { title }
         override func accessibilityValue() -> Any? { text() }
-        override func isAccessibilityFocused() -> Bool { focused }
     }
 }
 
