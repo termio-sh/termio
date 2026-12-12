@@ -884,8 +884,6 @@
 	<string>高亮活跃窗格</string>
 	<key>Highlight the focused pane or dim unfocused panes when viewing a split.</key>
 	<string>查看分屏时，高亮有焦点的窗格或调暗其他窗格。</string>
-	<key>Highlights</key>
-	<string>标注</string>
 	<key>History</key>
 	<string>历史</string>
 	<key>Home</key>
@@ -1214,8 +1212,6 @@
 	<string>那里没有元素。</string>
 	<key>No file changes</key>
 	<string>没有文件更改</string>
-	<key>No highlights</key>
-	<string>没有标注</string>
 	<key>No hosts in ~/.ssh/config yet.</key>
 	<string>~/.ssh/config 中还没有主机。</string>
 	<key>No hosts yet — add one, or write a Host block in ~/.ssh/config.</key>
@@ -1560,8 +1556,6 @@
 	<string>远程主机与 SSH</string>
 	<key>Remove</key>
 	<string>移除</string>
-	<key>Remove Highlight</key>
-	<string>移除标注</string>
 	<key>Remove Project</key>
 	<string>移除项目</string>
 	<key>Remove from List</key>
@@ -1646,8 +1640,6 @@
 	<string>SF Symbol 名称</string>
 	<key>Save</key>
 	<string>存储</string>
-	<key>Save Highlights into PDF</key>
-	<string>将标注存入 PDF</string>
 	<key>Save Screenshot</key>
 	<string>存储截屏</string>
 	<key>Save Screenshot to Desktop</key>
@@ -1696,8 +1688,6 @@
 	<string>选择一个标签页以浏览其文件。</string>
 	<key>Select a tab to see its info.</key>
 	<string>选择一个标签页以查看其信息。</string>
-	<key>Select text in the document, then choose Highlight.</key>
-	<string>在文稿中选中文本，然后从右键菜单中选取标注颜色。</string>
 	<key>Selection</key>
 	<string>选择</string>
 	<key>Send Alt with the left, right, or both Option keys.</key>

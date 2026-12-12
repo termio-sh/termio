@@ -3709,16 +3709,6 @@
         }
       }
     },
-    "Highlights": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标注"
-          }
-        }
-      }
-    },
     "History": {
       "localizations": {
         "zh-Hans": {
@@ -4757,16 +4747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有 GitHub 仓库"
-          }
-        }
-      }
-    },
-    "No highlights": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有标注"
           }
         }
       }
@@ -6042,16 +6022,6 @@
         }
       }
     },
-    "Remove Highlight": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除标注"
-          }
-        }
-      }
-    },
     "Remove Project": {
       "localizations": {
         "zh-Hans": {
@@ -6349,26 +6319,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "以 `%@` 运行。Agent 在编辑文件或运行命令前将不再询问。"
-          }
-        }
-      }
-    },
-    "Save Highlights into PDF": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将标注存入 PDF"
-          }
-        }
-      }
-    },
-    "Select text in the document, then choose Highlight.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在文稿中选中文本，然后从右键菜单中选取标注颜色。"
           }
         }
       }

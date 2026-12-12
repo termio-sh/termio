@@ -6,9 +6,8 @@ import SwiftUI
 ///
 /// A PDF is the one previewable file you *read* rather than glance at, so it gets a
 /// reader's chrome instead of a bare `PDFView` — a sidebar carrying the document's own
-/// table of contents, page thumbnails and your highlights, a page indicator, and a
-/// right-click menu whose verbs are copy, mark, and hand the passage to the agent running
-/// in the terminal underneath.
+/// table of contents and page thumbnails, a page indicator, and a right-click menu whose
+/// verbs are copy and hand the passage to the agent running in the terminal underneath.
 struct PDFReaderView: View {
     @Environment(\.detailTakesFind) private var takesFind
     let url: URL
@@ -86,8 +85,7 @@ struct PDFReaderView: View {
                     let width = max(Self.minSidebarWidth, min(CGFloat(sidebarWidth), ceiling))
                     HStack(spacing: 0) {
                         if model.showsSidebar {
-                            PDFReaderSidebar(model: model, addToChat: addToChat,
-                                             canAddToChat: canAddToChat)
+                            PDFReaderSidebar(model: model)
                                 .frame(width: width)
                             railDivider(ceiling: ceiling)
                         }
@@ -276,7 +274,6 @@ struct PDFSidebarSwitch: View {
         HStack(spacing: 0) {
             segment(.contents, icon: .listBullet, help: localized("Contents"))
             segment(.thumbnails, icon: .image, help: localized("Pages"))
-            segment(.highlights, icon: .textFont, help: localized("Highlights"))
         }
         .background { pill }
         .padding(2)
@@ -387,20 +384,16 @@ struct PDFPageField: View {
     }
 }
 
-/// The reader's rails: the document's own table of contents, a page strip, and the
-/// passages you have marked. Its own view so each rail can be built (and looked at) on
+/// The reader's rails: the document's own table of contents and a page strip. Its own view so each rail can be built (and looked at) on
 /// its own, and so flipping between them never touches the document beside it.
 struct PDFReaderSidebar: View {
     @ObservedObject var model: PDFReaderModel
-    let addToChat: ((String?) -> Void)?
-    let canAddToChat: (() -> Bool)?
 
     var body: some View {
         Group {
             switch model.sidebar {
             case .contents: contents
             case .thumbnails: thumbnails
-            case .highlights: highlightList
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -472,52 +465,6 @@ struct PDFReaderSidebar: View {
             .onChange(of: model.currentPage) { _, page in
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(page, anchor: .center) }
             }
-        }
-    }
-
-    // MARK: - Highlights
-
-    @ViewBuilder
-    private var highlightList: some View {
-        if model.highlights.isEmpty {
-            PaneEmptyState(
-                localized("No highlights"),
-                icon: .textFont,
-                message: localized("Select text in the document, then choose Highlight.")
-            )
-        } else {
-            List(model.highlights) { highlight in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 5) {
-                        // The marker you used, so the rail reads like the margin of the book.
-                        Circle()
-                            .fill(highlight.ink.swatchColor)
-                            .frame(width: 7, height: 7)
-                        Text(verbatim: localized("Page \(highlight.page + 1)"))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(highlight.text)
-                        .font(.system(size: 11.5))
-                        .lineLimit(4)
-                }
-                .padding(.vertical, 2)
-                .contentShape(Rectangle())
-                .onTapGesture { model.go(to: highlight) }
-                .contextMenu {
-                    Button(localized("Copy")) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(highlight.text, forType: .string)
-                    }
-                    if canAddToChat?() == true {
-                        Button(localized("Add to Chat")) { addToChat?(highlight.text) }
-                    }
-                    Divider()
-                    Button(localized("Remove Highlight")) { model.remove(highlight.id) }
-                }
-            }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
         }
     }
 }

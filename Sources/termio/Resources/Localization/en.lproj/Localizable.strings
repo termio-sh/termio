@@ -884,8 +884,6 @@
 	<string>Highlight active pane</string>
 	<key>Highlight the focused pane or dim unfocused panes when viewing a split.</key>
 	<string>Highlight the focused pane or dim unfocused panes when viewing a split.</string>
-	<key>Highlights</key>
-	<string>Highlights</string>
 	<key>History</key>
 	<string>History</string>
 	<key>Home</key>
@@ -1214,8 +1212,6 @@
 	<string>No element there.</string>
 	<key>No file changes</key>
 	<string>No file changes</string>
-	<key>No highlights</key>
-	<string>No highlights</string>
 	<key>No hosts in ~/.ssh/config yet.</key>
 	<string>No hosts in ~/.ssh/config yet.</string>
 	<key>No hosts yet — add one, or write a Host block in ~/.ssh/config.</key>
@@ -1560,8 +1556,6 @@
 	<string>Remote hosts &amp; SSH</string>
 	<key>Remove</key>
 	<string>Remove</string>
-	<key>Remove Highlight</key>
-	<string>Remove Highlight</string>
 	<key>Remove Project</key>
 	<string>Remove Project</string>
 	<key>Remove from List</key>
@@ -1646,8 +1640,6 @@
 	<string>SF Symbol name</string>
 	<key>Save</key>
 	<string>Save</string>
-	<key>Save Highlights into PDF</key>
-	<string>Save Highlights into PDF</string>
 	<key>Save Screenshot</key>
 	<string>Save Screenshot</string>
 	<key>Save Screenshot to Desktop</key>
@@ -1696,8 +1688,6 @@
 	<string>Select a tab to browse its files.</string>
 	<key>Select a tab to see its info.</key>
 	<string>Select a tab to see its info.</string>
-	<key>Select text in the document, then choose Highlight.</key>
-	<string>Select text in the document, then choose Highlight.</string>
 	<key>Selection</key>
 	<string>Selection</string>
 	<key>Send Alt with the left, right, or both Option keys.</key>
