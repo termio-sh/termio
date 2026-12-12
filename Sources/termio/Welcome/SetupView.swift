@@ -84,6 +84,7 @@ struct SetupTabView: View {
                         .frame(width: 18, height: 18)
                 }
                 .help(localized("Back"))
+                .accessibilityLabel(localized("Back"))
                 .modifier(SetupKey(.cancelAction, enabled: ownsKeys))
             }
             Text(localized("Step \(step.number) of \(SetupStep.allCases.count)"))

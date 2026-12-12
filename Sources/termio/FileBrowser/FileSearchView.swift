@@ -730,6 +730,9 @@ private struct FileHeaderRow: View {
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: open)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open() }
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 24)
@@ -877,6 +880,9 @@ private struct ExcerptView: View {
         )
         .onHover { hoveredLine = $0 ? line.number : nil }
         .onTapGesture { open(line.number) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open(line.number) }
     }
 
     /// The line as it draws: syntax colors underneath, the match wash on top.

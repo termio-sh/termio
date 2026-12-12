@@ -77,14 +77,14 @@ struct AgentSettingsTab: View {
                         subtext: localized("Shows when an agent is working or waiting on you — the sidebar spinner and menu-bar pulse.")
                     )
                 }
-                .toggleStyle(.switch)
+                .toggleStyle(.settingsSwitch)
                 Toggle(isOn: $settings.sessionControlEnabled) {
                     SettingsLabel(
                         title: localized("Tab control"),
                         subtext: localized("Lets an agent inspect and drive sibling tabs in this project via the termio tab command.")
                     )
                 }
-                .toggleStyle(.switch)
+                .toggleStyle(.settingsSwitch)
                 // The one machine this page may install on, and only while a
                 // switch asks for something — with both off there is nothing to
                 // put anywhere, and a button that writes nothing is worse than
@@ -169,7 +169,7 @@ struct AgentSettingsTab: View {
 
             Section {
                 Toggle(localized("Let agents name tabs"), isOn: $settings.letAgentsNameTabs)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
             } header: {
                 SectionHeaderLabel(title: localized("Tab Titles"))
             } footer: {
@@ -516,7 +516,7 @@ private struct AgentListRow: View {
             )) {
                 EmptyView()
             }
-            .toggleStyle(.switch)
+            .toggleStyle(.settingsSwitch)
             .labelsHidden()
             // A missing CLI can't be launched, so it can't be switched on — only
             // off (an already-on agent stays revocable while the badge shows).
@@ -652,7 +652,7 @@ private struct AgentDetailPane: View {
                             subtext: localized("Runs with `\(flag)`. The agent won’t ask before editing files or running commands.")
                         )
                     }
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                 } header: {
                     SectionHeaderLabel(title: localized("Permissions"))
                 }

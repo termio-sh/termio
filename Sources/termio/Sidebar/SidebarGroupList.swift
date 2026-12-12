@@ -248,6 +248,9 @@ private struct SidebarGroupRow: View {
         .padding(.horizontal, 4)
         .contentShape(Rectangle())
         .onTapGesture { store.open(group) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { store.open(group) }
         .onHover { isHovering = $0 }
         // The same menu the vertical layout's section or project header carries.
         .background(SidebarRowContextMenu(items: { menuItems }) { isMenuOpen = $0 })

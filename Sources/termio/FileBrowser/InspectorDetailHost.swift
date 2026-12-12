@@ -361,6 +361,7 @@ struct DetailChromeButton: View {
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(help)
     }
 }
 

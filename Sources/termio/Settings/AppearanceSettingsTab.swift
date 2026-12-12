@@ -53,11 +53,12 @@ struct AppearanceSettingsTab: View {
 
             Section {
                 Toggle(localized("Highlight active pane"), isOn: $settings.highlightActivePane)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                 LabeledContent(localized("Inactive pane opacity")) {
                     HStack(spacing: 8) {
                         Slider(value: $settings.inactivePaneOpacity, in: 0.3...1.0)
                             .frame(width: 160)
+                            .accessibilityLabel(localized("Inactive pane opacity"))
                         Text(settings.inactivePaneOpacity.formatted(.percent.precision(.fractionLength(0))))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -350,6 +351,7 @@ private struct WindowBackgroundPane: View {
                     HStack(spacing: 8) {
                         Slider(value: transparency, in: 0...0.8)
                             .frame(width: 160)
+                            .accessibilityLabel(localized("Window transparency"))
                         Text((1 - settings.backgroundOpacity).formatted(.percent.precision(.fractionLength(0))))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -405,7 +407,7 @@ private struct SidebarCustomizationPane: View {
 
             Section {
                 Toggle(localized("Dim ignored files"), isOn: $settings.dimIgnoredFiles)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
             } header: {
                 SectionHeaderLabel(title: localized("File Tree"))
             } footer: {
@@ -439,9 +441,9 @@ private struct PaneCustomizationPane: View {
         Form {
             Section {
                 Toggle(localized("Autobalance splits"), isOn: $settings.autobalanceSplits)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
                 Toggle(localized("Focus follows mouse"), isOn: $settings.focusFollowsMouse)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.settingsSwitch)
             } header: {
                 SectionHeaderLabel(title: localized("Splits & Focus"))
             } footer: {

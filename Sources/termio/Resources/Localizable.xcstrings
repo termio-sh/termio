@@ -4480,6 +4480,7 @@
       }
     },
     "New %@ Tab": {
+      "comment": "Accessibility action on a sidebar project; %@ is an agent name such as Claude Code, or Terminal.",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -11641,6 +11642,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 通知"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "comment": "Accessibility value of a sidebar project whose tabs are folded away.",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已折叠"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "comment": "Accessibility value of a sidebar project whose tabs show.",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展开"
+          }
+        }
+      }
+    },
+    "Expand": {
+      "comment": "Accessibility action on a PDF contents heading that has subheadings.",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开"
+          }
+        }
+      }
+    },
+    "Collapse": {
+      "comment": "Accessibility action on an open PDF contents heading.",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折叠"
+          }
+        }
+      }
+    },
+    "Page %lld": {
+      "comment": "Accessibility label of a page thumbnail in the PDF reader.",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 页"
           }
         }
       }

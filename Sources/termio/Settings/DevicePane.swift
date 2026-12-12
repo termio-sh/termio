@@ -435,7 +435,7 @@ struct CommandLineToolRow: View {
                 SettingsLabel(
                     title: localized("Command-line tool"), subtext: description)
             }
-            .toggleStyle(.switch)
+            .toggleStyle(.settingsSwitch)
             .disabled(!isSwitchable)
             if let feedback = state.feedback {
                 InstallFeedbackLabel(feedback: feedback)

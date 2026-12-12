@@ -237,6 +237,8 @@ struct GitChangesView: View {
             .matchedGeometryEffect(id: value, in: pillNamespace)
             .contentShape(.capsule)
             .onTapGesture { mode = value }
+            .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { mode = value }
     }
 
     // Flat track + pill on every OS, matching the Issues pane's switch (`CapsuleSwitch`): macOS 26's
