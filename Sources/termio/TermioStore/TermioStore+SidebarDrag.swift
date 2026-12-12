@@ -23,12 +23,14 @@ final class SidebarDragState: ObservableObject {
     /// What the section in your hand looked like when it was picked up, for the card the
     /// sidebar draws under the pointer (`SidebarDragOverlay`).
     @Published var liftedSection: LiftedSection?
-    /// Where in the lifted card the pointer holds it, from the card's top. Set by the card
-    /// once it is drawn; not published, because the drop delegate only reads it.
+    /// Where in the lifted card the pointer holds it, from the card's top. Set when the header
+    /// lifts and kept through the settle; not published, because the card redraws every frame.
     var liftedGrab: CGFloat?
     /// The section just dropped, while its card eases into the slot it landed in. Its rows
     /// stay hidden until the card arrives, as Rex settles a dropped session.
     @Published var settlingProject: Project.ID?
+    /// A section drag is running or just ended: the header's tap must not fold it.
+    var suppressesHeaderTap = false
 
     struct LiftedSection {
         /// The header's frame in the window when the drag began.
@@ -49,6 +51,9 @@ final class ProjectDropGeometry {
     /// header between sections, and the old one may leave after the new one arrives.
     var headers: [UUID: (project: Project.ID, frame: CGRect)] = [:]
     var list: CGRect = .zero
+    /// The projects the sidebar draws now, which a filter narrows. A header scrolled out of
+    /// view has no frame but is still shown.
+    var shown: Set<Project.ID> = []
 
     func frame(of project: Project.ID) -> CGRect? {
         headers.values.first { $0.project == project }?.frame
@@ -277,18 +282,6 @@ extension TermioStore {
         // A section picked up while the last one still settles: that one is home already.
         sidebarDrag.settlingProject = nil
         sidebarDrag.movingProject = id
-        projectDragWatch?.invalidate()
-        // A drag released where nothing takes it, outside the window say, calls no
-        // drop delegate. Once the button has been up for two ticks, nothing is coming.
-        var upTicks = 0
-        projectDragWatch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                upTicks = NSEvent.pressedMouseButtons & 1 == 0 ? upTicks + 1 : 0
-                guard upTicks >= 2 else { return }
-                withAnimation(Self.rowReflow) { self.endProjectDrag() }
-            }
-        }
     }
 
     /// Moves the gap to the slot nearest the lifted card's top edge, as Rex does. The pointer
@@ -300,31 +293,44 @@ extension TermioStore {
     /// sections move around the gap, and the gap does not jump back and forth.
     func previewProjectDrop(cardTop: CGFloat, headers: ProjectDropGeometry, contentBottom: CGFloat) {
         guard let moved = sidebarDrag.movingProject,
-              let project = projects.first(where: { $0.id == moved }),
-              let own = headers.frame(of: moved) else { return }
+              let project = projects.first(where: { $0.id == moved }) else { return }
+        // A header the List scrolled away has no frame. The drag moves nothing on screen up
+        // past the top, so the lifted one can only have gone below the bottom: every section
+        // shown sits above its gap.
+        let own = headers.frame(of: moved) ?? CGRect(x: 0, y: CGFloat.greatestFiniteMagnitude / 4, width: 0, height: 0)
         // Every header on screen, top to bottom: a section runs from its header to the next.
         let tops = headers.headers.values.map(\.frame.minY).sorted()
         func bottom(of frame: CGRect) -> CGFloat {
             tops.first { $0 > frame.minY + 0.5 } ?? max(contentBottom, frame.maxY)
         }
         let gapHeight = bottom(of: own) - own.minY
-        let peers = projects(inWorkspace: project.workspaceID).filter { $0.id != moved }
-        // (slot top with the dragged section out, the project the slot sits before)
-        var slots: [(top: CGFloat, before: Project.ID?)] = []
-        var lastBottom: CGFloat?
+        let all = projects(inWorkspace: project.workspaceID)
+        let peers = all.filter { $0.id != moved }
+        // The section's own place is the slot under the shown section it sits under now. A
+        // release there moves nothing, so a section a filter hides keeps its place too.
+        let homeAbove = all.firstIndex { $0.id == moved }
+            .flatMap { index in all[..<index].last { headers.shown.contains($0.id) }?.id }
+        // (slot top with the dragged section out, the drop there: nil for its own place)
+        var slots: [(top: CGFloat, drop: ProjectDrop?)] = []
+        var lastShown: (id: Project.ID, bottom: CGFloat)?
+        // The shown section just above a slot, whether or not it is scrolled into view.
+        var above: Project.ID?
+        func slot(_ top: CGFloat, before next: Project.ID?, under above: Project.ID?) {
+            slots.append((top, above == homeAbove ? nil : ProjectDrop(before: next)))
+        }
         for peer in peers {
+            defer { if headers.shown.contains(peer.id) { above = peer.id } }
             guard let frame = headers.frame(of: peer.id) else { continue }
             let shift = frame.minY > own.minY ? gapHeight : 0
-            slots.append((frame.minY - shift, peer.id))
-            lastBottom = bottom(of: frame) - shift
+            slot(frame.minY - shift, before: peer.id, under: above)
+            lastShown = (peer.id, bottom(of: frame) - shift)
         }
-        guard !slots.isEmpty else { return }
-        if let lastBottom, let lastShown = slots.last?.before,
-           peers.last?.id == lastShown {
-            slots.append((lastBottom, nil))
-        }
+        guard let last = lastShown else { return }
+        // After the last section on screen: before the next project, or at the end.
+        let index = peers.firstIndex { $0.id == last.id } ?? peers.endIndex
+        slot(last.bottom, before: peers.dropFirst(index + 1).first?.id, under: last.id)
         guard let nearest = slots.min(by: { abs($0.top - cardTop) < abs($1.top - cardTop) }) else { return }
-        let drop = ProjectDrop(before: nearest.before)
+        let drop = nearest.drop
         guard sidebarDrag.projectDrop != drop else { return }
         withAnimation(Self.rowReflow) { sidebarDrag.projectDrop = drop }
     }
@@ -342,18 +348,18 @@ extension TermioStore {
         let drop = sidebarDrag.projectDrop
         // Kept for the card: it eases from under the pointer into the slot (`SidebarDragOverlay`).
         let section = sidebarDrag.liftedSection
+        let grab = sidebarDrag.liftedGrab
         endProjectDrag()
         if let drop { moveProject(moved, before: drop.before) }
         if let section {
             sidebarDrag.liftedSection = section
+            sidebarDrag.liftedGrab = grab
             sidebarDrag.settlingProject = moved
         }
         return true
     }
 
     func endProjectDrag() {
-        projectDragWatch?.invalidate()
-        projectDragWatch = nil
         sidebarDrag.projectDrop = nil
         sidebarDrag.movingProject = nil
         sidebarDrag.liftedSection = nil

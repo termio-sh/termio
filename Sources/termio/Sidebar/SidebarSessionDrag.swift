@@ -94,44 +94,32 @@ private struct SessionRowDropDelegate: DropDelegate {
 /// The whole sidebar's drop target, behind the rows': what a session dragged over
 /// anything that is not a session row answers to. It keeps the gap where the rows
 /// last opened it, and a release there commits it.
-///
-/// A dragged project section lands here too, wherever the pointer is: the rows carry
-/// no project target, and the gap comes from the pointer's height against the headers.
 struct SidebarListDropDelegate: DropDelegate {
     let store: TermioStore
-    let projects: ProjectDropGeometry
-
-    private var movesProject: Bool { store.sidebarDrag.movingProject != nil }
 
     func validateDrop(info: DropInfo) -> Bool {
-        movesProject || store.resolveDraggedSession() != nil
+        store.resolveDraggedSession() != nil
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        if movesProject {
-            let pointer = projects.list.minY + info.location.y
-            let grab = store.sidebarDrag.liftedGrab
-                ?? store.sidebarDrag.liftedSection.map { pointer - $0.header.minY } ?? 0
-            let contentBottom = store.sessionRowFrames.values.map(\.maxY).max() ?? projects.list.maxY
-            store.previewProjectDrop(cardTop: pointer - grab, headers: projects, contentBottom: contentBottom)
-        } else {
-            store.leaveOwnSlot()
-        }
+        store.leaveOwnSlot()
         return DropProposal(operation: .move)
     }
 
-    func dropExited(info: DropInfo) {
-        if movesProject { store.withdrawProjectDrop() }
-    }
-
     func performDrop(info: DropInfo) -> Bool {
-        movesProject ? store.commitProjectDrop() : store.commitSessionRowDrop()
+        store.commitSessionRowDrop()
     }
 }
 
 /// A project header picked up to move its whole section, as Rex lifts a session's
 /// header with its rows. The section itself moves into the gap while the drag runs
 /// (`TermioStore.sidebarProjects`), so the drop's result is on screen before the drop.
+///
+/// The header follows the mouse itself, as Rex's does: past a few points of movement
+/// the section lifts, and every mouse event after that moves the gap. An AppKit drag
+/// session (`.onDrag`) is what this replaced. Inside the List's table view it started
+/// late and reported the pointer only through drop delegates, so the section felt
+/// stuck to the column.
 struct ProjectHeaderDrag: ViewModifier {
     @EnvironmentObject var store: TermioStore
     @EnvironmentObject private var sidebarDrag: SidebarDragState
@@ -141,29 +129,163 @@ struct ProjectHeaderDrag: ViewModifier {
     let rows: [Session.ID]
     let leading: CGFloat
     @State private var place = UUID()
+    @State private var tracker = ProjectDragTracker()
+    /// True from the first movement of a gesture until it ends, so one press lifts once:
+    /// a drag cancelled with Escape does not start again while the button is still held.
+    @GestureState private var liftedThisPress = false
 
     func body(content: Content) -> some View {
         content
-            .onDrag {
-                store.beginProjectDrag(project.id)
-                if let header = geometry.headers[place]?.frame {
-                    sidebarDrag.liftedSection = .init(header: header, rows: rows, leading: leading)
-                }
-                // The folder's path: a stray drop on a terminal or a text field types
-                // something that works, as dragging the folder from Finder would.
-                return NSItemProvider(object: project.path as NSString)
-            } preview: {
-                // Nothing, as for a row: the sidebar draws the whole section in your hand
-                // (`SidebarDragOverlay`), at its own size, where the system would draw a
-                // scaled, faded image of the header alone.
-                Color.clear.frame(width: 1, height: 1)
-            }
+            // Simultaneous with the header's tap, which folds the section: a drag marks
+            // itself so the tap that ends it does not fold (`suppressesHeaderTap`).
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                    .updating($liftedThisPress) { value, lifted, _ in
+                        guard !lifted else { return }
+                        lifted = true
+                        lift(from: value.startLocation, at: value.location)
+                    }
+            )
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
             } action: { frame in
                 geometry.headers[place] = (project.id, frame)
             }
             .onDisappear { geometry.headers[place] = nil }
+    }
+
+    /// The gesture only notices the drag start. The rest of the drag runs off the window's
+    /// mouse events, because the header's row moves through the List as the gap moves and
+    /// SwiftUI may drop a gesture whose row it re-lays out.
+    private func lift(from press: CGPoint, at start: CGPoint) {
+        guard !tracker.isTracking else { return }
+        store.beginProjectDrag(project.id)
+        sidebarDrag.suppressesHeaderTap = true
+        if let header = geometry.headers[place]?.frame {
+            sidebarDrag.liftedSection = .init(header: header, rows: rows, leading: leading)
+            // Taken once, from where the button went down: the card stays where it was
+            // grabbed however fast the pointer moves before the card is first drawn.
+            sidebarDrag.liftedGrab = press.y - header.minY
+        }
+        let store = store
+        let sidebarDrag = sidebarDrag
+        let geometry = geometry
+        // Over the cards, or above or below the column, a release moves nothing.
+        func inColumn(_ pointer: CGPoint) -> Bool { geometry.list.contains(pointer) }
+        func move(to pointer: CGPoint) {
+            guard sidebarDrag.movingProject != nil else { return }
+            guard inColumn(pointer) else {
+                store.withdrawProjectDrop()
+                return
+            }
+            let grab = sidebarDrag.liftedGrab ?? 0
+            // The lowest thing drawn, row or header: with every section folded there are no rows,
+            // and the list's bottom would make the last section reach the foot of the column.
+            let contentBottom = (store.sessionRowFrames.values.map(\.maxY)
+                + geometry.headers.values.map(\.frame.maxY)).max() ?? geometry.list.maxY
+            store.previewProjectDrop(cardTop: pointer.y - grab, headers: geometry, contentBottom: contentBottom)
+        }
+        tracker.start(at: start, moved: move, ended: { pointer in
+            if let pointer, inColumn(pointer) {
+                _ = store.commitProjectDrop()
+            } else {
+                withAnimation(TermioStore.rowReflow) { store.endProjectDrag() }
+            }
+        }, released: {
+            // The mouse-up still reaches the header after the monitor, and its tap would fold it.
+            DispatchQueue.main.async { sidebarDrag.suppressesHeaderTap = false }
+        })
+        move(to: start)
+    }
+}
+
+/// Follows the mouse for a section drag from the window's own events, in SwiftUI's global
+/// space, until the button comes up.
+///
+/// The monitor holds the tracker, not the view: a window closed mid-drag still ends the
+/// drag on the mouse-up. A mouse-up a nested tracking loop swallows (a menu, say) never
+/// reaches the monitor, so a timer ends the drag once the button has been up for two ticks.
+@MainActor
+final class ProjectDragTracker {
+    private var monitor: Any?
+    private var watch: Timer?
+    private var ended: ((CGPoint?) -> Void)?
+    private var released: (() -> Void)?
+    var isTracking: Bool { monitor != nil }
+
+    /// `start` is the pointer in global space when the drag began. Later positions are
+    /// that point moved by the mouse's travel in the window, which keeps them in the same
+    /// space as the header frames without converting between AppKit and SwiftUI.
+    ///
+    /// `ended` runs once: on the mouse-up with where it happened, or with nil when the drag
+    /// was cancelled. `released` runs when the button is up, after `ended`.
+    func start(at start: CGPoint, moved: @escaping (CGPoint) -> Void,
+               ended: @escaping (CGPoint?) -> Void, released: @escaping () -> Void) {
+        finish(at: nil)
+        guard let event = NSApp.currentEvent, let window = event.window else {
+            ended(nil)
+            released()
+            return
+        }
+        let origin = event.locationInWindow
+        self.ended = ended
+        self.released = released
+        func global(_ event: NSEvent) -> CGPoint {
+            CGPoint(x: start.x + event.locationInWindow.x - origin.x,
+                    y: start.y - (event.locationInWindow.y - origin.y))
+        }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp, .leftMouseDown, .keyDown]) {
+            event in
+            switch event.type {
+            case .leftMouseDragged where event.window === window:
+                if self.ended != nil { moved(global(event)) }
+                return event
+            case .leftMouseUp:
+                guard event.window === window else {
+                    self.finish(at: nil)
+                    return event
+                }
+                // The drop lands in the gap on screen; moving it now would reflow the slots
+                // under a pointer that did not move.
+                self.finish(at: global(event))
+                return event
+            case .leftMouseDown:
+                // A new press while this one runs: its mouse-up went to a nested tracking
+                // loop, which a local monitor never sees. That drag is over.
+                self.finish(at: nil)
+                return event
+            case .keyDown where event.keyCode == 53 && self.ended != nil:
+                // Escape puts the section back; the press still runs until the mouse-up.
+                self.end(at: nil)
+                return nil
+            default:
+                return event
+            }
+        }
+        var upTicks = 0
+        watch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                upTicks = NSEvent.pressedMouseButtons & 1 == 0 ? upTicks + 1 : 0
+                if upTicks >= 2 { self.finish(at: nil) }
+            }
+        }
+    }
+
+    private func end(at pointer: CGPoint?) {
+        let ended = self.ended
+        self.ended = nil
+        ended?(pointer)
+    }
+
+    private func finish(at pointer: CGPoint?) {
+        end(at: pointer)
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        watch?.invalidate()
+        watch = nil
+        let released = self.released
+        self.released = nil
+        released?()
     }
 }
 
@@ -334,6 +456,7 @@ struct SidebarDragOverlay: View {
                     guard sidebarDrag.settlingProject == settling else { return }
                     sidebarDrag.settlingProject = nil
                     sidebarDrag.liftedSection = nil
+                    sidebarDrag.liftedGrab = nil
                 }
                 guard let slot = projectGeometry.frame(of: settling) else {
                     finish()
@@ -409,8 +532,8 @@ struct SidebarDragOverlay: View {
             let header = section.header.offsetBy(dx: -frame.minX, dy: -frame.minY)
             let rowHeight = Self.rowPitch(store.sessionRowFrames.values) ?? header.height
             let height = header.height + rowHeight * CGFloat(section.rows.count) + Self.sectionCardInset
-            let grab = pointer.grab(for: project.id, default: location.y - header.minY)
-            let _ = { sidebarDrag.liftedGrab = grab }()
+            // The header takes the grab when it lifts and keeps it through the settle.
+            let grab = sidebarDrag.liftedGrab ?? location.y - header.minY
             let settling = sidebarDrag.settlingProject == project.id
             let top = sectionSettleTop
                 ?? min(max(location.y - grab, 0), max(frame.height - height, 0))

@@ -273,8 +273,6 @@ final class TermioStore: ObservableObject {
     /// Not published: it changes on every
     /// scroll, and only that copy, which redraws every frame of a drag anyway, reads it.
     var sessionRowFrames: [UUID: CGRect] = [:]
-    /// Ends a project section drag released where no drop delegate saw it.
-    var projectDragWatch: Timer?
     /// The row on screen a drag picked up, and the one an armed group targets.
     var sessionDragSource: UUID?
     var sessionGroupTargetPlace: UUID?
