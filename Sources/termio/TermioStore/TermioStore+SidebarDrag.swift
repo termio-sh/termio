@@ -313,19 +313,22 @@ extension TermioStore {
         // (slot top with the dragged section out, the drop there: nil for its own place)
         var slots: [(top: CGFloat, drop: ProjectDrop?)] = []
         var lastShown: (id: Project.ID, bottom: CGFloat)?
-        func slot(_ top: CGFloat, before next: Project.ID?) {
-            slots.append((top, lastShown?.id == homeAbove ? nil : ProjectDrop(before: next)))
+        // The shown section just above a slot, whether or not it is scrolled into view.
+        var above: Project.ID?
+        func slot(_ top: CGFloat, before next: Project.ID?, under above: Project.ID?) {
+            slots.append((top, above == homeAbove ? nil : ProjectDrop(before: next)))
         }
         for peer in peers {
+            defer { if headers.shown.contains(peer.id) { above = peer.id } }
             guard let frame = headers.frame(of: peer.id) else { continue }
             let shift = frame.minY > own.minY ? gapHeight : 0
-            slot(frame.minY - shift, before: peer.id)
+            slot(frame.minY - shift, before: peer.id, under: above)
             lastShown = (peer.id, bottom(of: frame) - shift)
         }
         guard let last = lastShown else { return }
         // After the last section on screen: before the next project, or at the end.
         let index = peers.firstIndex { $0.id == last.id } ?? peers.endIndex
-        slot(last.bottom, before: peers.dropFirst(index + 1).first?.id)
+        slot(last.bottom, before: peers.dropFirst(index + 1).first?.id, under: last.id)
         guard let nearest = slots.min(by: { abs($0.top - cardTop) < abs($1.top - cardTop) }) else { return }
         let drop = nearest.drop
         guard sidebarDrag.projectDrop != drop else { return }
