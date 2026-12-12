@@ -126,6 +126,25 @@ final class TermiodDaemonBinaryTests: XCTestCase {
         )
     }
 
+    /// The server runs out of `Contents/Helpers/<name>.app`, so macOS lists it
+    /// by that bundle's name. A helper holding only a script is not a server.
+    func testFindsTheServerInsideItsHelperBundle() throws {
+        let app = root.appendingPathComponent("termio.app")
+        XCTAssertNil(Termiod.serverHelperBinaryPath(in: app))
+
+        let macOS = app.appendingPathComponent("Contents/Helpers/Termio Server.app/Contents/MacOS")
+        try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        let server = macOS.appendingPathComponent(Termiod.daemonBinaryName)
+        try Data("#!/bin/sh\n".utf8).write(to: server)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: server.path)
+        XCTAssertNil(Termiod.serverHelperBinaryPath(in: app))
+
+        try Data([0xCF, 0xFA, 0xED, 0xFE, 0x00, 0x00]).write(to: server)
+        let found = try XCTUnwrap(Termiod.serverHelperBinaryPath(in: app))
+        XCTAssertEqual(URL(fileURLWithPath: found).resolvingSymlinksInPath().path,
+                       server.resolvingSymlinksInPath().path)
+    }
+
     // MARK: - Channel scoping
 
     /// The dev build and the release app must not land on one socket. The socket

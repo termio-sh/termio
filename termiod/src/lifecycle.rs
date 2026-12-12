@@ -525,7 +525,12 @@ pub fn paired_daemon() -> Result<PathBuf> {
                 crate::channel::Channel::named(&channel_name)
             };
             if let Some(bundle_binary) = crate::channel::daemon_binary(&channel)
-                .filter(|path| path.parent().is_some_and(|parent| parent.ends_with("Contents/Resources")))
+                .filter(|path| {
+                    path.parent().is_some_and(|parent| {
+                        parent.ends_with("Contents/Resources")
+                            || crate::channel::bundle_resources(parent).is_some()
+                    })
+                })
                 .filter(|path| is_server_capable(path))
             {
                 return Ok(bundle_binary);
@@ -533,7 +538,18 @@ pub fn paired_daemon() -> Result<PathBuf> {
         }
     }
     // Otherwise this very file: termio is one binary, and its server is
-    // `termio server run`.
+    // `termio server run`. A bundle's Resources copy serves out of its
+    // Termio Server helper, so macOS names the server by that bundle.
+    if cfg!(target_os = "macos") {
+        let resolved = own.canonicalize().unwrap_or_else(|_| own.clone());
+        if let (Some(parent), Some(name)) = (resolved.parent(), resolved.file_name()) {
+            if parent.ends_with("Contents/Resources") {
+                if let Some(helper) = crate::channel::helper_server(parent, name) {
+                    return Ok(helper);
+                }
+            }
+        }
+    }
     Ok(own)
 }
 
@@ -2327,10 +2343,12 @@ impl Node for LocalNode {
         let dir = paths::durable_state_dir().ok()?;
         // Copy beside, rename over: an interrupted copy must leave the
         // previous stash intact, since it is the only rollback there is.
+        let binary = paired_daemon()
+            .map(|path| shell_quote(&crate::channel::standalone(&path).display().to_string()))
+            .unwrap_or_else(|_| self.binary());
         Some(format!(
-            "mkdir -p {} && cp -f {} {stash}.new && mv -f {stash}.new {stash}",
+            "mkdir -p {} && cp -f {binary} {stash}.new && mv -f {stash}.new {stash}",
             shell_quote(&dir.display().to_string()),
-            self.binary()
         ))
     }
 }

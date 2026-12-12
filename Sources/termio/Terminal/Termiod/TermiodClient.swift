@@ -209,10 +209,10 @@ extension Termiod {
     /// and diagnostics can never disagree, in this order:
     ///
     /// 1. `TERMIO_TERMIOD_BIN` — the development override, unchanged.
-    /// 2. `Contents/Resources/termio` in the running `.app` — what a shipped
-    ///    build uses. `Bundle.main`, never `Bundle.module`: SwiftPM bakes the
-    ///    latter with the build machine's path and it does not survive into a
-    ///    shipped bundle.
+    /// 2. The `Termio Server` helper in the running `.app`, then
+    ///    `Contents/Resources/termio` — what a shipped build uses.
+    ///    `Bundle.main`, never `Bundle.module`: SwiftPM bakes the latter with
+    ///    the build machine's path and it does not survive into a shipped bundle.
     /// 3. `termiod/target/{release,debug}/termio` in the checkout the running
     ///    binary lives in, so a bare `swift build` binary — which has no bundle
     ///    at all, the case `CommandLineTool.bundledURL` answers `nil` for —
@@ -227,10 +227,26 @@ extension Termiod {
         if let explicit = environment["TERMIO_TERMIOD_BIN"], !explicit.isEmpty {
             return explicit
         }
-        let bundledPath = Bundle.main.url(forResource: daemonBinaryName, withExtension: nil)?.path
+        let bundledPath = serverHelperBinaryPath(in: Bundle.main.bundleURL)
+            ?? Bundle.main.url(forResource: daemonBinaryName, withExtension: nil)?.path
         let executableDirectory = (Bundle.main.executableURL ?? Bundle.main.bundleURL)
             .deletingLastPathComponent()
         return daemonBinaryPath(bundledPath: bundledPath, executableDirectory: executableDirectory)
+    }
+
+    /// The server inside the app's `Contents/Helpers/<name>.app`. It runs out of
+    /// a bundle of its own so that macOS lists it as "Termio Server" in Privacy
+    /// & Security, under its own identity, rather than by its file name. Found by
+    /// scanning, so the helper's name stays the build script's business.
+    static func serverHelperBinaryPath(in bundle: URL) -> String? {
+        let helpers = bundle.appendingPathComponent("Contents/Helpers")
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: helpers, includingPropertiesForKeys: nil)) ?? []
+        return entries
+            .filter { $0.pathExtension == "app" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .map { $0.appendingPathComponent("Contents/MacOS/\(daemonBinaryName)").path }
+            .first { isNativeExecutable(atPath: $0) }
     }
 
     static func daemonBinaryPath(bundledPath: String?, executableDirectory: URL) -> String {

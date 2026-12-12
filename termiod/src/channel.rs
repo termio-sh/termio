@@ -178,10 +178,19 @@ pub fn daemon_binary(channel: &Channel) -> Option<std::path::PathBuf> {
         .and_then(|own| own.canonicalize().ok())
     {
         if let Some(parent) = resolved.parent() {
-            // A bundle's binary is the server itself; a bundle from before the
-            // one binary shipped a `termiod` beside it.
-            if parent.ends_with("Contents/Resources") {
+            // A bundle's binary is the server itself, run out of its helper
+            // so macOS names it Termio Server; a bundle from before the one
+            // binary shipped a `termiod` beside it.
+            if bundle_resources(parent).is_some() {
                 return Some(resolved.clone());
+            }
+            if parent.ends_with("Contents/Resources") {
+                return Some(
+                    resolved
+                        .file_name()
+                        .and_then(|name| helper_server(parent, name))
+                        .unwrap_or_else(|| resolved.clone()),
+                );
             }
         }
     }
@@ -226,11 +235,60 @@ pub fn daemon_binary(channel: &Channel) -> Option<std::path::PathBuf> {
     std::env::current_exe().ok().filter(|own| executable(own))
 }
 
+/// The app's `Contents/Resources` when `directory` is the `Contents/MacOS` of
+/// a helper under the app's `Contents/Helpers`, where the server runs out of
+/// its own bundle (`Termio Server.app`). The Linux slices the server deploys
+/// stay in the app's Resources.
+pub(crate) fn bundle_resources(directory: &std::path::Path) -> Option<std::path::PathBuf> {
+    let helpers = directory.ancestors().nth(3)?;
+    (directory.ends_with("Contents/MacOS") && helpers.ends_with("Contents/Helpers"))
+        .then(|| helpers.with_file_name("Resources"))
+}
+
+/// The copy of a Mac binary that can leave its bundle. The Termio Server
+/// helper's copy is signed as that bundle's main executable, which binds the
+/// helper's Info.plist, so a copy of it fails verification: a deploy to
+/// another Mac and the rollback stash take the app's Resources copy of the
+/// same build, signed on its own.
+pub(crate) fn standalone(binary: &std::path::Path) -> std::path::PathBuf {
+    let resolved = binary.canonicalize().unwrap_or_else(|_| binary.to_path_buf());
+    resolved
+        .parent()
+        .and_then(bundle_resources)
+        .zip(resolved.file_name())
+        .map(|(resources, name)| resources.join(name))
+        .filter(|candidate| candidate.is_file())
+        .unwrap_or_else(|| binary.to_path_buf())
+}
+
+/// The server named `name` in a helper beside `resources`, the app's
+/// `Contents/Resources`: `Contents/Helpers/<helper>.app/Contents/MacOS/<name>`.
+/// The Resources file of that name is the same build, signed on its own so it
+/// can be copied out; the helper's is the one that serves.
+pub(crate) fn helper_server(
+    resources: &std::path::Path,
+    name: &std::ffi::OsStr,
+) -> Option<std::path::PathBuf> {
+    let mut helpers: Vec<_> = std::fs::read_dir(resources.with_file_name("Helpers"))
+        .ok()?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
+        .collect();
+    helpers.sort();
+    helpers
+        .into_iter()
+        .map(|helper| helper.join("Contents/MacOS").join(name))
+        .find(|candidate| is_native_executable(candidate))
+}
+
 fn bundle_server(resources: &std::path::Path, channel: &Channel) -> Option<std::path::PathBuf> {
     let channel_tool = channel.url_scheme();
     ["termiod", channel_tool.as_str(), "termio", "termio-dev"]
         .iter()
-        .map(|name| resources.join(name))
+        .flat_map(|name| {
+            [helper_server(resources, std::ffi::OsStr::new(name)), Some(resources.join(name))]
+        })
+        .flatten()
         .find(|candidate| is_native_executable(candidate))
 }
 
@@ -260,6 +318,19 @@ fn executable(path: &std::path::Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_server_helper_deploys_from_the_apps_resources() {
+        use std::path::Path;
+        let helper = Path::new("/Applications/termio.app/Contents/Helpers/Termio Server.app/Contents/MacOS");
+        assert_eq!(
+            bundle_resources(helper).as_deref(),
+            Some(Path::new("/Applications/termio.app/Contents/Resources"))
+        );
+        // The app's own executable directory is not a helper.
+        assert_eq!(bundle_resources(Path::new("/Applications/termio.app/Contents/MacOS")), None);
+        assert_eq!(bundle_resources(Path::new("/Applications/termio.app/Contents/Resources")), None);
+    }
 
     #[test]
     fn the_plain_name_is_the_release_channel() {

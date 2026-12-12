@@ -133,6 +133,7 @@ pub async fn deploy(
 ) -> Result<Report> {
     let mut node = SshNode::new(host);
     if let Some(daemon) = bin {
+        let daemon = crate::channel::standalone(&daemon);
         // Resolved before anything is sent: a stale pair is caught by a local
         // `--version`, not by a failed verify and a daemon bounce on the box.
         node.prebuilt_client = Some(client_beside(&daemon).await?);
@@ -441,7 +442,7 @@ impl Node for SshNode {
             // The tailnet helper is built for Linux boxes only; a Mac joins
             // its tailnet through the app.
             let tailnet = (!target.contains("apple-darwin"))
-                .then(|| daemon.parent().map(|d| d.join(format!("termio-tailnet-{target}"))))
+                .then(|| shipped_directory(&daemon).map(|d| d.join(format!("termio-tailnet-{target}"))))
                 .flatten()
                 .filter(|path| path.is_file());
             return Ok(Artifacts {
@@ -580,14 +581,21 @@ fn last_line(text: &str) -> String {
 fn shipped_binary(target: &str) -> Option<String> {
     let daemon = lifecycle::paired_daemon().ok()?;
     if target.contains("apple-darwin") {
-        return daemon.to_str().map(str::to_owned);
+        return crate::channel::standalone(&daemon).to_str().map(str::to_owned);
     }
-    let parent = daemon.parent()?;
+    let parent = shipped_directory(&daemon)?;
     [format!("termiod-{target}"), format!("termio-{target}")]
         .into_iter()
         .map(|name| parent.join(name))
         .find(|candidate| candidate.is_file())
         .map(|candidate| candidate.to_string_lossy().into_owned())
+}
+
+/// Where the Linux slices sit for a Mac `daemon`: beside it, or the app's
+/// Resources when it runs out of the Termio Server helper.
+fn shipped_directory(daemon: &Path) -> Option<PathBuf> {
+    let directory = daemon.parent()?;
+    Some(crate::channel::bundle_resources(directory).unwrap_or_else(|| directory.to_path_buf()))
 }
 
 /// The `termio` client that ships with the daemon for `target`, mirroring
@@ -602,10 +610,10 @@ fn shipped_binary(target: &str) -> Option<String> {
 /// skew §1.2 rules out.
 fn shipped_client(target: &str, daemon: &Path) -> Result<PathBuf> {
     if target.contains("apple-darwin") {
-        return std::env::current_exe().context("resolving this executable");
+        let own = std::env::current_exe().context("resolving this executable")?;
+        return Ok(crate::channel::standalone(&own));
     }
-    let directory = daemon
-        .parent()
+    let directory = shipped_directory(daemon)
         .with_context(|| format!("{} has no directory", daemon.display()))?;
     let candidate = directory.join(format!("termio-{target}"));
     if !candidate.is_file() {

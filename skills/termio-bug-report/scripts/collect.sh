@@ -40,7 +40,7 @@ note "collect.sh $STAMP  minutes=$MINUTES channel=$CHANNEL sample=$DO_SAMPLE"
 pids_matching() { ps -Ao pid=,comm= | awk -v pattern="$1" '$2 ~ pattern { print $1 }'; }
 release_app_pids=$(pids_matching '/termio\.app/Contents/MacOS/termio$')
 dev_app_pids=$(pids_matching 'termio-dev\.app/Contents/MacOS/termio$')
-daemon_pids=$(ps -Ao pid=,command= | awk '$0 ~ /(^|\/)(termiod( |$)|termio(-[^ \/]+)? (server run|serve)( |$))/ && $0 !~ /Contents\/MacOS\/termio/ && $0 !~ /awk/ { print $1 }')
+daemon_pids=$(ps -Ao pid=,command= | awk '$0 ~ /(^|\/)(termiod( |$)|termio(-[^ \/]+)? (server run|serve)( |$))/ && $0 !~ /termio(-dev)?\.app\/Contents\/MacOS\/termio/ && $0 !~ /awk/ { print $1 }')
 
 case "$CHANNEL" in
     release) app_pids="$release_app_pids" ;;

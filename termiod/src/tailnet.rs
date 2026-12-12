@@ -235,8 +235,15 @@ pub fn helper_path() -> Option<PathBuf> {
     if let Some(explicit) = std::env::var_os("TERMIO_TAILNET_HELPER").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(explicit));
     }
-    let candidate = std::env::current_exe().ok()?.parent()?.join(HELPER);
-    candidate.is_file().then_some(candidate)
+    // Beside the path this ran by, then beside the file it resolves to: the
+    // bundle's old Resources path links into the Termio Server helper.
+    let own = std::env::current_exe().ok()?;
+    let resolved = own.canonicalize().ok();
+    [Some(own), resolved]
+        .into_iter()
+        .flatten()
+        .filter_map(|path| path.parent().map(|parent| parent.join(HELPER)))
+        .find(|candidate| candidate.is_file())
 }
 
 // ---------------------------------------------------------------------------
