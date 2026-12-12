@@ -538,7 +538,17 @@ pub fn paired_daemon() -> Result<PathBuf> {
         }
     }
     // Otherwise this very file: termio is one binary, and its server is
-    // `termio server run`.
+    // `termio server run`. A bundle's Resources copy serves out of its
+    // Termio Server helper, so macOS names the server by that bundle.
+    if cfg!(target_os = "macos") {
+        if let (Some(parent), Some(name)) = (own.parent(), own.file_name()) {
+            if parent.ends_with("Contents/Resources") {
+                if let Some(helper) = crate::channel::helper_server(parent, name) {
+                    return Ok(helper);
+                }
+            }
+        }
+    }
     Ok(own)
 }
 

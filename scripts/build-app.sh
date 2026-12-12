@@ -312,13 +312,15 @@ else
         [[ "$arch" == "arm64" ]] && rust_target="aarch64-apple-darwin"
         cli_slices+=("$repo_root/termiod/target/$rust_target/release/termio")
     done
+    lipo -create "${cli_slices[@]}" -output "$resources_dir/$cli_name"
+    chmod +x "$resources_dir/$cli_name"
+    # Two copies of one binary. The helper's runs the server, signed as its
+    # bundle's main executable. That signature binds the helper's Info.plist,
+    # so a copy taken out of the bundle fails verification: the support copy
+    # and a deploy to another Mac take the Resources one, signed on its own.
     mkdir -p "$server_macos_dir"
-    lipo -create "${cli_slices[@]}" -output "$server_macos_dir/$cli_name"
-    chmod +x "$server_macos_dir/$cli_name"
-    # The old path stays as a link: a LaunchAgent, a PATH link or a script from
-    # an earlier version still starts the server by it.
-    ln -s "../Helpers/$server_name.app/Contents/MacOS/$cli_name" "$resources_dir/$cli_name"
-    cli_archs="$(lipo -archs "$server_macos_dir/$cli_name")"
+    cp "$resources_dir/$cli_name" "$server_macos_dir/$cli_name"
+    cli_archs="$(lipo -archs "$resources_dir/$cli_name")"
     for required_arch in "${architectures[@]}"; do
         if [[ " $cli_archs " != *" $required_arch "* ]]; then
             echo "error: bundled $cli_name is missing the $required_arch slice — has [$cli_archs]" >&2
@@ -403,10 +405,12 @@ else
         tailnet_build darwin "$go_arch" "$slice"
         tailnet_slices+=("$slice")
     done
-    # Beside the server, which runs it, so it belongs to Termio Server too.
+    # Beside the server, which runs it, so it belongs to Termio Server too. A
+    # server from an earlier version still looks beside itself in Resources.
     mkdir -p "$server_macos_dir"
     lipo -create "${tailnet_slices[@]}" -output "$server_macos_dir/$tailnet_name"
     chmod +x "$server_macos_dir/$tailnet_name"
+    ln -s "../Helpers/$server_name.app/Contents/MacOS/$tailnet_name" "$resources_dir/$tailnet_name"
     if [[ "$channel" == "dev" && "${TERMIO_REMOTE_SLICES:-}" != "1" ]]; then
         echo "==> Skipping the Linux $tailnet_name slices (dev build; TERMIO_REMOTE_SLICES=1 to build them)"
     else
@@ -470,7 +474,7 @@ fi
 # A helper with no server in it is a dev build without Rust, whose tailnet
 # helper has nothing to run it.
 if [[ -d "$server_dir" && ! -x "$server_macos_dir/$cli_name" ]]; then
-    rm -rf "$contents_dir/Helpers"
+    rm -rf "$contents_dir/Helpers" "$resources_dir/$tailnet_name"
 fi
 if [[ -d "$server_dir" ]]; then
     echo "==> Writing the $server_name helper's Info.plist"
@@ -579,13 +583,17 @@ simulator_guest="$resources_dir/Simulator/SimulatorFrameworkBridge-iOS"
 [[ -e "$simulator_guest" ]] && codesign "${sign_args[@]}" \
     --entitlements "$repo_root/simulator-helper/bridge.entitlements" "$simulator_guest"
 # The server helper: the tailnet helper inside it first, then the bundle, which
-# signs the server as its main executable. A shell-script fallback has no
-# helper and is covered by the outer seal like any other resource file.
+# signs the server as its main executable. The Resources copy is signed on its
+# own; a shell-script fallback is covered by the outer seal like any other
+# resource file.
 # Under the hardened runtime, macOS denies the microphone without a prompt to a
 # process that lacks the audio-input entitlement. Shells and agents run under
 # the server, and the app is the process macOS holds responsible for them, so
 # both carry it (#934).
 entitlements="$repo_root/packaging/termio.entitlements"
+if [[ -e "$resources_dir/$cli_name" ]] && file "$resources_dir/$cli_name" | grep -q "Mach-O"; then
+    codesign "${sign_args[@]}" --entitlements "$entitlements" "$resources_dir/$cli_name"
+fi
 if [[ -d "$server_dir" ]]; then
     [[ -e "$server_macos_dir/termio-tailnet" ]] && codesign "${sign_args[@]}" "$server_macos_dir/termio-tailnet"
     codesign "${sign_args[@]}" --entitlements "$entitlements" "$server_dir"
