@@ -2342,10 +2342,12 @@ impl Node for LocalNode {
         let dir = paths::durable_state_dir().ok()?;
         // Copy beside, rename over: an interrupted copy must leave the
         // previous stash intact, since it is the only rollback there is.
+        let binary = paired_daemon()
+            .map(|path| shell_quote(&crate::channel::standalone(&path).display().to_string()))
+            .unwrap_or_else(|_| self.binary());
         Some(format!(
-            "mkdir -p {} && cp -f {} {stash}.new && mv -f {stash}.new {stash}",
+            "mkdir -p {} && cp -f {binary} {stash}.new && mv -f {stash}.new {stash}",
             shell_quote(&dir.display().to_string()),
-            self.binary()
         ))
     }
 }

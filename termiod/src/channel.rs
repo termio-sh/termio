@@ -245,6 +245,22 @@ pub(crate) fn bundle_resources(directory: &std::path::Path) -> Option<std::path:
         .then(|| helpers.with_file_name("Resources"))
 }
 
+/// The copy of a Mac binary that can leave its bundle. The Termio Server
+/// helper's copy is signed as that bundle's main executable, which binds the
+/// helper's Info.plist, so a copy of it fails verification: a deploy to
+/// another Mac and the rollback stash take the app's Resources copy of the
+/// same build, signed on its own.
+pub(crate) fn standalone(binary: &std::path::Path) -> std::path::PathBuf {
+    let resolved = binary.canonicalize().unwrap_or_else(|_| binary.to_path_buf());
+    resolved
+        .parent()
+        .and_then(bundle_resources)
+        .zip(resolved.file_name())
+        .map(|(resources, name)| resources.join(name))
+        .filter(|candidate| candidate.is_file())
+        .unwrap_or_else(|| binary.to_path_buf())
+}
+
 /// The server named `name` in a helper beside `resources`, the app's
 /// `Contents/Resources`: `Contents/Helpers/<helper>.app/Contents/MacOS/<name>`.
 /// The Resources file of that name is the same build, signed on its own so it

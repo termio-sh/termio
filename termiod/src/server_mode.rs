@@ -137,7 +137,9 @@ fn default_channel_from_program(program: Option<&std::ffi::OsStr>) {
 /// A LaunchAgent from an earlier version starts the server as the bundle's
 /// `Contents/Resources` copy. The server belongs in its Termio Server helper,
 /// which is how macOS names it in Privacy & Security, so that copy hands
-/// itself over to the helper's: same build, same arguments, same pid.
+/// itself over to the helper's: same build, same arguments, same pid. An
+/// older app's handoff reaches the Resources copy as `serve --handoff`, and
+/// takes the same way in.
 fn serve_from_helper(arguments: &[OsString]) {
     if !cfg!(target_os = "macos") {
         return;
@@ -155,9 +157,12 @@ fn serve_from_helper(arguments: &[OsString]) {
         return;
     };
     use std::os::unix::process::CommandExt as _;
-    let error = std::process::Command::new(&helper)
-        .args(arguments.iter().skip(1))
-        .exec();
+    // argv[0] unchanged: the channel is read off the program name.
+    let mut command = std::process::Command::new(&helper);
+    if let Some(program) = arguments.first() {
+        command.arg0(program);
+    }
+    let error = command.args(arguments.iter().skip(1)).exec();
     eprintln!("termiod: serving from {} instead: {error}", helper.display());
 }
 
@@ -190,6 +195,7 @@ pub fn server_run_main(arguments: Vec<OsString>) -> Result<()> {
 
 /// The old `termiod` CLI, unchanged in what it accepts.
 pub fn legacy_main(arguments: Vec<OsString>) -> Result<()> {
+    serve_from_helper(&arguments);
     #[derive(Parser)]
     #[command(
         name = "termiod",

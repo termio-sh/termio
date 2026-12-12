@@ -133,7 +133,7 @@ pub async fn deploy(
 ) -> Result<Report> {
     let mut node = SshNode::new(host);
     if let Some(daemon) = bin {
-        let daemon = standalone(&daemon);
+        let daemon = crate::channel::standalone(&daemon);
         // Resolved before anything is sent: a stale pair is caught by a local
         // `--version`, not by a failed verify and a daemon bounce on the box.
         node.prebuilt_client = Some(client_beside(&daemon).await?);
@@ -581,7 +581,7 @@ fn last_line(text: &str) -> String {
 fn shipped_binary(target: &str) -> Option<String> {
     let daemon = lifecycle::paired_daemon().ok()?;
     if target.contains("apple-darwin") {
-        return standalone(&daemon).to_str().map(str::to_owned);
+        return crate::channel::standalone(&daemon).to_str().map(str::to_owned);
     }
     let parent = shipped_directory(&daemon)?;
     [format!("termiod-{target}"), format!("termio-{target}")]
@@ -598,20 +598,6 @@ fn shipped_directory(daemon: &Path) -> Option<PathBuf> {
     Some(crate::channel::bundle_resources(directory).unwrap_or_else(|| directory.to_path_buf()))
 }
 
-/// The copy of a Mac binary that can leave its bundle. The Termio Server
-/// helper's copy is signed as that bundle's main executable, which binds the
-/// helper's Info.plist, so another Mac is sent the app's Resources copy of the
-/// same build, signed on its own.
-fn standalone(binary: &Path) -> PathBuf {
-    binary
-        .parent()
-        .and_then(crate::channel::bundle_resources)
-        .zip(binary.file_name())
-        .map(|(resources, name)| resources.join(name))
-        .filter(|candidate| candidate.is_file())
-        .unwrap_or_else(|| binary.to_path_buf())
-}
-
 /// The `termio` client that ships with the daemon for `target`, mirroring
 /// [`shipped_binary`]. Every machine takes one, a Mac included: the daemon
 /// answers only `serve`, so `ssh <host> termio stdio` and every command the
@@ -625,7 +611,7 @@ fn standalone(binary: &Path) -> PathBuf {
 fn shipped_client(target: &str, daemon: &Path) -> Result<PathBuf> {
     if target.contains("apple-darwin") {
         let own = std::env::current_exe().context("resolving this executable")?;
-        return Ok(standalone(&own.canonicalize().unwrap_or(own)));
+        return Ok(crate::channel::standalone(&own));
     }
     let directory = shipped_directory(daemon)
         .with_context(|| format!("{} has no directory", daemon.display()))?;
