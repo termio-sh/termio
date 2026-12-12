@@ -2010,11 +2010,20 @@ private struct PaneCardChrome: View {
                             .lineLimit(1)
                             .fixedSize()
                     }
+                    // Two tabs in one folder share a path, so the tab's own name leads.
+                    if let name {
+                        Text(name)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .help(name)
+                            .layoutPriority(2)
+                    }
                     // The walkthrough reads no folder, so it names none.
                     if session.tool != .setup {
                         Text(location)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
+                            .font(.system(size: 12, weight: name == nil ? .medium : .regular))
+                            .foregroundStyle(name == nil ? .primary : .secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .help(location)
@@ -2164,6 +2173,16 @@ private struct PaneCardChrome: View {
             return (folder as NSString).lastPathComponent
         }
         return PaneCard.locationTitle(for: session, store: store)
+    }
+
+    /// The tab's name as the sidebar row shows it, or nil where it would add nothing: a tool
+    /// tab names itself, an unnamed plain terminal is just "Terminal", and a loose terminal's
+    /// name is its folder's.
+    private var name: String? {
+        guard session.tool == nil, session.givenTitle != nil || session.agent != .terminal else { return nil }
+        let name = store.displayTitle(for: session)
+        guard !name.isEmpty, name != (location as NSString).lastPathComponent else { return nil }
+        return name
     }
 
     /// The live branch, or nil to hide it. A checkout on another machine only has
