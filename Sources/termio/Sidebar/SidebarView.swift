@@ -141,7 +141,7 @@ struct SidebarView: View {
         // Under the rows' own drop targets: a session dragged over blank space, a header or
         // the gap between projects still lands in the gap the rows opened, instead of being
         // refused and sliding back.
-        .onDrop(of: [.text], delegate: SidebarListDropDelegate(store: store, projects: projectGeometry))
+        .onDrop(of: [.text], delegate: SidebarListDropDelegate(store: store))
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: { frame in
@@ -181,7 +181,11 @@ struct SidebarView: View {
         ProjectHeader(
             project: project,
             isCollapsed: collapsedProjects.contains(project.id),
-            toggleCollapsed: { toggleCollapsed(project.id) },
+            toggleCollapsed: {
+                // The mouse-up that drops a dragged section is a tap too.
+                guard !sidebarDrag.suppressesHeaderTap else { return }
+                toggleCollapsed(project.id)
+            },
             chrome: chrome,
             // On the rows' icon column, so the title and the rows under it share one
             // left edge.

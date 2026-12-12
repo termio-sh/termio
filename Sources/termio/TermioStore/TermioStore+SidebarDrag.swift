@@ -29,6 +29,8 @@ final class SidebarDragState: ObservableObject {
     /// The section just dropped, while its card eases into the slot it landed in. Its rows
     /// stay hidden until the card arrives, as Rex settles a dropped session.
     @Published var settlingProject: Project.ID?
+    /// A section drag is running or just ended: the header's tap must not fold it.
+    var suppressesHeaderTap = false
 
     struct LiftedSection {
         /// The header's frame in the window when the drag began.
@@ -277,18 +279,6 @@ extension TermioStore {
         // A section picked up while the last one still settles: that one is home already.
         sidebarDrag.settlingProject = nil
         sidebarDrag.movingProject = id
-        projectDragWatch?.invalidate()
-        // A drag released where nothing takes it, outside the window say, calls no
-        // drop delegate. Once the button has been up for two ticks, nothing is coming.
-        var upTicks = 0
-        projectDragWatch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                upTicks = NSEvent.pressedMouseButtons & 1 == 0 ? upTicks + 1 : 0
-                guard upTicks >= 2 else { return }
-                withAnimation(Self.rowReflow) { self.endProjectDrag() }
-            }
-        }
     }
 
     /// Moves the gap to the slot nearest the lifted card's top edge, as Rex does. The pointer
@@ -352,8 +342,6 @@ extension TermioStore {
     }
 
     func endProjectDrag() {
-        projectDragWatch?.invalidate()
-        projectDragWatch = nil
         sidebarDrag.projectDrop = nil
         sidebarDrag.movingProject = nil
         sidebarDrag.liftedSection = nil
