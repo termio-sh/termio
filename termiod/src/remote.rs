@@ -133,6 +133,7 @@ pub async fn deploy(
 ) -> Result<Report> {
     let mut node = SshNode::new(host);
     if let Some(daemon) = bin {
+        let daemon = standalone(&daemon);
         // Resolved before anything is sent: a stale pair is caught by a local
         // `--version`, not by a failed verify and a daemon bounce on the box.
         node.prebuilt_client = Some(client_beside(&daemon).await?);

@@ -134,7 +134,35 @@ fn default_channel_from_program(program: Option<&std::ffi::OsStr>) {
 /// `termio server run`. The channel is `TERMIO_CHANNEL` when the starter set
 /// it — the app always does — and otherwise the one this file's name implies,
 /// so `termio-dev server run` typed by hand serves the dev channel.
+/// A LaunchAgent from an earlier version starts the server as the bundle's
+/// `Contents/Resources` copy. The server belongs in its Termio Server helper,
+/// which is how macOS names it in Privacy & Security, so that copy hands
+/// itself over to the helper's: same build, same arguments, same pid.
+fn serve_from_helper(arguments: &[OsString]) {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    let Ok(own) = std::env::current_exe() else {
+        return;
+    };
+    let (Some(parent), Some(name)) = (own.parent(), own.file_name()) else {
+        return;
+    };
+    if !parent.ends_with("Contents/Resources") {
+        return;
+    }
+    let Some(helper) = crate::channel::helper_server(parent, name) else {
+        return;
+    };
+    use std::os::unix::process::CommandExt as _;
+    let error = std::process::Command::new(&helper)
+        .args(arguments.iter().skip(1))
+        .exec();
+    eprintln!("termiod: serving from {} instead: {error}", helper.display());
+}
+
 pub fn server_run_main(arguments: Vec<OsString>) -> Result<()> {
+    serve_from_helper(&arguments);
     #[derive(Parser)]
     #[command(
         name = "termio server run",

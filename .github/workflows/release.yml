@@ -201,12 +201,16 @@ jobs:
           server="$mount_point/${APP_NAME}.app/Contents/Helpers/Termio Server.app/Contents/MacOS"
           status=0
           # The Mac server and its tailnet helper run out of the Termio Server
-          # helper, so macOS lists them by that name.
+          # helper, so macOS lists them by that name. Resources keeps a
+          # standalone termio for the support copy and deploys, and a link to
+          # the tailnet helper for servers from earlier versions.
           for name in termio termio-tailnet; do
-            if ! file "$server/$name" | grep -q "Mach-O"; then
-              echo "error: $name is missing from the Termio Server helper" >&2
-              status=1
-            fi
+            for directory in "$server" "$resources"; do
+              if ! file -L "$directory/$name" | grep -q "Mach-O"; then
+                echo "error: $directory/$name is missing or not a Mach-O" >&2
+                status=1
+              fi
+            done
           done
           # termio is one binary on the Mac; a box still gets it as termiod too.
           for binary in \
