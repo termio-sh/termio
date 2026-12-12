@@ -104,9 +104,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Verb {
-    /// Open DIR (default: cwd) as a project.
+    /// Open DIR (default: cwd) as a project, or show FILE in a Files tab beside this tab.
     Open {
-        #[arg(value_name = "DIR")]
+        #[arg(value_name = "DIR|FILE")]
         dir: Option<PathBuf>,
     },
 
@@ -1063,7 +1063,12 @@ async fn run_async(
     match cli.verb {
         None => open_project(&channel, Path::new(".")).await,
         Some(Verb::Open { dir }) => {
-            open_project(&channel, dir.as_deref().unwrap_or(Path::new("."))).await
+            let path = dir.as_deref().unwrap_or(Path::new("."));
+            if path.is_file() {
+                open_file(&channel, path)
+            } else {
+                open_project(&channel, path).await
+            }
         }
         Some(Verb::Directory(words)) => {
             let directory = words.first().map(String::as_str).unwrap_or(".");
@@ -1993,6 +1998,25 @@ fn simulator(channel: &Channel, verb: SimVerb) -> Result<()> {
         "",
         &text,
         &format!("\"arguments\":{{{fields}}}"),
+    ));
+}
+
+/// `termio open FILE`: the app shows the file in a Files tab beside the
+/// caller's tab, as a ⌘-click on the same path does.
+fn open_file(channel: &Channel, file: &Path) -> Result<()> {
+    let absolute = file
+        .canonicalize()
+        .with_context(|| format!("resolving {}", file.display()))?;
+    app_socket::require_socket(channel);
+    exit_outcome(app_socket::request_once(
+        channel,
+        app_socket::client_timeout(),
+        "open",
+        "text",
+        "",
+        "",
+        &absolute.display().to_string(),
+        "",
     ));
 }
 
