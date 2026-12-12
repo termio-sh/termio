@@ -53,6 +53,7 @@ extension TermioStore {
         case "focus": return focusSession(request, in: scope)
         case "read": return readScreen(request, in: scope)
         case "notify": return notify(request, in: scope)
+        case "open": return openFileForCaller(request)
         default:
             return controlError(request, "bad_op", "Unknown op '\(request.op)'.")
         }
@@ -1060,6 +1061,40 @@ extension TermioStore {
             return controlError(request, "ambiguous",
                 "'\(request.target ?? "")' matches more than one tab; use a longer id.")
         }
+    }
+
+    /// `termio open FILE` — shows the file in a Files tab beside the caller's tab,
+    /// the tab a ⌘-click on the same path opens. The caller keeps the keyboard:
+    /// an agent that shows a file should not take the person's typing with it.
+    private func openFileForCaller(_ request: ControlRequest) -> Data {
+        let path = request.text ?? ""
+        var isDirectory: ObjCBool = false
+        guard path.hasPrefix("/"),
+              FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
+              !isDirectory.boolValue
+        else {
+            return controlError(request, "not_a_file", "No file at '\(path)'.")
+        }
+        guard let caller = locateCallerSession(request.callerSession) else {
+            return controlError(request, "no_caller",
+                "Couldn’t tell which tab you’re in. Run this from inside a Termio tab.")
+        }
+        let url = URL(fileURLWithPath: path)
+        let callerID = self[caller].id
+        if FileActivation.quickLooks(url) {
+            revealSession(callerID)
+            InspectorPanelHost.shared.quickLook(url)
+            return control(request, ok: true, text: "opened \(path) in Quick Look",
+                           json: ["opened": path, "in": "quick_look"])
+        }
+        guard let tab = openFileTab(url, beside: callerID) else {
+            return controlError(request, "remote_tab",
+                "This tab runs on another machine, so its Files tab can’t show a file on this Mac.")
+        }
+        revealSession(callerID)
+        let link = Self.tabLink(for: tab)
+        return control(request, ok: true, text: "opened \(path) in \(link)",
+                       json: ["opened": path, "in": link])
     }
 
     /// Resolves a caller session token (`TERMIO_TAB`, legacy `TERMIO_SESSION`

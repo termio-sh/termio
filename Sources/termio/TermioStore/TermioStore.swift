@@ -675,10 +675,10 @@ final class TermioStore: ObservableObject {
     /// Opens a local file in a tool tab, ending any read still on its way.
     /// A file another tab or the panel already edits opens read-only here: two
     /// buffers of one file would each save over the other's edits.
-    func openFile(_ url: URL, inTool id: Session.ID, at line: Int? = nil) {
+    func openFile(_ url: URL, inTool id: Session.ID, at line: Int? = nil, readOnly: Bool = false) {
         toolReads[id] = nil
         let path = url.resolvingSymlinksInPath().path
-        let editedElsewhere = isEditedElsewhere(path, notIn: id)
+        let editedElsewhere = readOnly || isEditedElsewhere(path, notIn: id)
         // The same file under another path, through a symlink, is the tile already open:
         // two buffers of it in one tab would each save over the other.
         // Its read-only state is decided again: the tab that held it writable may be gone.
@@ -1637,7 +1637,7 @@ final class TermioStore: ObservableObject {
             .sink { [weak self] in self?.objectWillChange.send() }
 
         // Cmd-clicking a link in any terminal surface republishes here (see `TerminalLinkOpening`):
-        // route local files into the read-only preview overlay and hand web links to the system.
+        // route local files into a read-only Files tab and hand web links to the system.
         linkObserver = NotificationCenter.default.publisher(for: .termioTerminalOpenURL)
             .receive(on: RunLoop.main)
             .sink { [weak self] note in
@@ -2181,7 +2181,20 @@ final class TermioStore: ObservableObject {
         presentFilePreview(url.standardizedFileURL)
     }
 
-    /// Covers the terminal with a read-only preview of a local `url`, but only
+    /// Shows the local file `url` read-only in the Files tab of `anchor`'s group,
+    /// adding one beside `anchor` when the group has none. Returns that tab, or
+    /// nil when `anchor` runs on another machine, whose Files tab can't show a
+    /// file on this Mac.
+    func openFileTab(_ url: URL, beside anchor: Session.ID) -> Session.ID? {
+        guard checkout(forSession: anchor)?.isOnAnotherDevice != true,
+              let tab = openToolTab(.files, for: anchor) ?? openTool(.files, beside: anchor)
+        else { return nil }
+        openFile(url, inTool: tab, readOnly: true)
+        isPaneZoomed = false
+        return tab
+    }
+
+    /// Shows a local `url` read-only in a Files tab beside the terminal, but only
     /// if it points at an existing regular file.
     private func presentFilePreview(_ url: URL) {
         var isDirectory: ObjCBool = false
@@ -2192,6 +2205,13 @@ final class TermioStore: ObservableObject {
         // opening the bytes as text.
         if FileActivation.quickLooks(url) {
             InspectorPanelHost.shared.quickLook(url)
+            return
+        }
+        // A file is a tab of its own, as the terminal is: a Files tab beside the terminal
+        // the link was clicked in, or the one already in its group. A terminal on another
+        // machine has no Files tab that can show this Mac's file, so the panel shows it.
+        if let anchor = selectedSessionID, let tab = openFileTab(url, beside: anchor) {
+            selectedSessionID = tab
             return
         }
         // Show where the file lives, as VS Code does: the Files tab, expanded down to its row.

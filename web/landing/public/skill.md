@@ -91,6 +91,10 @@ the link `list` prints: `termio:tab_01h2xcejqtf2nbrexx3vqjhp41` (the bare
   running — re-arm or read its transcript).
 - `termio tab close <link> …` — close tabs;
   `termio tab focus <link>` — bring one to the front in the app
+- `termio open <file>` — show a file (a PDF, an image, Markdown, code) in a
+  Files tab beside your own tab; the group's Files tab is reused if it has
+  one. Use it when the user asks to see, show, or open a file. Your tab keeps
+  the keyboard. `termio open <dir>` opens a folder as a project instead.
 
 ### Targeting discipline
 
