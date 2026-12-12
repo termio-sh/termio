@@ -180,7 +180,7 @@ pub fn daemon_binary(channel: &Channel) -> Option<std::path::PathBuf> {
         if let Some(parent) = resolved.parent() {
             // A bundle's binary is the server itself; a bundle from before the
             // one binary shipped a `termiod` beside it.
-            if parent.ends_with("Contents/Resources") {
+            if parent.ends_with("Contents/Resources") || bundle_resources(parent).is_some() {
                 return Some(resolved.clone());
             }
         }
@@ -226,6 +226,16 @@ pub fn daemon_binary(channel: &Channel) -> Option<std::path::PathBuf> {
     std::env::current_exe().ok().filter(|own| executable(own))
 }
 
+/// The app's `Contents/Resources` when `directory` is the `Contents/MacOS` of
+/// a helper under the app's `Contents/Helpers`, where the server runs out of
+/// its own bundle (`Termio Server.app`). The Linux slices the server deploys
+/// stay in the app's Resources.
+pub(crate) fn bundle_resources(directory: &std::path::Path) -> Option<std::path::PathBuf> {
+    let helpers = directory.ancestors().nth(3)?;
+    (directory.ends_with("Contents/MacOS") && helpers.ends_with("Contents/Helpers"))
+        .then(|| helpers.with_file_name("Resources"))
+}
+
 fn bundle_server(resources: &std::path::Path, channel: &Channel) -> Option<std::path::PathBuf> {
     let channel_tool = channel.url_scheme();
     ["termiod", channel_tool.as_str(), "termio", "termio-dev"]
@@ -260,6 +270,19 @@ fn executable(path: &std::path::Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_server_helper_deploys_from_the_apps_resources() {
+        use std::path::Path;
+        let helper = Path::new("/Applications/termio.app/Contents/Helpers/Termio Server.app/Contents/MacOS");
+        assert_eq!(
+            bundle_resources(helper).as_deref(),
+            Some(Path::new("/Applications/termio.app/Contents/Resources"))
+        );
+        // The app's own executable directory is not a helper.
+        assert_eq!(bundle_resources(Path::new("/Applications/termio.app/Contents/MacOS")), None);
+        assert_eq!(bundle_resources(Path::new("/Applications/termio.app/Contents/Resources")), None);
+    }
 
     #[test]
     fn the_plain_name_is_the_release_channel() {

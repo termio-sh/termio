@@ -7,7 +7,7 @@
 # binary and wraps it in a `.app` bundle whose Info.plist + AppIcon-<hash>.icns give it
 # a proper name and Dock icon, then embeds Sparkle (which SwiftPM links but does
 # NOT bundle on its own) under Contents/Frameworks. It also builds the `termiod`
-# session daemon (Rust + a Zig-built VT engine) into Contents/Resources, so a
+# session daemon (Rust + a Zig-built VT engine) into Contents/Helpers, so a
 # shipped app carries the session host it starts. The release bundle is universal
 # (arm64 + x86_64) so one DMG runs on Apple silicon and Intel Macs alike.
 #
@@ -80,6 +80,13 @@ contents_dir="$app_dir/Contents"
 macos_dir="$contents_dir/MacOS"
 resources_dir="$contents_dir/Resources"
 frameworks_dir="$contents_dir/Frameworks"
+# The server runs out of a helper app of its own, the way Rex ships "Rex
+# Server". macOS names a process by its bundle, so Privacy & Security lists the
+# server as "Termio Server" under an identity of its own, never by its file name.
+server_name="Termio Server"
+[[ "$channel" == "dev" ]] && server_name="Termio Dev Server"
+server_dir="$contents_dir/Helpers/$server_name.app"
+server_macos_dir="$server_dir/Contents/MacOS"
 # Signing identity resolution:
 #   - Explicit SIGN_IDENTITY always wins (the release runbook sets it).
 #   - Otherwise a dev build tries to auto-pick a real identity from the keychain,
@@ -228,7 +235,7 @@ bundle_shell_client() {
 }
 
 # The Rust `termio` is one binary: the CLI, and the session server under
-# `termio server run`, which the app resolves out of Contents/Resources
+# `termio server run`, which the app resolves out of its Termio Server helper
 # (`Termiod.daemonBinaryPath`) and starts by absolute path. Built one slice per
 # architecture and lipo'd exactly like the app binary — the release DMG is
 # universal, and an arm64-only server inside it is one an Intel Mac cannot run.
@@ -305,9 +312,13 @@ else
         [[ "$arch" == "arm64" ]] && rust_target="aarch64-apple-darwin"
         cli_slices+=("$repo_root/termiod/target/$rust_target/release/termio")
     done
-    lipo -create "${cli_slices[@]}" -output "$resources_dir/$cli_name"
-    chmod +x "$resources_dir/$cli_name"
-    cli_archs="$(lipo -archs "$resources_dir/$cli_name")"
+    mkdir -p "$server_macos_dir"
+    lipo -create "${cli_slices[@]}" -output "$server_macos_dir/$cli_name"
+    chmod +x "$server_macos_dir/$cli_name"
+    # The old path stays as a link: a LaunchAgent, a PATH link or a script from
+    # an earlier version still starts the server by it.
+    ln -s "../Helpers/$server_name.app/Contents/MacOS/$cli_name" "$resources_dir/$cli_name"
+    cli_archs="$(lipo -archs "$server_macos_dir/$cli_name")"
     for required_arch in "${architectures[@]}"; do
         if [[ " $cli_archs " != *" $required_arch "* ]]; then
             echo "error: bundled $cli_name is missing the $required_arch slice — has [$cli_archs]" >&2
@@ -392,8 +403,10 @@ else
         tailnet_build darwin "$go_arch" "$slice"
         tailnet_slices+=("$slice")
     done
-    lipo -create "${tailnet_slices[@]}" -output "$resources_dir/$tailnet_name"
-    chmod +x "$resources_dir/$tailnet_name"
+    # Beside the server, which runs it, so it belongs to Termio Server too.
+    mkdir -p "$server_macos_dir"
+    lipo -create "${tailnet_slices[@]}" -output "$server_macos_dir/$tailnet_name"
+    chmod +x "$server_macos_dir/$tailnet_name"
     if [[ "$channel" == "dev" && "${TERMIO_REMOTE_SLICES:-}" != "1" ]]; then
         echo "==> Skipping the Linux $tailnet_name slices (dev build; TERMIO_REMOTE_SLICES=1 to build them)"
     else
@@ -454,6 +467,47 @@ if [[ "$channel" == "dev" ]]; then
     /usr/libexec/PlistBuddy -c "Set :SUEnableAutomaticChecks false" "$plist" 2>/dev/null || true
 fi
 
+# A helper with no server in it is a dev build without Rust, whose tailnet
+# helper has nothing to run it.
+if [[ -d "$server_dir" && ! -x "$server_macos_dir/$cli_name" ]]; then
+    rm -rf "$contents_dir/Helpers"
+fi
+if [[ -d "$server_dir" ]]; then
+    echo "==> Writing the $server_name helper's Info.plist"
+    outer_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
+    cat > "$server_dir/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>$server_name</string>
+	<key>CFBundleExecutable</key>
+	<string>$cli_name</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(outer_value CFBundleIdentifier).server</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$server_name</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(outer_value CFBundleShortVersionString)</string>
+	<key>CFBundleVersion</key>
+	<string>$(outer_value CFBundleVersion)</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>$(outer_value LSMinimumSystemVersion)</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>$(outer_value NSMicrophoneUsageDescription)</string>
+</dict>
+</plist>
+EOF
+    plutil -lint -s "$server_dir/Contents/Info.plist"
+fi
+
 echo "==> Embedding Sparkle.framework"
 cp -R "$sparkle_src" "$frameworks_dir/"
 # SwiftPM links @rpath/Sparkle.framework with only an @loader_path rpath, which
@@ -481,6 +535,11 @@ if [[ -f "$source_icon" ]]; then
     icon_name="AppIcon-$icon_hash"
     iconutil -c icns "$iconset_dir" -o "$resources_dir/$icon_name.icns"
     /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile $icon_name" "$contents_dir/Info.plist"
+    if [[ -d "$server_dir" ]]; then
+        mkdir -p "$server_dir/Contents/Resources"
+        cp "$resources_dir/$icon_name.icns" "$server_dir/Contents/Resources/"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string $icon_name" "$server_dir/Contents/Info.plist"
+    fi
     rm -rf "$(dirname "$iconset_dir")"
 else
     echo "==> No icon found at ${source_icon#$repo_root/} — building without a Dock icon."
@@ -510,7 +569,6 @@ for component in \
     [[ -e "$component" ]] && codesign "${sign_args[@]}" "$component"
 done
 codesign "${sign_args[@]}" "$sparkle"
-[[ -e "$resources_dir/termio-tailnet" ]] && codesign "${sign_args[@]}" "$resources_dir/termio-tailnet"
 # The simulator helper and its in-simulator guest are nested Mach-Os too, and
 # notarization wants the hardened runtime on both. idb says to ship the guest as
 # built, but re-signed with the runtime it dies on launch inside the simulator
@@ -520,15 +578,17 @@ codesign "${sign_args[@]}" "$sparkle"
 simulator_guest="$resources_dir/Simulator/SimulatorFrameworkBridge-iOS"
 [[ -e "$simulator_guest" ]] && codesign "${sign_args[@]}" \
     --entitlements "$repo_root/simulator-helper/bridge.entitlements" "$simulator_guest"
-# The Rust client is the same shape when it shipped (the shell-script fallback
-# is covered by the outer seal like any other resource file).
+# The server helper: the tailnet helper inside it first, then the bundle, which
+# signs the server as its main executable. A shell-script fallback has no
+# helper and is covered by the outer seal like any other resource file.
 # Under the hardened runtime, macOS denies the microphone without a prompt to a
 # process that lacks the audio-input entitlement. Shells and agents run under
 # the server, and the app is the process macOS holds responsible for them, so
 # both carry it (#934).
 entitlements="$repo_root/packaging/termio.entitlements"
-if [[ -e "$resources_dir/$cli_name" ]] && file "$resources_dir/$cli_name" | grep -q "Mach-O"; then
-    codesign "${sign_args[@]}" --entitlements "$entitlements" "$resources_dir/$cli_name"
+if [[ -d "$server_dir" ]]; then
+    [[ -e "$server_macos_dir/termio-tailnet" ]] && codesign "${sign_args[@]}" "$server_macos_dir/termio-tailnet"
+    codesign "${sign_args[@]}" --entitlements "$entitlements" "$server_dir"
 fi
 # Seal the outer app last so CodeResources covers the embedded framework. NOT
 # --deep: the framework's components are already individually signed above.

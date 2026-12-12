@@ -525,7 +525,12 @@ pub fn paired_daemon() -> Result<PathBuf> {
                 crate::channel::Channel::named(&channel_name)
             };
             if let Some(bundle_binary) = crate::channel::daemon_binary(&channel)
-                .filter(|path| path.parent().is_some_and(|parent| parent.ends_with("Contents/Resources")))
+                .filter(|path| {
+                    path.parent().is_some_and(|parent| {
+                        parent.ends_with("Contents/Resources")
+                            || crate::channel::bundle_resources(parent).is_some()
+                    })
+                })
                 .filter(|path| is_server_capable(path))
             {
                 return Ok(bundle_binary);

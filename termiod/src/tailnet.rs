@@ -235,7 +235,11 @@ pub fn helper_path() -> Option<PathBuf> {
     if let Some(explicit) = std::env::var_os("TERMIO_TAILNET_HELPER").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(explicit));
     }
-    let candidate = std::env::current_exe().ok()?.parent()?.join(HELPER);
+    // Resolved first: an older LaunchAgent starts the server through the link
+    // left at the bundle's old path, and the helper sits beside the real file.
+    let own = std::env::current_exe().ok()?;
+    let own = own.canonicalize().unwrap_or(own);
+    let candidate = own.parent()?.join(HELPER);
     candidate.is_file().then_some(candidate)
 }
 
@@ -265,6 +269,7 @@ pub async fn finish(task: tokio::task::JoinHandle<()>) {
 fn missing_helper() -> String {
     let directory = std::env::current_exe()
         .ok()
+        .map(|exe| exe.canonicalize().unwrap_or(exe))
         .and_then(|exe| exe.parent().map(|parent| parent.display().to_string()))
         .unwrap_or_else(|| "this program's directory".into());
     format!("{HELPER} is not installed in {directory}")
