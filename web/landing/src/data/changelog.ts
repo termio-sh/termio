@@ -17,6 +17,26 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.85.0",
+    date: "2026-12-12",
+    title: "Open a file beside your tab",
+    changes: {
+      new: [
+        "Files: agents can show a file beside their tab with `termio open <file>`, and ⌘-clicking a file link opens it in a Files tab.",
+      ],
+      improved: [
+        "Privacy & Security lists the server as Termio Server. macOS may ask once to grant its permissions again.",
+        "Accessibility: VoiceOver and agents that drive apps can read terminal text and tab status.",
+        "Sidebar: dragging a project follows the mouse right away.",
+        "PDF: the right-click menu shows Copy, Add to Chat, Reveal in Finder and Close. PDF highlights are removed.",
+      ],
+      fixed: [
+        "PDF: the text cursor shows over text.",
+        "Editor: the file editor no longer follows the terminal's character spacing.",
+      ],
+    },
+  },
+  {
     version: "0.84.0",
     date: "2026-12-11",
     title: "Settings rebuilt, with pane and notification controls",
