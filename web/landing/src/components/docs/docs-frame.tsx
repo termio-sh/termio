@@ -38,6 +38,8 @@ export function DocsFrame({
         theme={{ enabled: false }}
         i18n={{
           locale: lang,
+          defaultLanguage: i18n.defaultLanguage,
+          hideLocale: i18n.hideLocale,
           locales: i18n.languages.map((language) => ({
             locale: language,
             name: languageNames[language] ?? language,
