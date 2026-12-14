@@ -1670,7 +1670,7 @@ pub(super) mod tests {
     /// The daemon's `SetStatus` carries state and title only, so the four
     /// stdin-mining flags are dropped rather than emitted for a binary that
     /// would reject them.
-    #[test]
+    ///
     /// This test used to assert the opposite — that a device hook *drops* these
     /// flags, because `SetStatus` had no field for any of them. Growing it first
     /// and switching second is what made one report path an upgrade: a device
