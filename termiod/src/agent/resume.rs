@@ -332,6 +332,14 @@ fn discover_in(
         let Some(record) = read_record(&path, spec) else {
             continue;
         };
+        if spec.exclude.iter().any(|rule| {
+            json_value_at(&record, &rule.path).is_some_and(|value| match rule.equals.as_deref() {
+                Some(expected) => value.as_str() == Some(expected),
+                None => !value.is_null(),
+            })
+        }) {
+            continue;
+        }
         let Some(id) = json_string_at(&record, &spec.id) else {
             continue;
         };
@@ -487,11 +495,18 @@ fn leading_lines(path: &Path) -> Vec<String> {
 }
 
 fn json_string_at<'a>(value: &'a serde_json::Value, key_path: &str) -> Option<&'a str> {
+    json_value_at(value, key_path)?.as_str()
+}
+
+fn json_value_at<'a>(
+    value: &'a serde_json::Value,
+    key_path: &str,
+) -> Option<&'a serde_json::Value> {
     let mut current = value;
     for segment in key_path.split('.') {
         current = current.as_object()?.get(segment)?;
     }
-    current.as_str()
+    Some(current)
 }
 
 fn canonical_path(path: &str) -> PathBuf {
@@ -802,6 +817,64 @@ mod tests {
         let _ = fs::remove_dir_all(&project);
     }
 
+    fn codex_spec() -> ResumeSpec {
+        let source = include_bytes!("../../../Sources/termio/Resources/agents/codex.json");
+        AgentManifest::parse(source)
+            .unwrap()
+            .definition()
+            .unwrap()
+            .resume
+    }
+
+    #[test]
+    fn codex_launch_skips_reviews_and_subagents_unless_already_pinned() {
+        let codex = codex_spec();
+        let root = temp_dir("codex-reviews");
+        let cwd = root.to_str().unwrap();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let launch = |id| {
+            resolve_launch_in(
+                &codex,
+                None,
+                "codex",
+                cwd,
+                id,
+                Some(now),
+                false,
+                None,
+                Some(&root),
+            )
+        };
+        let write_rollout = |name: &str, payload: serde_json::Value| {
+            let header = serde_json::json!({"type": "session_meta", "payload": payload});
+            fs::write(root.join(name), format!("{header}\n")).unwrap();
+        };
+        for payload in [
+            serde_json::json!({"id": "review", "cwd": cwd, "thread_source": "guardian_review"}),
+            serde_json::json!({"id": "review", "cwd": cwd, "source": {"subagent": {"review": {}}}}),
+        ] {
+            write_rollout("review.jsonl", payload);
+            let plain = launch(None);
+            assert_eq!(plain.command, "codex");
+            assert_eq!(plain.resume_id, None);
+            assert_eq!(launch(Some("review")).command, "codex resume review");
+        }
+
+        write_rollout(
+            "user.jsonl",
+            serde_json::json!({
+                "id": "user", "cwd": cwd, "thread_source": "user", "source": {"subagent": null}
+            }),
+        );
+        let resumed = launch(None);
+        assert_eq!(resumed.command, "codex resume user");
+        assert_eq!(resumed.resume_id.as_deref(), Some("user"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn discovered_agent_finds_header_on_first_or_second_line_and_supports_fresh() {
         let root = temp_dir("discover");
@@ -823,18 +896,7 @@ mod tests {
         )
         .unwrap();
 
-        let codex = ResumeSpec {
-            create: None,
-            resume: Some("resume {id}".into()),
-            store: None,
-            discover: Some(ResumeDiscover {
-                root: root.to_string_lossy().into_owned(),
-                format: DiscoverFormat::Jsonl,
-                id: "payload.id".into(),
-                cwd: "payload.cwd".into(),
-            }),
-            seed: None,
-        };
+        let codex = codex_spec();
 
         let resumed = resolve_launch_in(
             &codex,
@@ -882,6 +944,7 @@ mod tests {
             format: DiscoverFormat::Jsonl,
             id: "id".into(),
             cwd: "cwd".into(),
+            exclude: Vec::new(),
         };
         let found = discover_in(&omp_root, &omp, work.to_str().unwrap(), now, false)
             .expect("discovers line-2 header");

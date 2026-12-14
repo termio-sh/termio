@@ -12,7 +12,7 @@ import Foundation
 /// grows — so the record created right when we launched is the one we bind to.
 ///
 /// The record locations and field paths come from the manifest's `resume.discover`
-/// descriptor — pure mechanism (a root, a format, two key paths), interpreted
+/// descriptor — pure mechanism (a root, a format, field paths and exclusions), interpreted
 /// generically here with no agent identities. The layouts described are each agent's
 /// *private* on-disk format, undocumented and free to change between agent versions,
 /// so every read is best-effort: any miss returns `nil` and the session launches fresh.
@@ -82,6 +82,11 @@ enum AgentSessionStore {
                   let cwd = value(at: spec.cwd, in: object),
                   canonical(cwd) == target
             else { return nil }
+            for rule in spec.exclude {
+                guard let field = rawValue(at: rule.path, in: object), !(field is NSNull) else { continue }
+                if let expected = rule.equals, field as? String != expected { continue }
+                return nil
+            }
             return id
         }
     }
@@ -108,13 +113,17 @@ enum AgentSessionStore {
 
     /// The string at a dot-separated key path (e.g. `payload.id`) in a JSON object.
     private static func value(at keyPath: String, in object: [String: Any]) -> String? {
+        rawValue(at: keyPath, in: object) as? String
+    }
+
+    private static func rawValue(at keyPath: String, in object: [String: Any]) -> Any? {
         var current: Any = object
         for key in keyPath.split(separator: ".") {
             guard let dictionary = current as? [String: Any],
                   let next = dictionary[String(key)] else { return nil }
             current = next
         }
-        return current as? String
+        return current
     }
 
     /// Walks `root` for `ext` files created at/after `launchedAt`, runs `identify` (which
@@ -135,7 +144,7 @@ enum AgentSessionStore {
             guard url.pathExtension == ext,
                   let values = try? url.resourceValues(forKeys: Set(keys)),
                   values.isRegularFile == true,
-                  let created = values.creationDate, created >= threshold,
+                  let created = values.creationDate, created.timeIntervalSince(threshold) >= 0,
                   best.map({ newest ? created > $0.created : created < $0.created }) ?? true,
                   let id = identify(url)
             else { continue }
