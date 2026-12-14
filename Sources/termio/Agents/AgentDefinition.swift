@@ -219,6 +219,13 @@ struct AgentDefinition: Identifiable {
             var id: String
             /// Dot-separated key path to the recorded working directory, e.g. `payload.cwd`.
             var cwd: String
+            var exclude: [Exclusion] = []
+
+            struct Exclusion: Decodable, Hashable, Sendable {
+                var path: String
+                /// Without a comparison string, any non-null value matches.
+                var equals: String?
+            }
 
             enum Format: String, Hashable, Sendable {
                 /// A `.jsonl` log whose leading lines hold a JSON header — the log itself
@@ -958,6 +965,7 @@ struct AgentManifest: Decodable {
                 var format: String
                 var id: String
                 var cwd: String
+                var exclude: [AgentDefinition.ResumeSpec.Discover.Exclusion]?
             }
         }
 
@@ -1019,9 +1027,12 @@ struct AgentManifest: Decodable {
                              store: .init(root: "~/.pi/agent/sessions", isDirectory: false,
                                           name: "*_{id}.jsonl"), seed: "session-file")
             case "codex":
-                return .init(resume: "resume {id}",
-                             discover: .init(root: "~/.codex/sessions", format: .jsonl,
-                                             id: "payload.id", cwd: "payload.cwd"))
+                return .init(resume: "resume {id}", discover: .init(
+                    root: "~/.codex/sessions", format: .jsonl, id: "payload.id", cwd: "payload.cwd",
+                    exclude: [
+                        .init(path: "payload.thread_source", equals: "guardian_review"),
+                        .init(path: "payload.source.subagent"),
+                    ]))
             case "opencode":
                 return .init(resume: "--session {id}",
                              discover: .init(root: "~/.local/share/opencode/storage/session",
@@ -1066,7 +1077,8 @@ struct AgentManifest: Decodable {
                 guard !fields.root.isEmpty, !fields.id.isEmpty, !fields.cwd.isEmpty else {
                     throw ManifestError.invalid("\(id): discover requires root, format, id, cwd")
                 }
-                discover = .init(root: fields.root, format: format, id: fields.id, cwd: fields.cwd)
+                discover = .init(root: fields.root, format: format, id: fields.id, cwd: fields.cwd,
+                                 exclude: fields.exclude ?? [])
             }
             if let seed = fields.seed, seed != "session-file" {
                 throw ManifestError.invalid("\(id): unknown resume seed mechanism '\(seed)'")

@@ -154,6 +154,9 @@ final class AgentManifestFixtureTests: XCTestCase {
                     "format": discover.format.rawValue,
                     "id": discover.id,
                     "cwd": discover.cwd,
+                    "exclude": discover.exclude.map { rule in
+                        ["path": rule.path, "equals": value(rule.equals)]
+                    },
                 ] as [String: Any]
             }),
         ]

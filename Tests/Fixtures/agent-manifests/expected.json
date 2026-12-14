@@ -264,6 +264,16 @@
         "create": null,
         "discover": {
           "cwd": "payload.cwd",
+          "exclude": [
+            {
+              "equals": "guardian_review",
+              "path": "payload.thread_source"
+            },
+            {
+              "equals": null,
+              "path": "payload.source.subagent"
+            }
+          ],
           "format": "jsonl",
           "id": "payload.id",
           "root": "~/.codex/sessions"
@@ -705,6 +715,7 @@
         "create": null,
         "discover": {
           "cwd": "cwd",
+          "exclude": [],
           "format": "jsonl",
           "id": "id",
           "root": "~/.omp/agent/sessions"
@@ -789,6 +800,7 @@
         "create": null,
         "discover": {
           "cwd": "directory",
+          "exclude": [],
           "format": "json",
           "id": "id",
           "root": "~/.local/share/opencode/storage/session"
@@ -1264,6 +1276,16 @@
         "create": null,
         "discover": {
           "cwd": "payload.cwd",
+          "exclude": [
+            {
+              "equals": "guardian_review",
+              "path": "payload.thread_source"
+            },
+            {
+              "equals": null,
+              "path": "payload.source.subagent"
+            }
+          ],
           "format": "jsonl",
           "id": "payload.id",
           "root": "~/.codex/sessions"

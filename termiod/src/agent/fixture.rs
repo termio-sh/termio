@@ -141,6 +141,10 @@ fn describe(agent: &AgentDefinition) -> Value {
                 "format": discover.format.as_str(),
                 "id": discover.id,
                 "cwd": discover.cwd,
+                "exclude": discover.exclude.iter().map(|rule| json!({
+                    "path": rule.path,
+                    "equals": rule.equals,
+                })).collect::<Vec<_>>(),
             })),
         },
         "statusRules": agent.status_rules.as_ref().map(|rules| json!({
