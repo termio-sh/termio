@@ -720,10 +720,9 @@ where
         let _ = ws_tx.close().await;
     } else if saw_text {
         // Complete the close frame when inbound aborted due to a text frame.
-        // Dropping `inbound` closes `daemon_write` (clean detach); wait briefly
-        // for outbound to observe EOF and hand back `ws_tx` so the peer sees
-        // CloseCode::Unsupported.
-        drop(inbound);
+        // `inbound` already half-closed `daemon_write` before returning; wait
+        // briefly for outbound to observe EOF and hand back `ws_tx` so the peer
+        // sees CloseCode::Unsupported.
         if let Ok(mut ws_tx) = tokio::time::timeout(Duration::from_millis(500), outbound).await {
             let _ = ws_tx
                 .send(Message::Close(Some(CloseFrame {
