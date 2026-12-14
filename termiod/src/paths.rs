@@ -124,6 +124,7 @@ pub fn acquire_serve_lock() -> Result<std::fs::File> {
 fn flock_exclusive(path: &std::path::Path) -> Result<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .create(true)
+        .truncate(false)
         .write(true)
         .open(path)
         .with_context(|| format!("opening {}", path.display()))?;
