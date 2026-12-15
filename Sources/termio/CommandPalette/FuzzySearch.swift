@@ -44,7 +44,8 @@ enum FuzzySearch {
     nonisolated static func listFiles(under root: URL, limit: Int) -> [ProjectFile] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["-C", root.path, "ls-files", "--cached", "--others", "--exclude-standard"]
+        // `-z` disables git's C-style quoting of non-ASCII or quoted paths and uses NUL delimiters.
+        process.arguments = ["-C", root.path, "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
         process.environment = GitEnvironment.optionalLocksDisabled
         let stdout = Pipe()
         process.standardOutput = stdout
@@ -53,7 +54,7 @@ enum FuzzySearch {
             let data = stdout.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
             if process.terminationStatus == 0, let out = String(data: data, encoding: .utf8) {
-                let relatives = out.split(separator: "\n").prefix(limit)
+                let relatives = out.split(separator: "\0").prefix(limit)
                 if !relatives.isEmpty {
                     return relatives.map {
                         ProjectFile(relative: String($0), url: root.appendingPathComponent(String($0)))
