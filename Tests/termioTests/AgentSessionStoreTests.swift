@@ -37,6 +37,70 @@ final class AgentSessionStoreTests: XCTestCase {
         return url
     }
 
+    private func codexAgent() throws -> AgentPreset {
+        let url = try XCTUnwrap(Bundle.termioResources.url(
+            forResource: "codex", withExtension: "json", subdirectory: "agents"))
+        var manifest = try JSONDecoder().decode(AgentManifest.self, from: Data(contentsOf: url))
+        guard case .spec(var fields) = manifest.resume else {
+            throw AgentManifest.ManifestError.invalid("Codex requires a discovery descriptor")
+        }
+        var discover = try XCTUnwrap(fields.discover)
+        discover.root = root.path
+        fields.discover = discover
+        manifest.resume = .spec(fields)
+        return try manifest.definition(directory: root, resourceBundle: .termioResources)
+    }
+
+    private func rollout(_ id: String, fields: [String: Any], created: Date) throws -> URL {
+        var payload = fields
+        payload["id"] = id
+        payload["cwd"] = root.path
+        let data = try JSONSerialization.data(withJSONObject: ["type": "session_meta", "payload": payload])
+        let url = try write([String(decoding: data, as: UTF8.self)], to: "\(id).jsonl")
+        try FileManager.default.setAttributes([.creationDate: created], ofItemAtPath: url.path)
+        return url
+    }
+
+    private func transcriptURL(_ path: String?) throws -> URL {
+        URL(fileURLWithPath: try XCTUnwrap(path)).resolvingSymlinksInPath()
+    }
+
+    func testCodexRediscoverySkipsGuardianAndFollowsNewConversation() throws {
+        let codex = try codexAgent()
+        let launch = Date().addingTimeInterval(-60)
+        let user = try rollout("user", fields: ["thread_source": "user", "source": "cli"], created: launch)
+        _ = try rollout("review", fields: ["thread_source": "guardian_review"],
+                        created: launch.addingTimeInterval(10))
+
+        let current = try XCTUnwrap(AgentSessionStore.rediscover(agent: codex, directory: root.path, after: launch))
+        XCTAssertEqual(current.id, "user")
+        XCTAssertEqual(try transcriptURL(current.transcriptPath), user.resolvingSymlinksInPath())
+
+        let next = try rollout("new", fields: ["source": ["subagent": NSNull()]],
+                               created: launch.addingTimeInterval(20))
+        let rotated = try XCTUnwrap(AgentSessionStore.rediscover(agent: codex, directory: root.path, after: launch))
+        XCTAssertEqual(rotated.id, "new")
+        XCTAssertEqual(try transcriptURL(rotated.transcriptPath), next.resolvingSymlinksInPath())
+    }
+
+    func testCodexExclusionsApplyOnlyToDiscovery() throws {
+        let codex = try codexAgent()
+        let launch = Date().addingTimeInterval(-60)
+        let cases: [[String: Any]] = [
+            ["thread_source": "guardian_review"],
+            ["source": ["subagent": ["thread_spawn": ["parent_thread_id": "user"]]]],
+        ]
+        for fields in cases {
+            let url = try rollout("review", fields: fields, created: launch)
+            XCTAssertNil(AgentSessionStore.discover(agent: codex, directory: root.path, after: launch))
+            XCTAssertNil(AgentSessionStore.discoverTranscript(agent: codex, directory: root.path, after: launch))
+            XCTAssertNil(AgentSessionStore.rediscover(agent: codex, directory: root.path, after: launch))
+            let transcript = AgentSessionStore.transcript(agent: codex, id: "review")
+            XCTAssertEqual(try transcriptURL(transcript), url.resolvingSymlinksInPath())
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
     func testHeaderAfterTitleRecordIsDiscovered() throws {
         let omp = try agent(id: "omp", idPath: "id", cwdPath: "cwd")
         let launchedAt = Date()

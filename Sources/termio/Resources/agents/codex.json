@@ -11,7 +11,11 @@
       "root": "~/.codex/sessions",
       "format": "jsonl",
       "id": "payload.id",
-      "cwd": "payload.cwd"
+      "cwd": "payload.cwd",
+      "exclude": [
+        { "path": "payload.thread_source", "equals": "guardian_review" },
+        { "path": "payload.source.subagent" }
+      ]
     }
   },
   "icon": { "vector": "codex" },

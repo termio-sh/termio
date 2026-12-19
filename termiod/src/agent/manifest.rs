@@ -165,6 +165,14 @@ pub struct ResumeDiscover {
     pub format: DiscoverFormat,
     pub id: String,
     pub cwd: String,
+    pub exclude: Vec<DiscoverExclusion>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct DiscoverExclusion {
+    pub path: String,
+    /// Without a comparison string, any non-null value matches.
+    pub equals: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -368,6 +376,7 @@ pub struct DiscoverFields {
     pub format: String,
     pub id: String,
     pub cwd: String,
+    pub exclude: Option<Vec<DiscoverExclusion>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -653,6 +662,7 @@ impl AgentManifest {
                     format,
                     id: discover.id.clone(),
                     cwd: discover.cwd.clone(),
+                    exclude: discover.exclude.clone().unwrap_or_default(),
                 })
             }
         };
@@ -893,6 +903,16 @@ fn legacy_resume(id: &str, preset: &str) -> Result<ResumeSpec> {
                 format: DiscoverFormat::Jsonl,
                 id: "payload.id".into(),
                 cwd: "payload.cwd".into(),
+                exclude: vec![
+                    DiscoverExclusion {
+                        path: "payload.thread_source".into(),
+                        equals: Some("guardian_review".into()),
+                    },
+                    DiscoverExclusion {
+                        path: "payload.source.subagent".into(),
+                        equals: None,
+                    },
+                ],
             }),
             ..ResumeSpec::default()
         }),
@@ -903,6 +923,7 @@ fn legacy_resume(id: &str, preset: &str) -> Result<ResumeSpec> {
                 format: DiscoverFormat::Json,
                 id: "id".into(),
                 cwd: "directory".into(),
+                exclude: Vec::new(),
             }),
             ..ResumeSpec::default()
         }),
