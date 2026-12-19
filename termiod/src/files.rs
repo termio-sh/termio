@@ -2673,15 +2673,27 @@ mod tests {
             },
             true,
         );
-        let first_task = tokio::spawn(first_scan.next_batch());
-        let second_task = tokio::spawn(second_scan.next_batch());
+        // A batch stops after INDEX_BATCH_TIME, and a loaded runner can spend
+        // that before even an empty root is listed, so each scan runs to the end.
+        async fn finish(mut scan: IndexScan) -> bool {
+            for _ in 0..1000 {
+                let (next, done) = scan.next_batch().await.unwrap();
+                if done {
+                    return true;
+                }
+                scan = next;
+            }
+            false
+        }
+        let first_task = tokio::spawn(finish(first_scan));
+        let second_task = tokio::spawn(finish(second_scan));
         tokio::task::yield_now().await;
         assert!(!first_index.inner.lock().unwrap().complete);
         assert!(!second_index.inner.lock().unwrap().complete);
         let started = Instant::now();
         drop(permit);
-        let (_, first_done) = first_task.await.unwrap().unwrap();
-        let (_, second_done) = second_task.await.unwrap().unwrap();
+        let first_done = first_task.await.unwrap();
+        let second_done = second_task.await.unwrap();
         assert!(first_done && second_done);
         assert!(
             started.elapsed() >= INDEX_BATCH_TIME + INDEX_BATCH_PAUSE,
